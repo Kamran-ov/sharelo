@@ -23,6 +23,8 @@ test("forgot-check-inbox", async ({ page }, testInfo) => {
   await page.goto("/login");
   await page.getByRole("link", { name: "Forgot password?" }).click();
   await expect(page).toHaveURL(/\/forgot$/);
+  // The sign-in page also has an "Email" field: wait until /forgot has replaced it (CI race).
+  await expect(page.getByRole("heading", { name: "Forgot password?" })).toBeVisible();
   await page.getByLabel("Email").fill(EMAIL);
   await page.getByRole("button", { name: "Send link" }).click();
   await expect(page.getByRole("heading", { name: "Check your inbox" })).toBeVisible();
@@ -49,6 +51,7 @@ test("forgot-check-inbox", async ({ page }, testInfo) => {
 
 test("reset-link-used", async ({ page }, testInfo) => {
   await page.goto("/forgot");
+  await expect(page.getByRole("heading", { name: "Forgot password?" })).toBeVisible();
   await page.getByLabel("Email").fill(EMAIL);
   await page.getByRole("button", { name: "Send link" }).click();
   await expect(page.getByRole("heading", { name: "Check your inbox" })).toBeVisible();
