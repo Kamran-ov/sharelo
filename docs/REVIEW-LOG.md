@@ -449,3 +449,26 @@ One entry per review verdict, newest last. The Reviewer reads this first on ever
   - CI 44800790627 is green (test, e2e). The reviewer checked it.
   - Open question 4 (Space Grotesk 700) was left unanswered. It is not blocking.
 - Worth remembering: a "change one file, every page follows" claim is proven only by a runtime override that reaches every token kind, here colour, font and radius, plus a check that the build emits no second definition. A grep guard on source alone cannot see what Tailwind writes into `dist`.
+
+- Ticket 024: plan review, head 30c7698
+- Verdict: REVISE. Three items:
+  - The KEY red proof is caught by `backup.sh`'s own archive check, not by the round-trip assertions. Each assertion (count and balance) needs its own red.
+  - The plan doesn't define what happens when the rollback itself fails (log line, state, test).
+  - `versionText` must pin a time zone and test a boundary instant.
+  - Q1–Q6 are accepted, including auto-deploy from a host systemd timer. Posted as a COMMENT because GitHub refuses request-changes on your own PR.
+- Worth remembering: when a script under test validates its own output, a red that breaks that output fails at the script, not at the test's assertion. The red proof has to slip past the script's guards so the assertion that names the property is the one that fails.
+
+- Ticket 024: plan re-review, head f22fbe3
+- Verdict: ACCEPT PLAN. All three REVISE items are resolved: each KEY red reaches its own equality assertion, the failed-rollback path is defined (exit 2, tested), and the deploy date is pinned to UTC with a boundary test. Q1–Q7 are accepted.
+- Worth remembering: a risky ticket's failure path also needs a defined "the recovery failed" state (log line, resulting state, exit code, test). Without one, the riskiest branch is the one nobody specified.
+
+- Ticket 024: result review, head 84dbd3f
+- Verdict: REVISE. Two items:
+  - Add a REPORT table that maps each `docs/deploy.md` step in the ticket to the heading that covers it.
+  - Show the TZ runs with commands and summary lines.
+  - Accepted, not blocking: `pg_dump` 17 has never run, arm64 has never run, and `bootstrap.sh` has never run; the first-start production checks cover these. CI on head is green (test, e2e, images). Posted as a COMMENT because GitHub refuses request-changes on your own PR.
+- Worth remembering: on an infra ticket whose real run belongs to the operator, the runbook is the deliverable that carries the risk. An acceptance line like "the doc covers every step" needs a step → heading map in the REPORT, just as a test needs its red.
+
+- Ticket 024: result review, head 025252d
+- Verdict: ACCEPT — merge. Both items from round 1 are resolved: the REPORT maps each deploy.md step to its heading, with new §11 holding the production checks and their expected numbers, and the TZ red/green runs are shown with commands. The delta was docs only. CI on 025252d was still running at review time; the Author's preflight must see it green. Posted as a COMMENT because GitHub refuses approval of your own PR.
+- Worth remembering: when an acceptance line says the runbook covers the production checks, put the expected numbers in the runbook itself. Numbers that live only in the plan's checks table never reach the operator at the server.

@@ -1,7 +1,7 @@
 ---
 id: 024
 title: Deploy pack — one Ubuntu server behind Cloudflare Tunnel, nightly backups, auto-deploy
-status: in-review
+status: done
 risk: risky
 depends_on: [016]
 pr: 34
