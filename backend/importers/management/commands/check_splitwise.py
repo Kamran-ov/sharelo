@@ -45,11 +45,15 @@ class Command(BaseCommand):
         parser.add_argument("--json", action="store_true", help="one JSON object on stdout")
 
     def handle(self, *args, **options):
+        try:
+            user_map = importer.parse_user_map(options["map"])
+        except LedgerError as exc:
+            # Today's --map wording, without the code prefix (same as import_splitwise).
+            raise CommandError(exc.message) from exc
         group = Group.objects.filter(pk=options["into"]).first()
         if group is None:
             raise CommandError(f"--into {options['into']}: no such group")
         try:
-            user_map = importer.parse_user_map(options["map"])
             report = check_group(
                 SplitwiseClient.from_env(),
                 splitwise_group_id=options["group"],

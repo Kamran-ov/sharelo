@@ -25,7 +25,8 @@ class Command(BaseCommand):
         try:
             user_map = importer.parse_user_map(options["map"])
         except LedgerError as exc:
-            raise CommandError(str(exc)) from exc
+            # The --map wording users already know, without the code prefix.
+            raise CommandError(exc.message) from exc
         group = Group.objects.filter(pk=options["into"]).first()
         if group is None:
             raise CommandError(f"--into {options['into']}: no such group")

@@ -420,12 +420,12 @@ def test_check_unknown_group_is_refused(casa, fake):
         )
 
 
-def test_check_malformed_map_is_refused(casa, fake):
+def test_malformed_map_keeps_todays_message_in_both_commands(casa, fake):
     group, *_ = casa
-    with pytest.raises(CommandError, match="bad_map"):
-        call_command(
-            "check_splitwise", f"--group={SW_GROUP_ID}", f"--into={group.pk}", "--map=101:1"
-        )
+    for name in ("check_splitwise", "import_splitwise"):
+        with pytest.raises(CommandError) as err:
+            call_command(name, f"--group={SW_GROUP_ID}", f"--into={group.pk}", "--map=101:1")
+        assert str(err.value) == "--map '101:1': expected <splitwise_user_id>=<member_id>", name
 
 
 def test_prepare_maps_like_the_import(casa, usd_rate, fake):
