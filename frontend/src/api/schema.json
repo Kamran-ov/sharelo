@@ -3032,6 +3032,131 @@
                     }
                 }
             }
+        },
+        "/api/notifications": {
+            "get": {
+                "operationId": "notifications_retrieve",
+                "tags": [
+                    "notifications"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/NotificationPrefs"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
+            "patch": {
+                "operationId": "notifications_partial_update",
+                "tags": [
+                    "notifications"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedNotificationPrefs"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedNotificationPrefs"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedNotificationPrefs"
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/NotificationPrefs"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/push/subscriptions": {
+            "post": {
+                "operationId": "push_subscriptions_create",
+                "tags": [
+                    "push"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PushSubscribe"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PushSubscribe"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PushSubscribe"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "201": {
+                        "description": "No response body"
+                    }
+                }
+            },
+            "delete": {
+                "operationId": "push_subscriptions_destroy",
+                "tags": [
+                    "push"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No response body"
+                    }
+                }
+            }
         }
     },
     "components": {
@@ -4124,6 +4249,10 @@
                     "email_enabled": {
                         "type": "boolean"
                     },
+                    "push_public_key": {
+                        "type": "string",
+                        "nullable": true
+                    },
                     "version": {
                         "$ref": "#/components/schemas/Version"
                     }
@@ -4136,6 +4265,7 @@
                     "guest_memberships",
                     "guest_refused",
                     "profile",
+                    "push_public_key",
                     "registration_open",
                     "version"
                 ]
@@ -4285,6 +4415,23 @@
                     "to_profile"
                 ]
             },
+            "NotificationPrefs": {
+                "type": "object",
+                "properties": {
+                    "expenses": {
+                        "type": "boolean"
+                    },
+                    "payments": {
+                        "type": "boolean"
+                    },
+                    "weekly": {
+                        "type": "boolean"
+                    },
+                    "budgets": {
+                        "type": "boolean"
+                    }
+                }
+            },
             "PasswordReset": {
                 "type": "object",
                 "properties": {
@@ -4379,6 +4526,23 @@
                     },
                     "notes": {
                         "type": "string"
+                    }
+                }
+            },
+            "PatchedNotificationPrefs": {
+                "type": "object",
+                "properties": {
+                    "expenses": {
+                        "type": "boolean"
+                    },
+                    "payments": {
+                        "type": "boolean"
+                    },
+                    "weekly": {
+                        "type": "boolean"
+                    },
+                    "budgets": {
+                        "type": "boolean"
                     }
                 }
             },
@@ -4507,6 +4671,39 @@
                     "description",
                     "external_id",
                     "id"
+                ]
+            },
+            "PushKeys": {
+                "type": "object",
+                "properties": {
+                    "p256dh": {
+                        "type": "string",
+                        "maxLength": 200
+                    },
+                    "auth": {
+                        "type": "string",
+                        "maxLength": 100
+                    }
+                },
+                "required": [
+                    "auth",
+                    "p256dh"
+                ]
+            },
+            "PushSubscribe": {
+                "type": "object",
+                "properties": {
+                    "endpoint": {
+                        "type": "string",
+                        "maxLength": 2000
+                    },
+                    "keys": {
+                        "$ref": "#/components/schemas/PushKeys"
+                    }
+                },
+                "required": [
+                    "endpoint",
+                    "keys"
                 ]
             },
             "RateOut": {

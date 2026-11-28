@@ -104,6 +104,7 @@ def test_me_anonymous_shape():
         "registration_open": True,  # settings_test opens it; test_registration.py covers closed
         "can_register": True,
         "email_enabled": False,  # 028: no BREVO_API_KEY in tests
+        "push_public_key": None,  # 033: no VAPID keys in tests
         "version": {"commit": None, "deployed_at": None},
     }
 
@@ -121,6 +122,7 @@ def test_me_authenticated_shape():
         "registration_open",
         "can_register",
         "email_enabled",
+        "push_public_key",
         "version",
     }
     assert set(me["profile"]) == {"id", "display_name", "email", "main_group_id", "email_verified"}

@@ -203,6 +203,29 @@ if HTTPS and not BREVO_API_KEY:
     logging.getLogger("sharelo").warning(
         "BREVO_API_KEY is empty: password reset and verification emails go to the log only"
     )
+# Web Push (ticket 033). Optional by design: none set = feature hidden. One set means all three
+# are required, so a half-configured server refuses to boot instead of failing every push.
+VAPID_PUBLIC_KEY = os.environ.get("VAPID_PUBLIC_KEY", "")
+VAPID_PRIVATE_KEY = os.environ.get("VAPID_PRIVATE_KEY", "")
+VAPID_SUBJECT = os.environ.get("VAPID_SUBJECT", "")
+
+
+def check_vapid(public: str, private: str, subject: str) -> bool:
+    """True when push is on; refuses a partial or malformed configuration."""
+    given = [bool(public), bool(private), bool(subject)]
+    if not any(given):
+        return False
+    if not all(given):
+        raise RuntimeError(
+            "VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT must all be set, or none"
+        )
+    if not subject.startswith(("mailto:", "https://")):
+        raise RuntimeError("VAPID_SUBJECT must start with mailto: or https://")
+    return True
+
+
+PUSH_ENABLED = check_vapid(VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT)
+
 # Password reset links: 1 hour; single use comes from the token hashing the password.
 PASSWORD_RESET_TIMEOUT = 3600
 

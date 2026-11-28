@@ -66,4 +66,35 @@ class MeSerializer(serializers.Serializer):
     registration_open = serializers.BooleanField()
     can_register = serializers.BooleanField()
     email_enabled = serializers.BooleanField()
+    push_public_key = serializers.CharField(allow_null=True)
     version = VersionSerializer()
+
+
+class StrictBooleanField(serializers.BooleanField):
+    """JSON true/false only: "yes" or 1 is a client bug, not a preference."""
+
+    def to_internal_value(self, data):
+        if not isinstance(data, bool):
+            self.fail("invalid", input=data)
+        return data
+
+
+class NotificationPrefsSerializer(serializers.Serializer):
+    expenses = StrictBooleanField(required=False)
+    payments = StrictBooleanField(required=False)
+    weekly = StrictBooleanField(required=False)
+    budgets = StrictBooleanField(required=False)
+
+
+class PushKeysSerializer(serializers.Serializer):
+    p256dh = serializers.CharField(max_length=200)
+    auth = serializers.CharField(max_length=100)
+
+
+class PushSubscribeSerializer(serializers.Serializer):
+    endpoint = serializers.CharField(max_length=2000)
+    keys = PushKeysSerializer()
+
+
+class PushUnsubscribeSerializer(serializers.Serializer):
+    endpoint = serializers.CharField(max_length=2000)

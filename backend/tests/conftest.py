@@ -118,3 +118,18 @@ def api_b(world):
 @pytest.fixture
 def api_c(world):
     return world.login(world.c)
+
+
+# ---- push (033) ----
+
+
+@pytest.fixture
+def push(monkeypatch, settings):
+    from accounts.push import webpush
+    from tests.push_stub import PushStub
+
+    settings.PUSH_ENABLED = True
+    settings.VAPID_PUBLIC_KEY = "BPublicKeyForTests"
+    stub = PushStub()
+    monkeypatch.setattr(webpush, "_webpush", stub)
+    return stub
