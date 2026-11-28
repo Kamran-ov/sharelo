@@ -297,3 +297,15 @@ at the top of this page.
 
 The migration's reverse is a no-op: a rollback past it keeps the memories until
 `importers/0003` (link columns) and `ledger/0011` (the table) are reversed; nothing else changes.
+
+## Production checks after deploying ticket 031 (expected values)
+
+No migration. These checks compare the new Insights cards with the pages they summarise.
+`$COMPOSE` as at the top of this page. `<home id>` is the main group's id (the number in
+`/g/<id>/` when Home is open).
+
+| Check | Command / where | Expected |
+|---|---|---|
+| Subscriptions = Recurring page by hand | Open **Recurring** in Home and in every linked trip. For each rule that is not paused and has not ended, take amount × 12 (monthly) or × 1 (yearly), then our part of it under the rule's split (a flatmate's or guest's part is not ours; both partners' parts are). Add them up | Equals the **Subscriptions** card's "… / year" on Insights to the cent. "… / month" is that ÷ 12, rounded half-even. A foreign trip's rule is converted at today's rate, so compare that line on its own |
+| Same figure from the server | `sudo $COMPOSE exec backend python manage.py shell -c 'from django.utils import timezone; from ledger.models import Group; from ledger.services import subscriptions; from ledger.services.insights import Scope; rows = subscriptions.subscriptions(Scope(Group.objects.get(pk=<home id>), home=True), timezone.localdate()); [print(r.description, r.frequency, r.cents) for r in rows]; print("total", sum(r.cents for r in rows))'` | One line per active rule, then `total <cents>` = the card's yearly figure × 100. No paused rule is listed |
+| A shop's visits = its list | On Insights, note **Top shops**' first shop and "N visits", then tap it | The Expenses page opens in Home with a "Shop: …" chip and lists exactly N expenses, every one dated inside the period shown on the chip |
