@@ -1,9 +1,12 @@
 import { Link, useOutletContext, useParams, useSearchParams } from "react-router-dom";
 
 import { type GroupDetail } from "../api";
+import BudgetBars from "../components/BudgetBars";
 import { ChartCard, Columns, HBars } from "../components/charts";
 import Icon from "../components/Icon";
 import { compareName, formatMoney, monthColumns, monthSpan, percentOf, periodLabel, periodRange, readPref, PREF_COMPARE, shortDate, type Compare, type Period } from "../lib/insights";
+import { monthParam } from "../lib/budgets";
+import { useBudgetStatus } from "./budgetQueries";
 import { periodQuery, usePeriod, useReport, type ReportRow } from "./Insights";
 
 const HOME = "/home/analytics/";
@@ -61,6 +64,8 @@ export default function InsightsCategory() {
   const subs = useReport(HOME, { ...range, trips, level: "2", category: cat });
   const months = useReport(HOME, { ...span, by: "month", trips, category: cat });
   const top = useReport(HOME, { ...range, by: "top_expenses", trips, category: cat });
+  const budgetStatus = useBudgetStatus(monthParam(range.from), period.kind === "month");
+  const budget = period.kind === "month" ? budgetStatus.data?.rows.filter((r) => String(r.category_id) === cat) : undefined;
 
   const row = level1.data?.rows.find((r) => r.key === cat);
   const total = row?.cents ?? 0;
@@ -84,6 +89,7 @@ export default function InsightsCategory() {
           </p>
         </div>
       )}
+      {level1.data && budget && budget.length > 0 && <BudgetBars title="Budget" rows={budget} showName={false} />}
       {level1.data && total === 0 && <p className="rounded-card border border-line bg-card p-4 text-md">Nothing spent in {periodLabel(period)} yet.</p>}
       {total > 0 && subs.data && (
         <ChartCard title="Sub-categories" table={subs.data.rows}>

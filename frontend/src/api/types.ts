@@ -340,6 +340,84 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/groups/{group_id}/budgets/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Budgets live on a main group; only a profile whose Home this is may read or change them.
+         *
+         *     A guest session is 401 (`require_profile`); any other group answers 404, the same as Home
+         *     analytics for a profile without Home.
+         */
+        get: operations["groups_budgets_list"];
+        put?: never;
+        /**
+         * @description Budgets live on a main group; only a profile whose Home this is may read or change them.
+         *
+         *     A guest session is 401 (`require_profile`); any other group answers 404, the same as Home
+         *     analytics for a profile without Home.
+         */
+        post: operations["groups_budgets_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{group_id}/budgets/{bid}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * @description Budgets live on a main group; only a profile whose Home this is may read or change them.
+         *
+         *     A guest session is 401 (`require_profile`); any other group answers 404, the same as Home
+         *     analytics for a profile without Home.
+         */
+        delete: operations["groups_budgets_destroy"];
+        options?: never;
+        head?: never;
+        /**
+         * @description Budgets live on a main group; only a profile whose Home this is may read or change them.
+         *
+         *     A guest session is 401 (`require_profile`); any other group answers 404, the same as Home
+         *     analytics for a profile without Home.
+         */
+        patch: operations["groups_budgets_partial_update"];
+        trace?: never;
+    };
+    "/api/groups/{group_id}/budgets/status/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Budgets live on a main group; only a profile whose Home this is may read or change them.
+         *
+         *     A guest session is 401 (`require_profile`); any other group answers 404, the same as Home
+         *     analytics for a profile without Home.
+         */
+        get: operations["groups_budgets_status_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/groups/{group_id}/category-defaults/": {
         parameters: {
             query?: never;
@@ -960,6 +1038,38 @@ export interface components {
          * @enum {string}
          */
         BasisEnum: "rule" | "history" | "default";
+        BudgetOut: {
+            id: number;
+            category: number;
+            category_label: string;
+            level: number;
+            /** @description the limit in effect this month */
+            amount_cents: number;
+        };
+        BudgetStatus: {
+            currency: string;
+            month: string;
+            rows: components["schemas"]["BudgetStatusRow"][];
+        };
+        BudgetStatusRow: {
+            budget_id: number;
+            category_id: number;
+            category_label: string;
+            level: number;
+            limit_cents: number;
+            spent_cents: number;
+            remaining_cents: number;
+            over_by_cents: number;
+            /** @description spent / limit in tenths of %, floored */
+            percent_tenths: number;
+            state: components["schemas"]["StateEnum"];
+            projected_cents: number | null;
+            projected_over: boolean;
+        };
+        BudgetWrite: {
+            category: number;
+            amount_cents: number;
+        };
         CategoryDefaultOut: {
             preset: string;
             params: {
@@ -1136,6 +1246,9 @@ export interface components {
             uid: string;
             token: string;
             new_password: string;
+        };
+        PatchedBudgetUpdate: {
+            amount_cents?: number;
         };
         PatchedExpenseWrite: {
             description?: string;
@@ -1366,6 +1479,13 @@ export interface components {
          * @enum {string}
          */
         SplitTypeEnum: "equal" | "personal" | "full_for_other" | "percentage" | "exact" | "shares";
+        /**
+         * @description * `ok` - ok
+         *     * `warning` - warning
+         *     * `over` - over
+         * @enum {string}
+         */
+        StateEnum: "ok" | "warning" | "over";
         /**
          * @description * `joined` - joined
          *     * `guest` - guest
@@ -1888,6 +2008,127 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PendingBankRow"];
+                };
+            };
+        };
+    };
+    groups_budgets_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetOut"][];
+                };
+            };
+        };
+    };
+    groups_budgets_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BudgetWrite"];
+                "application/x-www-form-urlencoded": components["schemas"]["BudgetWrite"];
+                "multipart/form-data": components["schemas"]["BudgetWrite"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetOut"];
+                };
+            };
+        };
+    };
+    groups_budgets_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bid: number;
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    groups_budgets_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bid: number;
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedBudgetUpdate"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedBudgetUpdate"];
+                "multipart/form-data": components["schemas"]["PatchedBudgetUpdate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetOut"];
+                };
+            };
+        };
+    };
+    groups_budgets_status_retrieve: {
+        parameters: {
+            query?: {
+                /** @description YYYY-MM; default this month */
+                month?: string;
+            };
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetStatus"];
                 };
             };
         };

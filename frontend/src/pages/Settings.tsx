@@ -6,6 +6,8 @@ import { api, ApiError, type GroupDetail, type Me, type RecurringStatus } from "
 import { useMe } from "../auth";
 import { Button, Card, ErrorText, INPUT } from "../components/ui";
 import { versionText } from "../lib/version";
+import BudgetSettings from "./BudgetSettings";
+import { useHomeId } from "./budgetQueries";
 import DefaultSplits from "./DefaultSplits";
 import ShopRules from "./ShopRules";
 import { groupKey } from "./GroupShell";
@@ -87,6 +89,7 @@ export default function Settings() {
   const group = useOutletContext<GroupDetail>();
   const { data: me } = useMe();
   const qc = useQueryClient();
+  const homeId = useHomeId();
   const [copied, setCopied] = useState(false);
   const shareUrl = `${window.location.origin}/join/${group.share_token}`;
   const toggle = useMutation({
@@ -129,6 +132,7 @@ export default function Settings() {
         <AddPerson groupId={group.id} />
       </div>
       <DefaultSplits group={group} />
+      {homeId === group.id && <BudgetSettings group={group} />}
       <ShopRules group={group} />
       <p className="px-1 text-sm text-muted" data-testid="recurring-status">
         Recurring expenses are created by the daily job; last run: {lastRun}

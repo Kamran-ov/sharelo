@@ -6,9 +6,8 @@ import re
 from unittest import mock
 
 import pytest
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
 from django.test.utils import CaptureQueriesContext
-from django.db import connection
 from django.utils import timezone
 
 from ledger.errors import LedgerError
@@ -29,6 +28,7 @@ D = datetime.date
 NOV_1 = D(2026, 11, 1)
 DEC_1 = D(2026, 12, 1)
 OCT_1 = D(2026, 10, 1)
+NOV_5 = D(2026, 11, 5)
 AFTER = D(2027, 1, 15)  # a "today" after November: no projection
 
 pytestmark = pytest.mark.django_db
@@ -48,7 +48,7 @@ class Solo:
         self.me = self.home.members.get()
         self.groceries = cat("Food and drink", "Groceries")
 
-    def spend(self, cents: int, day: D = D(2026, 11, 5), category=None) -> Expense:
+    def spend(self, cents: int, day: D = NOV_5, category=None) -> Expense:
         return InsightsWorld.spend(self.home, self.me, cents, category or self.groceries, day)
 
     def status(self, month: D = NOV_1, today: D = AFTER):
