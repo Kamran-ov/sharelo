@@ -1,24 +1,32 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 
 import { api, ApiError, type Me } from "../api";
+import { meKey } from "../auth";
 import GoogleButton from "./GoogleButton";
 import { INPUT } from "./ui";
 
 const input = `${INPUT} mt-1.5 h-[50px]`;
 const primary = "min-h-14 w-full rounded-md bg-primary px-5 font-semibold text-on-primary hover:bg-primary-hover disabled:opacity-50";
 
-/** Sign-in / create-account form shared by the login page and the guest account sheet. */
+export const REGISTRATION_CLOSED_TEXT = "Sign-up is closed. Ask for a group link to join.";
+
+/** Sign-in / create-account form shared by the login page and the guest account sheet.
+ * `canRegister` is the server's `me.can_register`; false = sign-in only. */
 export default function AuthForm({
   googleEnabled,
+  canRegister,
   startCreating = false,
   onSignedIn,
 }: {
   googleEnabled: boolean;
+  canRegister: boolean;
   startCreating?: boolean;
   onSignedIn: (me: Me) => void;
 }) {
-  const [creating, setCreating] = useState(startCreating);
+  const qc = useQueryClient();
+  const [wantsCreating, setCreating] = useState(startCreating);
+  const creating = canRegister && wantsCreating;
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
@@ -26,6 +34,10 @@ export default function AuthForm({
   const signIn = useMutation({
     mutationFn: (req: { path: string; body: unknown }) => api<Me>("POST", req.path, req.body),
     onSuccess: onSignedIn,
+    // The switch may have closed since this page loaded: refresh what the form offers.
+    onError: (err) => {
+      if (err instanceof ApiError && err.code === "registration_closed") void qc.invalidateQueries({ queryKey: meKey });
+    },
   });
 
   const submit = (e: FormEvent) => {
@@ -36,7 +48,12 @@ export default function AuthForm({
         : { path: "/auth/login", body: { email, password } },
     );
   };
-  const error = signIn.error instanceof ApiError ? signIn.error.detail || signIn.error.code : null;
+  const error =
+    signIn.error instanceof ApiError
+      ? signIn.error.code === "registration_closed"
+        ? REGISTRATION_CLOSED_TEXT
+        : signIn.error.detail || signIn.error.code
+      : null;
 
   return (
     <div className="space-y-4">
@@ -73,16 +90,18 @@ export default function AuthForm({
         </button>
       </form>
       <GoogleButton enabled={googleEnabled} onCredential={(id_token) => signIn.mutate({ path: "/auth/google", body: { id_token } })} />
-      <button
-        type="button"
-        className="min-h-11 w-full font-medium text-primary underline"
-        onClick={() => {
-          setCreating(!creating);
-          signIn.reset();
-        }}
-      >
-        {creating ? "I already have an account" : "Create account"}
-      </button>
+      {canRegister && (
+        <button
+          type="button"
+          className="min-h-11 w-full font-medium text-primary underline"
+          onClick={() => {
+            setCreating(!creating);
+            signIn.reset();
+          }}
+        >
+          {creating ? "I already have an account" : "Create account"}
+        </button>
+      )}
     </div>
   );
 }

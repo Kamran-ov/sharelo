@@ -52,7 +52,9 @@ Layout: `backend/` (Django project `sharelo`, apps `ledger`, `accounts`, later `
 - **Natural keys:** Group → `share_token`; Member → (group, display_name); Expense from an
   import → (source, external_id).
 - **Timezone:** expenses carry a `date`, not a datetime; the group's day is the date given.
-  Rates are keyed by that same date. <!-- FILL: confirm Europe/Rome as display TZ for the UI -->
+  Rates are keyed by that same date. The server runs in `Europe/Rome` (`TIME_ZONE`/`TZ`, ticket
+  025): "today" is `timezone.localdate()` everywhere, cron times are Rome time; backup names,
+  `deploy.log` and the Settings version date stay UTC.
 - **Statuses of a ticket:** draft, ready, in-review, blocked, done. Terminal: done.
 
 ## 3. HARD RULES — each names the bug it prevents

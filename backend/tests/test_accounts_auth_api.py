@@ -24,7 +24,7 @@ def login(client, email="ann@example.com", password=PASSWORD, **extra):
 def test_register_logs_in_and_me_shows_display_name():
     c = APIClient()
     r = register(c)
-    assert r.status_code == 200
+    assert r.status_code == 201  # 025: register creates an account
     me = c.get("/api/me").json()
     assert me["authenticated"] is True
     assert me["profile"]["display_name"] == "Ann"
@@ -42,7 +42,7 @@ def test_register_same_email_different_case_refused_as_email_taken():
 
 def test_register_other_email_succeeds_after_a_refusal():
     register(APIClient())
-    assert register(APIClient(), email="bob@example.com").status_code == 200
+    assert register(APIClient(), email="bob@example.com").status_code == 201
     assert User.objects.count() == 2
 
 
@@ -50,7 +50,7 @@ def test_register_weak_password_refused_and_strong_passes():
     r = register(APIClient(), password="12345678")
     assert (r.status_code, r.json()["code"]) == (400, "weak_password")
     assert User.objects.count() == 0
-    assert register(APIClient()).status_code == 200
+    assert register(APIClient()).status_code == 201
 
 
 def test_register_invalid_email_refused():
@@ -101,6 +101,8 @@ def test_me_anonymous_shape():
         "guest_memberships": [],
         "guest_refused": [],
         "google_enabled": False,
+        "registration_open": True,  # settings_test opens it; test_registration.py covers closed
+        "can_register": True,
         "version": {"commit": None, "deployed_at": None},
     }
 
@@ -115,6 +117,8 @@ def test_me_authenticated_shape():
         "guest_memberships",
         "guest_refused",
         "google_enabled",
+        "registration_open",
+        "can_register",
         "version",
     }
     assert set(me["profile"]) == {"id", "display_name", "email", "main_group_id"}

@@ -6,6 +6,7 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand, CommandError
 from django.db import connection, transaction
+from django.utils import timezone
 
 from accounts.models import Profile
 from ledger.models import Category, CategoryDefault, ExchangeRate, Group, Member
@@ -61,7 +62,7 @@ def seed() -> None:
     # ledger_exchangerate survives the wipe, so these are idempotent rather than created.
     ExchangeRate.objects.filter(currency="GBP").delete()
     ExchangeRate.objects.update_or_create(
-        date=datetime.date.today(), currency="USD", defaults={"rate_to_eur": Decimal("1.10")}
+        date=timezone.localdate(), currency="USD", defaults={"rate_to_eur": Decimal("1.10")}
     )
 
 

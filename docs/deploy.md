@@ -93,14 +93,25 @@ Open `https://sharelo.<domain>` on your phone.
 
 ## 6. Create the first account
 
-In the browser: **Create account** with your email and a password. Your Home group is created
-with it. Invite your partner with the group's share link (Settings).
+Sign-up is **closed** by default (`REGISTRATION_OPEN=false`), so create your own account with
+a command (it works while sign-up is closed; it asks for the password twice):
+
+```sh
+cd /opt/sharelo
+sudo docker compose -f compose.prod.yml -f deploy/compose.server.yml exec backend \
+  python manage.py create_account --email you@example.com --name Kamran --superuser
+```
+
+Sign in in the browser; your Home group is created when you make it. Invite your partner with
+the group's share link (Settings): anyone who opens a share link may create an account even
+while sign-up is closed. Opening sign-up for everyone, alerts and every other routine command:
+[`docs/ops.md`](ops.md).
 
 Settings also shows `Version <commit>, deployed <date>` (UTC) at the bottom.
 
 ## 7. Backups off the server (Cloudflare R2)
 
-Every night at **03:30 UTC** the `cron` container writes
+Every night at **03:30 Europe/Rome** the `cron` container writes
 `/var/backups/sharelo/sharelo-YYYY-MM-DD.dump` and keeps the newest 14. A copy on the same
 disk does not survive losing the server, so copy them to R2 (free up to 10 GB):
 
@@ -156,7 +167,14 @@ are logged in `sudo $COMPOSE logs cron`.
   `update.sh` for the new commit, (3) checks `https://<SHARELO_HOST>/api/me` answers within 60 s.
 - If the update or the check fails, it goes back to the previous commit, rebuilds and restarts
   it, and remembers the failed commit so it does not retry it every 10 minutes. The next push to
-  `main` is tried normally. The database is **not** rolled back automatically; see "Restore".
+  `main` is tried normally.
+- If the failed release **applied database migrations**, the database is put back too, before
+  the old commit restarts: the live database is renamed `sharelo_failed_<commit>_<time>` (kept,
+  never deleted automatically) and the backup taken just before the deploy
+  (`/var/backups/sharelo/predeploy.dump`, only if its `predeploy.sha` names this release) is
+  restored into a fresh `sharelo` (`docs/adr/004-rollback-restores-db.md`). Writes made during
+  the failed deploy are only in the renamed database; [`docs/ops.md`](ops.md) "After a rollback
+  that restored the database" says how to look at it and drop it.
 - Only one run at a time (a lock); a manual `update.sh` uses the same lock.
 
 **After every release, check it went out:**
@@ -174,6 +192,10 @@ journalctl -u sharelo-autodeploy -n 100     # full output of the last runs (buil
 | `deployed abc1234→def5678` | Release is live. Settings shows the new version. |
 | `rolled back def5678→abc1234: health check failed (curl exit N)` | The new version did not answer; the old one runs again. |
 | `rolled back …: update failed (exit N)` | Build or migration failed; the old one runs again. |
+| `no migrations applied by def5678` | Rollback without touching the database. |
+| `migrations applied by def5678: ledger.0042_x` | The database is restored before the rollback (next lines). |
+| `restoring predeploy dump before rollback (live db kept as sharelo_failed_…)` / `restored predeploy dump` | The database is back at the pre-deploy backup. |
+| `restore skipped: …` / `restore FAILED: …` then `…; old code runs on the new schema` (exit 2) | **Act now**: the old code runs on the new schema; restore by hand ("Restore"). |
 | `rollback to abc1234 FAILED (exit N) after …; site may be down` | **Act now**, see below. |
 | `backup failed (exit N); deploy of def5678 skipped` | Nothing changed; fix the backup first. |
 | `fetch failed (exit N): …` | GitHub not reachable from the server; retried in 10 minutes. |
@@ -254,4 +276,6 @@ Run these after the first start and after any change to the server:
   database (or of anything else) is reachable from outside the server.
 - The app trusts the `X-Forwarded-Proto` header only because nothing but cloudflared can
   reach it. Never add `ports:` to `deploy/compose.server.yml`.
-- Times on the server (backups, `deploy.log`, the Settings date) are UTC.
+- The containers run in **Europe/Rome** (`TIME_ZONE`, `TZ`): the cron times (backup 03:30, daily
+  job 06:00) and the app's "today" are Rome time. Backup file names, `deploy.log` and the
+  Settings version date stay UTC.

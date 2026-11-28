@@ -9,11 +9,25 @@ x-server-env: &server-env
   # Forced: the tunnel is always https; HTTPS=0 here would boot with insecure cookies.
   HTTPS: "1"
 
+# Every service: Docker's default json-file log grows without bound on the server's disk.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
 services:
+  db:
+    logging: *logging
   backend:
     # !reset needs Compose >= 2.24; it drops the laptop's 8000:8000 from compose.prod.yml.
     ports: !reset []
-    environment: *server-env
+    environment:
+      <<: *server-env
+      # The client address for throttles is CF-Connecting-IP (sharelo/net.py). Safe only because
+      # no service publishes a port: every request comes through cloudflared.
+      TRUST_CF_HEADER: "1"
+    logging: *logging
     env_file:
       # Written by deploy/update.sh: SHARELO_COMMIT, SHARELO_DEPLOYED_AT (Settings "Version").
       - path: .release.env
@@ -23,6 +37,10 @@ services:
       <<: *server-env
       BACKUP_REMOTE: ${BACKUP_REMOTE:-}
       RCLONE_CONFIG: /etc/sharelo/rclone.conf
+      # healthchecks.io ping URLs (docs/ops.md "Alerts"); empty = no ping.
+      HC_BACKUP_URL: ${HC_BACKUP_URL:-}
+      HC_DAILY_URL: ${HC_DAILY_URL:-}
+    logging: *logging
     volumes:
       - /var/backups/sharelo:/var/backups/sharelo
       - /etc/sharelo:/etc/sharelo:ro
@@ -34,3 +52,4 @@ services:
     depends_on:
       - backend
     restart: unless-stopped
+    logging: *logging

@@ -33,12 +33,29 @@ SCRIPTS = sorted(DEPLOY.glob("*.sh"))
 # Every name a script reads from the process env before .env: none may leak in from the runner.
 LEAKY = {"SHARELO_HOST", "AUTODEPLOY", "DEPLOY_BRANCH", "SHARELO_DIR", "SHARELO_LOCK_HELD"}
 LEAKY |= {"BACKUP_REMOTE", "BACKUP_DIR", "BACKUP_KEEP", "STATE_DIR", "LOG_FILE", "E2E"}
+LEAKY |= {"BACKUP_PREDEPLOY", "HC_BACKUP_URL", "HC_DEPLOY_URL", "HC_DAILY_URL", "HC_MAX_TIME"}
+LEAKY |= {"REGISTRATION_OPEN", "TIME_ZONE", "TRUST_CF_HEADER", "GOOGLE_CLIENT_ID"}
 
 STUB = r"""#!/bin/sh
 # Test stub: logs its argv; fails when FAIL_<NAME> (a regex) matches the arguments, at most
 # FAIL_<NAME>_TIMES times (0 = always), with exit STUB_EXIT_<NAME> (default 1).
+# STUB_REPLIES: a file of "regex<TAB>first file<TAB>later file" lines; the first line whose
+# regex matches the arguments prints its first file on the first match, the later file after.
 name=$(basename "$0" | tr a-z- A-Z_)
 echo "$(basename "$0") $*" >>"$STUB_LOG"
+if [ -n "${STUB_REPLIES:-}" ] && [ -f "$STUB_REPLIES" ]; then
+  hit=$(printf '%s\n' "$*" | awk -F'\t' \
+    'NR==FNR {args=$0; next} args ~ $1 {print FNR "\t" $2 "\t" $3; exit}' - "$STUB_REPLIES")
+  if [ -n "$hit" ]; then
+    line=$(printf '%s' "$hit" | cut -f1)
+    first=$(printf '%s' "$hit" | cut -f2)
+    later=$(printf '%s' "$hit" | cut -f3)
+    seen="$STUB_LOG.reply.$line"
+    k=$(( $(cat "$seen" 2>/dev/null || echo 0) + 1 ))
+    echo "$k" >"$seen"
+    if [ "$k" -gt 1 ] && [ -n "$later" ]; then cat "$later"; else cat "$first"; fi
+  fi
+fi
 eval "pat=\${FAIL_${name}:-}"
 [ -n "$pat" ] || exit 0
 printf '%s\n' "$*" | grep -Eq -- "$pat" || exit 0
@@ -372,6 +389,24 @@ class Server:
         )
         return with_stubs(self.bin, base, self.calls)
 
+    def replies(self, **answers: tuple[str, ...]) -> dict[str, str]:
+        """Docker stub answers, keyed: migrations=(before, after), marker=(sha,)."""
+        patterns = {
+            "migrations": r"exec -T db psql .*django_migrations",
+            "marker": r"run --rm --no-deps cron cat /var/backups/sharelo/predeploy\.sha",
+        }
+        lines = []
+        for key, texts in answers.items():
+            files = []
+            for i, text in enumerate(texts):
+                f = self.tmp / f"reply-{key}-{i}.txt"
+                f.write_text(text)
+                files.append(str(f))
+            lines.append("\t".join([patterns[key], *files]))
+        path = self.tmp / "replies.tsv"
+        path.write_text("\n".join(lines) + "\n")
+        return {"STUB_REPLIES": str(path)}
+
     def autodeploy(self, **extra: str) -> subprocess.CompletedProcess:
         return run_script("autodeploy.sh", env=self.env(**extra))
 
@@ -387,7 +422,8 @@ def server(tmp_path):
     return Server(tmp_path)
 
 
-BACKUP_CALL = "exec -T cron /app/deploy/backup.sh"
+# The pre-deploy backup also passes -e BACKUP_PREDEPLOY=<sha> (ticket 025).
+BACKUP_CALL = "cron /app/deploy/backup.sh"
 
 
 def index_of(lines: list[str], needle: str) -> int:
@@ -603,10 +639,13 @@ def test_loop_check_catches_a_loop():
     assert loop_lines("# a comment about a for loop\necho ok\n") == []
 
 
-def compose_config(tmp_path: Path, *files: str, **env: str) -> subprocess.CompletedProcess:
+def compose_config(
+    tmp_path: Path, *files: str, env_text: str = "", **env: str
+) -> subprocess.CompletedProcess:
+    """`env_text` is the .env file Compose interpolates from (empty unless a test needs one)."""
     assert shutil.which("docker"), "docker (CLI with the compose plugin) is required"
     empty_env = tmp_path / "empty.env"
-    empty_env.write_text("")
+    empty_env.write_text(env_text)
     args = [a for f in files for a in ("-f", f)]
     cmd = ["docker", "compose", "--env-file", str(empty_env), *args, "config", "--format", "json"]
     base = {k: v for k, v in os.environ.items() if k not in {"SECRET_KEY", "TUNNEL_TOKEN"}}
@@ -619,8 +658,8 @@ SERVER_FILES = ("compose.prod.yml", "deploy/compose.server.yml")
 SERVER_ENV = {"SECRET_KEY": "x", "SHARELO_HOST": "s.example.test", "TUNNEL_TOKEN": "tok-123"}
 
 
-def server_config(tmp_path: Path) -> dict:
-    result = compose_config(tmp_path, *SERVER_FILES, **SERVER_ENV)
+def server_config(tmp_path: Path, env_text: str = "") -> dict:
+    result = compose_config(tmp_path, *SERVER_FILES, env_text=env_text, **SERVER_ENV)
     assert result.returncode == 0, result.stderr
     return json.loads(result.stdout)["services"]
 
@@ -670,7 +709,8 @@ def test_cron_image_builds_supercronic_per_arch():
         match = re.search(rf"ARG SUPERCRONIC_SHA256_{arch}=([0-9a-f]+)\n", cron_stage)
         assert match and len(match.group(1)) == 64, arch
     assert "postgresql-client-17" in cron_stage
-    assert "COPY deploy/backup.sh deploy/restore.sh /app/deploy/" in cron_stage
+    # backup.sh sources hc.sh (025): both must be in the image, with restore.sh.
+    assert "COPY deploy/backup.sh deploy/restore.sh deploy/hc.sh /app/deploy/" in cron_stage
 
 
 def test_systemd_timer_runs_autodeploy_every_10_minutes():
@@ -688,3 +728,366 @@ def test_server_env_example_names_every_key_compose_requires():
     required = set(re.findall(r"\$\{(\w+):\?", json.dumps(server)))
     assert required <= keys
     assert {"SECRET_KEY", "SHARELO_HOST", "TUNNEL_TOKEN", "BACKUP_REMOTE", "AUTODEPLOY"} <= keys
+
+
+# ---------------------------------------------------------------- 025: rollback restores the db
+
+MIGRATIONS_BEFORE = "ledger.0001_initial\nledger.0002_x\n"
+MIGRATIONS_AFTER = "ledger.0001_initial\nledger.0002_x\nledger.0003_new\n"
+RESTORE_CALL = "run --rm --no-deps cron /app/deploy/restore.sh /var/backups/sharelo/predeploy.dump"
+
+
+def migrated_release(server, marker: str | None = None, **extra: str):
+    """A release whose health check fails after it applied one migration."""
+    old = server.head()
+    new = server.push("migrating release")
+    answers = {"migrations": (MIGRATIONS_BEFORE, MIGRATIONS_AFTER)}
+    answers["marker"] = (new if marker is None else marker,)
+    result = server.autodeploy(FAIL_CURL=".", **server.replies(**answers), **extra)
+    return old, new, result
+
+
+def test_rollback_restores_predeploy_dump_when_release_applied_migrations(server):
+    old, new, result = migrated_release(server)
+
+    assert result.returncode == 1, result.stdout + result.stderr
+    trace = server.calls_list()
+    steps = [
+        "stop backend cron",
+        f'ALTER DATABASE "sharelo" RENAME TO "sharelo_failed_{new[:7]}_',
+        'CREATE DATABASE "sharelo" OWNER "sharelo"',
+        RESTORE_CALL,
+    ]
+    positions = [index_of(trace, step) for step in steps]
+    assert positions == sorted(positions)
+    builds = [i for i, c in enumerate(trace) if c.endswith(" build")]
+    assert len(builds) == 2 and positions[-1] < builds[1]  # restore before the old commit restarts
+    assert server.head() == old
+    log = server.log()
+    assert f"migrations applied by {new[:7]}: ledger.0003_new" in log
+    assert "restored predeploy dump" in log
+    assert f"rolled back {new[:7]}→{old[:7]}: health check failed (curl exit 22)" in log
+
+
+def test_rollback_refuses_a_predeploy_dump_from_an_earlier_deploy(server):
+    earlier = server.head()  # the backup left the previous deploy's predeploy.dump in place
+    old, new, result = migrated_release(server, marker=earlier)
+
+    assert result.returncode == 2
+    trace = server.calls_list()
+    assert not any("stop backend cron" in c for c in trace)
+    assert not any("ALTER DATABASE" in c for c in trace)
+    assert not any("restore.sh" in c for c in trace)
+    assert server.head() == old  # the code rollback still happened
+    assert (
+        f"restore skipped: predeploy dump not from this deploy (marker {earlier})" in server.log()
+    )
+    assert "old code runs on the new schema" in server.log()
+
+
+def test_rollback_refuses_when_predeploy_marker_missing(server):
+    # The cron image of the failed release cannot even run `cat`: same as no marker.
+    old, _, result = migrated_release(server, FAIL_DOCKER="predeploy.sha")
+
+    assert result.returncode == 2
+    assert not any("restore.sh" in c for c in server.calls_list())
+    assert "predeploy dump not from this deploy (marker missing)" in server.log()
+    assert server.head() == old
+
+
+def test_rollback_does_not_restore_when_no_migrations_were_applied(server):
+    old = server.head()
+    new = server.push("broken release")
+    replies = server.replies(migrations=(MIGRATIONS_BEFORE, MIGRATIONS_BEFORE), marker=("x",))
+
+    result = server.autodeploy(FAIL_CURL=".", **replies)
+
+    assert result.returncode == 1
+    trace = server.calls_list()
+    assert not any("stop backend cron" in c or "ALTER DATABASE" in c for c in trace)
+    assert not any("restore.sh" in c or "predeploy.sha" in c for c in trace)
+    assert f"no migrations applied by {new[:7]}" in server.log()
+    assert server.head() == old
+
+
+def test_rollback_restores_when_migration_state_is_unknown(server):
+    _, new, result = migrated_release(server, FAIL_DOCKER="django_migrations")
+
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert any(RESTORE_CALL in c for c in server.calls_list())
+    assert f"migration state unknown after {new[:7]} failed" in server.log()
+
+
+def test_rollback_puts_db_back_when_restore_fails(server):
+    old, new, result = migrated_release(server, FAIL_DOCKER="restore.sh")
+
+    assert result.returncode == 2
+    trace = server.calls_list()
+    put_back = index_of(trace, 'RENAME TO "sharelo"')
+    assert index_of(trace, 'DROP DATABASE "sharelo"') < put_back
+    assert f'ALTER DATABASE "sharelo_failed_{new[:7]}_' in trace[put_back]
+    assert put_back < [i for i, c in enumerate(trace) if c.endswith(" build")][1]
+    assert server.head() == old
+    assert "restore FAILED: restore.sh failed; live database put back" in server.log()
+
+
+def test_rollback_skips_restore_when_predeploy_dump_unreadable(server):
+    old, _, result = migrated_release(server, FAIL_DOCKER="pg_restore --list")
+
+    assert result.returncode == 2
+    assert not any("stop backend cron" in c or "ALTER DATABASE" in c for c in server.calls_list())
+    assert "restore skipped: predeploy dump is not a readable archive" in server.log()
+    assert server.head() == old
+
+
+def test_autodeploy_takes_a_predeploy_backup(server):
+    new = server.push("second release")
+    assert server.autodeploy().returncode == 0
+    backup_call = next(c for c in server.calls_list() if BACKUP_CALL in c)
+    assert f"exec -T -e BACKUP_PREDEPLOY={new} cron /app/deploy/backup.sh" in backup_call
+
+
+def test_rollback_db_names_match_compose(tmp_path):
+    lib = (DEPLOY / "lib.sh").read_text()
+    db_env = server_config(tmp_path)["db"]["environment"]
+    assert re.search(rf"^DB_USER={db_env['POSTGRES_USER']}$", lib, re.M)
+    assert re.search(rf"^DB_NAME={db_env['POSTGRES_DB']}$", lib, re.M)
+    assert re.search(r"^CONTAINER_BACKUP_DIR=/var/backups/sharelo$", lib, re.M)
+
+
+# ---------------------------------------------------------------- 025: pre-deploy dump
+
+
+@pytest.mark.django_db
+def test_backup_predeploy_writes_predeploy_dump(tmp_path):
+    result = backup(tmp_path, BACKUP_PREDEPLOY="abc123full")
+    assert result.returncode == 0, result.stderr
+    folder = tmp_path / "backups"
+    assert (folder / "predeploy.sha").read_text() == "abc123full\n"
+    listing = subprocess.run(
+        ["pg_restore", "--list", str(folder / "predeploy.dump")], capture_output=True, timeout=60
+    )
+    assert listing.returncode == 0
+    assert dumps(tmp_path) == sorted([f"sharelo-{today()}.dump", "predeploy.dump", "predeploy.sha"])
+
+
+@pytest.mark.django_db
+def test_nightly_backup_leaves_predeploy_dump_alone(tmp_path):
+    names = old_dumps(tmp_path, 16)
+    folder = tmp_path / "backups"
+    (folder / "predeploy.dump").write_bytes(b"from the last deploy")
+    (folder / "predeploy.sha").write_text("oldsha\n")
+
+    assert backup(tmp_path).returncode == 0
+
+    assert (folder / "predeploy.dump").read_bytes() == b"from the last deploy"
+    assert (folder / "predeploy.sha").read_text() == "oldsha\n"
+    # Retention counts only dated dumps: predeploy.* are neither counted nor removed.
+    expected = [*names[-13:], f"sharelo-{today()}.dump", "notes.txt"]
+    assert dumps(tmp_path) == sorted([*expected, "predeploy.dump", "predeploy.sha"])
+
+
+def test_predeploy_backup_removes_old_dump_when_pg_dump_fails(tmp_path):
+    folder = tmp_path / "backups"
+    folder.mkdir()
+    (folder / "predeploy.dump").write_bytes(b"from the last deploy")
+    (folder / "predeploy.sha").write_text("oldsha\n")
+    log = tmp_path / "calls.log"
+    env = with_stubs(stub_bin(tmp_path, "pg_dump"), clean_env(FAIL_PG_DUMP="."), log)
+    env |= {"DATABASE_URL": "postgres://x@localhost/x", "BACKUP_DIR": str(folder)}
+
+    result = run_script("backup.sh", env={**env, "BACKUP_PREDEPLOY": "newsha"})
+
+    assert result.returncode != 0
+    assert dumps(tmp_path) == []
+
+
+# ---------------------------------------------------------------- 025: healthchecks pings
+
+
+@pytest.fixture
+def hc():
+    from tests.hc_stub import PingServer
+
+    server = PingServer()
+    yield server
+    server.close()
+
+
+@pytest.mark.django_db
+def test_backup_pings_start_and_success(tmp_path, hc):
+    result = backup(tmp_path, HC_BACKUP_URL=f"{hc.url}/b")
+    assert result.returncode == 0, result.stderr
+    assert hc.paths() == ["/b/start", "/b"]
+    assert f"sharelo-{today()}.dump" in hc.body("/b")
+
+
+def test_backup_pings_fail_with_reason(tmp_path, hc):
+    log = tmp_path / "calls.log"
+    env = with_stubs(stub_bin(tmp_path, "pg_dump"), clean_env(FAIL_PG_DUMP="."), log)
+    env |= {
+        "DATABASE_URL": "postgres://x@localhost/x",
+        "BACKUP_DIR": str(tmp_path / "backups"),
+        "HC_BACKUP_URL": f"{hc.url}/b",
+    }
+    result = run_script("backup.sh", env=env)
+    assert result.returncode == 1
+    assert hc.paths() == ["/b/start", "/b/fail"]
+    assert "pg_dump failed" in hc.body("/b/fail")
+
+
+def test_backup_pings_fail_when_database_url_missing(tmp_path, hc):
+    env = clean_env(DATABASE_URL="", BACKUP_DIR=str(tmp_path / "b"), HC_BACKUP_URL=f"{hc.url}/b")
+    result = run_script("backup.sh", env=env)
+    assert result.returncode == 2  # the script's own exit code survives the ping trap
+    assert hc.body("/b/fail") == "DATABASE_URL is missing or empty"
+
+
+@pytest.mark.django_db
+def test_backup_succeeds_when_ping_url_unreachable(tmp_path):
+    from tests.hc_stub import closed_port_url
+
+    result = backup(tmp_path, HC_BACKUP_URL=closed_port_url())
+    assert result.returncode == 0, result.stderr
+    assert dumps(tmp_path) == [f"sharelo-{today()}.dump"]
+    assert "hc ping failed" in result.stderr
+
+
+@pytest.mark.django_db
+def test_backup_ping_that_hangs_is_bounded(tmp_path):
+    from tests.hc_stub import SilentServer
+
+    silent = SilentServer()
+    try:
+        result = backup(tmp_path, HC_BACKUP_URL=silent.url, HC_MAX_TIME="1")
+    finally:
+        silent.close()
+    assert result.returncode == 0, result.stderr
+    assert dumps(tmp_path) == [f"sharelo-{today()}.dump"]
+
+
+@pytest.mark.django_db
+def test_backup_does_not_ping_when_url_empty(tmp_path):
+    log = tmp_path / "calls.log"
+    env = with_stubs(stub_bin(tmp_path, "curl"), clean_env(), log)
+    result = backup(tmp_path, PATH=env["PATH"], STUB_LOG=str(log), HC_BACKUP_URL="")
+    assert result.returncode == 0, result.stderr
+    assert calls(log) == []
+
+
+HC = "https://hc.example.test/d"
+
+
+def pings(server) -> list[str]:
+    return [c for c in server.calls_list() if c.startswith("curl") and HC in c]
+
+
+def test_autodeploy_pings_start_and_success_when_it_deploys(server):
+    server.write_env(AUTODEPLOY="1", HC_DEPLOY_URL=HC)
+    old = server.head()
+    new = server.push("second release")
+
+    assert server.autodeploy().returncode == 0
+
+    sent = pings(server)
+    assert [c.rsplit(" ", 1)[1] for c in sent] == [f"{HC}/start", HC]
+    assert f"deployed {old[:7]}→{new[:7]}" in sent[1]
+
+
+def test_autodeploy_pings_fail_on_rollback(server):
+    server.write_env(AUTODEPLOY="1", HC_DEPLOY_URL=HC)
+    server.push("broken release")
+
+    assert server.autodeploy(FAIL_CURL="api/me").returncode == 1
+
+    sent = pings(server)
+    assert sent[-1].endswith(f"{HC}/fail")
+    assert "rolled back" in sent[-1] and "health check failed" in sent[-1]
+
+
+def test_autodeploy_pings_fail_when_backup_fails(server):
+    server.write_env(AUTODEPLOY="1", HC_DEPLOY_URL=HC)
+    server.push("second release")
+    assert server.autodeploy(FAIL_DOCKER="backup.sh").returncode == 1
+    assert pings(server)[-1].endswith(f"{HC}/fail") and "backup failed" in pings(server)[-1]
+
+
+def test_autodeploy_does_not_ping_when_nothing_to_deploy(server):
+    server.write_env(AUTODEPLOY="1", HC_DEPLOY_URL=HC)
+    assert server.autodeploy().returncode == 0
+    assert pings(server) == []
+
+
+def test_autodeploy_deploy_succeeds_when_ping_fails(server):
+    server.write_env(AUTODEPLOY="1", HC_DEPLOY_URL=HC)
+    old = server.head()
+    new = server.push("second release")
+
+    result = server.autodeploy(FAIL_CURL="hc.example.test")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert f"deployed {old[:7]}→{new[:7]}" in server.log()
+    assert server.head() == new
+
+
+# ---------------------------------------------------------------- 025: server compose
+
+
+def test_server_compose_limits_every_service_log(tmp_path):
+    services = server_config(tmp_path)
+    for name, service in services.items():
+        logging = service.get("logging") or {}
+        assert logging.get("driver") == "json-file", name
+        assert logging.get("options") == {"max-size": "10m", "max-file": "3"}, name
+
+
+def test_laptop_compose_logging_unchanged(tmp_path):
+    result = compose_config(tmp_path, "compose.prod.yml", SECRET_KEY="x")
+    assert result.returncode == 0, result.stderr
+    services = json.loads(result.stdout)["services"]
+    assert {n: s["logging"] for n, s in services.items() if s.get("logging")} == {}
+
+
+def test_server_compose_sets_rome_time_zone(tmp_path):
+    services = server_config(tmp_path)
+    for name in ("backend", "cron"):
+        env = services[name]["environment"]
+        assert (env["TZ"], env["TIME_ZONE"]) == ("Europe/Rome", "Europe/Rome"), name
+
+
+def test_server_compose_passes_ping_urls_to_cron(tmp_path):
+    env_text = "HC_BACKUP_URL=https://hc-ping.com/b\nHC_DAILY_URL=https://hc-ping.com/d\n"
+    cron = server_config(tmp_path, env_text)["cron"]["environment"]
+    assert cron["HC_BACKUP_URL"] == "https://hc-ping.com/b"
+    assert cron["HC_DAILY_URL"] == "https://hc-ping.com/d"
+
+
+def test_server_compose_trusts_cf_header(tmp_path):
+    assert server_config(tmp_path)["backend"]["environment"]["TRUST_CF_HEADER"] == "1"
+
+
+def test_laptop_compose_does_not_trust_cf_header(tmp_path):
+    result = compose_config(tmp_path, "compose.prod.yml", SECRET_KEY="x")
+    assert result.returncode == 0, result.stderr
+    assert "TRUST_CF_HEADER" not in json.loads(result.stdout)["services"]["backend"]["environment"]
+
+
+def test_server_compose_passes_registration_open(tmp_path):
+    backend = server_config(tmp_path, "REGISTRATION_OPEN=true\n")["backend"]["environment"]
+    assert backend["REGISTRATION_OPEN"] == "true"
+
+
+def test_server_compose_registration_closed_when_unset(tmp_path):
+    assert server_config(tmp_path)["backend"]["environment"]["REGISTRATION_OPEN"] == "false"
+
+
+def test_server_compose_passes_google_client_id(tmp_path):
+    env_text = "GOOGLE_CLIENT_ID=abc.apps.googleusercontent.com\n"
+    backend = server_config(tmp_path, env_text)["backend"]["environment"]
+    assert backend["GOOGLE_CLIENT_ID"] == "abc.apps.googleusercontent.com"
+
+
+def test_app_image_installs_tzdata():
+    app_stage = (ROOT / "Dockerfile").read_text().split("FROM python:3.12-slim AS app", 1)[1]
+    app_stage = app_stage.split("FROM app AS cron", 1)[0]
+    assert re.search(r"apt-get install -y --no-install-recommends tzdata", app_stage)

@@ -33,3 +33,10 @@ afterwards; never start either by hand. Since 015 a third entry, Django on 8002 
 `BACKEND_ENV` in `playwright.config.ts` sets `SHARELO_COMMIT=e2e1234` and
 `SHARELO_DEPLOYED_AT=2026-11-28T03:30:00Z`, standing in for the server's `.release.env`;
 `version.spec.ts` asserts the Settings line "Version e2e1234, deployed 28 Nov 2026".
+
+## Registration switch (ticket 025)
+
+`BACKEND_ENV` sets `REGISTRATION_OPEN=true`: the specs create accounts through the UI. The
+closed switch is covered by the API tests (`backend/tests/test_registration.py`) and, in the
+browser, by `registration.spec.ts`, which rewrites `/api/me` to `can_register: false` with
+`page.route` and checks "Create account" is gone.

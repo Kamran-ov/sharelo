@@ -7,7 +7,15 @@ import AuthForm from "../components/AuthForm";
 import Sheet from "../components/Sheet";
 
 /** Guest → account without leaving the group; the server attaches the claimed member. */
-export default function AccountSheet({ googleEnabled, onClose }: { googleEnabled: boolean; onClose: () => void }) {
+export default function AccountSheet({
+  googleEnabled,
+  canRegister,
+  onClose,
+}: {
+  googleEnabled: boolean;
+  canRegister: boolean;
+  onClose: () => void;
+}) {
   const qc = useQueryClient();
   const [refused, setRefused] = useState<Me["guest_refused"]>([]);
   const signedIn = async (me: Me) => {
@@ -26,7 +34,7 @@ export default function AccountSheet({ googleEnabled, onClose }: { googleEnabled
           </button>
         </div>
       ) : (
-        <AuthForm googleEnabled={googleEnabled} startCreating onSignedIn={signedIn} />
+        <AuthForm googleEnabled={googleEnabled} canRegister={canRegister} startCreating onSignedIn={signedIn} />
       )}
     </Sheet>
   );

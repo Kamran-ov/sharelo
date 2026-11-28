@@ -4,10 +4,11 @@ All routes are under `/api/`, session-cookie authenticated. Errors are always `{
 
 | Route | Body | Result |
 |---|---|---|
-| `GET /api/me` | — | `{authenticated, profile: {id, display_name, email, main_group_id} \| null, guest_memberships: [member_id], guest_refused: [{member_id, group_id, code}], google_enabled, version: {commit, deployed_at}}`; sets the `csrftoken` cookie; `version` comes from `.release.env` written by `deploy/update.sh` (`null`s on a laptop: "development build"); the auto-deploy health check calls this URL; `guest_refused` is `[]` except on a sign-in response |
-| `POST /api/auth/register` | `{email, password, display_name}` | logs in, returns the `/api/me` body; the session's guest members are attached to the profile (same member id and history; see Guests) |
+| `GET /api/me` | — | `{authenticated, profile: {id, display_name, email, main_group_id} \| null, guest_memberships: [member_id], guest_refused: [{member_id, group_id, code}], google_enabled, registration_open, can_register, version: {commit, deployed_at}}`; `registration_open` is the `REGISTRATION_OPEN` switch, `can_register` whether this session may create an account (switch open, or the session opened a share link of an existing group, or holds a guest member; `accounts/services/access.py:can_register`) — the UI shows "Create account" only when it is true; sets the `csrftoken` cookie; `version` comes from `.release.env` written by `deploy/update.sh` (`null`s on a laptop: "development build"); the auto-deploy health check calls this URL; `guest_refused` is `[]` except on a sign-in response |
+| `POST /api/auth/register` | `{email, password, display_name}` | **201**, logs in, returns the `/api/me` body; 403 `registration_closed` when `can_register` is false (checked before the body, so a closed site never says `email_taken`); the session's guest members are attached to the profile (same member id and history; see Guests) |
 | `POST /api/auth/login` | `{email, password}` | same |
-| `POST /api/auth/google` | `{id_token}` | same; 503 `google_disabled` when `GOOGLE_CLIENT_ID` is unset |
+| `POST /api/auth/google` | `{id_token}` | same (200); 503 `google_disabled` when `GOOGLE_CLIENT_ID` is unset; 403 `registration_closed` only when it would create a new account and `can_register` is false (an existing profile or email account always signs in) |
+| Throttle | — | `auth` scope, 10/min per client address: `CF-Connecting-IP` when `TRUST_CF_HEADER=1` (server, behind the tunnel), else `REMOTE_ADDR` (`sharelo/net.py:client_ip`) |
 | `POST /api/auth/logout` | — | releases every guest member the session holds (their names become claimable from the link again), then clears the session |
 
 ## Error codes
@@ -73,7 +74,7 @@ need the CSRF token (see above), guests included.
 | `groups/{id}/` | GET | members (with `profile_id`, `is_guest`, `status`: `joined` \| `guest` \| `unclaimed`), `my_member_id`, `is_main`, `link_active`, `share_token` |
 | `groups/{id}/members/` | POST | `{display_name}` → 201 member row (`status: unclaimed`); any member, guests included; `name_taken`, `invalid_display_name` |
 | `groups/{id}/link` | POST | `{active}`; profiles only (guest → 401) |
-| `join/{token}/` | GET, POST | GET is public and sets the CSRF cookie, returns `group_name, currency, member_names, unclaimed_members: [{id, display_name}]`; POST `{display_name}` ("I'm new"); a guest who joins again gets the same member |
+| `join/{token}/` | GET, POST | GET is public, sets the CSRF cookie and records the group in the session as an invite to register (`invite_group_ids`, last 20), returns `group_name, currency, member_names, unclaimed_members: [{id, display_name}]`; POST `{display_name}` ("I'm new"); a guest who joins again gets the same member |
 | `join/{token}/claim` | POST | `{member_id}` → `{group_id, member_id}`; takes an unclaimed member: with a profile the member gets it (and the 006 link rule), otherwise the session holds it as a guest. 400 `member_already_claimed`, `profile_already_in_group`, `already_in_group` (the session already holds a member of this group); 404 unknown token or member of another group |
 | `categories/` | GET | two-level tree |
 | `groups/{id}/category-defaults/` | GET, PUT | PUT replaces the whole set: `{"<category id>": {preset, params}}`; `half` is stored and returned as `equal` |

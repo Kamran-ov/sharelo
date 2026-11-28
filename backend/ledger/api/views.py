@@ -3,6 +3,7 @@ from typing import Any
 
 from django.db import transaction
 from django.db.models import Prefetch, Q
+from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import ensure_csrf_cookie
 from drf_spectacular.types import OpenApiTypes
@@ -12,7 +13,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from accounts.api.csrf import CsrfProtectedAPIView
-from accounts.services.access import GUEST_KEY, add_guest_member, member_for
+from accounts.services.access import GUEST_KEY, add_guest_member, member_for, remember_invite
 from ledger.api import serializers as sz
 from ledger.api.access import GroupScopedView, profile_of, require_profile
 from ledger.api.presets import to_service_preset
@@ -46,7 +47,7 @@ _ORIGINAL_KEYS = ("original_amount_cents", "original_currency", "rate_used")
 
 
 def today() -> datetime.date:
-    return datetime.date.today()
+    return timezone.localdate()
 
 
 def _group_detail(request, group: Group, me: Member | None) -> dict:
@@ -151,6 +152,8 @@ class JoinView(CsrfProtectedAPIView):
     @extend_schema(responses=sz.JoinPreviewSerializer)
     def get(self, request, token):
         group = _group_by_token(token)
+        # Opening a share link is the invite that lets this session create an account.
+        remember_invite(request, group)
         members = list(group.members.order_by("id"))
         return Response(
             {

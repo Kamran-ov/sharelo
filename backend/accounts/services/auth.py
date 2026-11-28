@@ -57,7 +57,8 @@ def authenticate_email(email: str, password: str):
     return user
 
 
-def login_with_google(claims: dict) -> Profile:
+def login_with_google(claims: dict, allow_create: bool) -> Profile:
+    """Existing accounts always sign in; only creating a new one needs `allow_create`."""
     if not claims.get("email_verified"):
         raise LedgerError("google_invalid", "email not verified")
     sub = claims["sub"]
@@ -77,6 +78,8 @@ def login_with_google(claims: dict) -> Profile:
         profile.google_sub = sub
         profile.save(update_fields=["google_sub"])
         return profile
+    if not allow_create:
+        raise LedgerError("registration_closed", "Sign-up is closed. Ask for a group link to join.")
     with transaction.atomic():
         user = User(username=email, email=email)
         user.set_unusable_password()

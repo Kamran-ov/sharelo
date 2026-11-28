@@ -1,4 +1,5 @@
-# supercronic crontab; the container clock is UTC, so 06:00 UTC (08:00 Rome).
+# supercronic crontab; the container's TZ is Europe/Rome (compose.prod.yml), so times are Rome
+# time and neither falls in the 02:00-03:00 DST change.
 0 6 * * * python manage.py run_daily
-# Nightly database backup, 03:30 UTC (docs/deploy.md "Backups"); /var/backups/sharelo is a host dir.
+# Nightly database backup, 03:30 Rome (docs/deploy.md "Backups"); /var/backups/sharelo is a host dir.
 30 3 * * * /app/deploy/backup.sh
