@@ -1,7 +1,7 @@
 ---
 id: 025
 title: Go-live hardening — sign-up switch, real client IP, safe rollback, alerts, ops docs
-status: ready
+status: in-review
 risk: risky
 depends_on: [024]
 pr:
