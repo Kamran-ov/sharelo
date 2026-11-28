@@ -4,7 +4,7 @@ title: Insights cards — subscriptions per year and top shops
 status: in-review
 risk: normal
 depends_on: [027, 030]
-pr:
+pr: 43
 ---
 
 ## Goal
