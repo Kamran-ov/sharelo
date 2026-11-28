@@ -149,3 +149,20 @@ share link or open registration.
 The containers run in `Europe/Rome` (`TIME_ZONE` in `.env`, default `Europe/Rome`): the daily job
 runs at 06:00 and the backup at 03:30 Rome time, and "today" for recurring expenses is the Rome
 date. Check with `sudo $COMPOSE exec backend date` (shows `CET` or `CEST`).
+
+## Production checks after deploying ticket 025 (expected values)
+
+Run these once after the release that brings sign-up control, alerts and the Rome time zone.
+`$SHARELO_HOST` is your hostname; `$COMPOSE` as at the top of this page.
+
+| Check | Command | Expected |
+|---|---|---|
+| Sign-up closed for strangers | `curl -s https://$SHARELO_HOST/api/me` (fresh, no cookies) | `"registration_open": false, "can_register": false` |
+| Register refused without a link | In a private browser window, open the sign-in page | No **Create account**; a forced `POST /api/auth/register` answers `403` with `"code": "registration_closed"` |
+| Register allowed with a link | Same private window: open a group's share link, then the sign-in page | **Create account** is shown; creating the account answers `201` |
+| Rate limit per visitor | Phone on mobile data: 11 wrong passwords in a minute; then home Wi-Fi (another IP): the right password | 11th attempt `429` ("throttled") on the phone; home Wi-Fi signs in at once |
+| Time zone | `sudo $COMPOSE exec backend date` and `sudo $COMPOSE exec cron date` | Both print `CET` (winter) or `CEST` (summer) |
+| Log limits | `sudo docker inspect --format '{{json .HostConfig.LogConfig}}' $(sudo $COMPOSE ps -q)` | 4 lines, each `{"Type":"json-file","Config":{"max-file":"3","max-size":"10m"}}` |
+| Alerts | healthchecks.io after the first night | `sharelo backup`: 2 events (start + success) at ~03:30 Rome; `sharelo daily job`: 2 events at ~06:00 Rome; `sharelo deploy`: events only after a merge to `main` |
+| Pre-deploy dump | After the next deploy: `ls -l /var/backups/sharelo/predeploy.*` and `cat /var/backups/sharelo/predeploy.sha` | `predeploy.dump` and `predeploy.sha` with today's date; the sha is the deployed commit (`git -C /opt/sharelo rev-parse HEAD`) |
+| No leftover rollback databases | `sudo $COMPOSE exec db psql -U sharelo -l` | No `sharelo_failed_*` row, unless `deploy.log` reports a rollback that restored the database |
