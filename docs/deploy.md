@@ -232,6 +232,22 @@ a backup. It never overwrites data. A backup only in R2: first
 
 Sessions are per hostname, so everyone signs in again once.
 
+## 11. Production checks (expected numbers)
+
+Run these after the first start and after any change to the server:
+
+| Check | Expected |
+|---|---|
+| `sudo $COMPOSE ps` | 4 services running: `db`, `backend`, `cron`, `cloudflared`; the PORTS column is empty for all |
+| `sudo ss -tlnp` | only `:22` listens on public addresses |
+| `curl -sI https://sharelo.<domain>/api/me` (from your laptop) | `HTTP/2 200` |
+| `curl -sI http://sharelo.<domain>/api/me` | `301` to the `https://` address |
+| `sudo $COMPOSE exec cron /app/deploy/backup.sh` | one file `/var/backups/sharelo/sharelo-<today>.dump`, larger than 10 KB |
+| `sudo $COMPOSE exec cron rclone ls r2:sharelo-backups` | the same file name with the same size |
+| `ls /var/backups/sharelo/sharelo-*.dump \| wc -l` after 15 nights | `14` |
+| After a merge to `main`, within 10 minutes | one `deployed <old>→<new>` line in `deploy.log`; Settings shows `Version <new short commit>` |
+| Restore drill into `sharelo_check` (section 9) | prints the same expense count as the live database |
+
 ## Notes
 
 - The database password inside compose is the fixed internal `sharelo`. No port of the
