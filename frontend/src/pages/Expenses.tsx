@@ -1,18 +1,20 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useOutletContext, useSearchParams } from "react-router-dom";
 
-import { api, ApiError, type Balances, type CategoryDefaults, type CategoryNode, type ExpensePage, type ExpenseRow, type GroupDetail, type ReviewList } from "../api";
+import { api, ApiError, type Balances, type CategoryDefaults, type CategoryNode, type ExpensePage, type ExpenseRow, type GroupDetail, type HomeExpenseRow, type ReviewList } from "../api";
+import { useMe } from "../auth";
 import Icon, { categoryIcon } from "../components/Icon";
 import Toast from "../components/Toast";
 import { Amount, Button, Card, Fab, List, ListRow, type Tone } from "../components/ui";
 import { topCardParts } from "../lib/balances";
-import { monthKey, monthLabel } from "../lib/dates";
-import { shortDate } from "../lib/insights";
+import { localToday, monthKey, monthLabel } from "../lib/dates";
+import { apiParams, chips, fromSearch, hasFilters, resultLine, toSearch, withoutChip, type Filters } from "../lib/expenseFilters";
 import type { FormValues } from "../lib/expenseBody";
 import { formatCents, parseAmount } from "../lib/money";
 import { shareFor } from "../lib/presets";
 import ExpenseSheet, { type SheetSubmit } from "./ExpenseSheet";
+import FilterSheet from "./FilterSheet";
 
 interface Pending {
   tempId: number;
@@ -23,6 +25,9 @@ interface Pending {
   currency: string;
   preview: number | null;
 }
+
+/** A group-list row, or a Home-list row (032) that also names its group and Home amount. */
+type AnyRow = ExpenseRow & Partial<Pick<HomeExpenseRow, "group_id" | "group_name" | "home_amount_cents">>;
 
 type SheetState = { kind: "add"; draft?: FormValues; error?: string | null } | { kind: "edit"; row: ExpenseRow } | null;
 
@@ -95,19 +100,29 @@ export default function Expenses() {
   const [editError, setEditError] = useState<string | null>(null);
   const counter = useRef(0);
   const base = `/groups/${group.id}`;
-  // Top shops (031) open this list as ?merchant=<key>&shop=<label>&from=&to=; 032 replaces it.
+  // 032: the URL is the filter state (search field, Filters sheet, chips, Insights links).
   const [search, setSearch] = useSearchParams();
-  const merchant = search.get("merchant");
-  const filter = new URLSearchParams();
-  if (merchant) {
-    filter.set("merchant", merchant);
-    for (const k of ["from", "to"]) if (search.get(k)) filter.set(k, search.get(k) as string);
-  }
-  const filterQuery = filter.toString();
+  const me = useMe();
+  const canIncludeTrips = me.data?.profile?.main_group_id === group.id;
+  const filters = fromSearch(search);
+  const home = !!filters.home && canIncludeTrips;
+  const filtered = hasFilters(filters);
+  const filterQuery = apiParams(home ? { ...filters, payer: undefined } : filters).toString();
+  const listUrl = home ? "/home/expenses/" : `${base}/expenses/`;
+  const [filterSheet, setFilterSheet] = useState(false);
+  const setFilters = useCallback((f: Filters) => setSearch(toSearch(f), { replace: true }), [setSearch]);
+  const [text, setText] = useState(filters.q ?? "");
+  const urlQ = filters.q ?? "";
+  useEffect(() => setText(urlQ), [urlQ]);
+  useEffect(() => {
+    if (text.trim() === urlQ) return;
+    const timer = setTimeout(() => setFilters({ ...fromSearch(search), q: text.trim() || undefined }), 300);
+    return () => clearTimeout(timer);
+  }, [text, urlQ, search, setFilters]);
 
   const list = useInfiniteQuery({
-    queryKey: ["expenses", group.id, filterQuery],
-    queryFn: ({ pageParam }) => api<ExpensePage>("GET", `${base}/expenses/?${filterQuery ? `${filterQuery}&` : ""}page=${pageParam}`),
+    queryKey: ["expenses", group.id, home, filterQuery],
+    queryFn: ({ pageParam }) => api<Omit<ExpensePage, "results"> & { results: AnyRow[] }>("GET", `${listUrl}?${filterQuery ? `${filterQuery}&` : ""}page=${pageParam}`),
     initialPageParam: 1,
     getNextPageParam: (last, all) => (all.reduce((n, p) => n + p.results.length, 0) < last.count ? all.length + 1 : undefined),
   });
@@ -133,6 +148,12 @@ export default function Expenses() {
   const rows = useMemo(() => pages.flatMap((p) => p.results), [pages]);
   const firstPage = pages[0]?.results;
   const totals = useMemo(() => Object.assign({}, ...pages.map((p) => p.month_totals)) as Record<string, number>, [pages]);
+  const summary = pages[0]?.summary;
+  const activeChips = chips(
+    filters,
+    { category: (id) => tree.data?.find((p) => p.id === id)?.name ?? categoryName.get(id), payer: (id) => group.members.find((m) => m.id === id)?.display_name },
+    localToday(),
+  );
 
   const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: ["expenses", group.id] }), qc.invalidateQueries({ queryKey: ["balances", group.id] })]);
 
@@ -191,7 +212,7 @@ export default function Expenses() {
   };
   const closeToast = useCallback(() => setToast(null), []);
 
-  type Item = { pending: Pending } | { row: ExpenseRow };
+  type Item = { pending: Pending } | { row: AnyRow };
   const items: (Item & { date: string })[] = [
     ...pending.map((p) => ({ pending: p, date: p.date })),
     ...rows.map((r) => ({ row: r, date: r.date })),
@@ -218,22 +239,39 @@ export default function Expenses() {
           </span>
         )}
       </Link>
-      {merchant && (
-        <div className="mt-3 flex">
-          <span data-testid="shop-filter" className="flex min-h-9 max-w-full items-center gap-1.5 rounded-pill border border-highlight bg-highlight-soft pl-3 text-xs font-semibold text-primary">
-            <span className="break-words">
-              Shop: {search.get("shop") || merchant}
-              {search.get("from") && search.get("to") ? ` · ${shortDate(search.get("from") as string)} – ${shortDate(search.get("to") as string)}` : ""}
-            </span>
-            <button type="button" aria-label="Clear shop filter" className="flex size-9 shrink-0 items-center justify-center" onClick={() => setSearch({}, { replace: true })}>
-              ✕
-            </button>
-          </span>
-        </div>
+      <div className="mt-3 flex gap-2">
+        <input
+          type="search"
+          aria-label="Search expenses"
+          placeholder="Search expenses"
+          className="min-h-11 min-w-0 flex-1 rounded-md border border-line bg-card px-3 text-md text-ink"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+        />
+        <Button onClick={() => setFilterSheet(true)} disabled={!tree.data}>
+          Filters
+        </Button>
+      </div>
+      {activeChips.length > 0 && (
+        <ul className="mt-3 flex flex-wrap gap-2" aria-label="Active filters">
+          {activeChips.map((c) => (
+            <li key={c.key} data-testid={`chip-${c.key}`} className="flex min-h-9 max-w-full items-center gap-1 rounded-pill border border-highlight bg-highlight-soft pl-3 text-xs font-semibold text-ink">
+              <span className="break-words">{c.label}</span>
+              <button type="button" aria-label={`Remove filter ${c.label}`} className="flex size-9 shrink-0 items-center justify-center" onClick={() => setFilters(withoutChip(filters, c))}>
+                ✕
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {filtered && summary && (
+        <p data-testid="result-bar" aria-live="polite" className="sticky top-0 z-10 -mx-5 mt-3 break-words border-b border-line-subtle bg-ground px-6 py-2.5 text-sm font-semibold">
+          {resultLine(summary)} {group.currency}
+        </p>
       )}
       {list.isPending && <p className="pt-4 text-muted">Loading…</p>}
-      {list.isError && <p role="alert" className="pt-4">Could not load expenses.</p>}
-      {list.isSuccess && items.length === 0 && <p className="pt-4 text-muted">No expenses yet.</p>}
+      {list.isError && <p role="alert" className="pt-4">{list.error instanceof ApiError && list.error.status === 400 ? errorText(list.error) : "Could not load expenses."}</p>}
+      {list.isSuccess && items.length === 0 && <p className="pt-4 text-muted">{filtered ? "No expenses match these filters." : "No expenses yet."}</p>}
       {months.map((m) => (
         <div key={m}>
           <h2 className="flex items-baseline justify-between gap-2 px-1 pb-2 pt-5" data-testid={`month-${m}`}>
@@ -259,6 +297,25 @@ export default function Expenses() {
                             : `${formatCents(item.pending.cents ?? 0)} ${item.pending.currency}`}
                         </span>
                       }
+                    />
+                  </li>
+                ) : item.row.group_id !== undefined && item.row.group_id !== group.id ? (
+                  <li key={item.row.id} data-testid="expense-row" data-group={item.row.group_name}>
+                    <ListRow
+                      icon={categoryIcon(parentName.get(item.row.category))}
+                      title={item.row.description}
+                      meta={
+                        <>
+                          {item.row.group_name} · {categoryName.get(item.row.category) ?? ""} · {item.row.date}
+                          {item.row.currency !== group.currency && (
+                            <>
+                              {" · "}
+                              {formatCents(item.row.amount_cents)} {item.row.currency}
+                            </>
+                          )}
+                        </>
+                      }
+                      right={<span className="text-sm font-semibold">{formatCents(item.row.home_amount_cents ?? item.row.amount_cents)} {group.currency}</span>}
                     />
                   </li>
                 ) : (
@@ -332,6 +389,19 @@ export default function Expenses() {
           onSubmit={(s) => (sheet.kind === "edit" ? edit(sheet.row, s) : add(s))}
           onDelete={sheet.kind === "edit" ? () => remove(sheet.row) : undefined}
           onClose={() => setSheet(null)}
+        />
+      )}
+      {filterSheet && tree.data && (
+        <FilterSheet
+          group={group}
+          tree={tree.data}
+          value={filters}
+          canIncludeTrips={canIncludeTrips}
+          onApply={(f) => {
+            setFilterSheet(false);
+            setFilters({ ...f, q: filters.q });
+          }}
+          onClose={() => setFilterSheet(false)}
         />
       )}
       {toast && <Toast message="Saved" onUndo={undo} onDone={closeToast} />}

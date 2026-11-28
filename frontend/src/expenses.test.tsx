@@ -415,13 +415,15 @@ test("test_merchant_filter_chip_filters_and_clears", async () => {
     }),
   );
   renderPage("expenses?merchant=esselunga&shop=Esselunga&from=2026-10-01&to=2026-10-31");
-  const chip = await screen.findByTestId("shop-filter");
-  expect(chip).toHaveTextContent("Shop: Esselunga · 1 Oct – 31 Oct");
+  // 032: the 031 shop chip is one of the filter chips; its period is the date chip next to it
+  const chip = await screen.findByTestId("chip-merchant");
+  expect(chip).toHaveTextContent("Shop: Esselunga");
+  expect(screen.getByTestId("chip-date")).toBeInTheDocument(); // its words depend on today (preset names)
   expect(await screen.findByText("Esselunga 0921")).toBeInTheDocument();
   expect(screen.queryByText("Bar Mario")).not.toBeInTheDocument();
-  expect(calls.some((c) => c.path === "/groups/1/expenses/?merchant=esselunga&from=2026-10-01&to=2026-10-31&page=1")).toBe(true);
+  expect(calls.some((c) => c.path === "/groups/1/expenses/?from=2026-10-01&to=2026-10-31&merchant=esselunga&page=1")).toBe(true);
 
-  fireEvent.click(screen.getByRole("button", { name: "Clear shop filter" }));
+  fireEvent.click(screen.getByRole("button", { name: "Remove filter Shop: Esselunga" }));
   expect(await screen.findByText("Bar Mario")).toBeInTheDocument();
-  expect(screen.queryByTestId("shop-filter")).not.toBeInTheDocument();
+  expect(screen.queryByTestId("chip-merchant")).not.toBeInTheDocument();
 });

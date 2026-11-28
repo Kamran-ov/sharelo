@@ -309,3 +309,16 @@ No migration. These checks compare the new Insights cards with the pages they su
 | Subscriptions = Recurring page by hand | Open **Recurring** in Home and in every linked trip. For each rule that is not paused and has not ended, take amount × 12 (monthly) or × 1 (yearly), then our part of it under the rule's split (a flatmate's or guest's part is not ours; both partners' parts are). Add them up | Equals the **Subscriptions** card's "… / year" on Insights to the cent. "… / month" is that ÷ 12, rounded half-even. A foreign trip's rule is converted at today's rate, so compare that line on its own |
 | Same figure from the server | `sudo $COMPOSE exec backend python manage.py shell -c 'from django.utils import timezone; from ledger.models import Group; from ledger.services import subscriptions; from ledger.services.insights import Scope; rows = subscriptions.subscriptions(Scope(Group.objects.get(pk=<home id>), home=True), timezone.localdate()); [print(r.description, r.frequency, r.cents) for r in rows]; print("total", sum(r.cents for r in rows))'` | One line per active rule, then `total <cents>` = the card's yearly figure × 100. No paused rule is listed |
 | A shop's visits = its list | On Insights, note **Top shops**' first shop and "N visits", then tap it | The Expenses page opens in Home with a "Shop: …" chip and lists exactly N expenses, every one dated inside the period shown on the chip |
+
+## Production checks after deploying ticket 032 (expected values)
+
+Migration `ledger 0012` installs the `unaccent` and `pg_trgm` extensions, two SQL functions, the
+`Expense.merchant_key` column (backfilled) and two indexes. `$COMPOSE` as at the top of this page.
+
+| Check | Command / where | Expected |
+|---|---|---|
+| Extensions installed | `sudo $COMPOSE exec db psql -U sharelo -tAc "SELECT extname FROM pg_extension ORDER BY 1"` | lists `pg_trgm` and `unaccent` (and `plpgsql`) |
+| Every expense has its shop key | `sudo $COMPOSE exec db psql -U sharelo -tAc "SELECT count(*) FROM ledger_expense WHERE merchant_key = '' AND description <> ''"` | `0` |
+| The index survives a restore | after the next nightly backup, `deploy/restore.sh` into a scratch database (see Backups), then `psql -tAc "SELECT indexname FROM pg_indexes WHERE indexname = 'expense_search_trgm'"` there | `expense_search_trgm` (a restore runs with an empty `search_path`; the functions are schema-qualified for this) |
+| Search is fast on the real history | Expenses in Home, type "esselunga" | the list and the result bar answer in well under a second (target < 300 ms for the request; not measurable before deploy) |
+| A search total by hand | Search a shop you know, set This year | "N expenses · total" equals the rows below added up; "our share" equals the Insights category figure only when the filter is a category and dates (a shop search is not a category) |

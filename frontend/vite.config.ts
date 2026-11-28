@@ -71,6 +71,8 @@ export default defineConfig({
     environment: "jsdom",
     globals: true,
     setupFiles: ["./src/setupTests.ts"],
+    // Rome, as the server (FACTS): local-day tests (lib/expenseFilters) mean nothing under UTC.
+    env: { TZ: "Europe/Rome" },
     exclude: ["e2e/**", "node_modules/**"],
   },
 });

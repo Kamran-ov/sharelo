@@ -950,6 +950,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/home/expenses/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Search across Home and its linked trips (032); a guest is 401, no Home is 404. */
+        get: operations["home_expenses_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/join/{token}/": {
         parameters: {
             query?: never;
@@ -1184,6 +1201,7 @@ export interface components {
             month_totals: {
                 [key: string]: number;
             };
+            summary: components["schemas"]["SearchSummary"];
             results: components["schemas"]["ExpenseOut"][];
         };
         ExpenseWrite: {
@@ -1245,6 +1263,40 @@ export interface components {
             member_id: number;
             group_id: number;
             code: string;
+        };
+        HomeExpenseOut: {
+            readonly id: number;
+            description: string;
+            amount_cents: number;
+            currency: string;
+            original_amount_cents: number;
+            original_currency: string;
+            /** Format: decimal */
+            rate_used?: string | null;
+            /** Format: date */
+            date: string;
+            category: number;
+            split_type: components["schemas"]["SplitTypeEnum"];
+            source?: components["schemas"]["SourceEnum"];
+            recurring_rule?: number | null;
+            notes?: string;
+            payers: components["schemas"]["PayerOut"][];
+            splits: components["schemas"]["SplitOut"][];
+            /** Format: date-time */
+            readonly created_at: string;
+            group_id: number;
+            readonly group_name: string;
+            readonly home_amount_cents: number;
+        };
+        HomeExpensePage: {
+            currency: string;
+            count: number;
+            page: number;
+            month_totals: {
+                [key: string]: number;
+            };
+            summary: components["schemas"]["SearchSummary"];
+            results: components["schemas"]["HomeExpenseOut"][];
         };
         Join: {
             display_name: string;
@@ -1485,6 +1537,11 @@ export interface components {
             start_date: string;
             /** Format: date */
             end_date?: string | null;
+        };
+        SearchSummary: {
+            count: number;
+            total_cents: number;
+            our_share_cents: number;
         };
         SettlementOut: {
             readonly id: number;
@@ -2274,12 +2331,23 @@ export interface operations {
     groups_expenses_retrieve: {
         parameters: {
             query?: {
+                /** @description a level-1 id includes its children */
                 category?: number;
                 from?: string;
+                /** @description integer cents, inclusive */
+                max_amount?: number;
+                /** @description paid or owes */
                 member?: number;
                 /** @description a merchant_key: shop expenses with a Home share (Top shops) */
                 merchant?: string;
+                /** @description integer cents, inclusive */
+                min_amount?: number;
                 page?: number;
+                /** @description a member of this group who paid */
+                payer?: number;
+                /** @description every word in description, notes or shop; case/accent-free */
+                q?: string;
+                source?: "bank" | "manual" | "recurring" | "splitwise";
                 to?: string;
             };
             header?: never;
@@ -2978,6 +3046,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Analytics"];
+                };
+            };
+        };
+    };
+    home_expenses_retrieve: {
+        parameters: {
+            query?: {
+                /** @description a level-1 id includes its children */
+                category?: number;
+                from?: string;
+                /** @description integer cents, inclusive */
+                max_amount?: number;
+                /** @description paid or owes */
+                member?: number;
+                /** @description a merchant_key: shop expenses with a Home share (Top shops) */
+                merchant?: string;
+                /** @description integer cents, inclusive */
+                min_amount?: number;
+                page?: number;
+                /** @description a profile of this Home who paid */
+                payer?: number;
+                /** @description every word in description, notes or shop; case/accent-free */
+                q?: string;
+                source?: "bank" | "manual" | "recurring" | "splitwise";
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeExpensePage"];
                 };
             };
         };
