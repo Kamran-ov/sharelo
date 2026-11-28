@@ -501,3 +501,17 @@ One entry per review verdict, newest last. The Reviewer reads this first on ever
 
 - Ticket 026: result re-review, head 728d323. Verdict: ACCEPT — merge (round 2). The key-test transcript now shows the diff line, red, restore and clean status for each of M1–M4, plus a final green and the optional 4a red. The `--map` refusal keeps today's message, and spec §1 matches. Posted as a COMMENT because GitHub refuses to let you approve your own PR. CI must be green before merge.
 - Worth remembering: when a REVISE offers "keep the behaviour or change the spec", keeping the behaviour (option a) plus an exact-string test for both callers is the cheaper and stronger close.
+
+- Ticket 027: plan review, head 44137da. Verdict: ACCEPT PLAN (round 1). Q1–Q8 accepted (board order and the `/g/:id/insights` route listed as differences). To watch: the `recurring` filter splits a Home (date, member, category) cell in a foreign trip, so `fixed` gets rounded in a different place. Correct the spec, add a mixed-cell fixture and document it.
+- Worth remembering: "a filter removes whole cells" is only true when the filter's field is part of the cell key. Check each new filter against the conversion granularity before accepting a claim that a figure agrees to the cent.
+
+- Ticket 027: result review, head ce9a4fb. Verdict: REVISE. Three items:
+  - Show the projection and per-day half-even fixtures with numbers, plus a red against half-up. The quoted "21 → 22" tie rounds the same under half-up.
+  - Restore the N=1/N=2 query-count assertions so per-trip growth is guarded.
+  - Show the key-test restore as real `git diff` / `git status --short` output.
+  - The plan-review items are all done, and the screenshot figures reconcile. Posted as a COMMENT because GitHub refuses request-changes on your own PR.
+- Worth remembering: a "half-even, not half-up" test needs a tie whose floor is EVEN (x.5 with even x). A tie on an odd floor rounds up under both rules, so the test passes either way. Ask for the numbers, not the label.
+
+- Ticket 027: result review round 2, head 199e288. Verdict: ACCEPT — merge, posted as a COMMENT because self-approval is refused. CI was still in progress, so the merge preflight must see `test`, `e2e` and `images` green first.
+- Round-1 items closed with evidence: an even-floor tie for the projection (22.5 → 22) and for per-day (250.5 → 250), both red under half-up; exact N=1/N=2 query counts with the per-trip step; and a real `git diff` / `git status --short` restore.
+- Worth remembering: a query-count test proves "bounded per trip" only when it measures at two values of N and asserts the step. A single N with a `≤` budget hides an N+1.
