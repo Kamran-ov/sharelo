@@ -4,7 +4,7 @@ title: Push notifications — new expenses, settle-ups, weekly summary, budget a
 status: in-review
 risk: normal
 depends_on: [029, 032]
-pr:
+pr: 45
 ---
 
 ## Goal
