@@ -1,7 +1,7 @@
 ---
 id: 026
 title: Splitwise import check report, React Router warnings, small polish
-status: ready
+status: in-review
 risk: normal
 depends_on: [019]
 pr:
