@@ -230,7 +230,9 @@ def test_edit_and_delete_at_utc_month_end_land_in_rome_month(solo, settings):
         OCT_1,
         DEC_1,
     ]
-    assert solo.status(NOV_1)[solo.groceries.id].limit_cents == 40000
+    november = solo.status(NOV_1)
+    assert solo.groceries.id in november, "deleted on 1 Dec Rome time: November still shows it"
+    assert november[solo.groceries.id].limit_cents == 40000
     assert solo.status(DEC_1) == {}
 
 
