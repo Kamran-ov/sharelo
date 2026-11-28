@@ -101,7 +101,9 @@ def parse_user_map(values: Iterable[str]) -> dict[int, int]:
     for value in values:
         left, sep, right = value.partition("=")
         if not sep or not left.strip().isdigit() or not right.strip().isdigit():
-            raise LedgerError("bad_map", f"--map {value!r}: expected <splitwise_user_id>=<member_id>")
+            raise LedgerError(
+                "bad_map", f"--map {value!r}: expected <splitwise_user_id>=<member_id>"
+            )
         if int(left) in out:
             raise LedgerError("bad_map", f"--map: Splitwise user {left} given twice")
         out[int(left)] = int(right)
@@ -402,9 +404,7 @@ def balance_rows(
             status, adjusted = "ok_adjusted", tuple(sorted(delta_ids[member_id]))
         else:
             status = "diff"
-        rows.append(
-            BalanceRow(gc, names[member_id], sw, mine, status, member_id, None, adjusted)
-        )
+        rows.append(BalanceRow(gc, names[member_id], sw, mine, status, member_id, None, adjusted))
     for sw_user, name, currency, cents in unmapped_balances:
         rows.append(BalanceRow(currency, name, cents, 0, "diff", None, sw_user))
 

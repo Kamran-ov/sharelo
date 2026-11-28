@@ -315,7 +315,9 @@ def test_check_reports_soft_deleted_imported_expense_as_only_in_splitwise(casa, 
 def test_check_reports_row_deleted_in_splitwise_after_import_as_only_ours(casa, usd_rate, fake):
     group, a, b, c = casa
     fake["client"] = FakeClient(
-        extra_expenses=[sw_expense(11, "4.00", [sw_user(BEA, "4.00", "0"), sw_user(CARL, "0", "4.00")])]
+        extra_expenses=[
+            sw_expense(11, "4.00", [sw_user(BEA, "4.00", "0"), sw_user(CARL, "0", "4.00")])
+        ]
     )
     import_all(group, (a, b, c))
     gone = FakeClient(
@@ -343,7 +345,10 @@ def test_check_category_change_in_our_app_is_a_category_diff_only(casa, usd_rate
     Expense.objects.filter(external_id="1").update(category=Category.objects.get(name="Taxi"))
     out, error = run_check_diff(group, (a, b, c))
     diffs = {k for k, v in table(out).items() if v.endswith("DIFF")}
-    assert diffs == {"category Food and drink › Groceries EUR", "category Transportation › Taxi EUR"}
+    assert diffs == {
+        "category Food and drink › Groceries EUR",
+        "category Transportation › Taxi EUR",
+    }
     assert error == "2 DIFF"
 
 
@@ -352,7 +357,9 @@ def test_check_foreign_balance_is_listed_but_never_a_diff(casa, usd_rate, fake):
     import_all(group, (a, b, c))
     sw_group = FakeClient().group
     for m in sw_group["members"]:
-        m["balance"] = [x if x["currency_code"] == "EUR" else {**x, "amount": "99.99"} for x in m["balance"]]
+        m["balance"] = [
+            x if x["currency_code"] == "EUR" else {**x, "amount": "99.99"} for x in m["balance"]
+        ]
     fake["client"] = FakeClient(group=sw_group)
     rows = table(run_check(group, (a, b, c)))
     assert rows["balance USD Bea"] == "splitwise +99.99 ours +5.34 INFO not compared"
@@ -408,7 +415,9 @@ def test_check_missing_api_key_exits_non_zero(casa, monkeypatch):
 def test_check_unknown_group_is_refused(casa, fake):
     group, a, b, c = casa
     with pytest.raises(CommandError, match="no such group"):
-        call_command("check_splitwise", f"--group={SW_GROUP_ID}", "--into=999999", stdout=io.StringIO())
+        call_command(
+            "check_splitwise", f"--group={SW_GROUP_ID}", "--into=999999", stdout=io.StringIO()
+        )
 
 
 def test_check_malformed_map_is_refused(casa, fake):
