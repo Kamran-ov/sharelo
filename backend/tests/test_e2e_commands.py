@@ -101,3 +101,21 @@ def test_e2e_settings_refuse_foreign_allowed_hosts():
         check_e2e_settings("sharelo", None)
     check_e2e_settings("sharelo_e2e", "localhost,127.0.0.1")
     check_e2e_settings("sharelo_e2e", None)
+
+
+def test_e2e_reset_with_insights_seeds_the_insights_figures(e2e_on, as_e2e_database):
+    import datetime
+
+    from ledger.models import Group
+    from ledger.services import insights
+
+    call_command("e2e_reset", "--with-insights")
+    home = Group.objects.get(name="Home")
+    scope = insights.Scope(home, home=True)
+    nov = (datetime.date(2026, 11, 1), datetime.date(2026, 11, 30))
+    assert insights.total(scope, *nov) == 167280
+    assert insights.fixed_flexible(scope, *nov) == (95000, 72280)
+    rome = insights.trips(home, datetime.date(2026, 1, 1), datetime.date(2026, 12, 31))
+    assert [(t.name, t.cents, t.days, t.per_day_cents) for t in rome] == [
+        ("Rome trip", 162000, 5, 32400)
+    ]
