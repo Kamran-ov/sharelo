@@ -166,3 +166,17 @@ export function writePref(key: string, value: string): void {
 
 export const PREF_COMPARE = "sharelo.insights.compare";
 export const PREF_TRIPS = "sharelo.insights.trips";
+
+/** Subscriptions card (031): "monthly" / "yearly" as the rule's frequency. */
+export const frequencyText = (frequency: string | undefined) => (frequency === "yearly" ? "yearly" : "monthly");
+
+/** The rule on its group's Recurring page (Recurring scrolls to `#rule-<id>`). */
+export const subscriptionLink = (row: { group_id?: number; rule_id?: number }) => `/g/${row.group_id}/recurring#rule-${row.rule_id}`;
+
+/** Top shops (031): the MAIN group's expense list filtered to the shop over the card's period. */
+export function shopLink(mainGroupId: number, row: { merchant?: string; label: string }, range: { from: string; to: string }): string {
+  const query = new URLSearchParams({ merchant: row.merchant ?? "", shop: row.label, from: range.from, to: range.to });
+  return `/g/${mainGroupId}/expenses?${query.toString()}`;
+}
+
+export const visitsText = (count: number | undefined) => (count === 1 ? "1 visit" : `${count ?? 0} visits`);

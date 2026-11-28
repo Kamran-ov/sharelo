@@ -1,5 +1,9 @@
 import {
   barWidth,
+  frequencyText,
+  shopLink,
+  subscriptionLink,
+  visitsText,
   changePercent,
   compactMoney,
   compareName,
@@ -100,4 +104,21 @@ test("test_prefs_survive_throwing_storage", () => {
   expect(readPref("k", ["a", "b"] as const, "a")).toBe("b");
   writePref("k", "zzz");
   expect(readPref("k", ["a", "b"] as const, "a")).toBe("a");
+});
+
+test("test_frequency_text", () => {
+  expect(frequencyText("monthly")).toBe("monthly");
+  expect(frequencyText("yearly")).toBe("yearly");
+  expect(visitsText(1)).toBe("1 visit");
+  expect(visitsText(2)).toBe("2 visits");
+});
+
+test("test_subscription_link_targets_rule_anchor", () => {
+  expect(subscriptionLink({ group_id: 9, rule_id: 41 })).toBe("/g/9/recurring#rule-41");
+});
+
+test("test_shop_link_carries_merchant_and_period", () => {
+  const link = shopLink(7, { merchant: "bar mario", label: "Bar & Mario" }, { from: "2026-11-01", to: "2026-11-30" });
+  expect(link).toBe("/g/7/expenses?merchant=bar+mario&shop=Bar+%26+Mario&from=2026-11-01&to=2026-11-30");
+  expect(new URLSearchParams(link.split("?")[1]).get("merchant")).toBe("bar mario");
 });

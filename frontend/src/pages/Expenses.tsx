@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useRef, useState } from "react";
-import { Link, useOutletContext } from "react-router-dom";
+import { Link, useOutletContext, useSearchParams } from "react-router-dom";
 
 import { api, ApiError, type Balances, type CategoryDefaults, type CategoryNode, type ExpensePage, type ExpenseRow, type GroupDetail, type ReviewList } from "../api";
 import Icon, { categoryIcon } from "../components/Icon";
@@ -8,6 +8,7 @@ import Toast from "../components/Toast";
 import { Amount, Button, Card, Fab, List, ListRow, type Tone } from "../components/ui";
 import { topCardParts } from "../lib/balances";
 import { monthKey, monthLabel } from "../lib/dates";
+import { shortDate } from "../lib/insights";
 import type { FormValues } from "../lib/expenseBody";
 import { formatCents, parseAmount } from "../lib/money";
 import { shareFor } from "../lib/presets";
@@ -94,10 +95,19 @@ export default function Expenses() {
   const [editError, setEditError] = useState<string | null>(null);
   const counter = useRef(0);
   const base = `/groups/${group.id}`;
+  // Top shops (031) open this list as ?merchant=<key>&shop=<label>&from=&to=; 032 replaces it.
+  const [search, setSearch] = useSearchParams();
+  const merchant = search.get("merchant");
+  const filter = new URLSearchParams();
+  if (merchant) {
+    filter.set("merchant", merchant);
+    for (const k of ["from", "to"]) if (search.get(k)) filter.set(k, search.get(k) as string);
+  }
+  const filterQuery = filter.toString();
 
   const list = useInfiniteQuery({
-    queryKey: ["expenses", group.id],
-    queryFn: ({ pageParam }) => api<ExpensePage>("GET", `${base}/expenses/?page=${pageParam}`),
+    queryKey: ["expenses", group.id, filterQuery],
+    queryFn: ({ pageParam }) => api<ExpensePage>("GET", `${base}/expenses/?${filterQuery ? `${filterQuery}&` : ""}page=${pageParam}`),
     initialPageParam: 1,
     getNextPageParam: (last, all) => (all.reduce((n, p) => n + p.results.length, 0) < last.count ? all.length + 1 : undefined),
   });
@@ -208,6 +218,19 @@ export default function Expenses() {
           </span>
         )}
       </Link>
+      {merchant && (
+        <div className="mt-3 flex">
+          <span data-testid="shop-filter" className="flex min-h-9 max-w-full items-center gap-1.5 rounded-pill border border-highlight bg-highlight-soft pl-3 text-xs font-semibold text-primary">
+            <span className="break-words">
+              Shop: {search.get("shop") || merchant}
+              {search.get("from") && search.get("to") ? ` · ${shortDate(search.get("from") as string)} – ${shortDate(search.get("to") as string)}` : ""}
+            </span>
+            <button type="button" aria-label="Clear shop filter" className="flex size-9 shrink-0 items-center justify-center" onClick={() => setSearch({}, { replace: true })}>
+              ✕
+            </button>
+          </span>
+        </div>
+      )}
       {list.isPending && <p className="pt-4 text-muted">Loading…</p>}
       {list.isError && <p role="alert" className="pt-4">Could not load expenses.</p>}
       {list.isSuccess && items.length === 0 && <p className="pt-4 text-muted">No expenses yet.</p>}

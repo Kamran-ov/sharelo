@@ -1043,6 +1043,12 @@ export interface components {
             /** Format: date */
             date?: string;
             category?: string;
+            rule_id?: number;
+            group_id?: number;
+            group_name?: string;
+            frequency?: string;
+            count?: number;
+            merchant?: string;
         };
         Balances: {
             currency: string;
@@ -1921,7 +1927,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description default: category */
-                by?: "category" | "fixed_flexible" | "member" | "member_category" | "month" | "top_expenses" | "year";
+                by?: "category" | "fixed_flexible" | "member" | "member_category" | "month" | "subscriptions" | "top_expenses" | "top_merchants" | "year";
                 /** @description a level-1 category id: that category only */
                 category?: number;
                 /** @description by=category over a whole month or year only */
@@ -2271,6 +2277,8 @@ export interface operations {
                 category?: number;
                 from?: string;
                 member?: number;
+                /** @description a merchant_key: shop expenses with a Home share (Top shops) */
+                merchant?: string;
                 page?: number;
                 to?: string;
             };
@@ -2914,7 +2922,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description default: category */
-                by?: "category" | "fixed_flexible" | "member" | "month" | "top_expenses" | "trip" | "year";
+                by?: "category" | "fixed_flexible" | "member" | "month" | "subscriptions" | "top_expenses" | "top_merchants" | "trip" | "year";
                 /** @description a level-1 category id: that category only */
                 category?: number;
                 /** @description by=category over a whole month or year only */
