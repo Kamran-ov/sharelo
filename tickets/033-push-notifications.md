@@ -1,7 +1,7 @@
 ---
 id: 033
 title: Push notifications — new expenses, settle-ups, weekly summary, budget alerts
-status: ready
+status: in-review
 risk: normal
 depends_on: [029, 032]
 pr:
