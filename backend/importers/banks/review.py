@@ -9,11 +9,22 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from django.db import transaction
+from django.utils import timezone
 
 from importers.banks import shop_rules
+from importers.banks.common import collapse_spaces
 from importers.models import BankRowStatus, PendingBankRow, ShopRule
 from ledger.errors import LedgerError
-from ledger.models import Category, CategoryDefault, Expense, Group, Member, SplitType
+from ledger.models import (
+    Category,
+    CategoryDefault,
+    Expense,
+    Group,
+    Member,
+    MerchantMemory,
+    SplitType,
+)
+from ledger.services import merchants
 from ledger.services.expenses import (
     create_expense_from_preset,
     delete_expense,
@@ -35,8 +46,10 @@ class Suggestion:
     decision: str  # which button is highlighted: shared | personal
     preset: str  # the split the Shared button uses; never `personal`
     params: dict[str, Any] = field(default_factory=dict)
-    basis: str = "default"  # rule | history | default
+    basis: str = "none"  # rule | history | none
     rule: ShopRule | None = None
+    description: str = ""  # the remembered description, else the bank text
+    times_used: int = 0  # the shop's memory count, 0 when nothing is remembered
 
 
 @dataclass
@@ -97,30 +110,12 @@ def shared_splits_for_group(
     return out
 
 
-def _history(group: Group) -> dict[str, PendingBankRow]:
-    """Latest decided row per shop key: preset/params from the row, category from its expense."""
-    rows = (
-        PendingBankRow.objects.filter(
-            group=group,
-            status__in=[BankRowStatus.SHARED, BankRowStatus.PERSONAL],
-            expense__isnull=False,
-            expense__deleted_at__isnull=True,
-        )
-        .select_related("expense__category")
-        .order_by("-expense__updated_at", "-id")
-    )
-    latest: dict[str, PendingBankRow] = {}
-    for r in rows:
-        latest.setdefault(shop_rules.match_key(shop_rules.row_text(r)), r)
-    return latest
-
-
 def suggest_many(group: Group, rows: Iterable[PendingBankRow]) -> dict[int, Suggestion]:
     rows = list(rows)
     if not rows:
         return {}
     rules = list(ShopRule.objects.filter(group=group).select_related("category"))
-    history = _history(group)
+    memory = merchants.lookup_many(group, [shop_rules.row_text(r) for r in rows])
     member_ids = sorted(group.members.values_list("id", flat=True))
     general = default_category()
     split_cache: dict[tuple[int, int], Split] = {}
@@ -135,22 +130,27 @@ def suggest_many(group: Group, rows: Iterable[PendingBankRow]) -> dict[int, Sugg
     for row in rows:
         payer_id = row.uploaded_by_id
         rule = shop_rules.find_rule(rules, row)
-        past = history.get(shop_rules.match_key(shop_rules.row_text(row)))
+        text = shop_rules.row_text(row)
+        past = memory.get(merchants.merchant_key(text))
+        description = past.description if past is not None else text
+        times_used = past.times_used if past is not None else 0
         if rule is not None:
             category, basis = rule.category, "rule"
             decided, params = rule.preset, rule.params
         elif past is not None:
-            category, basis = past.expense.category, "history"
-            decided, params = past.split_preset, past.split_params
+            category, basis = past.category, "history"
+            decided, params = past.preset, past.params
         else:
-            category, basis = general, "default"
+            category, basis = general, "none"
             decided, params = category_split(general, payer_id)
         decision = PERSONAL if decided == SplitType.PERSONAL else SHARED
         if decided == SplitType.PERSONAL or not _valid(member_ids, payer_id, decided, params):
             preset, params = category_split(category, payer_id)
         else:
             preset, params = decided, dict(params)
-        out[row.id] = Suggestion(category, decision, preset, params, basis, rule)
+        out[row.id] = Suggestion(
+            category, decision, preset, params, basis, rule, description[:300], times_used
+        )
     return out
 
 
@@ -180,8 +180,13 @@ def resolve_row(
     params: Mapping[str, Any] | None = None,
     payer: Member | None = None,
     remember: bool = False,
+    description: str | None = None,
 ) -> Resolved:
     _own_row(row, member)
+    if description is not None:
+        description = collapse_spaces(description)
+        if not description:
+            raise LedgerError("invalid_request", "the description is empty")
     if decision not in DECISIONS:
         raise LedgerError("invalid_request", f"decision must be one of {', '.join(DECISIONS)}")
     if remember and decision == SKIP:
@@ -202,6 +207,7 @@ def resolve_row(
 
         hint = suggest(row)
         category = category or hint.category
+        description = (description or hint.description)[:300]
         if decision == PERSONAL:
             preset, params = SplitType.PERSONAL.value, {}
         elif preset is None:
@@ -224,7 +230,7 @@ def resolve_row(
             "preset": preset,
             "payer_id": payer.id,
             "params": params,
-            "description": shop_rules.row_text(row)[:300],
+            "description": description,
             "date": row.date,
             "category": category,
             **amount,
@@ -244,7 +250,26 @@ def resolve_row(
         row.expense = expense
         row.split_preset = preset
         row.split_params = params
-        row.save(update_fields=["status", "expense", "split_preset", "split_params"])
+        # Every Shared/Personal decision is remembered, no tap needed (030).
+        row.merchant_memory = merchants.learn(
+            group,
+            text=shop_rules.row_text(row),
+            description=description,
+            category=category,
+            preset=preset,
+            params=params,
+        )
+        row.decided_at = timezone.now()
+        row.save(
+            update_fields=[
+                "status",
+                "expense",
+                "split_preset",
+                "split_params",
+                "merchant_memory",
+                "decided_at",
+            ]
+        )
 
         rule = None
         if remember:
@@ -272,8 +297,45 @@ def undo_row(row: PendingBankRow, member: Member) -> PendingBankRow:
             raise LedgerError("row_not_resolved", f"row {row.pk} has no decision to undo")
         if row.expense is not None:
             delete_expense(row.expense)
+        memory_id = row.merchant_memory_id
         row.status = BankRowStatus.PENDING
         row.split_preset = ""
         row.split_params = {}
-        row.save(update_fields=["status", "split_preset", "split_params"])
+        row.merchant_memory = None
+        row.decided_at = None
+        fields = ["status", "split_preset", "split_params", "merchant_memory", "decided_at"]
+        row.save(update_fields=fields)
+        if memory_id is not None:
+            _relearn(memory_id)
     return row
+
+
+def _relearn(memory_id: int) -> None:
+    """Reset a live memory to its newest remaining decision, or forget it when none is left.
+
+    Only rows linked to this very memory count: rows from before a Forget point at the
+    forgotten one, so they can never bring it back. A forgotten memory is left alone.
+    """
+    memory = MerchantMemory.objects.select_for_update().filter(pk=memory_id).first()
+    if memory is None:
+        return
+    rows = list(
+        PendingBankRow.objects.filter(
+            merchant_memory=memory,
+            status__in=[BankRowStatus.SHARED, BankRowStatus.PERSONAL],
+            expense__deleted_at__isnull=True,
+        )
+        .select_related("expense")
+        .order_by("-decided_at", "-id")
+    )
+    if not rows:
+        merchants.forget(memory)
+        return
+    newest = rows[0]
+    memory.description = newest.expense.description
+    memory.category_id = newest.expense.category_id
+    memory.preset = newest.split_preset
+    memory.params = newest.split_params
+    memory.times_used = len(rows)
+    memory.last_used_at = newest.decided_at or timezone.now()
+    memory.save()

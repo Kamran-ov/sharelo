@@ -13,4 +13,10 @@ urlpatterns = [
     path("groups/<int:group_id>/bank-rows/<int:row_id>/undo", views.UndoView.as_view()),
     path("groups/<int:group_id>/shop-rules/", views.ShopRuleListView.as_view()),
     path("groups/<int:group_id>/shop-rules/<int:rule_id>/", views.ShopRuleDetailView.as_view()),
+    path("groups/<int:group_id>/merchants/", views.MerchantListView.as_view()),
+    path("groups/<int:group_id>/merchants/<int:merchant_id>/", views.MerchantDetailView.as_view()),
+    path(
+        "groups/<int:group_id>/merchants/<int:merchant_id>/make-rule",
+        views.MerchantMakeRuleView.as_view(),
+    ),
 ]

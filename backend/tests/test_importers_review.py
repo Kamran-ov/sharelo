@@ -8,7 +8,16 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from importers.banks import review, shop_rules, staging
 from importers.models import ShopRule
 from ledger.errors import LedgerError
-from ledger.models import Category, CategoryDefault, ExchangeRate, Expense, Group, Member
+from ledger.models import (
+    Category,
+    CategoryDefault,
+    ExchangeRate,
+    Expense,
+    Group,
+    Member,
+    MerchantMemory,
+)
+from ledger.services import merchants
 from ledger.services.balances import net_balances
 from ledger.services.expenses import update_expense
 
@@ -93,7 +102,7 @@ def test_row_without_rule_or_history_suggests_uncategorized_and_category_default
         cats["general"],
         "shared",
         "percentage",
-        "default",
+        "none",
     )
     expense = review.resolve_row(row, alice, "shared").expense
     assert expense.category == cats["general"]
@@ -133,7 +142,7 @@ def test_rule_of_another_group_does_not_match(pair, cats):
     zed = Member.objects.create(group=other, display_name="Zed")
     rule(other, zed, "Esselunga", cats["groceries"])
     row = stage(group, alice, "revolut_review.csv")["Esselunga"]
-    assert review.suggest(row).basis == "default"
+    assert review.suggest(row).basis == "none"
 
 
 def test_invalid_rule_split_falls_back_to_category_split(pair, cats):
@@ -191,7 +200,7 @@ def test_shop_rule_saved_and_soft_deleted(pair, cats):
     assert not ShopRule.objects.filter(pk=r.pk).exists()
     assert ShopRule.all_objects.filter(pk=r.pk, deleted_at__isnull=False).exists()
     row = stage(group, alice, "revolut_review.csv")["Esselunga"]
-    assert review.suggest(row).basis == "default"
+    assert review.suggest(row).basis == "none"
     again = rule(group, alice, "Esselunga", cats["dining"])
     assert again.pk != r.pk
 
@@ -235,7 +244,7 @@ def test_undone_or_skipped_rows_are_not_history(pair, cats):
     )
     batch = staging.stage_bank_file(group, alice, SimpleUploadedFile("again.csv", data)).batch
     for desc in ("Esselunga", "Transfer to Bea"):
-        assert review.suggest(batch.bank_rows.get(description=desc)).basis == "default"
+        assert review.suggest(batch.bank_rows.get(description=desc)).basis == "none"
 
 
 def test_history_suggestion_after_expense_split_edited_is_consistent(pair, cats):
@@ -490,3 +499,271 @@ def test_suggested_category_keeps_suggested_split_other_category_takes_its_own(p
     other = review.resolve_row(rows["Farmacia Centrale"], alice, "shared", category=cats["dining"])
     assert other.expense.split_type == "percentage"
     assert splits_of(other.expense) == {alice.id: 840, bea.id: 360}
+
+
+# ---- merchant memory (030) ----
+
+HEADER = "Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance\n"
+
+
+def stage_line(group, member, text, *, day=2, amount="45.20", balance="900.00"):
+    line = (
+        f"CARD_PAYMENT,Current,2026-11-{day:02d} 18:01:00,2026-11-{day:02d} 18:02:10,"
+        f"{text},-{amount},0.00,EUR,COMPLETED,{balance}\n"
+    )
+    upload = SimpleUploadedFile("line.csv", (HEADER + line).encode())
+    return staging.stage_bank_file(group, member, upload).batch.bank_rows.get()
+
+
+def live_memory(group):
+    return MerchantMemory.objects.filter(group=group)
+
+
+def test_second_import_with_other_card_digits_prefills_description_category_split(pair, cats):
+    group, alice, bea = pair
+    first = stage_line(group, alice, "ESSELUNGA SPA 4417 MILANO", balance="900.00")
+    review.resolve_row(
+        first, alice, "shared", category=cats["groceries"], preset="equal", description="Mercado"
+    )
+    second = stage_line(group, alice, "Esselunga S.p.A. 0921", day=9, balance="850.00")
+    hint = review.suggest(second)
+    assert (hint.description, hint.category, hint.preset, hint.params) == (
+        "Mercado",
+        cats["groceries"],
+        "equal",
+        {},
+    )
+    assert (hint.decision, hint.basis, hint.times_used) == ("shared", "history", 1)
+    done = review.resolve_row(second, alice, "shared")
+    assert done.expense.description == "Mercado"
+    assert splits_of(done.expense) == {alice.id: 2260, bea.id: 2260}
+
+
+def test_shop_rule_wins_over_memory(pair, cats):
+    group, alice, _ = pair
+    first = stage_line(group, alice, "ESSELUNGA SPA 4417 MILANO")
+    review.resolve_row(first, alice, "personal", category=cats["dining"], description="Mercado")
+    rule(group, alice, "esselunga", cats["groceries"])
+    hint = review.suggest(stage_line(group, alice, "Esselunga 0921", day=9, balance="1.00"))
+    assert (hint.basis, hint.category, hint.decision) == ("rule", cats["groceries"], "shared")
+    assert (hint.description, hint.times_used) == ("Mercado", 1)
+
+
+def test_changed_choice_on_resolve_updates_memory(pair, cats):
+    group, alice, _ = pair
+    first = stage_line(group, alice, "ESSELUNGA SPA 4417 MILANO")
+    review.resolve_row(first, alice, "shared", category=cats["groceries"], description="Mercado")
+    second = stage_line(group, alice, "Esselunga S.p.A. 0921", day=9, balance="1.00")
+    review.resolve_row(second, alice, "shared", category=cats["dining"], description="Pranzo")
+    memory = live_memory(group).get()
+    assert (memory.description, memory.category, memory.times_used) == (
+        "Pranzo",
+        cats["dining"],
+        2,
+    )
+
+
+def test_personal_decision_is_remembered_as_personal(pair, cats):
+    group, alice, _ = pair
+    review.resolve_row(
+        stage_line(group, alice, "FARMACIA CENTRALE SRL ROMA"),
+        alice,
+        "personal",
+        category=cats["dining"],
+    )
+    memory = live_memory(group).get()
+    assert (memory.merchant_key, memory.preset, memory.params) == (
+        "farmacia centrale",
+        "personal",
+        {},
+    )
+    hint = review.suggest(stage_line(group, alice, "Farmacia Centrale", day=9, balance="1.00"))
+    assert (hint.decision, hint.basis, hint.preset) == ("personal", "history", "equal")
+
+
+def test_skip_does_not_learn(pair):
+    group, alice, _ = pair
+    review.resolve_row(stage_line(group, alice, "ESSELUNGA SPA 4417 MILANO"), alice, "skip")
+    assert not MerchantMemory.all_objects.exists()
+
+
+def test_resolve_links_row_to_its_memory(pair, cats):
+    group, alice, _ = pair
+    row = stage_line(group, alice, "ESSELUNGA SPA 4417 MILANO")
+    review.resolve_row(row, alice, "shared", category=cats["groceries"])
+    row.refresh_from_db()
+    assert row.merchant_memory == live_memory(group).get()
+    assert row.decided_at is not None
+
+
+def test_skip_leaves_row_unlinked(pair):
+    group, alice, _ = pair
+    row = stage_line(group, alice, "ESSELUNGA SPA 4417 MILANO")
+    review.resolve_row(row, alice, "skip")
+    row.refresh_from_db()
+    assert (row.merchant_memory_id, row.decided_at) == (None, None)
+
+
+def test_resolve_sets_expense_description(pair, cats):
+    group, alice, _ = pair
+    row = stage_line(group, alice, "ESSELUNGA SPA 4417 MILANO")
+    done = review.resolve_row(row, alice, "shared", description="  Mercado   sotto casa ")
+    assert done.expense.description == "Mercado sotto casa"
+
+
+def test_empty_description_is_refused(pair):
+    group, alice, _ = pair
+    row = stage_line(group, alice, "ESSELUNGA SPA 4417 MILANO")
+    with pytest.raises(LedgerError) as err:
+        review.resolve_row(row, alice, "shared", description="   ")
+    assert err.value.code == "invalid_request"
+    row.refresh_from_db()
+    assert row.status == "pending"
+
+
+def test_undo_relearns_from_remaining_decisions(pair, cats):
+    group, alice, _ = pair
+    a = stage_line(group, alice, "ESSELUNGA SPA 4417 MILANO", balance="3.00")
+    b = stage_line(group, alice, "Esselunga 0921", day=5, balance="2.00")
+    c = stage_line(group, alice, "ESSELUNGA MILANO", day=9, balance="1.00")
+    review.resolve_row(a, alice, "shared", category=cats["groceries"], description="A")
+    review.resolve_row(b, alice, "shared", category=cats["dining"], description="B")
+    review.resolve_row(c, alice, "personal", category=cats["general"], description="C")
+    review.undo_row(c, alice)
+    memory = live_memory(group).get()
+    assert (memory.description, memory.category, memory.preset, memory.times_used) == (
+        "B",
+        cats["dining"],
+        "equal",
+        2,
+    )
+
+
+def test_undo_keeps_memory_built_by_earlier_decision(pair, cats):
+    group, alice, _ = pair
+    a = stage_line(group, alice, "ESSELUNGA SPA 4417 MILANO", balance="2.00")
+    b = stage_line(group, alice, "Esselunga 0921", day=9, balance="1.00")
+    review.resolve_row(a, alice, "shared", category=cats["groceries"], description="A")
+    review.resolve_row(b, alice, "personal", category=cats["dining"], description="B")
+    review.undo_row(b, alice)
+    memory = live_memory(group).get()
+    assert (memory.description, memory.category, memory.preset, memory.times_used) == (
+        "A",
+        cats["groceries"],
+        "equal",
+        1,
+    )
+
+
+def test_undo_of_only_decision_forgets_memory(pair, cats):
+    group, alice, _ = pair
+    a = stage_line(group, alice, "ESSELUNGA SPA 4417 MILANO")
+    review.resolve_row(a, alice, "shared", category=cats["groceries"])
+    review.undo_row(a, alice)
+    assert not live_memory(group).exists()
+    assert review.suggest(a).basis == "none"
+
+
+def test_undo_orders_by_decision_not_by_expense_edit(pair, cats):
+    # Plan review round 3: an edit on the expense screen moves updated_at, not the decision.
+    group, alice, bea = pair
+    a = stage_line(group, alice, "ESSELUNGA SPA 4417 MILANO", balance="3.00")
+    b = stage_line(group, alice, "Esselunga 0921", day=5, balance="2.00")
+    c = stage_line(group, alice, "ESSELUNGA MILANO", day=9, balance="1.00")
+    first = review.resolve_row(a, alice, "shared", category=cats["groceries"], description="A")
+    review.resolve_row(b, alice, "shared", category=cats["dining"], description="B")
+    old = first.expense
+    update_expense(
+        old,
+        description=old.description,
+        amount_cents=5000,
+        currency="EUR",
+        date=old.date,
+        category=old.category,
+        payers={alice.id: 5000},
+        splits={alice.id: 2500, bea.id: 2500},
+        split_type="equal",
+    )
+    review.resolve_row(c, alice, "shared", category=cats["general"], description="C")
+    review.undo_row(c, alice)
+    assert live_memory(group).get().description == "B"
+
+
+def test_undo_after_forget_does_not_resurrect_memory(pair, cats):
+    group, alice, _ = pair
+    old = [
+        stage_line(group, alice, "ESSELUNGA SPA 4417 MILANO", day=d, balance=f"{d}.00")
+        for d in range(1, 8)
+    ]
+    for r in old:
+        review.resolve_row(r, alice, "shared", category=cats["groceries"], description="Old")
+    merchants.forget(live_memory(group).get())
+    new1 = stage_line(group, alice, "Esselunga 0921", day=20, balance="20.00")
+    review.resolve_row(new1, alice, "shared", category=cats["dining"], description="New")
+    review.undo_row(new1, alice)
+    assert not live_memory(group).exists()
+    # Two decisions after the Forget: undoing one leaves a memory of the other only.
+    new2 = stage_line(group, alice, "Esselunga 0921", day=21, balance="21.00")
+    review.resolve_row(new1, alice, "shared", category=cats["dining"], description="New1")
+    review.resolve_row(new2, alice, "shared", category=cats["dining"], description="New2")
+    review.undo_row(new2, alice)
+    memory = live_memory(group).get()
+    assert (memory.description, memory.times_used) == ("New1", 1)
+
+
+def test_editing_pre_forget_expense_does_not_resurrect_memory(pair, cats):
+    group, alice, bea = pair
+    a = stage_line(group, alice, "ESSELUNGA SPA 4417 MILANO", balance="2.00")
+    old = review.resolve_row(a, alice, "shared", category=cats["groceries"], description="Old")
+    merchants.forget(live_memory(group).get())
+    update_expense(
+        old.expense,
+        description=old.expense.description,
+        amount_cents=5000,
+        currency="EUR",
+        date=old.expense.date,
+        category=old.expense.category,
+        payers={alice.id: 5000},
+        splits={alice.id: 2500, bea.id: 2500},
+        split_type="equal",
+    )
+    b = stage_line(group, alice, "Esselunga 0921", day=9, balance="1.00")
+    review.resolve_row(b, alice, "shared", category=cats["dining"], description="New")
+    review.undo_row(b, alice)
+    assert not live_memory(group).exists()
+
+
+def test_undo_without_live_memory_creates_none(pair, cats):
+    group, alice, _ = pair
+    a = stage_line(group, alice, "ESSELUNGA SPA 4417 MILANO", balance="2.00")
+    b = stage_line(group, alice, "Esselunga 0921", day=9, balance="1.00")
+    review.resolve_row(a, alice, "shared", category=cats["groceries"])
+    review.resolve_row(b, alice, "shared", category=cats["groceries"])
+    merchants.forget(live_memory(group).get())
+    review.undo_row(b, alice)
+    assert not live_memory(group).exists()
+
+
+def test_rule_made_from_memory_matches_the_original_text(pair, cats):
+    group, alice, _ = pair
+    first = stage_line(group, alice, "MCDONALD'S 4417")
+    review.resolve_row(first, alice, "shared", category=cats["dining"], description="McD")
+    made = shop_rules.rule_from_memory(live_memory(group).get(), alice)
+    assert made.match_text == "mcdonald s"
+    hint = review.suggest(stage_line(group, alice, "MCDONALD'S 0921", day=9, balance="1.00"))
+    assert (hint.basis, hint.rule, hint.category) == ("rule", made, cats["dining"])
+
+
+def test_memory_write_rolls_back_with_resolve(pair, cats, monkeypatch):
+    group, alice, _ = pair
+    row = stage_line(group, alice, "ESSELUNGA SPA 4417 MILANO")
+
+    def boom(*args, **kwargs):
+        raise LedgerError("boom", "forced")
+
+    monkeypatch.setattr(merchants, "learn", boom)
+    with pytest.raises(LedgerError):
+        review.resolve_row(row, alice, "shared", category=cats["groceries"])
+    row.refresh_from_db()
+    assert (row.status, row.expense_id) == ("pending", None)
+    assert not Expense.all_objects.exists()

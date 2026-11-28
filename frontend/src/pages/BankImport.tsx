@@ -4,7 +4,7 @@ import { Link, useOutletContext } from "react-router-dom";
 
 import { api, ApiError, type BankUploadResult, type CategoryNode, type GroupDetail, type ReviewList, type ReviewRow } from "../api";
 import { formatCents } from "../lib/money";
-import { resolveBody, resultLine, rowChoice, splitLabel, type Decision, type Params } from "../lib/bankImport";
+import { historyHint, resolveBody, resultLine, rowChoice, splitLabel, type Decision, type Params } from "../lib/bankImport";
 
 interface Done {
   row: ReviewRow;
@@ -25,6 +25,7 @@ export default function BankImport() {
   const [upload, setUpload] = useState<{ busy: boolean; line?: string; error?: string }>({ busy: false });
   const [chosen, setChosen] = useState<Record<number, number>>({});
   const [remember, setRemember] = useState<Record<number, boolean>>({});
+  const [texts, setTexts] = useState<Record<number, string>>({});
   const [errors, setErrors] = useState<Record<number, string>>({});
   const [done, setDone] = useState<Record<number, Done>>({});
   const [busy, setBusy] = useState<number | null>(null);
@@ -61,15 +62,21 @@ export default function BankImport() {
     const triple = rowChoice(row.suggestion, list.data?.category_splits ?? {}, chosen[row.id]);
     if (!triple) return;
     const label = splitLabel(triple.preset, triple.params, me, memberIds);
+    const description = (texts[row.id] ?? row.suggestion.description).trim();
+    if (decision !== "skip" && !description) {
+      setErrors((x) => ({ ...x, [row.id]: "Add a description" }));
+      return;
+    }
     setBusy(row.id);
     setErrors((e) => ({ ...e, [row.id]: "" }));
     try {
-      await api("POST", `/groups/${group.id}/bank-rows/${row.id}/resolve`, resolveBody(decision, triple, decision !== "skip" && !!remember[row.id]));
-      setDone((d) => ({ ...d, [row.id]: { row, line: resultLine(decision, names.get(triple.category) ?? "", label) } }));
+      await api("POST", `/groups/${group.id}/bank-rows/${row.id}/resolve`, resolveBody(decision, triple, decision !== "skip" && !!remember[row.id], decision === "skip" ? undefined : description));
+      setDone((d) => ({ ...d, [row.id]: { row, line: resultLine(decision, names.get(triple.category) ?? "", label, decision === "skip" ? undefined : description) } }));
       await Promise.all([
         qc.invalidateQueries({ queryKey: ["expenses", group.id] }),
         qc.invalidateQueries({ queryKey: ["balances", group.id] }),
         qc.invalidateQueries({ queryKey: ["shop-rules", group.id] }),
+        qc.invalidateQueries({ queryKey: ["merchants", group.id] }),
       ]);
     } catch (e) {
       setErrors((x) => ({ ...x, [row.id]: errorText(e) }));
@@ -125,15 +132,39 @@ export default function BankImport() {
           const triple = rowChoice(s, list.data?.category_splits ?? {}, chosen[row.id]);
           const label = triple ? splitLabel(triple.preset, triple.params as Params, me, memberIds) : "";
           const shop = row.merchant || row.description;
+          const text = texts[row.id] ?? s.description;
+          const hint = historyHint(s);
           return (
             <li key={row.id} data-testid="bank-row" className="rounded-card border border-line bg-card p-3">
-              <div className="flex justify-between gap-2">
-                <span className="break-words font-medium">{shop}</span>
-                <span className="shrink-0">
+              <div className="flex items-start justify-between gap-2">
+                {finished ? (
+                  <span className="break-words font-medium">{shop}</span>
+                ) : (
+                  <input
+                    aria-label={`Description for ${shop}`}
+                    className="min-h-11 w-full min-w-0 rounded-md border border-line bg-card px-3 font-medium"
+                    maxLength={300}
+                    value={text}
+                    onChange={(e) => setTexts((t) => ({ ...t, [row.id]: e.target.value }))}
+                  />
+                )}
+                <span className="shrink-0 content-center pt-2">
                   {formatCents(row.amount_cents)} {row.currency}
                 </span>
               </div>
-              <div className="text-sm text-muted">{row.date}</div>
+              {!finished && (
+                <div data-testid="bank-text" className="break-words text-xs text-muted">
+                  {shop}
+                </div>
+              )}
+              <div className="text-sm text-muted">
+                {row.date}
+                {!finished && hint && (
+                  <span data-testid="history-hint" className="ml-2">
+                    · {hint}
+                  </span>
+                )}
+              </div>
               {finished ? (
                 <div className="mt-2 flex items-center justify-between gap-2">
                   <span data-testid="result-line" className="text-sm">

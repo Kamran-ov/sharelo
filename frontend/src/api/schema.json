@@ -1521,6 +1521,136 @@
                 }
             }
         },
+        "/api/groups/{group_id}/merchants/": {
+            "get": {
+                "operationId": "groups_merchants_list",
+                "description": "Learned shops of the group (030). `?text=` returns the one memory for that text's key.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "text",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/MerchantMemory"
+                                    }
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/groups/{group_id}/merchants/{merchant_id}/": {
+            "delete": {
+                "operationId": "groups_merchants_destroy",
+                "description": "Every `groups/<group_id>/...` view derives from this; it is the only membership check.\n\nCSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.\nA missing group and a non-member get the same 404 so existence is not revealed.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "merchant_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No response body"
+                    }
+                }
+            }
+        },
+        "/api/groups/{group_id}/merchants/{merchant_id}/make-rule": {
+            "post": {
+                "operationId": "groups_merchants_make_rule_create",
+                "description": "Every `groups/<group_id>/...` view derives from this; it is the only membership check.\n\nCSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.\nA missing group and a non-member get the same 404 so existence is not revealed.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "merchant_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ShopRule"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/groups/{group_id}/move-to-home": {
             "post": {
                 "operationId": "groups_move_to_home_create",
@@ -3020,10 +3150,10 @@
                 "enum": [
                     "rule",
                     "history",
-                    "default"
+                    "none"
                 ],
                 "type": "string",
-                "description": "* `rule` - rule\n* `history` - history\n* `default` - default"
+                "description": "* `rule` - rule\n* `history` - history\n* `none` - none"
             },
             "BudgetOut": {
                 "type": "object",
@@ -3748,6 +3878,52 @@
                     "paid"
                 ]
             },
+            "MerchantMemory": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "merchant_key": {
+                        "type": "string",
+                        "maxLength": 200
+                    },
+                    "description": {
+                        "type": "string",
+                        "maxLength": 300
+                    },
+                    "category": {
+                        "type": "integer"
+                    },
+                    "category_name": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "preset": {
+                        "$ref": "#/components/schemas/SplitTypeEnum"
+                    },
+                    "params": {},
+                    "times_used": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": 0
+                    },
+                    "last_used_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                },
+                "required": [
+                    "category",
+                    "category_name",
+                    "description",
+                    "id",
+                    "last_used_at",
+                    "merchant_key",
+                    "preset"
+                ]
+            },
             "MoveToHome": {
                 "type": "object",
                 "properties": {
@@ -4063,6 +4239,10 @@
                     "remember": {
                         "type": "boolean",
                         "default": false
+                    },
+                    "description": {
+                        "type": "string",
+                        "maxLength": 300
                     }
                 },
                 "required": [
@@ -4590,6 +4770,14 @@
                     "rule": {
                         "type": "integer",
                         "nullable": true
+                    },
+                    "description": {
+                        "type": "string",
+                        "description": "the remembered description, else the bank text"
+                    },
+                    "times_used": {
+                        "type": "integer",
+                        "description": "the shop's memory count; 0 when none"
                     }
                 },
                 "required": [
@@ -4597,8 +4785,10 @@
                     "category",
                     "category_name",
                     "decision",
+                    "description",
                     "params",
-                    "preset"
+                    "preset",
+                    "times_used"
                 ]
             },
             "SuggestionDecisionEnum": {

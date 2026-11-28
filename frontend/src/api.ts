@@ -21,6 +21,7 @@ export type ReviewRow = ReviewList["rows"][number];
 export type Suggestion = Schemas["Suggestion"];
 export type Resolved = Schemas["Resolved"];
 export type ShopRule = Schemas["ShopRule"];
+export type MerchantMemory = Schemas["MerchantMemory"];
 export type BankUploadResult = Schemas["BankUploadResult"];
 export type CategoryDefaults = Record<string, { preset: string; params: Record<string, unknown> }>;
 

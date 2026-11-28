@@ -8,7 +8,7 @@ from rest_framework.test import APIClient
 
 from importers.banks import shop_rules, staging
 from ledger.models import Expense, ImportBatch, RecurringRule
-from ledger.services import balances, budgets, expenses, recurring
+from ledger.services import balances, budgets, expenses, merchants, recurring
 
 pytestmark = pytest.mark.django_db
 
@@ -18,7 +18,7 @@ OK_STATUSES = {200, 201, 204}
 
 # (path template, method) -> body factory, and the status a guest of Rome gets by design.
 # Templates use {g} group, {e} expense, {r} rule, {s} settlement, {b} bank import batch,
-# {w} pending bank row, {h} shop rule, {u} budget.
+# {w} pending bank row, {h} shop rule, {u} budget, {m} merchant memory.
 ROUTES = [
     ("groups/{g}/", "GET", None, 200),
     ("groups/{g}/link", "POST", lambda w: {"active": False}, 401),
@@ -57,6 +57,10 @@ ROUTES = [
     ("groups/{g}/shop-rules/", "POST", lambda w: {}, 400),
     ("groups/{g}/shop-rules/{h}/", "PATCH", lambda w: {"match_text": "Coop"}, 200),
     ("groups/{g}/shop-rules/{h}/", "DELETE", None, 204),
+    # Merchant memory (030) is group data like shop rules: any member. {m} is a Rome memory.
+    ("groups/{g}/merchants/", "GET", None, 200),
+    ("groups/{g}/merchants/{m}/", "DELETE", None, 204),
+    ("groups/{g}/merchants/{m}/make-rule", "POST", None, 201),
     # Budgets (029) live on a main group: a guest session is past the membership check, then
     # needs a profile. {u} is a budget of Home.
     ("groups/{g}/budgets/", "GET", None, 401),
@@ -106,7 +110,16 @@ def rome_ids(world):
         rome, world.gus, match_text="Esselunga", category=world.groceries, preset="equal"
     )
     budget = budgets.create_budget(world.home, world.groceries, 40000, world.a)
+    memory = merchants.learn(
+        rome,
+        text="Coop 4417",
+        description="Coop",
+        category=world.groceries,
+        preset="equal",
+        params={},
+    )
     return {
+        "m": memory.id,
         "u": budget.id,
         "g": rome.id,
         "e": expense.id,
@@ -168,6 +181,7 @@ def test_route_table_covers_every_group_url():
             .replace("<int:row_id>", "{w}")
             .replace("<int:rule_id>", "{h}")
             .replace("<int:bid>", "{u}")
+            .replace("<int:merchant_id>", "{m}")
         )
         for method in ("get", "post", "put", "patch", "delete"):
             if hasattr(callback.cls, method):

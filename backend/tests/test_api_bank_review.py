@@ -5,7 +5,8 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 
 from importers.banks import shop_rules, staging
 from importers.models import PendingBankRow, ShopRule
-from ledger.models import Category, CategoryDefault, Expense
+from ledger.models import Category, CategoryDefault, Expense, MerchantMemory
+from ledger.services import merchants
 
 FIXTURES = Path(__file__).parent / "fixtures" / "banks"
 
@@ -39,8 +40,10 @@ def test_pending_rows_list_has_suggestions_and_only_mine(world, api_a):
         "decision": "shared",
         "preset": "equal",
         "params": {},
-        "basis": "default",
+        "basis": "none",
         "rule": None,
+        "description": "Esselunga",
+        "times_used": 0,
     }
     leaves = Category.objects.filter(children__isnull=True).count()
     assert len(body["category_splits"]) == leaves
@@ -159,3 +162,110 @@ def test_shop_rule_duplicate_text_is_400(world, api_a):
     assert res.status_code == 400
     assert res.json()["code"] == "duplicate_rule"
     assert ShopRule.objects.count() == 1
+
+
+# ---- merchant memory (030) ----
+
+
+def test_review_row_carries_history_description_and_times_used(world, api_a):
+    first = stage(world, world.a)["Esselunga"]
+    path = url(world, f"bank-rows/{first.id}/resolve")
+    body = {"decision": "shared", "category": world.groceries.id, "preset": "half"}
+    assert api_a.post(path, {**body, "description": "Mercado"}, format="json").status_code == 200
+    stage(world, world.a, "revolut_review_next.csv")  # ESSELUNGA MILANO, same shop
+    rows = api_a.get(url(world, "bank-rows/")).json()["rows"]
+    again = next(r for r in rows if r["description"] == "ESSELUNGA MILANO")
+    s = again["suggestion"]
+    assert (s["description"], s["category"], s["preset"], s["basis"], s["times_used"]) == (
+        "Mercado",
+        world.groceries.id,
+        "equal",
+        "history",
+        1,
+    )
+
+
+def test_resolve_with_description_creates_expense_with_it(world, api_a):
+    row = stage(world, world.a)["Esselunga"]
+    res = api_a.post(
+        url(world, f"bank-rows/{row.id}/resolve"),
+        {"decision": "personal", "category": world.groceries.id, "description": "Mercado"},
+        format="json",
+    )
+    assert res.status_code == 200, res.content
+    assert Expense.objects.get(pk=res.json()["expense"]).description == "Mercado"
+
+
+def learned(world, text="ESSELUNGA SPA 4417 MILANO", **over):
+    values = {
+        "text": text,
+        "description": "Mercado",
+        "category": world.groceries,
+        "preset": "equal",
+        "params": {},
+        **over,
+    }
+    return merchants.learn(world.home, **values)
+
+
+def test_merchants_list_and_lookup_by_text(world, api_b):
+    memory = learned(world)
+    learned(world, text="Farmacia Centrale", description="Pharmacy")
+    listed = api_b.get(url(world, "merchants/")).json()
+    assert [m["merchant_key"] for m in listed] == ["esselunga", "farmacia centrale"]
+    found = api_b.get(url(world, "merchants/"), {"text": "Esselunga S.p.A. 0921"}).json()
+    assert found == [
+        {
+            "id": memory.id,
+            "merchant_key": "esselunga",
+            "description": "Mercado",
+            "category": world.groceries.id,
+            "category_name": "Groceries",
+            "preset": "equal",
+            "params": {},
+            "times_used": 1,
+            "last_used_at": found[0]["last_used_at"],
+        }
+    ]
+
+
+def test_lookup_of_unknown_text_is_empty(world, api_b):
+    learned(world)
+    assert api_b.get(url(world, "merchants/"), {"text": "Coop"}).json() == []
+
+
+def test_forget_merchant_returns_204_and_hides_it(world, api_a):
+    memory = learned(world)
+    assert api_a.delete(url(world, f"merchants/{memory.id}/")).status_code == 204
+    assert api_a.get(url(world, "merchants/")).json() == []
+    assert MerchantMemory.all_objects.get(pk=memory.pk).deleted_at is not None
+
+
+def test_forget_other_groups_merchant_is_404(world, api_a):
+    other = merchants.learn(
+        world.rome,
+        text="Coop",
+        description="Coop",
+        category=world.groceries,
+        preset="equal",
+        params={},
+    )
+    assert api_a.delete(url(world, f"merchants/{other.id}/")).status_code == 404
+    assert MerchantMemory.objects.filter(pk=other.pk).exists()
+
+
+def test_make_rule_from_merchant_creates_shop_rule(world, api_a):
+    memory = learned(world)
+    res = api_a.post(url(world, f"merchants/{memory.id}/make-rule"))
+    assert res.status_code == 201, res.content
+    assert (res.json()["match_text"], res.json()["category"]) == ("esselunga", world.groceries.id)
+    assert ShopRule.objects.filter(group=world.home, match_text="esselunga").exists()
+
+
+def test_make_rule_with_stale_split_is_refused(world, api_a):
+    # A 70 % share saved when the group had another member: no longer sums to 100 %.
+    a_id = world.member(world.a, world.home).id
+    memory = learned(world, preset="percentage", params={"basis_points": {str(a_id): 7000}})
+    res = api_a.post(url(world, f"merchants/{memory.id}/make-rule"))
+    assert res.status_code == 400
+    assert not ShopRule.objects.exists()

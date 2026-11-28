@@ -546,6 +546,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/groups/{group_id}/merchants/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Learned shops of the group (030). `?text=` returns the one memory for that text's key. */
+        get: operations["groups_merchants_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{group_id}/merchants/{merchant_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * @description Every `groups/<group_id>/...` view derives from this; it is the only membership check.
+         *
+         *     CSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.
+         *     A missing group and a non-member get the same 404 so existence is not revealed.
+         */
+        delete: operations["groups_merchants_destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{group_id}/merchants/{merchant_id}/make-rule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Every `groups/<group_id>/...` view derives from this; it is the only membership check.
+         *
+         *     CSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.
+         *     A missing group and a non-member get the same 404 so existence is not revealed.
+         */
+        post: operations["groups_merchants_make_rule_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/groups/{group_id}/move-to-home": {
         parameters: {
             query?: never;
@@ -1034,10 +1095,10 @@ export interface components {
         /**
          * @description * `rule` - rule
          *     * `history` - history
-         *     * `default` - default
+         *     * `none` - none
          * @enum {string}
          */
-        BasisEnum: "rule" | "history" | "default";
+        BasisEnum: "rule" | "history" | "none";
         BudgetOut: {
             id: number;
             category: number;
@@ -1233,6 +1294,18 @@ export interface components {
             owed_share: number;
             net: number;
         };
+        MerchantMemory: {
+            readonly id: number;
+            merchant_key: string;
+            description: string;
+            category: number;
+            readonly category_name: string;
+            preset: components["schemas"]["SplitTypeEnum"];
+            params?: unknown;
+            times_used?: number;
+            /** Format: date-time */
+            last_used_at: string;
+        };
         MoveToHome: {
             to_profile: number;
             amount_cents: number;
@@ -1338,6 +1411,7 @@ export interface components {
             };
             /** @default false */
             remember: boolean;
+            description?: string;
         };
         /**
          * @description * `shared` - shared
@@ -1508,6 +1582,10 @@ export interface components {
             };
             basis: components["schemas"]["BasisEnum"];
             rule?: number | null;
+            /** @description the remembered description, else the bank text */
+            description: string;
+            /** @description the shop's memory count; 0 when none */
+            times_used: number;
         };
         /**
          * @description * `shared` - shared
@@ -2340,6 +2418,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Member"];
+                };
+            };
+        };
+    };
+    groups_merchants_list: {
+        parameters: {
+            query?: {
+                text?: string;
+            };
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MerchantMemory"][];
+                };
+            };
+        };
+    };
+    groups_merchants_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+                merchant_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    groups_merchants_make_rule_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+                merchant_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShopRule"];
                 };
             };
         };

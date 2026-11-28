@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { api, ApiError, type CategoryNode, type GroupDetail, type ShopRule } from "../api";
+import { api, ApiError, type CategoryNode, type GroupDetail, type MerchantMemory, type ShopRule } from "../api";
 import { INPUT } from "../components/ui";
 import { splitLabel, type Params } from "../lib/bankImport";
 import { storedPercent } from "../lib/presets";
@@ -149,6 +149,71 @@ export default function ShopRules({ group }: { group: GroupDetail }) {
               </div>
             )}
             {editing === r.id && <RuleEditor group={group} rule={r} tree={tree.data} onClose={() => setEditing(null)} />}
+          </li>
+        ))}
+      </ul>
+      <LearnedShops group={group} />
+    </div>
+  );
+}
+
+/** What the review list learned by itself (030): Forget, or turn it into an explicit rule. */
+function LearnedShops({ group }: { group: GroupDetail }) {
+  const qc = useQueryClient();
+  const learned = useQuery({ queryKey: ["merchants", group.id], queryFn: () => api<MerchantMemory[]>("GET", `/groups/${group.id}/merchants/`) });
+  const [confirm, setConfirm] = useState<number | null>(null);
+  const [errors, setErrors] = useState<Record<number, string>>({});
+  if (!learned.data) return null;
+  const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: ["merchants", group.id] }), qc.invalidateQueries({ queryKey: ["shop-rules", group.id] })]);
+  const run = async (id: number, call: () => Promise<unknown>) => {
+    setErrors((e) => ({ ...e, [id]: "" }));
+    try {
+      await call();
+      setConfirm(null);
+      await refresh();
+    } catch (e) {
+      setErrors((x) => ({ ...x, [id]: e instanceof ApiError ? e.detail || e.code : "Something went wrong" }));
+    }
+  };
+  return (
+    <div className="space-y-2 pt-2">
+      <h3 className="font-heading text-md font-semibold">Learned shops</h3>
+      {learned.data.length === 0 && <p className="text-sm text-muted">Nothing learned yet. Every Shared or Personal choice in a bank review is remembered here.</p>}
+      <ul className="space-y-2">
+        {learned.data.map((m) => (
+          <li key={m.id} data-testid="learned-shop" className="space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="min-w-0 flex-1 break-words">
+                <span className="font-medium">{m.description}</span> → {m.category_name}
+                <span className="block text-xs text-muted">
+                  {m.merchant_key} · used {m.times_used}×
+                </span>
+              </span>
+              <button type="button" className="min-h-11 px-2 text-primary" onClick={() => void run(m.id, () => api("POST", `/groups/${group.id}/merchants/${m.id}/make-rule`))}>
+                Make it a rule
+              </button>
+              <button type="button" className="min-h-11 px-2 text-danger" onClick={() => setConfirm(m.id)}>
+                Forget
+              </button>
+            </div>
+            {confirm === m.id && (
+              <div role="alertdialog" aria-label="Confirm forget" className="flex items-center justify-between gap-2 rounded-md bg-danger-soft p-2 text-sm">
+                <span>Forget {m.description}?</span>
+                <span className="flex gap-2">
+                  <button type="button" className="min-h-11 px-2" onClick={() => setConfirm(null)}>
+                    Keep
+                  </button>
+                  <button type="button" className="min-h-11 px-2 font-semibold text-danger" onClick={() => void run(m.id, () => api("DELETE", `/groups/${group.id}/merchants/${m.id}/`))}>
+                    Forget it
+                  </button>
+                </span>
+              </div>
+            )}
+            {errors[m.id] && (
+              <p role="alert" className="break-words text-sm text-danger">
+                {errors[m.id]}
+              </p>
+            )}
           </li>
         ))}
       </ul>
