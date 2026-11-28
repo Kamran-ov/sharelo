@@ -52,11 +52,11 @@ def test_search_finds_every_spelling_in_the_year_by_group_date(sw):
     assert res.status_code == 200
     body = res.json()
     year = [sw.bank_2025, sw.wise, sw.manual, sw.splitwise]
-    # the Splitwise row is 2024-12-31 23:30 UTC = 2025-01-01 00:30 Rome: it is a 2025 row
-    assert sw.splitwise.date == D(2025, 1, 1)
     assert ids(res) == {e.id for e in year}
     assert body["summary"]["count"] == body["count"] == 4
     assert body["summary"]["total_cents"] == total(*year) == 14800
+    # the Splitwise row is 2024-12-31 23:30 UTC = 2025-01-01 00:30 Rome: it is a 2025 row
+    assert sw.splitwise.date == D(2025, 1, 1)
     # the Revolut row completed 2024-12-31 23:30 Rome (local) is a 2024 row
     assert sw.bank_2024.date == D(2024, 12, 31) and sw.bank_2024.id not in ids(res)
 
