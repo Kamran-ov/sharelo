@@ -1,7 +1,7 @@
 ---
 id: 032
 title: Expense search and filters with a total of the results
-status: ready
+status: in-review
 risk: normal
 depends_on: [030]
 pr:
