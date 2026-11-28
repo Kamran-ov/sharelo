@@ -421,9 +421,10 @@ def test_home_search_query_count_steps_per_foreign_currency(db):
         )
 
     trip("New York", "USD")
-    # session, user, profile, main group, links (5) + foreign rows, one rates read per
-    # foreign currency, local count/total, our-share cells, page rows, payers, splits,
-    # month totals
+    # 13 = session, user, profile, main group, links (5)
+    #    + foreign rows (1) + one rates read per foreign currency (1 here: USD)
+    #    + local count/total (1) + our-share cells (1) + page rows (1) + payers (1)
+    #    + splits (1) + month totals (1)
     base = _home_queries(ann)
     assert base == 13
     trip("Boston", "USD")
