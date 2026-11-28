@@ -1,10 +1,10 @@
 ---
 id: 031
 title: Insights cards — subscriptions per year and top shops
-status: ready
+status: done
 risk: normal
 depends_on: [027, 030]
-pr:
+pr: 43
 ---
 
 ## Goal

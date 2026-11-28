@@ -6,11 +6,13 @@ from django.test.utils import CaptureQueriesContext
 
 from ledger.errors import LedgerError
 from ledger.models import ExchangeRate, Expense
-from ledger.services import analytics, home, insights
+from ledger.services import analytics, home, insights, merchants
 from ledger.services.expenses import delete_expense
 from ledger.services.groups import create_group, set_link_active
 from ledger.services.insights import Scope
 from tests.insights_world import NOV, OCT, TOKYO_DAY, YEAR, D, InsightsWorld
+from tests.shops_world import NOV as SHOPS_NOV
+from tests.shops_world import ShopsWorld
 
 pytestmark = pytest.mark.django_db
 
@@ -320,3 +322,82 @@ def test_insights_module_has_no_float_or_decimal():
     source = inspect.getsource(insights)
     for word in ("float", "Decimal", "/ 100", "round("):
         assert word not in source
+
+
+# ---- top shops (ticket 031) ----
+
+
+def _shops(world, date_from=None, date_to=None, **kw):
+    f, t = (date_from, date_to) if date_from else SHOPS_NOV
+    return insights.top_merchants(world.home, f, t, profiles_only=True, **kw)
+
+
+def test_top_shops_group_bank_spellings_as_one_shop():
+    """ "ESSELUNGA SPA 4417" and "Esselunga 0921" are one shop: one row, two visits."""
+    s = ShopsWorld()
+    rows = {m.key: m for m in _shops(s)}
+    assert rows["esselunga"].count == 2
+    assert rows["esselunga"].cents == 6000 + 4000
+    assert len([k for k in rows if k.startswith("esselunga")]) == 1
+
+
+def test_top_shops_label_is_remembered_description():
+    assert _shops(ShopsWorld())[0].label == "Esselunga"
+
+
+def test_top_shops_label_without_memory_is_newest_description():
+    assert _shops(ShopsWorld(remember=False))[0].label == "Esselunga 0921"
+
+
+def test_forgotten_memory_falls_back_to_newest_description():
+    s = ShopsWorld()
+    merchants.forget(merchants.lookup(s.home, "Esselunga"))
+    assert _shops(s)[0].label == "Esselunga 0921"
+
+
+def test_top_shops_count_only_manual_and_bank_expenses():
+    s = ShopsWorld()
+    rows = {m.key: (m.cents, m.count) for m in _shops(s)}
+    # the splitwise Esselunga, the guest-only one and the recurring rent are not visits
+    assert rows == {"esselunga": (10000, 2), "bar mario": (1500, 1)}
+
+
+def test_top_shops_are_top_five_by_our_share():
+    s = ShopsWorld()
+    for i, cents in enumerate((1400, 1600, 900, 1500)):
+        s.spend(f"Shop {chr(65 + i)}", cents, D(2026, 11, 20))
+    found = _shops(s)
+    assert [m.key for m in found] == ["esselunga", "shop b", "bar mario", "shop d", "shop a"]
+    assert [m.cents for m in found] == [10000, 1600, 1500, 1500, 1400]
+
+
+def test_top_shops_respect_the_period():
+    s = ShopsWorld()
+    s.spend("Late shop", 700, D(2026, 12, 1))
+    s.spend("Last day shop", 800, D(2026, 11, 30))
+    keys = [m.key for m in _shops(s)]
+    assert "late shop" not in keys and "last day shop" in keys
+
+
+def test_keyless_expense_is_not_a_shop():
+    s = ShopsWorld()
+    blank = s.spend("tmp", 2500, D(2026, 11, 20))
+    Expense.objects.filter(pk=blank.pk).update(description="")  # e.g. an import with no text
+    s.spend("4417", 2400, D(2026, 11, 21))  # all digits: the key falls back to the text
+    keys = [m.key for m in _shops(s)]
+    assert "" not in keys
+    assert "4417" in keys
+
+
+def test_top_shops_query_count_is_constant():
+    s = ShopsWorld()
+
+    def count():
+        with CaptureQueriesContext(connection) as ctx:
+            _shops(s)
+        return len(ctx.captured_queries)
+
+    first = count()
+    for i in range(3):
+        s.spend(f"More {chr(65 + i)}", 100, D(2026, 11, 22))
+    assert count() == first == 2  # expenses, memories of the found keys

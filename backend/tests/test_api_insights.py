@@ -8,7 +8,9 @@ from ledger.models import Category, ExchangeRate
 from ledger.services import analytics_report, home, insights
 from ledger.services.groups import set_link_active
 from ledger.services.insights import Scope
-from tests.insights_world import NOV, YEAR, D, InsightsWorld
+from tests.insights_world import NOV, YEAR, D, InsightsWorld, make_profile
+from tests.shops_world import ShopsWorld
+from tests.test_ledger_subscriptions import World as SubscriptionsWorld
 
 pytestmark = pytest.mark.django_db
 
@@ -311,3 +313,106 @@ def test_insights_api_query_count_bounded(w):
             )
             for _ in range(3):
                 w.spend(w.tokyo, t_ann, 1000, w.groceries, day, preset="personal")
+
+
+# ---- subscriptions and top shops (ticket 031) ----
+
+
+@pytest.fixture
+def subs(monkeypatch):
+    monkeypatch.setattr(views, "today", lambda: TODAY)
+    return SubscriptionsWorld()
+
+
+def _guest(member) -> APIClient:
+    client = APIClient()
+    session = client.session
+    session["guest_member_ids"] = [member.id]
+    session.save()
+    return client
+
+
+def test_home_subscriptions_report_rows_and_totals(subs):
+    body = login(subs.a).get("/api/home/analytics/", {"by": "subscriptions"}).json()
+    assert [(r["key"], r["label"], r["cents"]) for r in body["rows"]] == [
+        (f"rule:{subs.rent.id}", "Rent", 570000),
+        (f"rule:{subs.insurance.id}", "Insurance", 12000),
+        (f"rule:{subs.netflix.id}", "Netflix", 10794),
+    ]
+    rent = body["rows"][0]
+    assert (rent["rule_id"], rent["group_id"], rent["group_name"], rent["frequency"]) == (
+        subs.rent.id,
+        subs.home.id,
+        "Home",
+        "monthly",
+    )
+    assert body["rows"][1]["frequency"] == "yearly"
+    assert (body["total_cents"], body["per_month_cents"], body["projection_cents"]) == (
+        592794,
+        49400,
+        None,
+    )
+    assert body["currency"] == "EUR"
+
+
+def test_home_subscriptions_access(subs):
+    assert _guest(subs.flo).get("/api/home/analytics/", {"by": "subscriptions"}).status_code == 401
+    lone = make_profile("Lone")
+    assert login(lone).get("/api/home/analytics/", {"by": "subscriptions"}).status_code == 404
+
+
+@pytest.mark.parametrize(
+    "params,code",
+    [({"compare": "prev"}, "invalid_compare"), ({"category": "1"}, "invalid_category")],
+)
+def test_subscriptions_refuse_compare_and_category(subs, params, code):
+    category = Category.objects.filter(parent__isnull=True).first()
+    if "category" in params:
+        params = {"category": str(category.id)}
+    res = login(subs.a).get("/api/home/analytics/", {"by": "subscriptions", **params})
+    assert res.status_code == 400 and res.json()["code"] == code
+    assert login(subs.a).get("/api/home/analytics/", {"by": "subscriptions"}).status_code == 200
+
+
+@pytest.fixture
+def shops(monkeypatch):
+    monkeypatch.setattr(views, "today", lambda: TODAY)
+    return ShopsWorld()
+
+
+def test_home_top_merchants_report(shops):
+    body = get(shops, "home/analytics/", by="top_merchants", **MONTH)
+    assert body["rows"] == [
+        {
+            "key": "merchant:esselunga",
+            "label": "Esselunga",
+            "cents": 10000,
+            "count": 2,
+            "merchant": "esselunga",
+        },
+        {
+            "key": "merchant:bar mario",
+            "label": "Bar Mario",
+            "cents": 1500,
+            "count": 1,
+            "merchant": "bar mario",
+        },
+    ]
+    assert "total_cents" not in body
+
+
+def test_top_merchants_range_limit(shops):
+    api = login(shops.a)
+    res = api.get(
+        "/api/home/analytics/", {"by": "top_merchants", "from": "2020-01-01", "to": "2026-11-30"}
+    )
+    assert res.status_code == 400 and res.json()["code"] == "range_too_long"
+    assert api.get("/api/home/analytics/", {"by": "top_merchants", **MONTH}).status_code == 200
+
+
+def test_group_analytics_offers_subscriptions_and_top_merchants(subs):
+    api = login(subs.a)
+    body = api.get(f"/api/groups/{subs.home.id}/analytics/", {"by": "subscriptions"}).json()
+    assert body["total_cents"] == 2 * 592794  # a group's own figures count every member
+    res = api.get(f"/api/groups/{subs.home.id}/analytics/", {"by": "top_merchants", **MONTH})
+    assert res.status_code == 200 and res.json()["rows"] == []

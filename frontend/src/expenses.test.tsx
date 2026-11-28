@@ -82,7 +82,7 @@ function baseRoutes(rows: ExpenseRow[] = [], extra: Parameters<typeof mockApi>[0
   };
 }
 
-function renderPage(page: "expenses" | "settings" = "expenses", g: GroupDetail = group) {
+function renderPage(page: string = "expenses", g: GroupDetail = group) {
   document.cookie = "csrftoken=tok";
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
@@ -401,4 +401,27 @@ test("test_settings_says_never_before_the_first_run", async () => {
   mockApi(baseRoutes([], { "GET /groups/1/recurring/status/": () => ({ json: { last_run_at: null } }) }));
   renderPage("settings");
   expect(await screen.findByText(/last run: never/)).toBeInTheDocument();
+});
+
+test("test_merchant_filter_chip_filters_and_clears", async () => {
+  const shop = [row({ id: 41, description: "ESSELUNGA SPA 4417" }), row({ id: 42, description: "Esselunga 0921" })];
+  const all = [...shop, row({ id: 43, description: "Bar Mario" })];
+  const calls = mockApi(
+    baseRoutes([], {
+      "GET /groups/1/expenses/": (call) =>
+        call.path.includes("merchant=")
+          ? { json: { count: 2, page: 1, month_totals: { "2026-10": 8420 }, results: shop } }
+          : { json: { count: 3, page: 1, month_totals: { "2026-10": 12630 }, results: all } },
+    }),
+  );
+  renderPage("expenses?merchant=esselunga&shop=Esselunga&from=2026-10-01&to=2026-10-31");
+  const chip = await screen.findByTestId("shop-filter");
+  expect(chip).toHaveTextContent("Shop: Esselunga · 1 Oct – 31 Oct");
+  expect(await screen.findByText("Esselunga 0921")).toBeInTheDocument();
+  expect(screen.queryByText("Bar Mario")).not.toBeInTheDocument();
+  expect(calls.some((c) => c.path === "/groups/1/expenses/?merchant=esselunga&from=2026-10-01&to=2026-10-31&page=1")).toBe(true);
+
+  fireEvent.click(screen.getByRole("button", { name: "Clear shop filter" }));
+  expect(await screen.findByText("Bar Mario")).toBeInTheDocument();
+  expect(screen.queryByTestId("shop-filter")).not.toBeInTheDocument();
 });

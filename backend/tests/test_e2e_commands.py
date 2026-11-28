@@ -119,3 +119,26 @@ def test_e2e_reset_with_insights_seeds_the_insights_figures(e2e_on, as_e2e_datab
     assert [(t.name, t.cents, t.days, t.per_day_cents) for t in rome] == [
         ("Rome trip", 162000, 5, 32400)
     ]
+
+
+def test_e2e_reset_with_subscriptions_seeds_rules_and_shops(e2e_on, as_e2e_database):
+    from django.utils import timezone
+
+    from ledger.models import Group
+    from ledger.services import insights, subscriptions
+
+    call_command("e2e_reset", "--with-subscriptions")
+    home = Group.objects.get(name="Home")
+    today = timezone.localdate()
+    found = subscriptions.subscriptions(insights.Scope(home, home=True), today)
+    assert [(s.description, s.cents) for s in found] == [
+        ("Rent", 570000),
+        ("Insurance", 12000),
+        ("Netflix", 10794),
+    ]
+    month = (today.replace(day=1), today)
+    shops = insights.top_merchants(home, *month, profiles_only=True)
+    assert [(m.key, m.label, m.cents, m.count) for m in shops] == [
+        ("esselunga", "Esselunga", 10000, 2),
+        ("bar mario", "Bar Mario", 1500, 1),
+    ]

@@ -12,6 +12,7 @@ Every function is a single query.
 
 import dataclasses
 import datetime
+from collections.abc import Collection
 
 from django.db.models import F, Min, OuterRef, Q, QuerySet, Subquery, Sum
 from django.db.models.functions import Coalesce, TruncMonth
@@ -210,6 +211,7 @@ def top_expenses(
     *,
     category: int | None = None,
     profile_ids: list[int] | None = None,
+    sources: Collection[str] | None = None,
     limit: int | None = 3,
 ) -> list[TopExpense]:
     """Single expenses ranked by the counted members' owed share (one query).
@@ -219,6 +221,8 @@ def top_expenses(
     splits = _splits_in_range(group, date_from, date_to, None, profiles_only, category=category)
     if profile_ids is not None:
         splits = splits.filter(member__profile_id__in=profile_ids)
+    if sources is not None:
+        splits = splits.filter(expense__source__in=list(sources))
     rows = (
         splits.values(
             "expense_id", "expense__description", "expense__date", "expense__category__name"

@@ -89,7 +89,7 @@ need the CSRF token (see above), guests included.
 | `join/{token}/claim` | POST | `{member_id}` → `{group_id, member_id}`; takes an unclaimed member: with a profile the member gets it (and the 006 link rule), otherwise the session holds it as a guest. 400 `member_already_claimed`, `profile_already_in_group`, `already_in_group` (the session already holds a member of this group); 404 unknown token or member of another group |
 | `categories/` | GET | two-level tree |
 | `groups/{id}/category-defaults/` | GET, PUT | PUT replaces the whole set: `{"<category id>": {preset, params}}`; `half` is stored and returned as `equal` |
-| `groups/{id}/expenses/` | GET, POST | list: `from`, `to`, `category` (id or parent id), `member`, `page`; 50 per page, newest first; a page past the end is 404; the page carries `month_totals` (`"YYYY-MM"` → cents, `amount_cents` summed over the whole filtered set for the months on the page, `personal` rows included, computed by `services.expenses.month_totals`); every expense row carries `recurring_rule` (the rule id for an expense a recurring rule created, else `null`) |
+| `groups/{id}/expenses/` | GET, POST | list: `from`, `to`, `category` (id or parent id), `member`, `merchant` (031, see Analytics › Subscriptions and top shops), `page`; 50 per page, newest first; a page past the end is 404; the page carries `month_totals` (`"YYYY-MM"` → cents, `amount_cents` summed over the whole filtered set for the months on the page, `personal` rows included, computed by `services.expenses.month_totals`); every expense row carries `recurring_rule` (the rule id for an expense a recurring rule created, else `null`) |
 | `groups/{id}/rate/` | GET | `?currency=USD&date=YYYY-MM-DD` → `{currency, date, rate}` (group units per 1 foreign unit, string); 400 `no_rate` when there is none within 7 days; 400 `invalid_request` for the group's own currency; preview only, the POST stays the authority |
 | `groups/{id}/expenses/{eid}/` | PATCH, DELETE | DELETE is soft and idempotent (204) |
 | `groups/{id}/balances/` | GET | `nets`, `transfers` (`from_member` pays `to_member`; each carries `to_profile`, the creditor's profile id or null for a guest, and `can_move_to_home`, a display hint that is true only for the debtor's own session when the group is not their main group, both members have profiles, both profiles share that main group and the currencies match; `move-to-home` stays the authority), per-member `paid/owed_share/net` |
@@ -263,6 +263,35 @@ Built in `ledger/services/insights.py` from the same `analytics`/`home` reads; a
 | `by=trip` | Home only (group → 400 `invalid_by`) | per linked trip with Home spending in the range, ordered by first date: `key` `trip:<id>`, `cents`, `first`/`last` (first and last date with a Home share), `days` (inclusive), `per_day_cents` (half-even) |
 | `by=top_expenses` | group, Home, trip drill-down | the 3 biggest single expenses by our owed share: `key` `expense:<id>`, `label` description, `cents`, `date`, `category` (the expense's own category name). Home: trip expenses only with `trips=spread`. Each trip expense is converted once at its date, so these are not cells and need not sum to a category figure; no `total_cents` |
 | trip drill-down `by=member_category\|category\|top_expenses` | `home/analytics/trip/{id}/` | default `member_category` (the 022 nested shape); `category` sums the members per category |
+
+### Subscriptions and top shops (ticket 031)
+
+| by | Where | What |
+|---|---|---|
+| `by=subscriptions` | group, Home | one row per active recurring rule (live, not paused, `end_date` empty or ≥ today in Rome; a future `start_date` counts): `key` `rule:<id>`, `label` the rule's description, `cents` our yearly share, `rule_id`, `group_id`, `group_name`, `frequency` (`monthly`\|`yearly`); rows with a 0 share are left out; ordered by cents desc, then rule id. `total_cents` per year, `per_month_cents` = total / 12 half-even, `projection_cents` `null`. `from`/`to` are echoed but change nothing. `compare` → 400 `invalid_compare`, `category` → 400 `invalid_category`; `trips` is ignored |
+| `by=top_merchants` | group, Home | the 5 biggest shops of the period: `key` `merchant:<merchant_key>`, `label` the shop's remembered description (030 memory) or else the newest expense's description, `cents` our share summed, `count` visits, `merchant` the key. No `total_cents`. Range limit as usual; `compare`/`category` refused as above |
+
+**What "yearly share" means.** The rule's yearly amount (`amount × 12` monthly, `× 1` yearly) is
+split ONCE with the rule's split (the one floor-and-leftover rule), and the counted members'
+parts are summed: Netflix 17.99 monthly 50/50 is 107.94 a year. It is a commitment per year, not
+the sum of generated expenses: twelve generated 9.00/8.99 occurrences sum to 108.00 or 107.88,
+so the figure can differ from them by a few cents. Home counts the main group's members with a
+profile plus, in a linked sub-group, the members of the profiles whose link is active (each rule
+once, with both partners' shares when both linked it); guests never count. A foreign sub-group's
+line is converted once at today's rate (`no_rate` as elsewhere). The group endpoint counts every
+member of that group.
+
+**Who counts as a shop visit.** Expenses with source `manual`, `revolut` or `wise` (Splitwise
+history and rule-created expenses are not visits) and a share > 0 for a counted member, grouped by
+`merchant_key(description)`; a blank description (key `""`) is left out. Home reads the main group
+only (`profiles_only`), never trips: a trip is a trip line in Insights.
+
+**`merchant` on the expense list** (`groups/{id}/expenses/?merchant=<key>`, combinable with
+`from`/`to` and the other filters): the expenses the **Home** Top shops card counts for that key —
+shop sources, a share > 0 for a member with a profile, same `merchant_key` — so its `count`
+equals the Home card's visits. It does not match the group-scope `by=top_merchants` count, which
+counts every member's share. Blank → 400 `invalid_request`. The key is computed in Python over the
+filtered rows (one query); ticket 032 replaces this with an indexed search under the same name.
 
 ## Budgets (ticket 029)
 

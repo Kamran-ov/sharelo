@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link, useOutletContext, useSearchParams } from "react-router-dom";
 
 import { api, type GroupDetail, type Schemas } from "../api";
+import { useMe } from "../auth";
 import BudgetBars from "../components/BudgetBars";
 import { ChartCard, Columns, HBars, type Bar } from "../components/charts";
 import Icon from "../components/Icon";
@@ -27,7 +28,11 @@ import {
   PREF_TRIPS,
   readPref,
   shiftPeriod,
+  shopLink,
   signedMoney,
+  subscriptionLink,
+  frequencyText,
+  visitsText,
   tripMeta,
   writePref,
   type Compare,
@@ -121,6 +126,11 @@ export default function Insights() {
   const months = useReport(HOME, { ...span, by: "month" });
   const years = useReport(HOME, { by: "year" });
   const tripRows = useReport(HOME, { ...yearRange, by: "trip" });
+  const subs = useReport(HOME, { by: "subscriptions" });
+  const shops = useReport(HOME, { ...range, by: "top_merchants" });
+  const me = useMe();
+  // Top shops always open the MAIN group's list, also when Insights is opened inside a trip.
+  const mainGroupId = me.data?.profile?.main_group_id ?? group.id;
   const budgetStatus = useBudgetStatus(monthParam(range.from), period.kind === "month");
 
   const label = periodLabel(period);
@@ -225,6 +235,52 @@ export default function Insights() {
       </ul>
     </section>
   );
+  const subRows = subs.data?.rows ?? [];
+  const subscriptionsCard = (
+    <section key="subscriptions" aria-label="Subscriptions" className="rounded-card border border-line bg-card">
+      <h2 className="px-4 pt-3.5 font-heading text-md font-semibold">Subscriptions</h2>
+      <p className="px-4 pb-1.5 text-sm text-muted" data-testid="subscriptions-total">
+        <b className="text-ink tabular-nums">{formatMoney(subs.data?.total_cents ?? 0)}</b> / year · {formatMoney(subs.data?.per_month_cents ?? 0)} / month
+      </p>
+      {subs.data && subRows.length === 0 && <p className="border-t border-line-subtle px-4 py-2.5 text-sm text-muted">No active recurring rules.</p>}
+      <ul>
+        {subRows.map((r) => (
+          <li key={r.key} className="border-t border-line-subtle" data-testid="subscription-row">
+            <Link to={subscriptionLink(r)} className="flex min-h-11 items-center justify-between gap-2 px-4 py-2.5 text-md text-ink">
+              <span className="flex min-w-0 flex-col">
+                <span className="break-words font-medium">{r.label}</span>
+                <span className="text-xs text-muted">
+                  {frequencyText(r.frequency)}
+                  {r.group_id !== mainGroupId && r.group_name ? ` · ${r.group_name}` : ""}
+                </span>
+              </span>
+              <b className="shrink-0 tabular-nums">{formatMoney(r.cents)}</b>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+  const shopRows = shops.data?.rows ?? [];
+  const shopsCard = (
+    <section key="shops" aria-label="Top shops" className="rounded-card border border-line bg-card">
+      <h2 className="px-4 pb-1.5 pt-3.5 font-heading text-md font-semibold">Top shops</h2>
+      {shops.data && shopRows.length === 0 && <p className="border-t border-line-subtle px-4 py-2.5 text-sm text-muted">No shop expenses in {periodLabel(period)}.</p>}
+      <ul>
+        {shopRows.map((r) => (
+          <li key={r.key} className="border-t border-line-subtle" data-testid="shop-row">
+            <Link to={shopLink(mainGroupId, r, range)} className="flex min-h-11 items-center justify-between gap-2 px-4 py-2.5 text-md text-ink">
+              <span className="flex min-w-0 flex-col">
+                <span className="break-words font-medium">{r.label}</span>
+                <span className="text-xs text-muted">{visitsText(r.count)}</span>
+              </span>
+              <b className="shrink-0 tabular-nums">{formatMoney(r.cents)}</b>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
   const projection = cats.data?.projection_cents;
   const onTrack = current && projection != null && (
     <section key="track" aria-label="On track" className="flex items-center gap-3 rounded-card border border-line bg-card px-4 py-3.5">
@@ -243,7 +299,10 @@ export default function Insights() {
   const budgetRows = period.kind === "month" ? (budgetStatus.data?.rows ?? []) : [];
   const budgetCard = budgetRows.length > 0 && <BudgetBars key="budgets" rows={budgetRows} />;
 
-  const cards = period.kind === "month" ? [onTrack, whereCard, fixedCard, changesCard, monthCard, yearCard, tripCard] : [onTrack, monthCard, whereCard, fixedCard, changesCard, yearCard, tripCard];
+  const cards =
+    period.kind === "month"
+      ? [onTrack, whereCard, fixedCard, subscriptionsCard, shopsCard, changesCard, monthCard, yearCard, tripCard]
+      : [onTrack, monthCard, whereCard, fixedCard, subscriptionsCard, shopsCard, changesCard, yearCard, tripCard];
   const next = shiftPeriod(period, 1);
 
   return (

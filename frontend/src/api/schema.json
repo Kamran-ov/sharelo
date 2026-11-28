@@ -474,7 +474,9 @@
                                 "member",
                                 "member_category",
                                 "month",
+                                "subscriptions",
                                 "top_expenses",
+                                "top_merchants",
                                 "year"
                             ]
                         },
@@ -1212,6 +1214,14 @@
                         "schema": {
                             "type": "integer"
                         }
+                    },
+                    {
+                        "in": "query",
+                        "name": "merchant",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "a merchant_key: shop expenses with a Home share (Top shops)"
                     },
                     {
                         "in": "query",
@@ -2509,7 +2519,9 @@
                                 "fixed_flexible",
                                 "member",
                                 "month",
+                                "subscriptions",
                                 "top_expenses",
+                                "top_merchants",
                                 "trip",
                                 "year"
                             ]
@@ -2987,6 +2999,24 @@
                         "format": "date"
                     },
                     "category": {
+                        "type": "string"
+                    },
+                    "rule_id": {
+                        "type": "integer"
+                    },
+                    "group_id": {
+                        "type": "integer"
+                    },
+                    "group_name": {
+                        "type": "string"
+                    },
+                    "frequency": {
+                        "type": "string"
+                    },
+                    "count": {
+                        "type": "integer"
+                    },
+                    "merchant": {
                         "type": "string"
                     }
                 },

@@ -46,7 +46,26 @@ function mockApi(map: (path: string) => unknown) {
   return calls;
 }
 
+const SUBS = empty({
+  rows: [
+    { key: "rule:3", label: "Rent", cents: 570000, rule_id: 3, group_id: 7, group_name: "Home", frequency: "monthly" },
+    { key: "rule:9", label: "Locker", cents: 9600, rule_id: 9, group_id: 5, group_name: "Rome", frequency: "yearly" },
+  ],
+  total_cents: 579600,
+  per_month_cents: 48300,
+});
+const SHOPS = empty({
+  rows: [
+    { key: "merchant:esselunga", label: "Esselunga", cents: 10000, count: 2, merchant: "esselunga" },
+    { key: "merchant:bar mario", label: "Bar Mario", cents: 1500, count: 1, merchant: "bar mario" },
+  ],
+});
+
 function defaultRoutes(path: string): unknown {
+  if (path === "/me") return { authenticated: true, profile: { main_group_id: 7 }, guest_memberships: [] };
+  if (path.includes("/budgets/status/")) return { month: "2026-11", currency: "EUR", rows: [] };
+  if (path.includes("by=subscriptions")) return SUBS;
+  if (path.includes("by=top_merchants")) return SHOPS;
   if (path.includes("by=fixed_flexible")) return empty({ rows: [{ key: "fixed", label: "Fixed", cents: 108440 }, { key: "flexible", label: "Flexible", cents: 75790 }], total_cents: 184230 });
   if (path.includes("by=month")) return empty({ rows: [{ key: "2026-10", label: "2026-10", cents: 170510 }, { key: "2026-11", label: "2026-11", cents: 184230 }] });
   if (path.includes("by=year")) return empty({ rows: [{ key: "2025", label: "2025", cents: 2288000 }, { key: "2026", label: "2026", cents: 2066200 }], projection_cents: 2250000 });
@@ -93,6 +112,8 @@ test("test_month_view_shows_cards_in_board_order", async () => {
     "Insights",
     "Where it went",
     "Fixed vs flexible",
+    "Subscriptions",
+    "Top shops",
     "Biggest changes vs October",
     "Last 6 months",
     "Year over year",
@@ -155,6 +176,8 @@ test("test_year_view_order_and_requests", async () => {
     "Month by month",
     "Where it went",
     "Fixed vs flexible",
+    "Subscriptions",
+    "Top shops",
     "Biggest changes vs last year",
     "Year over year",
     "Trips this year",
@@ -201,4 +224,44 @@ test("test_insights_tab_only_for_profiles_with_a_main_group", () => {
 
 test("test_insights_tab_sits_between_balances_and_recurring", () => {
   expect(TABS.map(([, label]) => label)).toEqual(["Expenses", "Balances", "Insights", "Recurring", "Settings"]);
+});
+
+test("test_subscriptions_card_shows_year_and_month_totals_and_links_rules", async () => {
+  renderAt("/g/7/insights");
+  const card = await screen.findByRole("region", { name: "Subscriptions" });
+  await waitFor(() => expect(within(card).getByTestId("subscriptions-total")).toHaveTextContent("5,796.00 / year · 483.00 / month"));
+  const rows = within(card).getAllByTestId("subscription-row");
+  expect(rows.map((r) => r.textContent)).toEqual(["Rentmonthly5,700.00", "Lockeryearly · Rome96.00"]);
+  expect(within(rows[0]).getByRole("link")).toHaveAttribute("href", "/g/7/recurring#rule-3");
+  expect(within(rows[1]).getByRole("link")).toHaveAttribute("href", "/g/5/recurring#rule-9");
+});
+
+test("test_top_shops_card_shows_visits_and_links_filtered_list", async () => {
+  // Opened inside a trip (/g/5): the tap still opens the MAIN group's (7) expense list.
+  const calls = mockApi(defaultRoutes);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const trip = { ...group, id: 5, name: "Rome", is_main: false } as unknown as GroupDetail;
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter future={ROUTER_FUTURE} initialEntries={["/g/5/insights"]}>
+        <Routes>
+          <Route path="/g/5" element={<Outlet context={trip} />}>
+            <Route path="insights" element={<Insights />} />
+          </Route>
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  const card = await screen.findByRole("region", { name: "Top shops" });
+  await waitFor(() => expect(within(card).getAllByTestId("shop-row")).toHaveLength(2));
+  const first = within(card).getAllByTestId("shop-row")[0];
+  expect(first).toHaveTextContent("Esselunga2 visits100.00");
+  await waitFor(() => expect(within(first).getByRole("link")).toHaveAttribute("href", "/g/7/expenses?merchant=esselunga&shop=Esselunga&from=2026-11-01&to=2026-11-30"));
+  expect(calls.some((c) => c.includes("from=2026-11-01&to=2026-11-30&by=top_merchants"))).toBe(true);
+});
+
+test("test_cards_show_empty_text", async () => {
+  renderAt("/g/7/insights", (path) => (path.includes("by=subscriptions") || path.includes("by=top_merchants") ? empty() : defaultRoutes(path)));
+  expect(await screen.findByText("No active recurring rules.")).toBeInTheDocument();
+  expect(await screen.findByText("No shop expenses in November 2026.")).toBeInTheDocument();
 });

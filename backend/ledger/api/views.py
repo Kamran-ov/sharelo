@@ -37,6 +37,7 @@ from ledger.services import (
     budgets,
     expenses,
     groups,
+    insights,
     rates,
     recurring,
     summary,
@@ -289,6 +290,7 @@ def _query(request) -> dict:
                 ("date_to", "to"),
                 ("category", "category"),
                 ("member", "member"),
+                ("merchant", "merchant"),
                 ("page", "page"),
             )
             if src in raw
@@ -312,6 +314,11 @@ class ExpenseListView(GroupScopedView):
             OpenApiParameter("to", datetime.date),
             OpenApiParameter("category", int),
             OpenApiParameter("member", int),
+            OpenApiParameter(
+                "merchant",
+                str,
+                description="a merchant_key: shop expenses with a Home share (Top shops)",
+            ),
             OpenApiParameter("page", int),
         ],
         responses=sz.ExpensePageSerializer,
@@ -330,6 +337,8 @@ class ExpenseListView(GroupScopedView):
                 Q(id__in=ExpensePayer.objects.filter(member_id=q["member"]).values("expense_id"))
                 | Q(id__in=ExpenseSplit.objects.filter(member_id=q["member"]).values("expense_id"))
             )
+        if "merchant" in q:
+            qs = qs.filter(pk__in=insights.merchant_expense_ids(qs, q["merchant"]))
         page = q.get("page", 1)
         count = qs.count()
         if page > 1 and (page - 1) * PAGE_SIZE >= count:

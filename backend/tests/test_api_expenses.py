@@ -4,9 +4,12 @@ from decimal import Decimal
 import pytest
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
+from rest_framework.test import APIClient
 
 from ledger.models import Category, CategoryDefault, ExchangeRate, Expense
-from ledger.services import expenses
+from ledger.services import expenses, insights
+from tests.shops_world import NOV as SHOPS_NOV
+from tests.shops_world import ShopsWorld
 
 pytestmark = pytest.mark.django_db
 
@@ -342,3 +345,45 @@ def test_patch_date_on_foreign_exact_expense_without_splits_is_400(world, api_a)
         url(world, suffix=f"{created.json()['id']}/"), {"date": "2026-10-10"}, format="json"
     )
     assert res.status_code == 400 and res.json()["code"] == "invalid_request"
+
+
+# ---- merchant filter (ticket 031) ----
+
+
+def _shop_list(shops, **params):
+    client = APIClient()
+    client.force_login(shops.a.user)
+    return client.get(f"/api/groups/{shops.home.id}/expenses/", params)
+
+
+def test_expense_list_merchant_filter_matches_top_shops_count(db):
+    shops = ShopsWorld()
+    period = {"from": "2026-11-01", "to": "2026-11-30"}
+    body = _shop_list(shops, merchant="esselunga", **period).json()
+    card = insights.top_merchants(shops.home, *SHOPS_NOV, profiles_only=True)
+    visits = {m.key: m.count for m in card}["esselunga"]
+    assert body["count"] == visits == 2
+    assert {r["id"] for r in body["results"]} == {shops.e1.id, shops.e2.id}
+    # neither the splitwise "Esselunga" nor the guest-only one (Home share 0) is listed
+    assert shops.guest_only.id not in {r["id"] for r in body["results"]}
+
+
+def test_expense_list_blank_merchant_is_refused(db):
+    shops = ShopsWorld()
+    res = _shop_list(shops, merchant="")
+    assert res.status_code == 400 and res.json()["code"] == "invalid_request"
+    assert _shop_list(shops).json()["count"] == 6  # absent: unfiltered
+
+
+def test_expense_list_merchant_filter_query_count(db):
+    shops = ShopsWorld()
+
+    def count():
+        with CaptureQueriesContext(connection) as ctx:
+            assert _shop_list(shops, merchant="esselunga").status_code == 200
+        return len(ctx.captured_queries)
+
+    two = count()
+    shops.spend("ESSELUNGA SPA 1", 100, datetime.date(2026, 11, 20), [shops.ann, shops.bea])
+    shops.spend("Esselunga Milano", 100, datetime.date(2026, 11, 21))
+    assert count() == two  # 2 and 4 matching rows: same count

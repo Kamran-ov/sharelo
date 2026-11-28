@@ -11,13 +11,35 @@ import datetime
 from collections.abc import Iterable, Mapping
 from typing import Any
 
+from django.utils import timezone
+
 from ledger.errors import LedgerError
 from ledger.models import Category, Group, Member
-from ledger.services import analytics, home, insights
+from ledger.services import analytics, home, insights, subscriptions
 from ledger.services.insights import Scope
 
-BY = ("member", "category", "month", "member_category", "fixed_flexible", "year", "top_expenses")
-HOME_BY = ("member", "category", "month", "fixed_flexible", "year", "trip", "top_expenses")
+BY = (
+    "member",
+    "category",
+    "month",
+    "member_category",
+    "fixed_flexible",
+    "year",
+    "top_expenses",
+    "subscriptions",
+    "top_merchants",
+)
+HOME_BY = (
+    "member",
+    "category",
+    "month",
+    "fixed_flexible",
+    "year",
+    "trip",
+    "top_expenses",
+    "subscriptions",
+    "top_merchants",
+)
 TRIP_BY = ("member_category", "category", "top_expenses")
 CHANGES = 3
 MAX_YEARS = 5
@@ -200,6 +222,57 @@ def _year_report(scope: Scope, today: datetime.date) -> dict:
     return report
 
 
+def _subscription_report(
+    scope: Scope,
+    date_from: datetime.date,
+    date_to: datetime.date,
+    today: datetime.date,
+    category: int | None,
+) -> dict:
+    """Per year from today's active rules; the period is echoed, it does not change a figure."""
+    if category is not None:
+        raise LedgerError("invalid_category", "category is not offered for by=subscriptions")
+    rows = [
+        {
+            "key": f"rule:{line.rule_id}",
+            "label": line.description,
+            "cents": line.cents,
+            "rule_id": line.rule_id,
+            "group_id": line.group_id,
+            "group_name": line.group_name,
+            "frequency": line.frequency,
+        }
+        for line in subscriptions.subscriptions(scope, today)
+    ]
+    report = _report(scope.group, date_from, date_to, rows)
+    report["projection_cents"] = None
+    report["per_month_cents"] = insights.div_half_even(report["total_cents"], 12)
+    return report
+
+
+def _merchant_report(
+    group: Group,
+    date_from: datetime.date,
+    date_to: datetime.date,
+    category: int | None,
+    *,
+    profiles_only: bool,
+) -> dict:
+    if category is not None:
+        raise LedgerError("invalid_category", "category is not offered for by=top_merchants")
+    rows = [
+        {
+            "key": f"merchant:{line.key}",
+            "label": line.label,
+            "cents": line.cents,
+            "count": line.count,
+            "merchant": line.key,
+        }
+        for line in insights.top_merchants(group, date_from, date_to, profiles_only=profiles_only)
+    ]
+    return _report(group, date_from, date_to, rows, totals=False)
+
+
 def _no_compare(compare: str | None) -> None:
     if compare is not None:
         raise LedgerError("invalid_compare", "compare is offered for by=category only")
@@ -222,9 +295,15 @@ def group_report(
         _no_compare(compare)
         return _year_report(scope, today or datetime.date.today())
     check_range(date_from, date_to)
-    check_category(category)
     if by != "category":
         _no_compare(compare)
+    if by == "subscriptions":
+        return _subscription_report(
+            scope, date_from, date_to, today or timezone.localdate(), category
+        )
+    if by == "top_merchants":
+        return _merchant_report(group, date_from, date_to, category, profiles_only=False)
+    check_category(category)
     short = category is not None
     if by == "member":
         rows = _member_rows(
@@ -292,9 +371,16 @@ def home_report(
         _no_compare(compare)
         return _year_report(scope, today or datetime.date.today())
     check_range(date_from, date_to)
-    check_category(category)
     if by != "category":
         _no_compare(compare)
+    if by == "subscriptions":
+        return _subscription_report(
+            scope, date_from, date_to, today or timezone.localdate(), category
+        )
+    if by == "top_merchants":
+        # Main group only: a trip is a trip line, and the tap opens the main group's list.
+        return _merchant_report(main_group, date_from, date_to, category, profiles_only=True)
+    check_category(category)
     if by == "member":
         rows = _member_rows(
             home.home_spending_by_member(main_group, date_from, date_to, trips, category=category)

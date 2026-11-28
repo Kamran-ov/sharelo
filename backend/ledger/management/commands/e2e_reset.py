@@ -10,7 +10,7 @@ from django.utils import timezone
 
 from accounts.models import Profile
 from ledger.models import Category, CategoryDefault, ExchangeRate, Expense, Group, Member
-from ledger.services import expenses, groups, recurring
+from ledger.services import expenses, groups, merchants, recurring
 from sharelo.e2e import is_e2e_database
 
 # Reference data that migrations seed; wiping it would leave the app unusable.
@@ -168,6 +168,60 @@ def seed_insights(home: Group) -> None:
         )
 
 
+def seed_subscriptions(home: Group) -> None:
+    """Ticket 031: the ticket's rules 50/50 with the flatmate Flo (no profile, so never "us")
+    and a paused gym; shop expenses dated today (Rome) so the current month shows them."""
+    alice = Member.objects.get(group=home, display_name="Alice")
+    flo = groups.add_placeholder_member(home, "Flo", alice)
+    half = {"basis_points": {str(alice.id): 5000, str(flo.id): 5000}}
+    rent = _cat("Home", "Rent")
+    for description, cents, frequency, month in (
+        ("Rent", 95000, "monthly", None),
+        ("Netflix", 1799, "monthly", None),
+        ("Insurance", 24000, "yearly", 3),
+        ("Gym", 4000, "monthly", None),
+    ):
+        rule = recurring.create_rule(
+            home,
+            description=description,
+            amount_cents=cents,
+            payer=alice,
+            split_type="percentage",
+            split_params=half,
+            category=rent,
+            frequency=frequency,
+            month=month,
+            day_of_month=1,
+            start_date=datetime.date(2026, 1, 1),
+        )
+        if description == "Gym":
+            recurring.pause_rule(rule)
+    today = timezone.localdate()
+    bea = Member.objects.get(group=home, display_name="Bea")
+    groceries = _cat("Food and drink", "Groceries")
+    for description, cents, source in (
+        ("ESSELUNGA SPA 4417", 6000, "revolut"),
+        ("Esselunga 0921", 4000, "wise"),
+        ("Bar Mario", 1500, "manual"),
+    ):
+        expenses.create_expense_from_preset(
+            home,
+            preset="equal",
+            payer_id=alice.id,
+            member_ids=[alice.id, bea.id],
+            description=description,
+            amount_cents=cents,
+            currency="EUR",
+            date=today,
+            category=groceries,
+            source=source,
+            external_id=None if source == "manual" else f"e2e-{description}",
+        )
+    merchants.learn(
+        home, text="ESSELUNGA SPA 4417", description="Esselunga", category=groceries, preset="equal"
+    )
+
+
 class Command(BaseCommand):
     help = "Wipe user data and seed the fixed browser-test fixture. Only on a *_e2e database."
 
@@ -181,6 +235,11 @@ class Command(BaseCommand):
             "--with-insights",
             action="store_true",
             help="also seed two years of Home spending and a linked Rome trip (Insights)",
+        )
+        parser.add_argument(
+            "--with-subscriptions",
+            action="store_true",
+            help="also seed recurring rules with a flatmate and shop expenses today (031)",
         )
 
     def handle(self, *args, **options):
@@ -197,4 +256,6 @@ class Command(BaseCommand):
                 seed_recurring_run(Group.objects.get(name="Home"))
             if options["with_insights"]:
                 seed_insights(Group.objects.get(name="Home"))
+            if options["with_subscriptions"]:
+                seed_subscriptions(Group.objects.get(name="Home"))
         self.stdout.write("e2e fixture ready")
