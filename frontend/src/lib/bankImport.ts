@@ -56,14 +56,24 @@ export function splitLabel(preset: string, params: Params, me: number, memberIds
   }
 }
 
-export function resolveBody(decision: Decision, triple: Triple, remember: boolean): Record<string, unknown> {
+export function resolveBody(decision: Decision, triple: Triple, remember: boolean, description?: string): Record<string, unknown> {
   if (decision === "skip") return { decision };
-  if (decision === "personal") return { decision, category: triple.category, remember };
-  return { decision, category: triple.category, preset: triple.preset, params: triple.params, remember };
+  const text = description === undefined ? {} : { description };
+  if (decision === "personal") return { decision, category: triple.category, remember, ...text };
+  return { decision, category: triple.category, preset: triple.preset, params: triple.params, remember, ...text };
 }
 
-export function resultLine(decision: Decision, categoryName: string, label: string): string {
+/** One line once a row is decided; the description leads when there is one. */
+export function resultLine(decision: Decision, categoryName: string, label: string, description?: string): string {
   if (decision === "skip") return "Skipped";
-  if (decision === "personal") return `Personal · ${categoryName}`;
-  return `Shared · ${categoryName} · ${label}`;
+  const head = description ? `${decision === "personal" ? "Personal" : "Shared"} · ${description}` : decision === "personal" ? "Personal" : "Shared";
+  if (decision === "personal") return `${head} · ${categoryName}`;
+  return `${head} · ${categoryName} · ${label}`;
+}
+
+/** Where a suggestion came from, as the small hint under a row; null when there is nothing to say. */
+export function historyHint(suggestion: { basis: string; times_used: number }): string | null {
+  if (suggestion.basis === "history") return `from history · used ${suggestion.times_used}×`;
+  if (suggestion.basis === "rule") return "from shop rule";
+  return null;
 }

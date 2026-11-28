@@ -2,7 +2,7 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from importers.models import PendingBankRow, ShopRule
-from ledger.models import ImportBatch
+from ledger.models import ImportBatch, MerchantMemory
 
 
 class BankBatchSerializer(serializers.ModelSerializer):
@@ -55,8 +55,10 @@ class SuggestionSerializer(serializers.Serializer):
     decision = serializers.ChoiceField(choices=["shared", "personal"])
     preset = serializers.CharField(help_text="the split the Shared button uses; never personal")
     params = serializers.DictField()
-    basis = serializers.ChoiceField(choices=["rule", "history", "default"])
+    basis = serializers.ChoiceField(choices=["rule", "history", "none"])
     rule = serializers.IntegerField(source="rule.id", allow_null=True, default=None)
+    description = serializers.CharField(help_text="the remembered description, else the bank text")
+    times_used = serializers.IntegerField(help_text="the shop's memory count; 0 when none")
 
 
 class ReviewRowSerializer(serializers.ModelSerializer):
@@ -100,6 +102,7 @@ class ResolveSerializer(serializers.Serializer):
     preset = serializers.CharField(required=False)
     params = serializers.DictField(required=False)
     remember = serializers.BooleanField(required=False, default=False)
+    description = serializers.CharField(required=False, max_length=300)
 
 
 class ResolvedSerializer(serializers.Serializer):
@@ -130,3 +133,25 @@ class ShopRuleWriteSerializer(serializers.Serializer):
     category = serializers.IntegerField()
     preset = serializers.CharField()
     params = serializers.DictField(required=False)
+
+
+class MerchantMemorySerializer(serializers.ModelSerializer):
+    category_name = serializers.CharField(source="category.name", read_only=True)
+
+    class Meta:
+        model = MerchantMemory
+        fields = [
+            "id",
+            "merchant_key",
+            "description",
+            "category",
+            "category_name",
+            "preset",
+            "params",
+            "times_used",
+            "last_used_at",
+        ]
+
+
+class MerchantQuerySerializer(serializers.Serializer):
+    text = serializers.CharField(required=False, max_length=300)

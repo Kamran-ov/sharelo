@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { resolveBody, resultLine, rowChoice, splitLabel } from "./bankImport";
+import { historyHint, resolveBody, resultLine, rowChoice, splitLabel } from "./bankImport";
 
 const ME = 1;
 const MEMBERS = [1, 2];
@@ -66,4 +66,29 @@ test("test_split_label_shapes", () => {
   expect(splitLabel("full_for_other", {}, ME, MEMBERS)).toBe("All the other");
   expect(splitLabel("percentage", { basis_points: { "1": 3333, "2": 6667 } }, ME, MEMBERS)).toBe("Custom %");
   expect(splitLabel("shares", {}, ME, MEMBERS)).toBe("Custom");
+});
+
+test("test_resolve_body_sends_description", () => {
+  const triple = rowChoice(suggestion, categorySplits)!;
+  expect(resolveBody("shared", triple, false, "Mercado")).toEqual({
+    decision: "shared",
+    category: GROCERIES,
+    preset: "equal",
+    params: {},
+    remember: false,
+    description: "Mercado",
+  });
+  expect(resolveBody("personal", triple, false, "Mercado")).toEqual({ decision: "personal", category: GROCERIES, remember: false, description: "Mercado" });
+  expect(resolveBody("skip", triple, false, "Mercado")).toEqual({ decision: "skip" });
+});
+
+test("test_history_hint_text", () => {
+  expect(historyHint({ basis: "history", times_used: 7 })).toBe("from history · used 7×");
+  expect(historyHint({ basis: "rule", times_used: 3 })).toBe("from shop rule");
+  expect(historyHint({ basis: "none", times_used: 0 })).toBeNull();
+});
+
+test("test_result_line_includes_description", () => {
+  expect(resultLine("shared", "Groceries", "50/50", "Mercado")).toBe("Shared · Mercado · Groceries · 50/50");
+  expect(resultLine("personal", "Health", "", "Farmacia")).toBe("Personal · Farmacia · Health");
 });

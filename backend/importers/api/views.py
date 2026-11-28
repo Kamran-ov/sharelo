@@ -1,4 +1,4 @@
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
 
@@ -8,7 +8,8 @@ from importers.models import BankRowStatus, BankSource, PendingBankRow, ShopRule
 from ledger.api.access import GroupScopedView
 from ledger.api.presets import to_service_preset
 from ledger.errors import LedgerError
-from ledger.models import Category, ImportBatch
+from ledger.models import Category, ImportBatch, MerchantMemory
+from ledger.services import merchants
 
 
 def _rows(batch: ImportBatch):
@@ -110,6 +111,7 @@ class ResolveView(ReviewRowView):
             preset=preset,
             params=params,
             remember=body["remember"],
+            description=body.get("description"),
         )
         return Response(
             sz.ResolvedSerializer(
@@ -181,3 +183,42 @@ class ShopRuleDetailView(GroupScopedView):
     def delete(self, request, group_id, rule_id):
         shop_rules.delete_rule(self.rule(rule_id))
         return Response(status=204)
+
+
+class MerchantListView(GroupScopedView):
+    """Learned shops of the group (030). `?text=` returns the one memory for that text's key."""
+
+    @extend_schema(
+        parameters=[OpenApiParameter("text", str)],
+        responses=sz.MerchantMemorySerializer(many=True),
+    )
+    def get(self, request, group_id):
+        query = sz.MerchantQuerySerializer(data=request.query_params)
+        query.is_valid(raise_exception=True)
+        rows = MerchantMemory.objects.filter(group=self.group).select_related("category")
+        if "text" in query.validated_data:
+            rows = rows.filter(merchant_key=merchants.merchant_key(query.validated_data["text"]))
+        rows = rows.order_by("-times_used", "merchant_key", "id")
+        return Response(sz.MerchantMemorySerializer(rows, many=True).data)
+
+
+class MerchantView(GroupScopedView):
+    def memory(self, mid: int) -> MerchantMemory:
+        memory = MerchantMemory.objects.filter(pk=mid, group=self.group).first()
+        if memory is None:
+            raise LedgerError("not_found")
+        return memory
+
+
+class MerchantDetailView(MerchantView):
+    @extend_schema(responses={204: None})
+    def delete(self, request, group_id, merchant_id):
+        merchants.forget(self.memory(merchant_id))
+        return Response(status=204)
+
+
+class MerchantMakeRuleView(MerchantView):
+    @extend_schema(request=None, responses={201: sz.ShopRuleSerializer})
+    def post(self, request, group_id, merchant_id):
+        rule = shop_rules.rule_from_memory(self.memory(merchant_id), self.me)
+        return Response(sz.ShopRuleSerializer(rule).data, status=201)

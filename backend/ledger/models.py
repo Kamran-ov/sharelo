@@ -384,3 +384,48 @@ class BudgetLimit(models.Model):
                 condition=Q(valid_from__day=1), name="budget_limit_starts_on_first"
             ),
         ]
+
+
+class LiveMerchantMemoryManager(models.Manager):
+    def get_queryset(self):
+        return super().get_queryset().filter(deleted_at__isnull=True)
+
+
+class MerchantMemory(models.Model):
+    """What this group last chose for a shop (ticket 030), keyed by `merchant_key`.
+
+    Choices only, never money: it pre-fills a bank row or a manual expense, nothing reads it to
+    compute a balance or a total. Forget sets `deleted_at`; the next decision starts a new row.
+    """
+
+    group = models.ForeignKey(Group, on_delete=models.PROTECT, related_name="merchant_memories")
+    merchant_key = models.CharField(max_length=200)
+    # Same length as Expense.description: this text becomes an expense description.
+    description = models.CharField(max_length=300)
+    category = models.ForeignKey(Category, on_delete=models.PROTECT, related_name="+")
+    preset = models.CharField(max_length=20, choices=SplitType.choices)
+    params = models.JSONField(default=dict, blank=True)
+    times_used = models.PositiveIntegerField(default=1)
+    last_used_at = models.DateTimeField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    deleted_at = models.DateTimeField(null=True, blank=True)
+
+    objects = LiveMerchantMemoryManager()
+    all_objects = models.Manager()
+
+    class Meta:
+        base_manager_name = "all_objects"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["group", "merchant_key"],
+                condition=Q(deleted_at__isnull=True),
+                name="uniq_merchantmemory_group_key",
+            ),
+            models.CheckConstraint(
+                condition=~Q(merchant_key=""), name="merchantmemory_key_not_empty"
+            ),
+            models.CheckConstraint(
+                condition=Q(times_used__gte=1), name="merchantmemory_times_used_positive"
+            ),
+        ]

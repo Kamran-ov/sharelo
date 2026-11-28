@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
-import { api, ApiError, type CategoryDefaults, type CategoryNode, type ExpenseRow, type GroupDetail, type RateOut } from "../api";
+import { api, ApiError, type CategoryDefaults, type CategoryNode, type ExpenseRow, type GroupDetail, type MerchantMemory, type RateOut } from "../api";
 import CategoryPicker from "../components/CategoryPicker";
 import Sheet from "../components/Sheet";
 import { Button, Chip, ErrorText, INPUT, SEG_TRACK, SEG_TRACK_WRAP, segItem } from "../components/ui";
@@ -117,11 +117,38 @@ export default function ExpenseSheet({ group, recent, tree, defaults, editing, d
   const rate = rateQuery.data ? rateQuery.data.rate : noRate ? manual : null;
   const preview = foreign && cents !== null && rate ? Math.round(cents * Number(rate)) : null;
 
-  const pickCategory = (category: number) => {
+  const applyCategory = (category: number) => {
     const next = whoFromDefault(defaults[String(category)], ids.length, v.payerId);
     set({ category, who: next.who, percent: next.percent, mode: "none" });
+  };
+  const pickCategory = (category: number) => {
+    applyCategory(category);
+    setHandPicked(true);
+    setFromHistory(false);
     setPicking(false);
   };
+
+  // A known shop (030) pre-selects its category; the key rule lives on the server, so the sheet
+  // only asks. A category picked by hand in this sheet always wins.
+  const [handPicked, setHandPicked] = useState(false);
+  const [fromHistory, setFromHistory] = useState(false);
+  const [typed, setTyped] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => setTyped(v.description.trim()), 400);
+    return () => clearTimeout(t);
+  }, [v.description]);
+  const known = useQuery({
+    queryKey: ["merchants", group.id, "lookup", typed],
+    queryFn: () => api<MerchantMemory[]>("GET", `/groups/${group.id}/merchants/?text=${encodeURIComponent(typed)}`),
+    enabled: !editing && !handPicked && typed.length >= 3,
+    retry: false,
+  });
+  const hit = !editing && !handPicked && typed.length >= 3 ? known.data?.[0] : undefined;
+  useEffect(() => {
+    if (!hit) return;
+    if (hit.category !== v.category) applyCategory(hit.category);
+    setFromHistory(true);
+  }, [hit?.id, hit?.category]);
 
   const exactOk = v.mode !== "exact" || (cents !== null && exactSum(v, group) === cents);
   const subsetOk = v.mode !== "subset" || v.subset.length > 0;
@@ -188,6 +215,7 @@ export default function ExpenseSheet({ group, recent, tree, defaults, editing, d
                 onClick={() => {
                   const next = whoFromDefault(defaults[String(s.category)], ids.length, v.payerId);
                   set({ description: s.description, category: s.category, who: next.who, percent: next.percent, mode: "none" });
+                  setHandPicked(true);
                 }}
               >
                 {s.description}
@@ -201,6 +229,11 @@ export default function ExpenseSheet({ group, recent, tree, defaults, editing, d
           <button type="button" className={`${input} mt-1.5 flex items-center gap-2 text-left`} onClick={() => setPicking((p) => !p)} aria-expanded={picking}>
             {categoryName ? `${categoryName.parent} › ${categoryName.name}` : "Choose…"}
           </button>
+          {fromHistory && !handPicked && (
+            <p data-testid="category-from-history" className="mt-1 text-sm text-muted">
+              Category from history
+            </p>
+          )}
           {picking && <CategoryPicker tree={tree} counts={counts} current={v.category} onPick={pickCategory} />}
         </div>
 

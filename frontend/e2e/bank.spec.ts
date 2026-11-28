@@ -32,9 +32,9 @@ async function reviewThree(page: Page, info?: TestInfo) {
   await essel.getByLabel("Remember for this shop").check();
   if (info) await snap(page, info, "-before");
   await essel.getByRole("button", { name: "Shared" }).click();
-  await expect(essel.getByTestId("result-line")).toHaveText("Shared · Groceries · 50/50");
+  await expect(essel.getByTestId("result-line")).toHaveText("Shared · Esselunga · Groceries · 50/50");
   await bankRow(page, "Farmacia Centrale").getByRole("button", { name: "Personal" }).click();
-  await expect(bankRow(page, "Farmacia Centrale").getByTestId("result-line")).toHaveText("Personal · General");
+  await expect(bankRow(page, "Farmacia Centrale").getByTestId("result-line")).toHaveText("Personal · Farmacia Centrale · General");
   await bankRow(page, "Transfer to Bea").getByRole("button", { name: "Skip" }).click();
   await expect(bankRow(page, "Transfer to Bea").getByTestId("result-line")).toHaveText("Skipped");
 }
@@ -66,7 +66,7 @@ test("test_undo_returns_row_to_pending_and_removes_expense", async ({ page }, te
   await openImport(page);
   const essel = bankRow(page, "Esselunga");
   await essel.getByRole("button", { name: "Shared" }).click();
-  await expect(essel.getByTestId("result-line")).toHaveText("Shared · General · 50/50");
+  await expect(essel.getByTestId("result-line")).toHaveText("Shared · Esselunga · General · 50/50");
   await essel.getByRole("button", { name: "Undo" }).click();
   await expect(essel.getByRole("button", { name: "Shared" })).toBeVisible();
   await snap(page, testInfo);
@@ -85,5 +85,83 @@ test("test_remembered_shop_prefills_the_next_upload", async ({ page }, testInfo)
   await expect(next.getByTestId("split-label")).toHaveText("50/50");
   await snap(page, testInfo);
   await next.getByRole("button", { name: "Shared" }).click();
-  await expect(next.getByTestId("result-line")).toHaveText("Shared · Groceries · 50/50");
+  await expect(next.getByTestId("result-line")).toHaveText("Shared · Esselunga · Groceries · 50/50");
+});
+
+const snap030 = (page: Page, info: TestInfo, suffix = "") => shot(page, info, "030", suffix);
+
+test("test_second_upload_prefills_from_history", async ({ page }, testInfo) => {
+  await openImport(page, "merchant_first.csv");
+  const first = bankRow(page, "ESSELUNGA SPA 4417 MILANO");
+  await expect(first.getByTestId("history-hint")).toHaveCount(0);
+  await first.getByLabel("Description for ESSELUNGA SPA 4417 MILANO").fill("Mercado");
+  await first.getByLabel("Category for ESSELUNGA SPA 4417 MILANO").selectOption({ label: "Groceries" });
+  await expect(first.getByTestId("split-label")).toHaveText("50/50");
+  await snap030(page, testInfo, "-first-upload");
+  await first.getByRole("button", { name: "Shared" }).click();
+  await expect(first.getByTestId("result-line")).toHaveText("Shared · Mercado · Groceries · 50/50");
+
+  await page.getByLabel(/Revolut or Wise statement/).setInputFiles(fixture("merchant_second.csv"));
+  await expect(page.getByTestId("upload-result")).toHaveText("1 new, 0 already imported, 0 not money out");
+  const second = bankRow(page, "Esselunga S.p.A. 0921");
+  await expect(second.getByLabel("Description for Esselunga S.p.A. 0921")).toHaveValue("Mercado");
+  await expect(second.getByTestId("bank-text")).toHaveText("Esselunga S.p.A. 0921");
+  await expect(second.locator("select option:checked")).toHaveText("Groceries");
+  await expect(second.getByTestId("split-label")).toHaveText("50/50");
+  await expect(second.getByTestId("history-hint")).toHaveText("· from history · used 1×");
+  await expectNoHorizontalScroll(page);
+  await snap030(page, testInfo, "-second-upload");
+  await second.getByRole("button", { name: "Shared" }).click();
+  await expect(second.getByTestId("result-line")).toHaveText("Shared · Mercado · Groceries · 50/50");
+});
+
+/** First upload decided as "Mercado / Groceries / 50/50", then back on the expense list. */
+async function learnMercado(page: Page) {
+  await openImport(page, "merchant_first.csv");
+  const first = bankRow(page, "ESSELUNGA SPA 4417 MILANO");
+  await first.getByLabel("Description for ESSELUNGA SPA 4417 MILANO").fill("Mercado");
+  await first.getByLabel("Category for ESSELUNGA SPA 4417 MILANO").selectOption({ label: "Groceries" });
+  await first.getByRole("button", { name: "Shared" }).click();
+  await expect(first.getByTestId("result-line")).toHaveText("Shared · Mercado · Groceries · 50/50");
+}
+
+test("test_typing_known_merchant_preselects_category", async ({ page }, testInfo) => {
+  await learnMercado(page);
+  await page.getByRole("link", { name: "Back to expenses" }).click();
+  // A newer expense in another category, so the sheet does not open on Groceries already.
+  await page.getByLabel("Add expense").click();
+  await page.getByLabel(/Amount/).fill("20");
+  await page.getByLabel("Description").fill("Pizza");
+  await page.getByRole("button", { name: /›/ }).click();
+  await page.getByRole("tab", { name: "Food and drink" }).click();
+  await page.getByRole("option", { name: "Dining out" }).click();
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByTestId("expense-row").filter({ hasText: "Pizza" })).toContainText("Dining out");
+
+  await page.getByLabel("Add expense").click();
+  const category = page.getByRole("button", { name: /›/ });
+  await expect(category).toHaveText("Food and drink › Dining out");
+  await page.getByLabel(/Amount/).fill("12");
+  await page.getByLabel("Description").fill("Esselunga S.p.A.");
+  await expect(page.getByTestId("category-from-history")).toHaveText("Category from history");
+  await expect(category).toHaveText("Food and drink › Groceries");
+  await snap030(page, testInfo);
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByTestId("expense-row").filter({ hasText: "Esselunga S.p.A." })).toContainText("Groceries");
+});
+
+test("test_learned_shop_can_be_forgotten_and_made_a_rule", async ({ page }, testInfo) => {
+  await learnMercado(page);
+  await page.goto(`/g/${HOME}/settings`);
+  const shop = page.getByTestId("learned-shop");
+  await expect(shop).toHaveCount(1);
+  await expect(shop).toContainText("Mercado → Groceries");
+  await expect(shop).toContainText("esselunga · used 1×");
+  await shop.scrollIntoViewIfNeeded();
+  await snap030(page, testInfo, "-learned");
+  await shop.getByRole("button", { name: "Make it a rule" }).click();
+  await expect(page.getByTestId("shop-rule")).toContainText("esselunga → Groceries · 50/50");
+  await shop.getByRole("button", { name: "Forget" }).click();
+  await page.getByRole("button", { name: "Forget it" }).click();
+  await expect(page.getByTestId("learned-shop")).toHaveCount(0);
 });

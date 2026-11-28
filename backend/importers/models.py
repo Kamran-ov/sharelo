@@ -50,6 +50,19 @@ class PendingBankRow(models.Model):
     # keeps only cents and may be edited later, so its split_type cannot pair with these params.
     split_preset = models.CharField(max_length=20, blank=True, default="")
     split_params = models.JSONField(default=dict, blank=True)
+    # The memory this row's decision fed (030). Set only by resolve_row and the 0004 backfill;
+    # Undo relearns from the rows linked to the same live memory, so rows from before a Forget
+    # (linked to the forgotten one) can never bring it back. No timestamp is compared.
+    merchant_memory = models.ForeignKey(
+        "ledger.MerchantMemory",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="bank_rows",
+    )
+    # When resolve_row last decided this row; "newest decision" orders by it, because an edit
+    # on the expense screen moves the expense's updated_at (plan review round 3).
+    decided_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         constraints = [

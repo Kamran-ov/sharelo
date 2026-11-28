@@ -22,6 +22,7 @@ from ledger.models import (
     Source,
     SplitType,
 )
+from ledger.services import merchants
 from ledger.services.rates import convert_with_rate, quantize_rate, resolve_foreign_amount
 from ledger.services.splits import split_for_preset
 
@@ -177,6 +178,8 @@ def create_expense(
                 raise LedgerError("duplicate_external_id", f"{source}/{external_id}") from exc
             raise
         _write_rows(expense, payers, splits)
+        # Same transaction: a manual expense for a known shop refreshes its memory (030).
+        merchants.learn_from_expense(expense)
     return expense
 
 

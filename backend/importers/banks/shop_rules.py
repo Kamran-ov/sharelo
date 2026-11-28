@@ -10,7 +10,8 @@ from django.utils import timezone
 from importers.banks.common import collapse_spaces
 from importers.models import PendingBankRow, ShopRule
 from ledger.errors import LedgerError
-from ledger.models import Category, Group, Member
+from ledger.models import Category, Group, Member, MerchantMemory
+from ledger.services.merchants import merchant_key
 from ledger.services.splits import split_for_preset
 
 
@@ -25,7 +26,13 @@ def row_text(row: PendingBankRow) -> str:
 
 def find_rule(rules: Iterable[ShopRule], row: PendingBankRow) -> ShopRule | None:
     """Longest matching text wins; ties go to the lowest id, so order never matters."""
-    haystacks = (match_key(row.merchant), match_key(row.description))
+    # The third haystack lets a rule made from a learned shop (its text is a merchant_key, 030)
+    # match the raw bank text it was learned from.
+    haystacks = (
+        match_key(row.merchant),
+        match_key(row.description),
+        merchant_key(row_text(row)),
+    )
     best: ShopRule | None = None
     for rule in rules:
         needle = match_key(rule.match_text)
@@ -103,3 +110,16 @@ def delete_rule(rule: ShopRule) -> None:
 def touch(rule: ShopRule) -> None:
     rule.last_used_at = timezone.now()
     rule.save(update_fields=["last_used_at", "updated_at"])
+
+
+def rule_from_memory(memory: MerchantMemory, member: Member) -> ShopRule:
+    """Settings → "Make it a rule": the learned shop becomes an explicit rule (030)."""
+    return save_rule(
+        memory.group,
+        member,
+        match_text=memory.merchant_key,
+        category=memory.category,
+        preset=memory.preset,
+        params=memory.params,
+        upsert=True,
+    )

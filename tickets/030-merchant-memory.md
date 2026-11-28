@@ -1,10 +1,10 @@
 ---
 id: 030
 title: Merchant memory — bank imports suggest description, category and split from history
-status: ready
+status: done
 risk: normal
 depends_on: [021]
-pr:
+pr: 42
 ---
 
 ## Goal
