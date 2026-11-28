@@ -4,7 +4,7 @@ title: Merchant memory — bank imports suggest description, category and split 
 status: in-review
 risk: normal
 depends_on: [021]
-pr:
+pr: 42
 ---
 
 ## Goal
