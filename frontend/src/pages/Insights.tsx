@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link, useOutletContext, useSearchParams } from "react-router-dom";
 
 import { api, type GroupDetail, type Schemas } from "../api";
+import BudgetBars from "../components/BudgetBars";
 import { ChartCard, Columns, HBars, type Bar } from "../components/charts";
 import Icon from "../components/Icon";
 import { segItem, SEG_TRACK } from "../components/ui";
@@ -34,6 +35,8 @@ import {
   type PeriodKind,
   type TripsMode,
 } from "../lib/insights";
+import { monthParam } from "../lib/budgets";
+import { useBudgetStatus } from "./budgetQueries";
 
 export type Report = Schemas["Analytics"];
 export type ReportRow = Report["rows"][number];
@@ -118,6 +121,7 @@ export default function Insights() {
   const months = useReport(HOME, { ...span, by: "month" });
   const years = useReport(HOME, { by: "year" });
   const tripRows = useReport(HOME, { ...yearRange, by: "trip" });
+  const budgetStatus = useBudgetStatus(monthParam(range.from), period.kind === "month");
 
   const label = periodLabel(period);
   const total = cats.data?.total_cents ?? 0;
@@ -236,6 +240,9 @@ export default function Insights() {
     </section>
   );
 
+  const budgetRows = period.kind === "month" ? (budgetStatus.data?.rows ?? []) : [];
+  const budgetCard = budgetRows.length > 0 && <BudgetBars key="budgets" rows={budgetRows} />;
+
   const cards = period.kind === "month" ? [onTrack, whereCard, fixedCard, changesCard, monthCard, yearCard, tripCard] : [onTrack, monthCard, whereCard, fixedCard, changesCard, yearCard, tripCard];
   const next = shiftPeriod(period, 1);
 
@@ -294,6 +301,7 @@ export default function Insights() {
           </div>
         </div>
       )}
+      {cats.data && budgetCard}
       {cats.data && total === 0 && <p className="rounded-card border border-line bg-card p-4 text-md">Nothing spent in {label} yet.</p>}
       {cats.data && total > 0 && cards}
     </section>

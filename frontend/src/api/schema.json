@@ -838,6 +838,246 @@
                 }
             }
         },
+        "/api/groups/{group_id}/budgets/": {
+            "get": {
+                "operationId": "groups_budgets_list",
+                "description": "Budgets live on a main group; only a profile whose Home this is may read or change them.\n\nA guest session is 401 (`require_profile`); any other group answers 404, the same as Home\nanalytics for a profile without Home.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/BudgetOut"
+                                    }
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
+            "post": {
+                "operationId": "groups_budgets_create",
+                "description": "Budgets live on a main group; only a profile whose Home this is may read or change them.\n\nA guest session is 401 (`require_profile`); any other group answers 404, the same as Home\nanalytics for a profile without Home.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/BudgetWrite"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/BudgetWrite"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/BudgetWrite"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BudgetOut"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/groups/{group_id}/budgets/{bid}/": {
+            "patch": {
+                "operationId": "groups_budgets_partial_update",
+                "description": "Budgets live on a main group; only a profile whose Home this is may read or change them.\n\nA guest session is 401 (`require_profile`); any other group answers 404, the same as Home\nanalytics for a profile without Home.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "bid",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedBudgetUpdate"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedBudgetUpdate"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedBudgetUpdate"
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BudgetOut"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
+            "delete": {
+                "operationId": "groups_budgets_destroy",
+                "description": "Budgets live on a main group; only a profile whose Home this is may read or change them.\n\nA guest session is 401 (`require_profile`); any other group answers 404, the same as Home\nanalytics for a profile without Home.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "bid",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No response body"
+                    }
+                }
+            }
+        },
+        "/api/groups/{group_id}/budgets/status/": {
+            "get": {
+                "operationId": "groups_budgets_status_retrieve",
+                "description": "Budgets live on a main group; only a profile whose Home this is may read or change them.\n\nA guest session is 401 (`require_profile`); any other group answers 404, the same as Home\nanalytics for a profile without Home.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "month",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "YYYY-MM; default this month"
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BudgetStatus"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/groups/{group_id}/category-defaults/": {
             "get": {
                 "operationId": "groups_category_defaults_list",
@@ -2785,6 +3025,128 @@
                 "type": "string",
                 "description": "* `rule` - rule\n* `history` - history\n* `default` - default"
             },
+            "BudgetOut": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "category": {
+                        "type": "integer"
+                    },
+                    "category_label": {
+                        "type": "string"
+                    },
+                    "level": {
+                        "type": "integer"
+                    },
+                    "amount_cents": {
+                        "type": "integer",
+                        "description": "the limit in effect this month"
+                    }
+                },
+                "required": [
+                    "amount_cents",
+                    "category",
+                    "category_label",
+                    "id",
+                    "level"
+                ]
+            },
+            "BudgetStatus": {
+                "type": "object",
+                "properties": {
+                    "currency": {
+                        "type": "string"
+                    },
+                    "month": {
+                        "type": "string"
+                    },
+                    "rows": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/BudgetStatusRow"
+                        }
+                    }
+                },
+                "required": [
+                    "currency",
+                    "month",
+                    "rows"
+                ]
+            },
+            "BudgetStatusRow": {
+                "type": "object",
+                "properties": {
+                    "budget_id": {
+                        "type": "integer"
+                    },
+                    "category_id": {
+                        "type": "integer"
+                    },
+                    "category_label": {
+                        "type": "string"
+                    },
+                    "level": {
+                        "type": "integer"
+                    },
+                    "limit_cents": {
+                        "type": "integer"
+                    },
+                    "spent_cents": {
+                        "type": "integer"
+                    },
+                    "remaining_cents": {
+                        "type": "integer"
+                    },
+                    "over_by_cents": {
+                        "type": "integer"
+                    },
+                    "percent_tenths": {
+                        "type": "integer",
+                        "description": "spent / limit in tenths of %, floored"
+                    },
+                    "state": {
+                        "$ref": "#/components/schemas/StateEnum"
+                    },
+                    "projected_cents": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "projected_over": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "budget_id",
+                    "category_id",
+                    "category_label",
+                    "level",
+                    "limit_cents",
+                    "over_by_cents",
+                    "percent_tenths",
+                    "projected_cents",
+                    "projected_over",
+                    "remaining_cents",
+                    "spent_cents",
+                    "state"
+                ]
+            },
+            "BudgetWrite": {
+                "type": "object",
+                "properties": {
+                    "category": {
+                        "type": "integer"
+                    },
+                    "amount_cents": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "amount_cents",
+                    "category"
+                ]
+            },
             "CategoryDefaultOut": {
                 "type": "object",
                 "properties": {
@@ -3435,6 +3797,14 @@
                     "token",
                     "uid"
                 ]
+            },
+            "PatchedBudgetUpdate": {
+                "type": "object",
+                "properties": {
+                    "amount_cents": {
+                        "type": "integer"
+                    }
+                }
             },
             "PatchedExpenseWrite": {
                 "type": "object",
@@ -4160,6 +4530,15 @@
                 ],
                 "type": "string",
                 "description": "* `equal` - Equal\n* `personal` - Personal\n* `full_for_other` - Full For Other\n* `percentage` - Percentage\n* `exact` - Exact\n* `shares` - Shares"
+            },
+            "StateEnum": {
+                "enum": [
+                    "ok",
+                    "warning",
+                    "over"
+                ],
+                "type": "string",
+                "description": "* `ok` - ok\n* `warning` - warning\n* `over` - over"
             },
             "StatusEnum": {
                 "enum": [

@@ -22,6 +22,9 @@ const PATHS = {
   tag: "M3 12V4h8l10 10-8 8zM7.5 7.5h.01",
   share: "M4 12v7a1 1 0 001 1h14a1 1 0 001-1v-7M16 6l-4-4-4 4M12 2v13",
   upload: "M4 17v2a1 1 0 001 1h14a1 1 0 001-1v-2M7 9l5-5 5 5M12 4v12",
+  // ticket 029: budget states, so a state is never shown by colour alone
+  warning: "M12 3l10 18H2zM12 10v5M12 18h.01",
+  over: "M12 21a9 9 0 100-18 9 9 0 000 18zM12 7v6M12 16.5h.01",
 } as const;
 
 export type IconName = keyof typeof PATHS;

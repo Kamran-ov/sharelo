@@ -242,6 +242,37 @@ Built in `ledger/services/insights.py` from the same `analytics`/`home` reads; a
 | `by=top_expenses` | group, Home, trip drill-down | the 3 biggest single expenses by our owed share: `key` `expense:<id>`, `label` description, `cents`, `date`, `category` (the expense's own category name). Home: trip expenses only with `trips=spread`. Each trip expense is converted once at its date, so these are not cells and need not sum to a category figure; no `total_cents` |
 | trip drill-down `by=member_category\|category\|top_expenses` | `home/analytics/trip/{id}/` | default `member_category` (the 022 nested shape); `category` sums the members per category |
 
+## Budgets (ticket 029)
+
+Monthly limits per category on a **main group** (Home). Every route requires a profile whose
+`main_group_id` is `{id}`: a guest session gets 401 `not_authenticated`, any other group (a trip,
+another household) 404 `not_found`, as Home analytics do.
+
+| Route | Body / params | Answer |
+|---|---|---|
+| `GET groups/{id}/budgets/` | | live budgets `[{id, category, category_label, level, amount_cents}]`, `amount_cents` = this month's limit |
+| `POST groups/{id}/budgets/` | `{category, amount_cents}` (JSON integers) | 201 with the row; 400 `invalid_category` (unknown id), `invalid_amount` (≤ 0), `budget_exists` (a live budget on that category) |
+| `PATCH groups/{id}/budgets/{bid}/` | `{amount_cents}` | 200 with the row; 404 for a deleted or foreign `bid` |
+| `DELETE groups/{id}/budgets/{bid}/` | | 204 (soft delete); 404 for a deleted or foreign `bid` |
+| `GET groups/{id}/budgets/status/` | `month=YYYY-MM` (default: this Rome month) | `{currency, month, rows}`; 400 `invalid_month` |
+
+A status row: `budget_id`, `category_id`, `category_label` ("Food and drink › Groceries" for a
+child), `level`, `limit_cents`, `spent_cents`, `remaining_cents` (negative when over),
+`over_by_cents` (≥ 0), `percent_tenths` (spent / limit in tenths of a percent, floored),
+`state`, `projected_cents` (027's half-even projection; null unless the month is the current one),
+`projected_over`.
+
+- **Spent** is the Insights figure with trips spread: our shares (profiles of the main group, never
+  guests) plus every active-linked trip, each (date, member, category) cell converted at its date.
+  A level-1 budget counts its own category and its children. Nothing is stored.
+- **State** (integers only): `over` when spent > limit; `warning` when spent × 100 ≥ limit × 80
+  (exactly 80.00 % and exactly 100.00 % are both `warning`); otherwise `ok`.
+- **History:** limits are `BudgetLimit` rows with `valid_from` = the 1st of the Rome month the
+  change was made in; month M uses the latest row with `valid_from ≤ M`, so changing a limit in
+  December leaves November as it was. Two changes in one month keep one row. A deletion applies
+  from the Rome month it is made in: earlier months still show the budget; the category can then
+  get a new budget.
+
 # Frontend
 
 `vite dev` (port 5173) and `vite preview` (port 4173) both proxy `/api` to Django with `changeOrigin: false`.
