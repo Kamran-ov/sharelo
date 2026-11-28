@@ -286,7 +286,9 @@ reset_req() {  # usage: reset_req you@example.com  → prints the HTTP status
 The 030 release runs one data migration (`importers/0004_learn_merchants`): every bank row
 already decided Shared or Personal is replayed into the new merchant memory. Run this once right
 after the deploy, **before** anyone uses Forget (a Forget makes the first number smaller, which
-is correct). `$COMPOSE` as at the top of this page.
+is correct). The equality holds only right after the migration: any later Forget leaves more
+decided keys than live memories, so this is a one-time check, not a recurring one. `$COMPOSE` as
+at the top of this page.
 
 | Check | Command | Expected |
 |---|---|---|
