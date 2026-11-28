@@ -19,6 +19,7 @@ export default function Login() {
       <Card className="p-5">
         <AuthForm
           googleEnabled={me?.google_enabled ?? false}
+          canRegister={me?.can_register ?? false}
           onSignedIn={(next) => {
             qc.setQueryData(meKey, next);
             navigate("/groups", { replace: true });

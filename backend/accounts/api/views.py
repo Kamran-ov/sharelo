@@ -10,7 +10,7 @@ from accounts.api import serializers
 from accounts.api.csrf import CsrfProtectedAPIView
 from accounts.api.throttles import AuthThrottle
 from accounts.services import auth, google
-from accounts.services.access import GUEST_KEY
+from accounts.services.access import GUEST_KEY, can_register, require_can_register
 from ledger.models import Member
 from ledger.services import groups
 
@@ -33,6 +33,8 @@ def me_body(request, guest_refused: list[dict] | None = None) -> dict:
         "guest_memberships": guests,
         "guest_refused": guest_refused or [],
         "google_enabled": bool(settings.GOOGLE_CLIENT_ID),
+        "registration_open": settings.REGISTRATION_OPEN,
+        "can_register": can_register(request),
         "version": {
             "commit": settings.SHARELO_COMMIT or None,
             "deployed_at": settings.SHARELO_DEPLOYED_AT or None,
@@ -40,7 +42,7 @@ def me_body(request, guest_refused: list[dict] | None = None) -> dict:
     }
 
 
-def sign_in(request, user) -> Response:
+def sign_in(request, user, status: int = 200) -> Response:
     # login() flushes the session when the user changes; guest memberships must survive it.
     guest_ids = list(request.session.get(GUEST_KEY) or [])
     login(request, user, backend="django.contrib.auth.backends.ModelBackend")
@@ -53,7 +55,7 @@ def sign_in(request, user) -> Response:
         result = groups.adopt_guest_members(profile, guest_ids)
         request.session[GUEST_KEY] = result.kept
         refused = [{"member_id": m, "group_id": g, "code": c} for m, g, c in result.refused]
-    return Response(me_body(request, refused))
+    return Response(me_body(request, refused), status=status)
 
 
 @method_decorator(ensure_csrf_cookie, name="get")
@@ -66,12 +68,16 @@ class MeView(APIView):
 class RegisterView(CsrfProtectedAPIView):
     throttle_classes = [AuthThrottle]
 
-    @extend_schema(request=serializers.RegisterSerializer, responses=serializers.MeSerializer)
+    @extend_schema(
+        request=serializers.RegisterSerializer, responses={201: serializers.MeSerializer}
+    )
     def post(self, request):
+        # Before validation: a closed site must not reveal which emails are taken.
+        require_can_register(request)
         data = serializers.RegisterSerializer(data=request.data)
         data.is_valid(raise_exception=True)
         profile = auth.register(**data.validated_data)
-        return sign_in(request, profile.user)
+        return sign_in(request, profile.user, status=201)
 
 
 class LoginView(CsrfProtectedAPIView):
@@ -92,7 +98,8 @@ class GoogleView(CsrfProtectedAPIView):
         data = serializers.GoogleSerializer(data=request.data)
         data.is_valid(raise_exception=True)
         claims = google.verify_id_token(data.validated_data["id_token"])
-        return sign_in(request, auth.login_with_google(claims).user)
+        profile = auth.login_with_google(claims, allow_create=can_register(request))
+        return sign_in(request, profile.user)
 
 
 class LogoutView(CsrfProtectedAPIView):

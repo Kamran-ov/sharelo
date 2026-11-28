@@ -40,4 +40,6 @@ class MeSerializer(serializers.Serializer):
     guest_memberships = serializers.ListField(child=serializers.IntegerField())
     guest_refused = GuestRefusedSerializer(many=True)
     google_enabled = serializers.BooleanField()
+    registration_open = serializers.BooleanField()
+    can_register = serializers.BooleanField()
     version = VersionSerializer()

@@ -142,4 +142,6 @@ Django then serves it at the site root.
 One Ubuntu server behind a Cloudflare Tunnel (no open ports except SSH), nightly backups copied
 off the server, automatic deploys when `main` changes: follow [`docs/deploy.md`](docs/deploy.md)
 step by step. Scripts live in `deploy/` (`bootstrap.sh`, `update.sh`, `autodeploy.sh`,
-`backup.sh`, `restore.sh`); the decisions are in `docs/adr/003-server-deploy.md`.
+`backup.sh`, `restore.sh`, `registration.sh`); the decisions are in `docs/adr/003-server-deploy.md`
+and `docs/adr/004-rollback-restores-db.md`. Day-to-day admin (accounts, opening sign-up, alerts
+by email and Telegram, Splitwise import on the server, Google sign-in): [`docs/ops.md`](docs/ops.md).

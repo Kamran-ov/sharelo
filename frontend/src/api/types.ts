@@ -1011,6 +1011,8 @@ export interface components {
             guest_memberships: number[];
             guest_refused: components["schemas"]["GuestRefused"][];
             google_enabled: boolean;
+            registration_open: boolean;
+            can_register: boolean;
             version: components["schemas"]["Version"];
         };
         MeProfile: {
@@ -1428,7 +1430,7 @@ export interface operations {
             };
         };
         responses: {
-            200: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };

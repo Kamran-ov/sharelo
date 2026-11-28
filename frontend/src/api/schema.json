@@ -156,7 +156,7 @@
                     {}
                 ],
                 "responses": {
-                    "200": {
+                    "201": {
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -3004,16 +3004,24 @@
                     "google_enabled": {
                         "type": "boolean"
                     },
+                    "registration_open": {
+                        "type": "boolean"
+                    },
+                    "can_register": {
+                        "type": "boolean"
+                    },
                     "version": {
                         "$ref": "#/components/schemas/Version"
                     }
                 },
                 "required": [
                     "authenticated",
+                    "can_register",
                     "google_enabled",
                     "guest_memberships",
                     "guest_refused",
                     "profile",
+                    "registration_open",
                     "version"
                 ]
             },

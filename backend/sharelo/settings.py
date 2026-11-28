@@ -1,4 +1,5 @@
 import os
+import zoneinfo
 from pathlib import Path
 
 from .dburl import parse_database_url
@@ -14,6 +15,18 @@ def required_env(name: str) -> str:
     if not value:
         raise RuntimeError(f"{name} is missing or empty; see .env.example")
     return value
+
+
+def env_bool(name: str, default: bool = False) -> bool:
+    """A typo (`ture`) must refuse to boot, not silently read as the default."""
+    value = os.environ.get(name, "").strip().lower()
+    if value == "":
+        return default
+    if value in ("1", "true"):
+        return True
+    if value in ("0", "false"):
+        return False
+    raise RuntimeError(f"{name}={value!r} is not one of 1, true, 0, false")
 
 
 SECRET_KEY = required_env("SECRET_KEY")
@@ -74,7 +87,12 @@ if os.environ.get("TEST_DATABASE_NAME"):
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 USE_TZ = True
-TIME_ZONE = "UTC"
+# Server: Europe/Rome (compose.prod.yml). "Today" everywhere is timezone.localdate() in this zone.
+TIME_ZONE = os.environ.get("TIME_ZONE") or "UTC"
+try:
+    zoneinfo.ZoneInfo(TIME_ZONE)
+except (zoneinfo.ZoneInfoNotFoundError, ValueError) as exc:
+    raise RuntimeError(f"TIME_ZONE={TIME_ZONE!r} is not a known time zone") from exc
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 # The built SPA (sw.js, manifest, icons, assets) is served from the site root by whitenoise;
@@ -151,6 +169,18 @@ if E2E:
     SECURE_HSTS_SECONDS = 0
     SECURE_PROXY_SSL_HEADER = None
     REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"] = {"auth": "100000/min"}
+
+# Closed unless Kamran opens it; a session that opened a share link may still register
+# (accounts/services/access.py:can_register).
+REGISTRATION_OPEN = env_bool("REGISTRATION_OPEN", False)
+
+# Trust Cloudflare's CF-Connecting-IP (sharelo/net.py:client_ip). Safe only on the server, where
+# no service publishes a host port, so every request comes through cloudflared and Cloudflare
+# overwrites the header at its edge (deploy/compose.server.yml forces it on).
+TRUST_CF_HEADER = env_bool("TRUST_CF_HEADER", False)
+
+# healthchecks.io ping URL for run_daily; empty = no ping (docs/ops.md "Alerts").
+HC_DAILY_URL = os.environ.get("HC_DAILY_URL", "")
 
 # Optional by design: empty disables Google sign-in rather than refusing to boot.
 GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")

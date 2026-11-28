@@ -213,7 +213,7 @@ def test_register_attaches_guest_member_same_id_and_splits(flat):
 
     res = _register(c)
 
-    assert res.status_code == 200
+    assert res.status_code == 201
     for me in (res.json(), c.get("/api/me").json()):
         assert me["authenticated"] is True
         assert me["guest_memberships"] == []

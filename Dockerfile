@@ -8,6 +8,10 @@ RUN npm run build
 
 FROM python:3.12-slim AS app
 WORKDIR /app
+# /usr/share/zoneinfo for TZ=Europe/Rome (supercronic's schedule, `date`); not guaranteed by slim.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends tzdata \
+ && rm -rf /var/lib/apt/lists/*
 COPY backend/requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/ ./
@@ -38,6 +42,6 @@ RUN case "${TARGETARCH}" in \
     esac \
  && echo "${sha}  /usr/local/bin/supercronic" | sha256sum -c - \
  && chmod +x /usr/local/bin/supercronic
-COPY deploy/backup.sh deploy/restore.sh /app/deploy/
+COPY deploy/backup.sh deploy/restore.sh deploy/hc.sh /app/deploy/
 COPY deploy/crontab /etc/crontab
 CMD ["supercronic", "/etc/crontab"]

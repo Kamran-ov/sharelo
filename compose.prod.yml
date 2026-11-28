@@ -7,6 +7,11 @@ x-app-env: &app-env
   CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS:-}
   HTTPS: ${HTTPS:-0}
   GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+  # Closed unless .env opens it (deploy/registration.sh); share-link sessions may still sign up.
+  REGISTRATION_OPEN: ${REGISTRATION_OPEN:-false}
+  # Django's "today" and the cron schedule (TZ drives supercronic and `date`).
+  TIME_ZONE: ${TIME_ZONE:-Europe/Rome}
+  TZ: ${TIME_ZONE:-Europe/Rome}
 
 services:
   db:

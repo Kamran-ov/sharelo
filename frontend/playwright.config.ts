@@ -12,6 +12,9 @@ export const BACKEND_ENV = {
   // What deploy/update.sh writes into .release.env on the server; Settings shows it (version.spec.ts).
   SHARELO_COMMIT: "e2e1234",
   SHARELO_DEPLOYED_AT: "2026-11-28T03:30:00Z",
+  // The specs create accounts through the UI; registration.spec.ts covers the closed switch by
+  // rewriting /api/me (ticket 025).
+  REGISTRATION_OPEN: "true",
 };
 
 export default defineConfig({

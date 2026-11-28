@@ -22,7 +22,7 @@ backups that leave the server and automatic deploys when `main` changes.
    PostgreSQL apt repo (Debian's client is older than the server and would refuse) and
    `rclone`. Dumps go to the host dir `/var/backups/sharelo`, so they survive rebuilds. Remote
    retention is the bucket's lifecycle rule.
-4. **No automatic database restore on rollback.** It would discard writes made since the
+4. *(Superseded by [ADR 004](004-rollback-restores-db.md), ticket 025: a release that applied migrations is rolled back with its pre-deploy dump.)* **No automatic database restore on rollback.** It would discard writes made since the
    pre-deploy backup; migrations here are additive. The dump is kept for a manual restore.
 5. **A commit that failed is not retried** until `main` moves (`/var/lib/sharelo/failed-commit`).
    Otherwise a broken release would back up, build and roll back every 10 minutes.

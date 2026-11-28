@@ -141,3 +141,23 @@ def test_forwarded_https_request_is_not_redirected():
 def test_plain_http_request_is_redirected_under_https():
     result = run_python(REQUEST.format(extra=""), PROD_ENV)
     assert result.stdout.strip() == "301 https://example.test/api/me", result.stderr
+
+
+TZ_CODE = "from django.conf import settings; print(settings.TIME_ZONE)"
+
+
+def test_time_zone_comes_from_env():
+    result = run_python(TZ_CODE, {**PROD_ENV, "TIME_ZONE": "Europe/Rome"})
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "Europe/Rome"
+
+
+def test_time_zone_defaults_to_utc():
+    result = run_python(TZ_CODE, {**PROD_ENV, "TIME_ZONE": ""})
+    assert result.stdout.strip() == "UTC", result.stderr
+
+
+def test_unknown_time_zone_refuses_to_boot():
+    result = run_python(TZ_CODE, {**PROD_ENV, "TIME_ZONE": "Europe/Atlantis"})
+    assert result.returncode != 0
+    assert "TIME_ZONE" in result.stderr

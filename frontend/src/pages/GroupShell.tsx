@@ -44,7 +44,7 @@ function BottomNav({ id }: { id: string | undefined }) {
   );
 }
 
-function GuestBanner({ googleEnabled }: { googleEnabled: boolean }) {
+function GuestBanner({ googleEnabled, canRegister }: { googleEnabled: boolean; canRegister: boolean }) {
   const [sheet, setSheet] = useState<"account" | "signout" | null>(null);
   return (
     <Card variant="soft" className="mx-5 mb-3 space-y-2" role="region" aria-label="Guest">
@@ -57,7 +57,7 @@ function GuestBanner({ googleEnabled }: { googleEnabled: boolean }) {
           Sign out
         </Button>
       </div>
-      {sheet === "account" && <AccountSheet googleEnabled={googleEnabled} onClose={() => setSheet(null)} />}
+      {sheet === "account" && <AccountSheet googleEnabled={googleEnabled} canRegister={canRegister} onClose={() => setSheet(null)} />}
       {sheet === "signout" && <GuestSignOutSheet onClose={() => setSheet(null)} />}
     </Card>
   );
@@ -91,7 +91,7 @@ export default function GroupShell() {
           <Icon name="chevronDown" size={18} />
         </Link>
       </header>
-      {me && !me.authenticated && <GuestBanner googleEnabled={me.google_enabled} />}
+      {me && !me.authenticated && <GuestBanner googleEnabled={me.google_enabled} canRegister={me.can_register} />}
       <div className="flex-1">
         <Outlet context={group.data} />
       </div>
