@@ -26,6 +26,10 @@ async function stubPush(page: Page) {
         return true;
       },
     });
+    // CI's headless shell reports "denied" whatever grantPermissions says; a real browser that
+    // was granted reports "granted", which is what the page is built against.
+    Object.defineProperty(Notification, "permission", { configurable: true, get: () => "granted" });
+    Notification.requestPermission = async () => "granted";
     PushManager.prototype.getSubscription = async function () {
       return (localStorage.getItem(KEY) ? fake() : null) as unknown as PushSubscription;
     };
