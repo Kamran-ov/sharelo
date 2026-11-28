@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Insights one category</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#0B6F6A}a:hover{color:#08514D}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #F4F9F8; font-family: Inter, system-ui, sans-serif; color: #0F2E33; display: flex; flex-direction: column; gap: 14px; position: relative; overflow: hidden">
+
+<div style="padding: 16px 12px 0; display: flex; align-items: center; gap: 4px">
+<a href="InsightsMonth.dc.html" aria-label="Back to Insights" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0F2E33" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></a>
+<div style="display: flex; flex-direction: column">
+<span style="font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 20px">Food and drink</span>
+<span style="font-size: 12px; color: #3F5B5F">November 2026 · our shares · EUR</span>
+</div>
+</div>
+
+<div style="margin: 0 20px; display: flex; flex-direction: column; gap: 2px">
+<span style="font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 36px; letter-spacing: -1px">486.40</span>
+<span style="font-size: 13px; color: #3F5B5F">26% of November · 25.40 more than October</span>
+</div>
+
+<div style="margin: 0 20px; background: #FFFFFF; border: 1px solid #DCEBE8; border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 12px">
+<span style="font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 15px">Sub-categories</span>
+<sc-for list="{{subs}}" as="c" hint-placeholder-count="3">
+<div style="display: flex; flex-direction: column; gap: 5px">
+<div style="display: flex; justify-content: space-between; font-size: 14px">
+<span style="font-weight: 500">{{c.name}}</span>
+<span><b>{{c.amount}}</b> <span style="color: #3F5B5F; font-size: 12px">{{c.pct}}</span></span>
+</div>
+<div style="height: 10px; border-radius: 5px; background: #EEF5F4; overflow: hidden">
+<div style="height: 10px; width: {{c.width}}; background: #0B6F6A; border-radius: 0 4px 4px 0"></div>
+</div>
+</div>
+</sc-for>
+</div>
+
+<div style="margin: 0 20px; background: #FFFFFF; border: 1px solid #DCEBE8; border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 10px">
+<span style="font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 15px">Last 6 months</span>
+<div style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; align-items: end; height: 80px; border-bottom: 1px solid #DCEBE8">
+<sc-for list="{{months}}" as="m" hint-placeholder-count="6">
+<div style="height: {{m.h}}; background: {{m.color}}; border-radius: 4px 4px 0 0"></div>
+</sc-for>
+</div>
+<div style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; font-size: 11px; color: #3F5B5F; text-align: center">
+<sc-for list="{{months}}" as="m" hint-placeholder-count="6"><span>{{m.label}}</span></sc-for>
+</div>
+</div>
+
+<div style="margin: 0 20px; background: #FFFFFF; border: 1px solid #DCEBE8; border-radius: 18px; display: flex; flex-direction: column">
+<span style="font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 15px; padding: 14px 16px 6px">Biggest this month</span>
+<sc-for list="{{top}}" as="t" hint-placeholder-count="3">
+<a href="Expenses.dc.html" style="display: flex; justify-content: space-between; padding: 10px 16px; border-top: 1px solid #EEF5F4; text-decoration: none; color: #0F2E33; font-size: 14px">
+<span style="display: flex; flex-direction: column"><span style="font-weight: 500">{{t.name}}</span><span style="font-size: 12px; color: #3F5B5F">{{t.meta}}</span></span>
+<b>{{t.amount}}</b>
+</a>
+</sc-for>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+const total = 486.40;
+const raw = [['Groceries', 312.80], ['Dining out', 148.10], ['Liquor', 25.50]];
+const max = raw[0][1];
+const fmt = (n) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const subs = raw.map(([name, v]) => ({ name, amount: fmt(v), pct: Math.round(v / total * 100) + '%', width: (v / max * 100).toFixed(1) + '%' }));
+const mv = [['Jun', 455], ['Jul', 512], ['Aug', 470], ['Sep', 498], ['Oct', 461], ['Nov', 486.4]];
+const months = mv.map(([label, v], i) => ({ label, h: Math.round(v / 512 * 76) + 'px', color: i === 5 ? '#0B6F6A' : '#9FE3D6' }));
+const top = [
+{ name: 'Esselunga', meta: 'Groceries · 6 times', amount: '168.20' },
+{ name: 'Carrefour', meta: 'Groceries · 4 times', amount: '96.40' },
+{ name: 'Pizza', meta: 'Dining out · 18 Nov', amount: '21.05' }
+];
+return { subs, months, top };
+}
+}
+</script>
+</body>
+</html>
