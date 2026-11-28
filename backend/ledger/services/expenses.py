@@ -169,6 +169,7 @@ def create_expense(
                     import_batch=import_batch,
                     recurring_rule=recurring_rule,
                     notes=notes,
+                    merchant_key=merchants.merchant_key(description),
                     **_original_fields(
                         amount_cents, currency, original_amount_cents, original_currency, rate_used
                     ),
@@ -215,6 +216,7 @@ def update_expense(
     )
     with transaction.atomic():
         expense.description = description
+        expense.merchant_key = merchants.merchant_key(description)
         expense.amount_cents = amount_cents
         expense.currency = currency
         expense.date = date

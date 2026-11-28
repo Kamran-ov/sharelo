@@ -142,3 +142,24 @@ def test_e2e_reset_with_subscriptions_seeds_rules_and_shops(e2e_on, as_e2e_datab
         ("esselunga", "Esselunga", 10000, 2),
         ("bar mario", "Bar Mario", 1500, 1),
     ]
+
+
+def test_e2e_reset_with_search_seeds_the_2025_esselunga_rows(e2e_on, as_e2e_database):
+    import datetime
+
+    from ledger.models import Expense, Group
+    from ledger.services import search
+
+    call_command("e2e_reset", "--with-search")
+    home = Group.objects.get(name="Home")
+    found = search.filter_expenses(
+        Expense.objects.filter(group=home),
+        search.ExpenseFilters(
+            q=("esselunga",),
+            date_from=datetime.date(2025, 1, 1),
+            date_to=datetime.date(2025, 12, 31),
+        ),
+    )
+    assert sorted(found.values_list("amount_cents", flat=True)) == [1800, 4000, 6000]
+    cafe = search.filter_expenses(Expense.objects.all(), search.ExpenseFilters(q=("cafe",)))
+    assert list(cafe.values_list("description", flat=True)) == ["Café Rossi"]

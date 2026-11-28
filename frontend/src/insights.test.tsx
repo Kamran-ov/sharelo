@@ -209,7 +209,8 @@ test("test_category_screen_shows_children_trend_and_biggest", async () => {
   });
   expect(await screen.findByRole("heading", { name: "Food and drink" })).toBeInTheDocument();
   expect(screen.getByTestId("hero-subtitle")).toHaveTextContent("26% of November · 25.40 more than October");
-  expect(await screen.findByRole("img", { name: "Groceries: 312.80" })).toBeInTheDocument();
+  // 032: a sub-category row opens the expense list filtered to it
+  expect(await screen.findByRole("link", { name: "Groceries: 312.80" })).toHaveAttribute("href", expect.stringMatching(/^\/g\/\d+\/expenses\?from=2026-11-01&to=2026-11-30&category=\d+$/));
   expect(await screen.findByText("Groceries · 18 Nov")).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Back to Insights" })).toHaveAttribute("href", "/g/7/insights?view=month&period=2026-11");
 });

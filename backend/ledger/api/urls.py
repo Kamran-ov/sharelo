@@ -18,6 +18,7 @@ urlpatterns = [
     path("groups/<int:group_id>/summary/", views.ShareSummaryView.as_view()),
     path("groups/<int:group_id>/analytics/", views.GroupAnalyticsView.as_view()),
     path("home/analytics/", views.HomeAnalyticsView.as_view()),
+    path("home/expenses/", views.HomeExpenseListView.as_view()),
     path("home/analytics/trip/<int:group_id>/", views.HomeTripAnalyticsView.as_view()),
     path("groups/<int:group_id>/budgets/", views.BudgetListView.as_view()),
     path("groups/<int:group_id>/budgets/status/", views.BudgetStatusView.as_view()),

@@ -1190,7 +1190,8 @@
                         "name": "category",
                         "schema": {
                             "type": "integer"
-                        }
+                        },
+                        "description": "a level-1 id includes its children"
                     },
                     {
                         "in": "query",
@@ -1210,10 +1211,19 @@
                     },
                     {
                         "in": "query",
+                        "name": "max_amount",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "integer cents, inclusive"
+                    },
+                    {
+                        "in": "query",
                         "name": "member",
                         "schema": {
                             "type": "integer"
-                        }
+                        },
+                        "description": "paid or owes"
                     },
                     {
                         "in": "query",
@@ -1225,9 +1235,46 @@
                     },
                     {
                         "in": "query",
+                        "name": "min_amount",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "integer cents, inclusive"
+                    },
+                    {
+                        "in": "query",
                         "name": "page",
                         "schema": {
                             "type": "integer"
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "payer",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "a member of this group who paid"
+                    },
+                    {
+                        "in": "query",
+                        "name": "q",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "every word in description, notes or shop; case/accent-free"
+                    },
+                    {
+                        "in": "query",
+                        "name": "source",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "bank",
+                                "manual",
+                                "recurring",
+                                "splitwise"
+                            ]
                         }
                     },
                     {
@@ -2693,6 +2740,127 @@
                 }
             }
         },
+        "/api/home/expenses/": {
+            "get": {
+                "operationId": "home_expenses_retrieve",
+                "description": "Search across Home and its linked trips (032); a guest is 401, no Home is 404.",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "category",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "a level-1 id includes its children"
+                    },
+                    {
+                        "in": "query",
+                        "name": "from",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "max_amount",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "integer cents, inclusive"
+                    },
+                    {
+                        "in": "query",
+                        "name": "member",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "paid or owes"
+                    },
+                    {
+                        "in": "query",
+                        "name": "merchant",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "a merchant_key: shop expenses with a Home share (Top shops)"
+                    },
+                    {
+                        "in": "query",
+                        "name": "min_amount",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "integer cents, inclusive"
+                    },
+                    {
+                        "in": "query",
+                        "name": "page",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "payer",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "a profile of this Home who paid"
+                    },
+                    {
+                        "in": "query",
+                        "name": "q",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "every word in description, notes or shop; case/accent-free"
+                    },
+                    {
+                        "in": "query",
+                        "name": "source",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "bank",
+                                "manual",
+                                "recurring",
+                                "splitwise"
+                            ]
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "to",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    }
+                ],
+                "tags": [
+                    "home"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HomeExpensePage"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/join/{token}/": {
             "get": {
                 "operationId": "join_retrieve",
@@ -3475,6 +3643,9 @@
                             "type": "integer"
                         }
                     },
+                    "summary": {
+                        "$ref": "#/components/schemas/SearchSummary"
+                    },
                     "results": {
                         "type": "array",
                         "items": {
@@ -3486,7 +3657,8 @@
                     "count",
                     "month_totals",
                     "page",
-                    "results"
+                    "results",
+                    "summary"
                 ]
             },
             "ExpenseWrite": {
@@ -3680,6 +3852,145 @@
                     "code",
                     "group_id",
                     "member_id"
+                ]
+            },
+            "HomeExpenseOut": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "description": {
+                        "type": "string",
+                        "maxLength": 300
+                    },
+                    "amount_cents": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": -2147483648
+                    },
+                    "currency": {
+                        "type": "string",
+                        "maxLength": 3
+                    },
+                    "original_amount_cents": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": -2147483648
+                    },
+                    "original_currency": {
+                        "type": "string",
+                        "maxLength": 3
+                    },
+                    "rate_used": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,10}(?:\\.\\d{0,8})?$",
+                        "nullable": true
+                    },
+                    "date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "category": {
+                        "type": "integer"
+                    },
+                    "split_type": {
+                        "$ref": "#/components/schemas/SplitTypeEnum"
+                    },
+                    "source": {
+                        "$ref": "#/components/schemas/SourceEnum"
+                    },
+                    "recurring_rule": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "notes": {
+                        "type": "string"
+                    },
+                    "payers": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PayerOut"
+                        }
+                    },
+                    "splits": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SplitOut"
+                        }
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true
+                    },
+                    "group_id": {
+                        "type": "integer"
+                    },
+                    "group_name": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "home_amount_cents": {
+                        "type": "integer",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "amount_cents",
+                    "category",
+                    "created_at",
+                    "currency",
+                    "date",
+                    "description",
+                    "group_id",
+                    "group_name",
+                    "home_amount_cents",
+                    "id",
+                    "original_amount_cents",
+                    "original_currency",
+                    "payers",
+                    "split_type",
+                    "splits"
+                ]
+            },
+            "HomeExpensePage": {
+                "type": "object",
+                "properties": {
+                    "currency": {
+                        "type": "string"
+                    },
+                    "count": {
+                        "type": "integer"
+                    },
+                    "page": {
+                        "type": "integer"
+                    },
+                    "month_totals": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "integer"
+                        }
+                    },
+                    "summary": {
+                        "$ref": "#/components/schemas/SearchSummary"
+                    },
+                    "results": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/HomeExpenseOut"
+                        }
+                    }
+                },
+                "required": [
+                    "count",
+                    "currency",
+                    "month_totals",
+                    "page",
+                    "results",
+                    "summary"
                 ]
             },
             "Join": {
@@ -4508,6 +4819,25 @@
                     "payer",
                     "split_type",
                     "start_date"
+                ]
+            },
+            "SearchSummary": {
+                "type": "object",
+                "properties": {
+                    "count": {
+                        "type": "integer"
+                    },
+                    "total_cents": {
+                        "type": "integer"
+                    },
+                    "our_share_cents": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "count",
+                    "our_share_cents",
+                    "total_cents"
                 ]
             },
             "SettlementOut": {

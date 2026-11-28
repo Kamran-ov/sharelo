@@ -19,7 +19,7 @@ All routes are under `/api/`, session-cookie authenticated. Errors are always `{
 
 | Code | Status |
 |---|---|
-| `email_taken`, `invalid_email`, `invalid_display_name`, `weak_password`, `google_conflict`, `invalid_request`, `reset_link_invalid`, `verify_link_invalid`, `already_verified` | 400 |
+| `email_taken`, `invalid_email`, `invalid_display_name`, `weak_password`, `google_conflict`, `invalid_request`, `reset_link_invalid`, `verify_link_invalid`, `already_verified`, `invalid_range`, `invalid_source`, `invalid_member` | 400 |
 | `invalid_credentials`, `google_invalid`, `not_authenticated` | 401 |
 | `csrf_failed`, `forbidden` | 403 |
 | `not_found` | 404 (also what a non-member gets for a group: existence is not revealed) |
@@ -290,8 +290,46 @@ only (`profiles_only`), never trips: a trip is a trip line in Insights.
 `from`/`to` and the other filters): the expenses the **Home** Top shops card counts for that key —
 shop sources, a share > 0 for a member with a profile, same `merchant_key` — so its `count`
 equals the Home card's visits. It does not match the group-scope `by=top_merchants` count, which
-counts every member's share. Blank → 400 `invalid_request`. The key is computed in Python over the
-filtered rows (one query); ticket 032 replaces this with an indexed search under the same name.
+counts every member's share. Blank → 400 `invalid_request`. Since 032 the key is the stored,
+indexed `Expense.merchant_key` (same meaning, same predicate, one subquery).
+
+## Search and filters (ticket 032)
+
+`GET groups/{id}/expenses/` — every parameter is optional and they AND together:
+
+| Param | Meaning |
+|---|---|
+| `q` | every whitespace-separated word (≤ 10, ≤ 100 chars in all) must appear in the description, the notes or the shop key; case- and accent-insensitive ("cafe" finds "Café"); `%` and `_` are plain characters. Only spaces → 400 `invalid_request` |
+| `from`, `to` | inclusive, on the expense's own date (the group's day, never UTC); `from` > `to` → 400 `invalid_range` |
+| `category` | a level-1 id includes its children |
+| `merchant` | a shop key (Top shops, see above) |
+| `payer` | a member of this group with a payer row > 0; another group's member → 400 `invalid_member` |
+| `member` | paid or owes (unchanged) |
+| `min_amount`, `max_amount` | **integer cents**, inclusive, on `amount_cents` (group currency); min > max → 400 `invalid_range` |
+| `source` | `manual`, `bank` (= revolut + wise), `splitwise`, `recurring`; anything else → 400 `invalid_source` |
+
+The page adds `summary: {count, total_cents, our_share_cents}` over the **whole** filtered set, not
+the page. `total_cents` sums `amount_cents` (personal rows included, as `month_totals`).
+`our_share_cents` is the household's owed share: the members whose profile is in the viewer's main
+group (the household), plus the viewer's own member; a guest session counts only itself. In the main
+group this is Insights' `profiles_only` figure, so a category/date filter gives the Insights
+category figure (trips as lines).
+
+`GET home/expenses/` — the same parameters over the main group plus every active-linked trip
+(guest 401, no main group 404). `payer` is a **profile id** here (member ids differ per group); a
+profile outside the household → 400 `invalid_member`. Rows add `group_id`, `group_name` and
+`home_amount_cents` (the row converted to Home's currency at its own date, half-even); the page
+adds `currency`. `min_amount`/`max_amount` compare the converted amount. `summary.total_cents` is
+the sum of the converted rows; `our_share_cents` is the main group's profiles' share plus each
+trip's linked profiles' share converted per (date, member, category) cell exactly as Insights, so
+it equals `home/analytics/?by=category&trips=spread` `total_cents` for the same range to the cent
+(and can differ by a cent from the row conversions). `month_totals` are in Home's currency.
+
+Matching: the search text is `public.sharelo_search_text(description, notes, merchant_key)`
+(lower + unaccent, NULL-safe), indexed with a trigram GIN index; the search words go through the
+same SQL fold. The shop key is computed in Python (`merchants.merchant_key`: casefold + NFKD), so
+the two folds can disagree on a few letters ("ß" is "ss" for the key but stays "ß" for the
+search, "ø" likewise); each side compares like with like, so each filter is self-consistent.
 
 ## Budgets (ticket 029)
 

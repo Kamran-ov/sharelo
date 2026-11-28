@@ -68,6 +68,12 @@ class ExpenseQuerySerializer(serializers.Serializer):
     # a `merchant_key` (031); blank is refused by CharField's default allow_blank=False
     merchant = serializers.CharField(required=False, max_length=300)
     page = serializers.IntegerField(required=False, min_value=1)
+    # 032: CharField trims, so a q of only spaces is blank and refused
+    q = serializers.CharField(required=False, max_length=100)
+    payer = serializers.IntegerField(required=False)
+    min_amount = serializers.IntegerField(required=False, min_value=0)  # integer cents
+    max_amount = serializers.IntegerField(required=False, min_value=0)  # integer cents
+    source = serializers.CharField(required=False)
 
 
 class RateQuerySerializer(serializers.Serializer):
@@ -246,11 +252,42 @@ class ExpenseOutSerializer(serializers.ModelSerializer):
         ]
 
 
+class SearchSummarySerializer(serializers.Serializer):
+    count = serializers.IntegerField()
+    total_cents = serializers.IntegerField()
+    our_share_cents = serializers.IntegerField()
+
+
 class ExpensePageSerializer(serializers.Serializer):
     count = serializers.IntegerField()
     page = serializers.IntegerField()
     month_totals = serializers.DictField(child=serializers.IntegerField())
+    summary = SearchSummarySerializer()
     results = ExpenseOutSerializer(many=True)
+
+
+class HomeExpenseOutSerializer(ExpenseOutSerializer):
+    group_id = serializers.IntegerField()
+    group_name = serializers.SerializerMethodField()
+    home_amount_cents = serializers.SerializerMethodField()
+
+    class Meta(ExpenseOutSerializer.Meta):
+        fields = [*ExpenseOutSerializer.Meta.fields, "group_id", "group_name", "home_amount_cents"]
+
+    def get_group_name(self, obj) -> str:
+        return self.context["group_names"][obj.group_id]
+
+    def get_home_amount_cents(self, obj) -> int:
+        return self.context["home_cents"][obj.id]
+
+
+class HomeExpensePageSerializer(serializers.Serializer):
+    currency = serializers.CharField()
+    count = serializers.IntegerField()
+    page = serializers.IntegerField()
+    month_totals = serializers.DictField(child=serializers.IntegerField())
+    summary = SearchSummarySerializer()
+    results = HomeExpenseOutSerializer(many=True)
 
 
 class RateOutSerializer(serializers.Serializer):

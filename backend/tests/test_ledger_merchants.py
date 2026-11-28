@@ -244,3 +244,82 @@ def test_migration_learns_from_decided_rows():
     )
     linked = dict(PendingBankRow.objects.values_list("pk", "merchant_memory_id"))
     assert linked == {first.pk: memory.pk, second.pk: memory.pk, undone.pk: None}
+
+
+# ---- 032: the stored key on Expense ----
+
+
+def test_expense_stores_its_merchant_key(db, monkeypatch):
+    """Every writer of a description stores `merchant_key(description)`: manual create, bank
+    resolve, Splitwise import, update, revive and the recurring job."""
+    from ledger.models import Expense
+    from ledger.services.expenses import (
+        delete_expense,
+        revive_expense_from_preset,
+        update_expense,
+    )
+    from ledger.services.recurring import create_rule, generate_due
+    from tests.search_world import SearchWorld
+
+    sw = SearchWorld(monkeypatch)
+    for e in (sw.manual, sw.bank_2025, sw.splitwise, sw.wise):
+        e.refresh_from_db()
+        assert e.merchant_key == merchant_key(e.description) != ""
+
+    e = sw.manual
+    update_expense(
+        e,
+        description="SUMUP *BAR ROSSI",
+        amount_cents=e.amount_cents,
+        currency="EUR",
+        date=e.date,
+        category=e.category,
+        payers={sw.ann.id: e.amount_cents},
+        splits={sw.ann.id: e.amount_cents},
+        split_type="personal",
+    )
+    e.refresh_from_db()
+    assert e.merchant_key == "bar rossi"
+
+    delete_expense(sw.bank_2025)
+    revived = revive_expense_from_preset(
+        Expense.all_objects.get(pk=sw.bank_2025.pk),
+        preset="personal",
+        payer_id=sw.ann.id,
+        description="Conad Superstore 2026-11-02",
+        date=sw.bank_2025.date,
+        category=sw.groceries,
+        amount_cents=sw.bank_2025.amount_cents,
+    )
+    assert revived.merchant_key == "conad superstore"
+
+    create_rule(
+        sw.home,
+        description="Netflix 4417",
+        amount_cents=1799,
+        payer=sw.ann,
+        split_type="personal",
+        category=sw.groceries,
+        frequency="monthly",
+        day_of_month=1,
+        start_date=datetime.date(2025, 1, 1),
+    )
+    generate_due(datetime.date(2025, 1, 1))
+    assert Expense.objects.get(source="recurring").merchant_key == "netflix"
+
+
+def test_backfill_keys_existing_expenses(db, monkeypatch):
+    import importlib
+
+    from django.apps import apps
+
+    from ledger.models import Expense
+    from tests.search_world import SearchWorld
+
+    SearchWorld(monkeypatch)
+    expected = {e.pk: merchant_key(e.description) for e in Expense.all_objects.all()}
+    Expense.all_objects.update(merchant_key="")  # a row written before 032
+    migration = importlib.import_module("ledger.migrations.0012_expense_search")
+    migration.backfill_merchant_keys(apps, None)
+    assert dict(Expense.all_objects.values_list("pk", "merchant_key")) == expected
+    assert "" not in expected.values()

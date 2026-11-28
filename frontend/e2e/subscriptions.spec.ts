@@ -55,7 +55,7 @@ test("test_top_shops_card_opens_filtered_list", async ({ page }) => {
 
   await card.getByRole("link", { name: /Esselunga/ }).click();
   await expect(page).toHaveURL(new RegExp(`/g/${HOME}/expenses\\?merchant=esselunga`));
-  await expect(page.getByTestId("shop-filter")).toContainText("Shop: Esselunga");
+  await expect(page.getByTestId("chip-merchant")).toContainText("Shop: Esselunga");
   await expect(page.getByText("ESSELUNGA SPA 4417")).toBeVisible();
   await expect(page.getByText("Esselunga 0921")).toBeVisible();
   await expect(page.getByText("Bar Mario")).toHaveCount(0);
@@ -63,7 +63,7 @@ test("test_top_shops_card_opens_filtered_list", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light" });
   await page.screenshot({ path: path.join(SHOTS, "shop-filter-light.png") });
 
-  await page.getByRole("button", { name: "Clear shop filter" }).click();
+  await page.getByRole("button", { name: "Remove filter Shop: Esselunga" }).click();
   await expect(page.getByText("Bar Mario")).toBeVisible();
-  await expect(page.getByTestId("shop-filter")).toHaveCount(0);
+  await expect(page.getByTestId("chip-merchant")).toHaveCount(0);
 });

@@ -1,11 +1,13 @@
 import { Link, useOutletContext, useParams, useSearchParams } from "react-router-dom";
 
 import { type GroupDetail } from "../api";
+import { useMe } from "../auth";
 import BudgetBars from "../components/BudgetBars";
 import { ChartCard, Columns, HBars } from "../components/charts";
 import Icon from "../components/Icon";
 import { compareName, formatMoney, monthColumns, monthSpan, percentOf, periodLabel, periodRange, readPref, PREF_COMPARE, shortDate, type Compare, type Period } from "../lib/insights";
 import { monthParam } from "../lib/budgets";
+import { categoryListLink } from "../lib/expenseFilters";
 import { useBudgetStatus } from "./budgetQueries";
 import { periodQuery, usePeriod, useReport, type ReportRow } from "./Insights";
 
@@ -67,6 +69,9 @@ export default function InsightsCategory() {
   const budgetStatus = useBudgetStatus(monthParam(range.from), period.kind === "month");
   const budget = period.kind === "month" ? budgetStatus.data?.rows.filter((r) => String(r.category_id) === cat) : undefined;
 
+  const me = useMe();
+  const mainGroupId = me.data?.profile?.main_group_id ?? group.id;
+  const listLink = (category: string) => categoryListLink(mainGroupId, category, range, trips);
   const row = level1.data?.rows.find((r) => r.key === cat);
   const total = row?.cents ?? 0;
   const back = `/g/${group.id}/insights?${periodQuery(period)}`;
@@ -87,13 +92,18 @@ export default function InsightsCategory() {
           <p className="text-sm text-muted" data-testid="hero-subtitle">
             {percentOf(total, level1.data.total_cents ?? 0)} of {monthName(period)} · {diffText}
           </p>
+          {total > 0 && (
+            <Link to={listLink(cat)} className="inline-flex min-h-11 items-center text-sm font-semibold text-primary">
+              See expenses
+            </Link>
+          )}
         </div>
       )}
       {level1.data && budget && budget.length > 0 && <BudgetBars title="Budget" rows={budget} showName={false} />}
       {level1.data && total === 0 && <p className="rounded-card border border-line bg-card p-4 text-md">Nothing spent in {periodLabel(period)} yet.</p>}
       {total > 0 && subs.data && (
         <ChartCard title="Sub-categories" table={subs.data.rows}>
-          <HBars bars={subs.data.rows.map((r) => ({ key: r.key, label: r.label, cents: r.cents }))} total={subs.data.total_cents ?? 0} />
+          <HBars bars={subs.data.rows.map((r) => ({ key: r.key, label: r.label, cents: r.cents, to: /^\d+$/.test(r.key) ? listLink(r.key) : undefined }))} total={subs.data.total_cents ?? 0} />
         </ChartCard>
       )}
       {total > 0 && (

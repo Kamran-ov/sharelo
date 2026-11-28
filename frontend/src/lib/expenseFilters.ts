@@ -1,0 +1,186 @@
+/**
+ * Expense search and filters (032). The URL is the only state: the search field, the Filters
+ * sheet, a removed chip, the back button and Insights links all read and write the same query
+ * string, so they cannot disagree. Money is integer cents; dates are local calendar days.
+ */
+import { formatMoney } from "./insights";
+
+export type Source = "manual" | "bank" | "splitwise" | "recurring";
+export const SOURCES: { value: Source; label: string }[] = [
+  { value: "manual", label: "Manual" },
+  { value: "bank", label: "Bank" },
+  { value: "splitwise", label: "Splitwise" },
+  { value: "recurring", label: "Recurring" },
+];
+
+export interface Filters {
+  q?: string;
+  from?: string;
+  to?: string;
+  category?: number;
+  merchant?: string;
+  shop?: string; // the shop's display label (Top shops); never sent to the API
+  payer?: number;
+  min?: number; // cents
+  max?: number; // cents
+  source?: Source;
+  home?: boolean; // include linked trips: read home/expenses/
+}
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const int = (v: string | null) => (v !== null && /^\d+$/.test(v) ? Number(v) : undefined);
+
+export function fromSearch(p: URLSearchParams): Filters {
+  const f: Filters = {};
+  const q = p.get("q")?.trim();
+  if (q) f.q = q;
+  for (const k of ["from", "to"] as const) {
+    const v = p.get(k);
+    if (v && DATE.test(v)) f[k] = v;
+  }
+  const category = int(p.get("category"));
+  if (category !== undefined) f.category = category;
+  const merchant = p.get("merchant");
+  if (merchant) {
+    f.merchant = merchant;
+    const shop = p.get("shop");
+    if (shop) f.shop = shop;
+  }
+  const payer = int(p.get("payer"));
+  if (payer !== undefined) f.payer = payer;
+  const min = int(p.get("min_amount"));
+  if (min !== undefined) f.min = min;
+  const max = int(p.get("max_amount"));
+  if (max !== undefined) f.max = max;
+  const source = p.get("source");
+  if (SOURCES.some((s) => s.value === source)) f.source = source as Source;
+  if (p.get("home") === "1") f.home = true;
+  return f;
+}
+
+/** The page URL's query (everything, including the shop label and the Home switch). */
+export function toSearch(f: Filters): URLSearchParams {
+  const p = apiParams(f);
+  if (f.merchant && f.shop) p.set("shop", f.shop);
+  if (f.home) p.set("home", "1");
+  return p;
+}
+
+/** The API query: only what the server filters on. */
+export function apiParams(f: Filters): URLSearchParams {
+  const p = new URLSearchParams();
+  if (f.q) p.set("q", f.q);
+  if (f.from) p.set("from", f.from);
+  if (f.to) p.set("to", f.to);
+  if (f.category !== undefined) p.set("category", String(f.category));
+  if (f.merchant) p.set("merchant", f.merchant);
+  if (f.payer !== undefined) p.set("payer", String(f.payer));
+  if (f.min !== undefined) p.set("min_amount", String(f.min));
+  if (f.max !== undefined) p.set("max_amount", String(f.max));
+  if (f.source) p.set("source", f.source);
+  return p;
+}
+
+/** Any filter that narrows the list (the Home switch alone widens it, still a "search"). */
+export const hasFilters = (f: Filters) => Object.keys(f).some((k) => k !== "shop");
+
+export type DatePreset = "this_month" | "last_month" | "this_year" | "last_year";
+export const DATE_PRESETS: { value: DatePreset; label: string }[] = [
+  { value: "this_month", label: "This month" },
+  { value: "last_month", label: "Last month" },
+  { value: "this_year", label: "This year" },
+  { value: "last_year", label: "Last year" },
+];
+
+const pad = (n: number) => String(n).padStart(2, "0");
+const lastDay = (y: number, m: number) => new Date(y, m, 0).getDate(); // m is 1-based
+
+/** `today` is `localToday()` (the local calendar day); string arithmetic only, never UTC. */
+export function presetRange(preset: DatePreset, today: string): { from: string; to: string } {
+  const y = Number(today.slice(0, 4));
+  const m = Number(today.slice(5, 7));
+  switch (preset) {
+    case "this_month":
+      return { from: `${y}-${pad(m)}-01`, to: `${y}-${pad(m)}-${pad(lastDay(y, m))}` };
+    case "last_month": {
+      const [py, pm] = m === 1 ? [y - 1, 12] : [y, m - 1];
+      return { from: `${py}-${pad(pm)}-01`, to: `${py}-${pad(pm)}-${pad(lastDay(py, pm))}` };
+    }
+    case "this_year":
+      return { from: `${y}-01-01`, to: `${y}-12-31` };
+    case "last_year":
+      return { from: `${y - 1}-01-01`, to: `${y - 1}-12-31` };
+  }
+}
+
+/** Which preset a range is, if any (the sheet highlights it). */
+export function presetOf(f: Filters, today: string): DatePreset | null {
+  for (const { value } of DATE_PRESETS) {
+    const r = presetRange(value, today);
+    if (r.from === f.from && r.to === f.to) return value;
+  }
+  return null;
+}
+
+export interface FilterChip {
+  key: string;
+  label: string;
+  remove: (keyof Filters)[];
+}
+
+export interface ChipNames {
+  category: (id: number) => string | undefined;
+  payer: (id: number) => string | undefined;
+}
+
+function dateLabel(f: Filters, today: string): string {
+  const preset = presetOf(f, today);
+  if (preset) return DATE_PRESETS.find((p) => p.value === preset)!.label;
+  if (f.from && f.to) {
+    const year = f.from.slice(0, 4);
+    if (f.from === `${year}-01-01` && f.to === `${year}-12-31`) return year;
+    return `${f.from} – ${f.to}`;
+  }
+  return f.from ? `From ${f.from}` : `Until ${f.to}`;
+}
+
+export function chips(f: Filters, names: ChipNames, today: string): FilterChip[] {
+  const out: FilterChip[] = [];
+  if (f.q) out.push({ key: "q", label: `“${f.q}”`, remove: ["q"] });
+  if (f.merchant) out.push({ key: "merchant", label: `Shop: ${f.shop || f.merchant}`, remove: ["merchant", "shop"] });
+  if (f.from || f.to) out.push({ key: "date", label: dateLabel(f, today), remove: ["from", "to"] });
+  if (f.category !== undefined) out.push({ key: "category", label: names.category(f.category) ?? "Category", remove: ["category"] });
+  if (f.payer !== undefined) out.push({ key: "payer", label: `Paid by ${names.payer(f.payer) ?? "?"}`, remove: ["payer"] });
+  if (f.min !== undefined && f.max !== undefined) out.push({ key: "amount", label: `${formatMoney(f.min)} – ${formatMoney(f.max)}`, remove: ["min", "max"] });
+  else if (f.min !== undefined) out.push({ key: "amount", label: `≥ ${formatMoney(f.min)}`, remove: ["min"] });
+  else if (f.max !== undefined) out.push({ key: "amount", label: `≤ ${formatMoney(f.max)}`, remove: ["max"] });
+  if (f.source) out.push({ key: "source", label: SOURCES.find((s) => s.value === f.source)!.label, remove: ["source"] });
+  if (f.home) out.push({ key: "home", label: "With linked trips", remove: ["home"] });
+  return out;
+}
+
+export function withoutChip(f: Filters, chip: FilterChip): Filters {
+  const next = { ...f };
+  for (const k of chip.remove) delete next[k];
+  return next;
+}
+
+export interface SearchSummary {
+  count: number;
+  total_cents: number;
+  our_share_cents: number;
+}
+
+/** "37 expenses · 1,840.20 · our share 920.10" */
+export function resultLine(s: SearchSummary): string {
+  const n = s.count === 1 ? "1 expense" : `${s.count} expenses`;
+  return `${n} · ${formatMoney(s.total_cents)} · our share ${formatMoney(s.our_share_cents)}`;
+}
+
+/** Insights → the main group's list with the same category and period. Trips spread into
+ *  categories are Home-wide, so the list then includes linked trips and its "our share"
+ *  equals the figure tapped. */
+export function categoryListLink(mainGroupId: number, category: string | number, range: { from: string; to: string }, trips: "lines" | "spread"): string {
+  const f: Filters = { category: Number(category), from: range.from, to: range.to, ...(trips === "spread" ? { home: true } : {}) };
+  return `/g/${mainGroupId}/expenses?${toSearch(f).toString()}`;
+}

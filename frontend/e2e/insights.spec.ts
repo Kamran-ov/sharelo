@@ -76,8 +76,9 @@ test("test_tap_food_and_drink_opens_level_two", async ({ page }) => {
   await page.getByRole("link", { name: "Food and drink: 486.40" }).click();
   await expect(page.getByRole("heading", { name: "Food and drink" })).toBeVisible();
   await expect(page.getByTestId("hero-subtitle")).toHaveText("29% of November · 76.40 more than October");
-  await expect(page.getByRole("img", { name: "Groceries: 312.80" })).toBeVisible();
-  await expect(page.getByRole("img", { name: "Dining out: 173.60" })).toBeVisible();
+  // 032: sub-category rows are links to the filtered expense list
+  await expect(page.getByRole("link", { name: "Groceries: 312.80" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Dining out: 173.60" })).toBeVisible();
   await expect(page.getByTestId("top-row")).toHaveText([/Pizza night\s*Dining out · 18 Nov\s*173\.60/, /Esselunga\s*Groceries · 6 Nov\s*168\.20/, /Carrefour\s*Groceries · 13 Nov\s*144\.60/]);
   await card(page, "Sub-categories").getByRole("button", { name: "Show as table" }).click();
   await expect(card(page, "Sub-categories").getByRole("table")).toContainText("312.80");
@@ -85,6 +86,15 @@ test("test_tap_food_and_drink_opens_level_two", async ({ page }) => {
   await snap(page, "InsightsCategory", true);
   await page.getByRole("link", { name: "Back to Insights" }).click();
   await expect(page.getByTestId("period")).toHaveText("November 2026");
+});
+
+test("test_sub_category_opens_its_expenses_with_the_same_share", async ({ page }) => {
+  // 032: the list's "our share" equals the figure tapped (trips as lines: main group only)
+  await openInsights(page);
+  await page.getByRole("link", { name: "Food and drink: 486.40" }).click();
+  await page.getByRole("link", { name: "Groceries: 312.80" }).click();
+  await expect(page).toHaveURL(/\/expenses\?from=2026-11-01&to=2026-11-30&category=\d+$/);
+  await expect(page.getByTestId("result-bar")).toContainText("our share 312.80");
 });
 
 test("test_tap_trip_opens_trip_breakdown", async ({ page }) => {

@@ -1,10 +1,10 @@
 ---
 id: 032
 title: Expense search and filters with a total of the results
-status: ready
+status: done
 risk: normal
 depends_on: [030]
-pr:
+pr: 44
 ---
 
 ## Goal

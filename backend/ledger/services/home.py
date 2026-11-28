@@ -20,10 +20,10 @@ import datetime
 from dataclasses import dataclass
 from typing import Literal
 
-from django.db.models import Sum
+from django.db.models import QuerySet, Sum
 
 from ledger.errors import LedgerError
-from ledger.models import Group, GroupLink, Member
+from ledger.models import ExpenseSplit, Group, GroupLink, Member
 from ledger.services import analytics, rates
 
 Trips = Literal["lines", "spread"]
@@ -80,6 +80,25 @@ def linked_trips(main_group: Group) -> list[LinkedTrip]:
     return list(seen.values())
 
 
+_CELL = (
+    "expense__date",
+    "member_id",
+    "member__profile_id",
+    "expense__category_id",
+    "expense__category__parent_id",
+)
+
+
+def cell_rows(splits: QuerySet[ExpenseSplit], *extra: str) -> list[tuple]:
+    """(date, member, profile, category, parent, owed total, *extra) per Insights cell: the one
+    grouping every Home conversion uses. `extra` fields must be fixed by the member (e.g. its
+    group), so they never split a cell. Used by the trip cells and the Home search (032)."""
+    keys = (*_CELL, *extra)
+    return list(
+        splits.values(*keys).annotate(total=Sum("owed_cents")).values_list(*_CELL, "total", *extra)
+    )
+
+
 def _trip_cells(
     main_group: Group,
     date_from: datetime.date,
@@ -100,7 +119,7 @@ def _trip_cells(
     cells: list[_Cell] = []
     for group_id, profile_ids in by_group.items():
         trip = trips[group_id]
-        rows = list(
+        rows = cell_rows(
             analytics._splits_in_range(
                 Group(pk=group_id),
                 date_from,
@@ -108,24 +127,7 @@ def _trip_cells(
                 None,
                 category=category,
                 recurring=recurring,
-            )
-            .filter(member__profile_id__in=profile_ids)
-            .values(
-                "expense__date",
-                "member_id",
-                "member__profile_id",
-                "expense__category_id",
-                "expense__category__parent_id",
-            )
-            .annotate(total=Sum("owed_cents"))
-            .values_list(
-                "expense__date",
-                "member_id",
-                "member__profile_id",
-                "expense__category_id",
-                "expense__category__parent_id",
-                "total",
-            )
+            ).filter(member__profile_id__in=profile_ids)
         )
         if not rows:
             continue

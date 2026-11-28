@@ -37,9 +37,9 @@ from ledger.services import (
     budgets,
     expenses,
     groups,
-    insights,
     rates,
     recurring,
+    search,
     summary,
 )
 from ledger.services.rates import resolve_foreign_amount
@@ -280,28 +280,68 @@ class CategoryDefaultsView(GroupScopedView):
         return self.get(request, group_id)
 
 
-def _query(request) -> dict:
+_FILTER_PARAMS = (
+    ("date_from", "from"),
+    ("date_to", "to"),
+    ("category", "category"),
+    ("member", "member"),
+    ("merchant", "merchant"),
+    ("page", "page"),
+    ("q", "q"),
+    ("payer", "payer"),
+    ("min_amount", "min_amount"),
+    ("max_amount", "max_amount"),
+    ("source", "source"),
+)
+
+
+def _filters(request) -> tuple[search.ExpenseFilters, int]:
+    """The query string as `ExpenseFilters` and the page; all filter rules live in the service."""
     raw = request.query_params
-    q = sz.ExpenseQuerySerializer(
-        data={
-            k: raw[src]
-            for k, src in (
-                ("date_from", "from"),
-                ("date_to", "to"),
-                ("category", "category"),
-                ("member", "member"),
-                ("merchant", "merchant"),
-                ("page", "page"),
-            )
-            if src in raw
-        }
-    )
+    q = sz.ExpenseQuerySerializer(data={k: raw[src] for k, src in _FILTER_PARAMS if src in raw})
     q.is_valid(raise_exception=True)
-    return q.validated_data
+    d = q.validated_data
+    filters = search.ExpenseFilters(
+        q=search.tokens(d["q"]) if "q" in d else (),
+        category=d.get("category"),
+        merchant=d.get("merchant"),
+        payer=d.get("payer"),
+        member=d.get("member"),
+        date_from=d.get("date_from"),
+        date_to=d.get("date_to"),
+        min_cents=d.get("min_amount"),
+        max_cents=d.get("max_amount"),
+        source=d.get("source"),
+    )
+    return filters, d.get("page", 1)
+
+
+_LIST_PARAMS = [
+    OpenApiParameter("from", datetime.date),
+    OpenApiParameter("to", datetime.date),
+    OpenApiParameter("category", int, description="a level-1 id includes its children"),
+    OpenApiParameter("member", int, description="paid or owes"),
+    OpenApiParameter(
+        "merchant",
+        str,
+        description="a merchant_key: shop expenses with a Home share (Top shops)",
+    ),
+    OpenApiParameter(
+        "q", str, description="every word in description, notes or shop; case/accent-free"
+    ),
+    OpenApiParameter("min_amount", int, description="integer cents, inclusive"),
+    OpenApiParameter("max_amount", int, description="integer cents, inclusive"),
+    OpenApiParameter("source", str, enum=list(search.SOURCES)),
+    OpenApiParameter("page", int),
+]
 
 
 def _expense_qs(group: Group, manager=Expense.objects):
-    return manager.filter(group=group).prefetch_related(
+    return _with_rows(manager.filter(group=group))
+
+
+def _with_rows(qs):
+    return qs.prefetch_related(
         Prefetch("payers", queryset=ExpensePayer.objects.order_by("id")),
         Prefetch("splits", queryset=ExpenseSplit.objects.order_by("id")),
     )
@@ -310,46 +350,33 @@ def _expense_qs(group: Group, manager=Expense.objects):
 class ExpenseListView(GroupScopedView):
     @extend_schema(
         parameters=[
-            OpenApiParameter("from", datetime.date),
-            OpenApiParameter("to", datetime.date),
-            OpenApiParameter("category", int),
-            OpenApiParameter("member", int),
-            OpenApiParameter(
-                "merchant",
-                str,
-                description="a merchant_key: shop expenses with a Home share (Top shops)",
-            ),
-            OpenApiParameter("page", int),
+            *_LIST_PARAMS,
+            OpenApiParameter("payer", int, description="a member of this group who paid"),
         ],
         responses=sz.ExpensePageSerializer,
     )
     def get(self, request, group_id):
-        q = _query(request)
-        qs = _expense_qs(self.group)
-        if "date_from" in q:
-            qs = qs.filter(date__gte=q["date_from"])
-        if "date_to" in q:
-            qs = qs.filter(date__lte=q["date_to"])
-        if "category" in q:
-            qs = qs.filter(Q(category_id=q["category"]) | Q(category__parent_id=q["category"]))
-        if "member" in q:
-            qs = qs.filter(
-                Q(id__in=ExpensePayer.objects.filter(member_id=q["member"]).values("expense_id"))
-                | Q(id__in=ExpenseSplit.objects.filter(member_id=q["member"]).values("expense_id"))
-            )
-        if "merchant" in q:
-            qs = qs.filter(pk__in=insights.merchant_expense_ids(qs, q["merchant"]))
-        page = q.get("page", 1)
-        count = qs.count()
-        if page > 1 and (page - 1) * PAGE_SIZE >= count:
+        filters, page = _filters(request)
+        qs = search.filter_expenses(Expense.objects.filter(group=self.group), filters)
+        if filters.payer is not None:
+            search.check_payer(self.group, filters.payer)
+            qs = search.payer_filter(qs, [filters.payer])
+        profile = profile_of(request)
+        found = search.summary(
+            qs, search.household(profile.main_group_id if profile else None, self.me)
+        )
+        if page > 1 and (page - 1) * PAGE_SIZE >= found.count:
             raise exceptions.NotFound("no such page")
-        rows = list(qs.order_by("-date", "-id")[(page - 1) * PAGE_SIZE : page * PAGE_SIZE])
+        rows = list(
+            _with_rows(qs).order_by("-date", "-id")[(page - 1) * PAGE_SIZE : page * PAGE_SIZE]
+        )
         months = {r.date.strftime("%Y-%m") for r in rows}
         return Response(
             {
-                "count": count,
+                "count": found.count,
                 "page": page,
                 "month_totals": expenses.month_totals(qs, months),
+                "summary": vars(found),
                 "results": sz.ExpenseOutSerializer(rows, many=True).data,
             }
         )
@@ -855,6 +882,38 @@ class HomeTripAnalyticsView(CsrfProtectedAPIView):
                 raise LedgerError("not_found") from exc
             raise
         return Response(sz.AnalyticsSerializer(report).data)
+
+
+class HomeExpenseListView(CsrfProtectedAPIView):
+    """Search across Home and its linked trips (032); a guest is 401, no Home is 404."""
+
+    @extend_schema(
+        parameters=[
+            *_LIST_PARAMS,
+            OpenApiParameter("payer", int, description="a profile of this Home who paid"),
+        ],
+        responses=sz.HomeExpensePageSerializer,
+    )
+    def get(self, request):
+        main_group = _home_group(request)
+        filters, page = _filters(request)
+        if (
+            filters.payer is not None
+            and not Member.objects.filter(group=main_group, profile_id=filters.payer).exists()
+        ):
+            raise LedgerError("invalid_member", f"profile {filters.payer} is not in this Home")
+        found = search.home_search(main_group, filters, page, PAGE_SIZE, _with_rows)
+        context = {"group_names": found.group_names, "home_cents": found.home_cents}
+        return Response(
+            {
+                "currency": found.currency,
+                "count": found.count,
+                "page": found.page,
+                "month_totals": found.month_totals,
+                "summary": vars(found.summary),
+                "results": sz.HomeExpenseOutSerializer(found.rows, many=True, context=context).data,
+            }
+        )
 
 
 class BudgetScopedView(GroupScopedView):
