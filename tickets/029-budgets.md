@@ -4,7 +4,7 @@ title: Monthly budgets per category with progress on Insights
 status: in-review
 risk: normal
 depends_on: [027]
-pr:
+pr: 41
 ---
 
 ## Goal
