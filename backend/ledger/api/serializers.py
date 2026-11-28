@@ -65,6 +65,8 @@ class ExpenseQuerySerializer(serializers.Serializer):
     date_to = serializers.DateField(required=False)
     category = serializers.IntegerField(required=False)
     member = serializers.IntegerField(required=False)
+    # a `merchant_key` (031); blank is refused by CharField's default allow_blank=False
+    merchant = serializers.CharField(required=False, max_length=300)
     page = serializers.IntegerField(required=False, min_value=1)
 
 
@@ -385,6 +387,14 @@ class AnalyticsRowSerializer(AnalyticsLeafRowSerializer):
     # by=top_expenses
     date = serializers.DateField(required=False)
     category = serializers.CharField(required=False)
+    # by=subscriptions
+    rule_id = serializers.IntegerField(required=False)
+    group_id = serializers.IntegerField(required=False)
+    group_name = serializers.CharField(required=False)
+    frequency = serializers.CharField(required=False)
+    # by=top_merchants
+    count = serializers.IntegerField(required=False)
+    merchant = serializers.CharField(required=False)
 
 
 # `from` is a Python keyword, so these classes are built with type() to keep the JSON name.

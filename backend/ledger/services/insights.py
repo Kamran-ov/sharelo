@@ -11,9 +11,11 @@ from collections.abc import Hashable, Mapping
 from dataclasses import dataclass
 from typing import Literal
 
+from django.db.models import QuerySet
+
 from ledger.errors import LedgerError
-from ledger.models import Group
-from ledger.services import analytics, home
+from ledger.models import Expense, ExpenseSplit, Group, MerchantMemory, Source
+from ledger.services import analytics, home, merchants
 
 PeriodKind = Literal["month", "year", "range"]
 COMPARE = ("prev", "last_year")
@@ -196,3 +198,71 @@ def differences(
         now, then = current.get(key, 0), previous.get(key, 0)
         out[key] = Change(now, then, now - then)
     return out
+
+
+# Shop visits: what was bought by hand or came from a bank file. Splitwise history and
+# rule-created expenses are not shop visits (the latter are the subscriptions card).
+SHOP_SOURCES = (Source.MANUAL, Source.REVOLUT, Source.WISE)
+
+
+@dataclass(frozen=True)
+class MerchantLine:
+    key: str
+    label: str
+    cents: int
+    count: int
+
+
+def merchant_expense_ids(expenses: QuerySet[Expense], key: str) -> list[int]:
+    """Ids of the expenses Top shops (Home) counts as visits of `key`: shop sources, a share
+    > 0 for a member with a profile, same `merchant_key`. One query; the key is computed in
+    Python (032 replaces this with an indexed search)."""
+    shared = ExpenseSplit.objects.filter(member__profile__isnull=False, owed_cents__gt=0)
+    rows = expenses.filter(source__in=SHOP_SOURCES, id__in=shared.values("expense_id"))
+    return [
+        pk
+        for pk, description in rows.values_list("id", "description")
+        if merchants.merchant_key(description) == key
+    ]
+
+
+def top_merchants(
+    group: Group,
+    date_from: datetime.date,
+    date_to: datetime.date,
+    *,
+    profiles_only: bool,
+    limit: int = 5,
+) -> list[MerchantLine]:
+    """Shops ranked by the counted members' owed share, grouped by `merchant_key`.
+
+    Every shop-source expense with a counted share > 0 is one visit. The label is the shop's
+    live remembered description, else the newest expense's description. A blank description
+    has the key "" and is left out: it names no shop and cannot be linked (`merchant=` is
+    refused). Two queries: the expenses and the memories of the found keys.
+    """
+    found = analytics.top_expenses(
+        group, date_from, date_to, profiles_only, sources=SHOP_SOURCES, limit=None
+    )
+    cents: dict[str, int] = {}
+    count: dict[str, int] = {}
+    newest: dict[str, analytics.TopExpense] = {}
+    for e in found:
+        key = merchants.merchant_key(e.description)
+        if not key:
+            continue
+        cents[key] = cents.get(key, 0) + e.cents
+        count[key] = count.get(key, 0) + 1
+        seen = newest.get(key)
+        if seen is None or (e.date, e.expense_id) > (seen.date, seen.expense_id):
+            newest[key] = e
+    ranked = sorted(cents, key=lambda k: (-cents[k], k))[:limit]
+    remembered = dict(
+        MerchantMemory.objects.filter(group=group, merchant_key__in=ranked).values_list(
+            "merchant_key", "description"
+        )
+    )
+    return [
+        MerchantLine(k, remembered.get(k) or newest[k].description, cents[k], count[k])
+        for k in ranked
+    ]
