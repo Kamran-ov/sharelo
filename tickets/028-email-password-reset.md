@@ -1,7 +1,7 @@
 ---
 id: 028
 title: Email via Brevo — password reset and email verification
-status: in-review
+status: done
 risk: risky
 depends_on: [025]
 pr: 40
