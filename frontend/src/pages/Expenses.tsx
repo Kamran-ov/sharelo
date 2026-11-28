@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useOutletContext, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useOutletContext, useSearchParams } from "react-router-dom";
 
 import { api, ApiError, type Balances, type CategoryDefaults, type CategoryNode, type ExpensePage, type ExpenseRow, type GroupDetail, type HomeExpenseRow, type ReviewList } from "../api";
 import { useMe } from "../auth";
@@ -146,6 +146,11 @@ export default function Expenses() {
 
   const pages = list.data?.pages ?? [];
   const rows = useMemo(() => pages.flatMap((p) => p.results), [pages]);
+  // 033: a push opens `#expense-<id>`; scroll to that row once it is loaded (Recurring pattern).
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (rows.length > 0 && hash.startsWith("#expense-")) document.getElementById(hash.slice(1))?.scrollIntoView?.({ block: "center" });
+  }, [hash, rows.length]);
   const firstPage = pages[0]?.results;
   const totals = useMemo(() => Object.assign({}, ...pages.map((p) => p.month_totals)) as Record<string, number>, [pages]);
   const summary = pages[0]?.summary;
@@ -319,7 +324,13 @@ export default function Expenses() {
                     />
                   </li>
                 ) : (
-                  <li key={item.row.id} data-testid="expense-row" className="relative">
+                  <li
+                    key={item.row.id}
+                    id={`expense-${item.row.id}`}
+                    data-testid="expense-row"
+                    data-highlight={hash === `#expense-${item.row.id}` ? "true" : "false"}
+                    className={`relative ${hash === `#expense-${item.row.id}` ? "bg-highlight-soft" : ""}`}
+                  >
                     {item.row.recurring_rule != null && (
                       <Link
                         to={`/g/${group.id}/recurring#rule-${item.row.recurring_rule}`}

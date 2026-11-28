@@ -221,6 +221,15 @@ def check_vapid(public: str, private: str, subject: str) -> bool:
         )
     if not subject.startswith(("mailto:", "https://")):
         raise RuntimeError("VAPID_SUBJECT must start with mailto: or https://")
+    # A pasted pair that does not match boots fine and then every push is refused (403).
+    from accounts.push.keys import public_from_private
+
+    try:
+        matches = public_from_private(private) == public
+    except Exception as exc:
+        raise RuntimeError("VAPID_PRIVATE_KEY is not a valid key") from exc
+    if not matches:
+        raise RuntimeError("VAPID_PUBLIC_KEY does not belong to VAPID_PRIVATE_KEY")
     return True
 
 

@@ -17,6 +17,11 @@ export const BACKEND_ENV = {
   REGISTRATION_OPEN: "true",
   // No BREVO_API_KEY: Django's file backend writes every email here; password-reset.spec.ts reads the links (ticket 028).
   E2E_MAIL_DIR: path.resolve(process.cwd(), ".e2e-mail"),
+  // Ticket 033: a throwaway test-only VAPID pair so Settings shows Notifications. E2E mode never
+  // sends a push (accounts/push/webpush.py), and notifications.spec.ts stubs PushManager.
+  VAPID_PUBLIC_KEY: "BAQU6zZBESb8ZaUTAQAQxGHkGi3gKudz5VdZC7Eqxxd0X5ZPS99aggvi6gzhCAHpgRxlg3nzB6nfKMoy0I6Sb3w",
+  VAPID_PRIVATE_KEY: "-swvxuw1nkAFCbFeI6o3bnhGb14F9xMtGW17VUBmhZs",
+  VAPID_SUBJECT: "mailto:e2e@example.com",
 };
 
 export default defineConfig({

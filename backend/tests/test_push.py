@@ -1,15 +1,18 @@
 """Ticket 033: the push sender, the endpoint allowlist, the VAPID boot rule and the push API."""
 
+import io
 import os
 import subprocess
 import sys
+from base64 import urlsafe_b64decode
 from pathlib import Path
 
 import pytest
 import requests
+from django.core.management import call_command
 
 from accounts.models import PushSubscription
-from accounts.push import webpush
+from accounts.push import keys, webpush
 from accounts.push.endpoints import endpoint_allowed
 from accounts.services import push as push_service
 from tests.push_stub import device
@@ -287,7 +290,30 @@ def test_no_vapid_boots_with_push_off():
 
 
 def test_full_vapid_boots_with_push_on():
+    public, private = keys.generate()
     result = boot(
-        {"VAPID_PUBLIC_KEY": "pub", "VAPID_PRIVATE_KEY": "priv", "VAPID_SUBJECT": "mailto:a@b.c"}
+        {"VAPID_PUBLIC_KEY": public, "VAPID_PRIVATE_KEY": private, "VAPID_SUBJECT": "mailto:a@b.c"}
     )
     assert (result.returncode, result.stdout.strip()) == (0, "True"), result.stderr
+
+
+def test_mismatched_vapid_pair_refuses_boot():
+    public, _ = keys.generate()
+    _, other_private = keys.generate()
+    result = boot(
+        {
+            "VAPID_PUBLIC_KEY": public,
+            "VAPID_PRIVATE_KEY": other_private,
+            "VAPID_SUBJECT": "mailto:a@b.c",
+        }
+    )
+    assert result.returncode != 0
+    assert "does not belong" in result.stderr
+
+
+def test_generate_vapid_keys_prints_a_matching_pair():
+    out = io.StringIO()
+    call_command("generate_vapid_keys", stdout=out)
+    lines = dict(line.split("=", 1) for line in out.getvalue().split())
+    assert keys.public_from_private(lines["VAPID_PRIVATE_KEY"]) == lines["VAPID_PUBLIC_KEY"]
+    assert len(urlsafe_b64decode(lines["VAPID_PUBLIC_KEY"] + "==")) == 65

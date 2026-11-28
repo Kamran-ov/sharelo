@@ -196,7 +196,9 @@ class NotificationPrefsView(CsrfProtectedAPIView):
 
 
 class PushSubscriptionView(CsrfProtectedAPIView):
-    @extend_schema(request=serializers.PushSubscribeSerializer, responses={201: None})
+    @extend_schema(
+        request=serializers.PushSubscribeSerializer, responses={201: serializers.EmptySerializer}
+    )
     def post(self, request):
         profile = _profile(request)
         data = serializers.PushSubscribeSerializer(data=request.data)
@@ -209,7 +211,7 @@ class PushSubscriptionView(CsrfProtectedAPIView):
             d["keys"]["auth"],
             request.headers.get("User-Agent", ""),
         )
-        return Response(status=201)
+        return Response({}, status=201)
 
     @extend_schema(request=serializers.PushUnsubscribeSerializer, responses={204: None})
     def delete(self, request):

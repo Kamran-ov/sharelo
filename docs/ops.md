@@ -230,10 +230,46 @@ Limits: 5 reset mails per hour per address and per visitor, and separately 5 ver
 the 6th gets "Too many requests. Try again in an hour." To rotate the key: generate a new one in
 Brevo, put it in `.env`, `sudo deploy/update.sh`, then delete the old key in Brevo.
 
+## Push notifications
+
+Push is off until the three `VAPID_*` keys are set; without them Settings shows no
+"Notifications" section. One of them set without the others, a subject that is not `mailto:` or
+`https://`, or a public key that does not belong to the private key makes the backend refuse to
+start (the deploy rolls back and `deploy.log` says why).
+
+1. Generate the key pair once (keep it: a new pair silently ends every existing subscription):
+   ```sh
+   sudo $COMPOSE run --rm backend python manage.py generate_vapid_keys
+   ```
+   It prints `VAPID_PUBLIC_KEY=…` and `VAPID_PRIVATE_KEY=…`.
+2. Put both lines in `/opt/sharelo/.env` with `VAPID_SUBJECT=mailto:<your address>` (push
+   services contact this address if something is wrong), then `sudo deploy/update.sh`.
+3. On each phone: open Sharelo → Settings → Notifications → **Enable on this device**.
+   **iPhone:** push works only in the installed app — Safari → Share → **Add to Home Screen**
+   (iOS 16.4 or later), open Sharelo from the Home Screen, then enable. In a Safari tab the
+   section shows that hint instead of the button.
+
+What is sent: an expense someone else adds through the app (not imports, bank review or
+recurring rules), a payment involving you that someone else records, budget alerts (80 % and
+over, once each per budget per month) and the Monday summary (off by default). The cron line
+`0 8 * * * python manage.py send_notifications` sends the scheduled ones at 08:00 Rome.
+
+### How to tell it works (expected values)
+
+| Check | Command | Expected |
+|---|---|---|
+| Keys loaded | `sudo $COMPOSE exec backend python manage.py shell -c "from django.conf import settings; print(settings.PUSH_ENABLED)"` | `True` |
+| Job ran | `sudo $COMPOSE exec backend python manage.py shell -c "from ledger.models import JobRun; print(JobRun.objects.get(name='send_notifications').last_run_at)"` | today, a few seconds after 08:00 Rome (07:00/06:00 UTC) |
+| A push reached a phone | Enable on phone A, add an expense from phone B, then `sudo $COMPOSE exec backend python manage.py shell -c "from accounts.models import PushSubscription as P; [print(s.profile_id, s.user_agent[:40], s.last_success_at) for s in P.objects.all()]"` | A's row has `last_success_at` within the last minute; A's phone shows "B added … 12.34" |
+| Weekly summary | after a Monday, `… shell -c "from accounts.models import NotificationSent as N; print(N.objects.filter(key__startswith='weekly:').count())"` | one row per person with the weekly summary on and a device, per Monday since deploy |
+
+A device that uninstalled the app or revoked permission disappears by itself (the push service
+answers 404/410 and the row is deleted). Signing out deletes this device's subscription first.
+
 ## Time zone
 
 The containers run in `Europe/Rome` (`TIME_ZONE` in `.env`, default `Europe/Rome`): the daily job
-runs at 06:00 and the backup at 03:30 Rome time, and "today" for recurring expenses is the Rome
+runs at 06:00, push notifications at 08:00 and the backup at 03:30 Rome time, and "today" for recurring expenses is the Rome
 date. Check with `sudo $COMPOSE exec backend date` (shows `CET` or `CEST`).
 
 ## Production checks after deploying ticket 025 (expected values)

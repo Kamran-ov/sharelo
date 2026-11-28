@@ -362,6 +362,34 @@ child), `level`, `limit_cents`, `spent_cents`, `remaining_cents` (negative when 
   from the Rome month it is made in: earlier months still show the budget; the category can then
   get a new budget.
 
+## Push notifications (ticket 033)
+
+Profiles only (a guest session gets 401 `not_authenticated`). `GET /api/me` has
+`push_public_key`: the VAPID public key, or `null` when push is not configured (then the
+frontend hides the section and `POST push/subscriptions` answers 404 `push_disabled`).
+
+| Route | Body | Answer |
+|---|---|---|
+| `GET notifications` | | `{expenses, payments, weekly, budgets}` booleans; defaults all `true` except `weekly` |
+| `PATCH notifications` | any subset, JSON `true`/`false` only | 200 with all four; 400 `invalid_request` for anything else (`"yes"`, `1`, `null`) |
+| `POST push/subscriptions` | `{endpoint, keys: {p256dh, auth}}` | 201 `{}`; upsert on `endpoint` (the same browser registered by someone else moves to them); 400 `invalid_request` unless `endpoint` is `https://` on the default port at `fcm.googleapis.com`, `updates.push.services.mozilla.com`, `*.push.apple.com` or `*.notify.windows.com` |
+| `DELETE push/subscriptions` | `{endpoint}` | 204; deletes only the caller's own row (unknown or someone else's: 204, nothing changes) |
+
+Push payload `{title, body, url, tag}`; `url` is always a same-origin path:
+- expense added (only `POST groups/{id}/expenses/`): title = group name, body
+  `"<who used the app> added <description> <amount>"` with the group-currency amount and no
+  currency code (`42.10`), url `/g/{id}/expenses#expense-{eid}`; every profile in the group except
+  the one who added it;
+- payment (only `POST groups/{id}/settlements/`): `"Ann paid Bea 20.00"` (prefixed
+  `"Cyd recorded: "` when a third member recorded it), url `/g/{id}/balances`; payer and receiver,
+  except whoever recorded it;
+- budget alert: `"Food and drink › Groceries: 82% of 400.00 used"` / `"… is over budget by 12.30"`,
+  url `/g/{main}/insights`; once per (person, budget, month, state), and going straight over
+  sends only the over alert;
+- weekly (Mondays): `"Last week 312.40 · most on Food and drink 120.00 · budgets: 3 ok, 1 almost
+  used, 0 over"` — Insights' Home figures (trips spread) for last Monday–Sunday; budgets for the
+  month of that Sunday. Once per person per ISO week.
+
 # Frontend
 
 `vite dev` (port 5173) and `vite preview` (port 4173) both proxy `/api` to Django with `changeOrigin: false`.

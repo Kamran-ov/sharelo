@@ -1015,6 +1015,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["notifications_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["notifications_partial_update"];
+        trace?: never;
+    };
+    "/api/push/subscriptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["push_subscriptions_create"];
+        delete: operations["push_subscriptions_destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1330,6 +1362,7 @@ export interface components {
             registration_open: boolean;
             can_register: boolean;
             email_enabled: boolean;
+            push_public_key: string | null;
             version: components["schemas"]["Version"];
         };
         MeProfile: {
@@ -1370,6 +1403,12 @@ export interface components {
             /** Format: date */
             date: string;
         };
+        NotificationPrefs: {
+            expenses?: boolean;
+            payments?: boolean;
+            weekly?: boolean;
+            budgets?: boolean;
+        };
         PasswordReset: {
             email: string;
         };
@@ -1404,6 +1443,12 @@ export interface components {
             };
             split_type?: components["schemas"]["SplitTypeEnum"];
             notes?: string;
+        };
+        PatchedNotificationPrefs: {
+            expenses?: boolean;
+            payments?: boolean;
+            weekly?: boolean;
+            budgets?: boolean;
         };
         PatchedRuleWrite: {
             description?: string;
@@ -1444,6 +1489,14 @@ export interface components {
             merchant?: string;
             external_id: string;
             status?: components["schemas"]["BankRowStatusEnum"];
+        };
+        PushKeys: {
+            p256dh: string;
+            auth: string;
+        };
+        PushSubscribe: {
+            endpoint: string;
+            keys: components["schemas"]["PushKeys"];
         };
         RateOut: {
             currency: string;
@@ -3179,6 +3232,92 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Me"];
                 };
+            };
+        };
+    };
+    notifications_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationPrefs"];
+                };
+            };
+        };
+    };
+    notifications_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedNotificationPrefs"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedNotificationPrefs"];
+                "multipart/form-data": components["schemas"]["PatchedNotificationPrefs"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationPrefs"];
+                };
+            };
+        };
+    };
+    push_subscriptions_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PushSubscribe"];
+                "application/x-www-form-urlencoded": components["schemas"]["PushSubscribe"];
+                "multipart/form-data": components["schemas"]["PushSubscribe"];
+            };
+        };
+        responses: {
+            /** @description No response body */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    push_subscriptions_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
