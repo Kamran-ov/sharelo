@@ -10,18 +10,6 @@ FIRST_ROWS = 10
 FIRST_SHIFTED = 20
 
 
-def _parse_map(values: list[str]) -> dict[int, int]:
-    out: dict[int, int] = {}
-    for value in values:
-        left, sep, right = value.partition("=")
-        if not sep or not left.strip().isdigit() or not right.strip().isdigit():
-            raise CommandError(f"--map {value!r}: expected <splitwise_user_id>=<member_id>")
-        if int(left) in out:
-            raise CommandError(f"--map: Splitwise user {left} given twice")
-        out[int(left)] = int(right)
-    return out
-
-
 class Command(BaseCommand):
     help = "Import a Splitwise group's history into one of our groups. Safe to re-run."
 
@@ -34,7 +22,11 @@ class Command(BaseCommand):
         parser.add_argument("--dry-run", action="store_true")
 
     def handle(self, *args, **options):
-        user_map = _parse_map(options["map"])
+        try:
+            user_map = importer.parse_user_map(options["map"])
+        except LedgerError as exc:
+            # The --map wording users already know, without the code prefix.
+            raise CommandError(exc.message) from exc
         group = Group.objects.filter(pk=options["into"]).first()
         if group is None:
             raise CommandError(f"--into {options['into']}: no such group")

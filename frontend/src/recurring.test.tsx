@@ -4,6 +4,7 @@ import { MemoryRouter, Outlet, Route, Routes } from "react-router-dom";
 
 import type { GroupDetail } from "./api";
 import Recurring from "./pages/Recurring";
+import { ROUTER_FUTURE } from "./lib/router";
 
 const group = {
   id: 7,
@@ -68,7 +69,7 @@ function renderPage(routes: Parameters<typeof mockApi>[0], hash = "") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={[`/g/7/recurring${hash}`]}>
+      <MemoryRouter future={ROUTER_FUTURE} initialEntries={[`/g/7/recurring${hash}`]}>
         <Routes>
           <Route path="/g/7" element={<Outlet context={group} />}>
             <Route path="recurring" element={<Recurring />} />

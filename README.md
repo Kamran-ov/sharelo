@@ -81,6 +81,16 @@ one-cent rule. Foreign currencies are shown but not compared, because we convert
 A refusal of any kind (unmapped users, rows that cannot be imported, rows already in another of
 our groups) writes nothing and exits non-zero.
 
+5. Check (read-only; any time later too): the same `--group`/`--into`/`--map` with
+   `check_splitwise`. It compares the count of expenses and payments, each member's balance, the
+   total per year and the total per category with Splitwise, prints OK / DIFF per line (`--json`
+   for one JSON object) and exits 1 on any DIFF. `docs/ops.md` says what a clean run prints and
+   what to do with a DIFF.
+
+```
+python manage.py check_splitwise --group 555 --into 7 --map 101=21 --map 102=22
+```
+
 Tested against recorded, anonymised fixtures and stubs only. The real API shapes (`balance[]`,
 the `date` format, paging, users who left the group) and Bearer auth against the real host are
 first exercised by your first `--dry-run`.

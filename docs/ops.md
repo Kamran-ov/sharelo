@@ -43,14 +43,59 @@ seconds), because a setting in `.env` is read only when the container starts. Ch
 
 ## Import Splitwise history on the server
 
-The API key is passed for this one command only and is never written to `.env`. Start the line
-with a space so bash does not keep it in its history (Ubuntu's default `HISTCONTROL=ignoreboth`).
-Dry run first, read its report, then the same command without `--dry-run`
-(README "Import from Splitwise" explains `--group`, `--into` and `--map`):
+Three steps: dry run, import, check. The API key is passed for each command only and is never
+written to `.env`. Start each line with a space so bash does not keep it in its history
+(Ubuntu's default `HISTCONTROL=ignoreboth`). README "Import from Splitwise" explains `--group`,
+`--into` and `--map`; use the same values in all three commands.
+
+**1. Dry run** (writes nothing). Read its report and note the counts it prints:
+`seen S / to create: expenses N, settlements P / skipped: existing E, deleted D, zero cost Z`.
 
 ```sh
  sudo $COMPOSE exec -e SPLITWISE_API_KEY=<your key> backend python manage.py import_splitwise --group <splitwise id> --into <sharelo id> --map <splitwise user>=<member id> --dry-run
 ```
+
+**2. Import**: the same line without `--dry-run`. Its balance check must show no ✗ on the
+group-currency lines.
+
+**3. Check** (read-only, any time later too). It compares Splitwise with what we hold, line by
+line, and exits 1 on any DIFF. `--json` prints the same as one JSON object.
+
+```sh
+ sudo $COMPOSE exec -e SPLITWISE_API_KEY=<your key> backend python manage.py check_splitwise --group <splitwise id> --into <sharelo id> --map <splitwise user>=<member id>
+```
+
+### What a clean check prints
+
+- The last line is `Check: 0 DIFF`, and the exit code is 0 (`echo $?` prints `0`).
+- `count expenses` = the dry run's `to create: expenses N` plus any of those rows that were
+  already held (`skipped: existing`). On a first import into an empty group that is exactly N.
+  `count payments` likewise equals `settlements P`.
+- Deleted and zero-cost Splitwise rows appear only in `not imported by design: deleted D, zero
+  cost Z`, with the same D and Z as the dry run's `skipped:` counts.
+- Every group-currency `balance` line is `OK` or `OK (cent adjustment, sw ids …)`, with the same
+  ids as the import's "Cent adjustments" list. Foreign-currency `balance` lines are `INFO not
+  compared`. That is expected and not a failure: we converted those rows at ECB rates.
+- `only in Splitwise: -` and `only ours: -`.
+
+### What to do with a DIFF
+
+Start from the ids: `only in Splitwise` (Splitwise has it live, we do not) and `only ours` (we hold
+it live, Splitwise does not).
+
+- **`count`, `year` and `balance` DIFF, ids only in Splitwise:** expenses added in Splitwise
+  after the import. Re-run the import (step 2). It only adds the missing rows.
+- **The id is only in Splitwise, but we deleted it in our app:** re-running the import will
+  **not** bring it back, because a soft-deleted row keeps its id. If the delete was a mistake,
+  undo it in our data. Otherwise accept the DIFF.
+- **Ids only ours:** deleted in Splitwise after the import. Delete it in our app too if that
+  was intended. Rows of **another Splitwise group** imported into this same group also show
+  here. That is not a supported use: every such row is a DIFF by design.
+- **A `category` DIFF alone:** an expense was recategorised in our app. Harmless.
+- **A group-currency `balance` DIFF while every count and total is OK:** a share was edited on
+  one side. Open that expense in both apps and compare who paid and who owes.
+- A `year` or `category` DIFF in a foreign currency: the original amount differs. Compare that
+  expense's amount in both apps.
 
 ## Backups
 
