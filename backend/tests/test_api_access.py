@@ -8,7 +8,7 @@ from rest_framework.test import APIClient
 
 from importers.banks import shop_rules, staging
 from ledger.models import Expense, ImportBatch, RecurringRule
-from ledger.services import balances, expenses, recurring
+from ledger.services import balances, budgets, expenses, recurring
 
 pytestmark = pytest.mark.django_db
 
@@ -18,7 +18,7 @@ OK_STATUSES = {200, 201, 204}
 
 # (path template, method) -> body factory, and the status a guest of Rome gets by design.
 # Templates use {g} group, {e} expense, {r} rule, {s} settlement, {b} bank import batch,
-# {w} pending bank row, {h} shop rule.
+# {w} pending bank row, {h} shop rule, {u} budget.
 ROUTES = [
     ("groups/{g}/", "GET", None, 200),
     ("groups/{g}/link", "POST", lambda w: {"active": False}, 401),
@@ -57,6 +57,13 @@ ROUTES = [
     ("groups/{g}/shop-rules/", "POST", lambda w: {}, 400),
     ("groups/{g}/shop-rules/{h}/", "PATCH", lambda w: {"match_text": "Coop"}, 200),
     ("groups/{g}/shop-rules/{h}/", "DELETE", None, 204),
+    # Budgets (029) live on a main group: a guest session is past the membership check, then
+    # needs a profile. {u} is a budget of Home.
+    ("groups/{g}/budgets/", "GET", None, 401),
+    ("groups/{g}/budgets/", "POST", lambda w: {}, 401),
+    ("groups/{g}/budgets/status/", "GET", None, 401),
+    ("groups/{g}/budgets/{u}/", "PATCH", lambda w: {"amount_cents": 1}, 401),
+    ("groups/{g}/budgets/{u}/", "DELETE", None, 401),
 ]
 ROW_IDS = [f"{m} {t}" for t, m, _, _ in ROUTES]
 
@@ -98,7 +105,9 @@ def rome_ids(world):
     shop_rule = shop_rules.save_rule(
         rome, world.gus, match_text="Esselunga", category=world.groceries, preset="equal"
     )
+    budget = budgets.create_budget(world.home, world.groceries, 40000, world.a)
     return {
+        "u": budget.id,
         "g": rome.id,
         "e": expense.id,
         "r": rule.id,
@@ -158,6 +167,7 @@ def test_route_table_covers_every_group_url():
             .replace("<int:batch_id>", "{b}")
             .replace("<int:row_id>", "{w}")
             .replace("<int:rule_id>", "{h}")
+            .replace("<int:bid>", "{u}")
         )
         for method in ("get", "post", "put", "patch", "delete"):
             if hasattr(callback.cls, method):
