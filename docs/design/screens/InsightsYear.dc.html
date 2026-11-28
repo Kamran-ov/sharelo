@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Insights this year</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#0B6F6A}a:hover{color:#08514D}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #F4F9F8; font-family: Inter, system-ui, sans-serif; color: #0F2E33; display: flex; flex-direction: column; gap: 14px; position: relative; overflow: hidden">
+
+<div style="padding: 20px 20px 0; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; justify-content: space-between; align-items: center">
+<div style="display: flex; flex-direction: column">
+<span style="font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 22px">Insights</span>
+<span style="font-size: 12px; color: #3F5B5F">Home + linked trips · our shares · EUR</span>
+</div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; background: #E6EFEE; padding: 4px; border-radius: 12px; width: 140px">
+<a href="InsightsMonth.dc.html" style="height: 36px; border-radius: 9px; display: flex; align-items: center; justify-content: center; font-size: 13px; color: #3F5B5F; text-decoration: none">Month</a>
+<button style="height: 36px; border-radius: 9px; border: none; background: #FFFFFF; font-weight: 600; font-size: 13px; color: #0F2E33; box-shadow: 0 1px 3px rgba(15,46,51,0.15)">Year</button>
+</div>
+</div>
+<div style="display: flex; align-items: center; justify-content: space-between">
+<button aria-label="Previous year" style="width: 44px; height: 44px; border: none; background: transparent; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0F2E33" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></button>
+<span style="font-weight: 600; font-size: 15px">2026</span>
+<button aria-label="Next year" style="width: 44px; height: 44px; border: none; background: transparent; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#9DB2B4" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></button>
+</div>
+</div>
+
+<div style="margin: 0 20px; display: flex; flex-direction: column; gap: 2px">
+<span style="font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 40px; letter-spacing: -1px">20,662</span>
+<span style="font-size: 13px; color: #3F5B5F">spent so far in 2026 · about 1,878 a month</span>
+</div>
+
+<div style="margin: 0 20px; background: #FFFFFF; border: 1px solid #DCEBE8; border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 10px">
+<span style="font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 15px">Month by month</span>
+<div style="display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 4px; align-items: end; height: 110px; border-bottom: 1px solid #DCEBE8">
+<sc-for list="{{months}}" as="m" hint-placeholder-count="12">
+<div style="height: {{m.h}}; background: {{m.color}}; border-radius: 4px 4px 0 0"></div>
+</sc-for>
+</div>
+<div style="display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 4px; font-size: 10px; color: #3F5B5F; text-align: center">
+<sc-for list="{{months}}" as="m" hint-placeholder-count="12"><span>{{m.label}}</span></sc-for>
+</div>
+<span style="font-size: 12px; color: #3F5B5F">Tall months: May (Lisbon trip), July (Rome trip)</span>
+</div>
+
+<div style="margin: 0 20px; background: #FFFFFF; border: 1px solid #DCEBE8; border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 11px">
+<div style="display: flex; justify-content: space-between; align-items: center">
+<span style="font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 15px">Where it went</span>
+<span style="font-size: 12px; color: #3F5B5F">Trips: <b style="color: #0B6F6A">one line</b> · spread</span>
+</div>
+<sc-for list="{{cats}}" as="c" hint-placeholder-count="5">
+<a href="InsightsCategory.dc.html" style="display: flex; flex-direction: column; gap: 5px; text-decoration: none; color: #0F2E33">
+<div style="display: flex; justify-content: space-between; font-size: 14px">
+<span style="font-weight: 500">{{c.name}}</span>
+<span><b>{{c.amount}}</b> <span style="color: #3F5B5F; font-size: 12px">{{c.pct}}</span></span>
+</div>
+<div style="height: 10px; border-radius: 5px; background: #EEF5F4; overflow: hidden">
+<div style="height: 10px; width: {{c.width}}; background: #0B6F6A; border-radius: 0 4px 4px 0"></div>
+</div>
+</a>
+</sc-for>
+</div>
+
+<nav style="position: absolute; left: 0; right: 0; bottom: 0; height: 80px; background: #FFFFFF; border-top: 1px solid #DCEBE8; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding-bottom: 12px; box-sizing: border-box">
+<a href="Expenses.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-decoration: none; color: #3F5B5F; font-size: 11px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"></path></svg>Expenses</a>
+<a href="Balances.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-decoration: none; color: #3F5B5F; font-size: 11px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3v18M5 8l-3 6h6zM19 8l-3 6h6zM5 8h14"></path></svg>Balances</a>
+<a href="InsightsMonth.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-decoration: none; color: #0B6F6A; font-size: 11px; font-weight: 600"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"></path></svg>Insights</a>
+<a href="#" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-decoration: none; color: #3F5B5F; font-size: 11px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M17 2l4 4-4 4M3 11V9a3 3 0 013-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 01-3 3H3"></path></svg>Recurring</a>
+<a href="#" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-decoration: none; color: #3F5B5F; font-size: 11px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M12 2v3M12 19v3M2 12h3M19 12h3"></path></svg>Settings</a>
+</nav>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+const mv = [['J',1690],['F',1580],['M',1720],['A',1840],['M',2960],['J',1610],['J',2340],['A',1720],['S',1655],['O',1705],['N',1842],['D',0]];
+const mmax = 2960;
+const months = mv.map(([label, v], i) => ({ label, h: Math.round(v / mmax * 104) + 'px', color: i === 10 ? '#0B6F6A' : '#9FE3D6' }));
+const total = 20662;
+const raw = [['Home',10450],['Food and drink',5610],['Trips (Rome, Lisbon)',2560],['Transportation',1240],['Utilities and other',802]];
+const max = raw[0][1];
+const fmt = (n) => n.toLocaleString('en-US');
+const cats = raw.map(([name, v]) => ({ name, amount: fmt(v), pct: Math.round(v / total * 100) + '%', width: (v / max * 100).toFixed(1) + '%' }));
+return { months, cats };
+}
+}
+</script>
+</body>
+</html>
