@@ -750,8 +750,9 @@ def migrated_release(server, marker: str | None = None, **extra: str):
 def test_rollback_restores_predeploy_dump_when_release_applied_migrations(server):
     old, new, result = migrated_release(server)
 
-    assert result.returncode == 1, result.stdout + result.stderr
     trace = server.calls_list()
+    assert any(RESTORE_CALL in c for c in trace), "the pre-deploy dump was not restored"
+    assert result.returncode == 1, result.stdout + result.stderr
     steps = [
         "stop backend cron",
         f'ALTER DATABASE "sharelo" RENAME TO "sharelo_failed_{new[:7]}_',
@@ -773,11 +774,11 @@ def test_rollback_refuses_a_predeploy_dump_from_an_earlier_deploy(server):
     earlier = server.head()  # the backup left the previous deploy's predeploy.dump in place
     old, new, result = migrated_release(server, marker=earlier)
 
-    assert result.returncode == 2
     trace = server.calls_list()
+    assert [c for c in trace if "restore.sh" in c] == []
     assert not any("stop backend cron" in c for c in trace)
     assert not any("ALTER DATABASE" in c for c in trace)
-    assert not any("restore.sh" in c for c in trace)
+    assert result.returncode == 2
     assert server.head() == old  # the code rollback still happened
     assert (
         f"restore skipped: predeploy dump not from this deploy (marker {earlier})" in server.log()
