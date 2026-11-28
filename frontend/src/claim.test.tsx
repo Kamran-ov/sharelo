@@ -6,6 +6,7 @@ import GroupShell from "./pages/GroupShell";
 import Groups from "./pages/Groups";
 import Join from "./pages/Join";
 import Settings from "./pages/Settings";
+import { ROUTER_FUTURE } from "./lib/router";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -63,7 +64,7 @@ const flat = {
 function renderAt(path: string, routes: JSX.Element) {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter initialEntries={[path]}>
+      <MemoryRouter future={ROUTER_FUTURE} initialEntries={[path]}>
         <Routes>
           {routes}
           <Route path="/g/:id/expenses" element={<p>expenses page</p>} />

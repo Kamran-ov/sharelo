@@ -95,6 +95,19 @@ class ImportResult:
         return [r for r in self.to_write if r.date != r.utc_date]
 
 
+def parse_user_map(values: Iterable[str]) -> dict[int, int]:
+    """`--map 101=21` values -> {Splitwise user id: our member id}."""
+    out: dict[int, int] = {}
+    for value in values:
+        left, sep, right = value.partition("=")
+        if not sep or not left.strip().isdigit() or not right.strip().isdigit():
+            raise LedgerError("bad_map", f"--map {value!r}: expected <splitwise_user_id>=<member_id>")
+        if int(left) in out:
+            raise LedgerError("bad_map", f"--map: Splitwise user {left} given twice")
+        out[int(left)] = int(right)
+    return out
+
+
 def parse_signed_cents(value: Any) -> int:
     text = str(value).strip()
     if text.startswith("-"):
@@ -144,14 +157,22 @@ def _existing(ids: list[str]) -> dict[str, int]:
     return out
 
 
-def import_group(
+@dataclass
+class Prepared:
+    result: ImportResult
+    sw_group: dict[str, Any]
+
+
+def prepare(
     client: SplitwiseClient,
     *,
     splitwise_group_id: int,
     group: Group,
     user_map: Mapping[int, int],
-    dry_run: bool,
-) -> ImportResult:
+    dry_run: bool = True,
+) -> Prepared:
+    """Fetch and map every row, collecting every refusal. Reads only; the import and the check
+    both start here so they see Splitwise through exactly the same mapping."""
     sw_group = client.get_group(splitwise_group_id)
     categories_json = client.get_categories()
     raw_expenses = client.get_expenses(splitwise_group_id)
@@ -163,9 +184,10 @@ def import_group(
     )
 
     _check_map(group, user_map)
+    prepared = Prepared(result=result, sw_group=sw_group)
     result.unmapped_users = _unmapped_users(sw_group, raw_expenses, user_map)
     if result.unmapped_users:
-        return result
+        return prepared
 
     categories = CategoryMap.build(
         categories_json, Category.objects.values_list("id", "parent__name", "name")
@@ -187,7 +209,26 @@ def import_group(
             )
         except LedgerError as exc:
             result.errors.append((int(raw.get("id") or 0), exc.code, str(exc)))
-    if result.errors:
+    return prepared
+
+
+def import_group(
+    client: SplitwiseClient,
+    *,
+    splitwise_group_id: int,
+    group: Group,
+    user_map: Mapping[int, int],
+    dry_run: bool,
+) -> ImportResult:
+    prepared = prepare(
+        client,
+        splitwise_group_id=splitwise_group_id,
+        group=group,
+        user_map=user_map,
+        dry_run=dry_run,
+    )
+    result, sw_group = prepared.result, prepared.sw_group
+    if result.refused:
         return result
 
     # Every Splitwise row we already hold is skipped: this lookup is what makes a re-run create
@@ -296,19 +337,34 @@ def _signed(cents: int) -> str:
     return ("+" if cents > 0 else "") + format_cents(cents)
 
 
-def balance_check(
+@dataclass(frozen=True)
+class BalanceRow:
+    """One member (or unmapped Splitwise user) in one currency.
+
+    status: ok | ok_adjusted (equal after our cent adjustments, `adjusted_ids`) | diff |
+    not_compared (a foreign currency: we converted at ECB rates, Splitwise did not).
+    """
+
+    currency: str
+    name: str
+    splitwise_cents: int
+    ours_cents: int
+    status: str
+    member_id: int | None = None
+    sw_user_id: int | None = None
+    adjusted_ids: tuple[int, ...] = ()
+
+
+def balance_rows(
     group: Group,
     sw_group: Mapping[str, Any],
     currency_by_sw_id: Mapping[int, str],
     adjustments: Iterable[CentAdjustment],
     user_map: Mapping[int, int],
-) -> tuple[list[str], int]:
-    """Our imported nets against Splitwise's member balances, one currency at a time.
-
-    The group-currency line is exact: Splitwise's balance plus the member's cent-adjustment
-    deltas (Splitwise keeps its unadjusted shares) must equal ours, otherwise ✗. Foreign
-    currencies are converted on our side, so they are printed and labelled, never compared.
-    Returns (lines, number of ✗).
+) -> list[BalanceRow]:
+    """Our nets over the given Splitwise rows against Splitwise's member balances, one currency
+    at a time. The group-currency rows are exact: Splitwise's balance plus the member's
+    cent-adjustment deltas (Splitwise keeps its unadjusted shares) must equal ours.
     """
     names = dict(Member.objects.filter(group=group).values_list("id", "display_name"))
     ids_by_currency: dict[str, list[str]] = {}
@@ -332,35 +388,74 @@ def balance_check(
             elif cents:
                 unmapped_balances.append((int(m["id"]), _user_name(m), currency, cents))
 
-    lines: list[str] = []
-    mismatches = 0
+    rows: list[BalanceRow] = []
     gc = group.currency
+    member_ids = sorted(set(user_map.values()))
     ours = _imported_nets(group, ids_by_currency.get(gc, []))
-    for member_id in sorted(set(user_map.values())):
+    for member_id in member_ids:
         sw = sw_balances.get(member_id, {}).get(gc, 0)
         mine = ours.get(member_id, 0)
-        line = f"{gc}  {names[member_id]}  splitwise {_signed(sw)}  ours {_signed(mine)}"
+        adjusted: tuple[int, ...] = ()
         if mine == sw:
-            pass
+            status = "ok"
         elif mine == sw + delta.get(member_id, 0):
-            ids = ", ".join(str(i) for i in sorted(delta_ids[member_id]))
-            line += f"  = after cent adjustment (sw ids {ids})"
+            status, adjusted = "ok_adjusted", tuple(sorted(delta_ids[member_id]))
         else:
-            line += "  ✗"
-            mismatches += 1
-        lines.append(line)
+            status = "diff"
+        rows.append(
+            BalanceRow(gc, names[member_id], sw, mine, status, member_id, None, adjusted)
+        )
     for sw_user, name, currency, cents in unmapped_balances:
-        lines.append(f"{currency}  {name} (Splitwise {sw_user}, not mapped)  {_signed(cents)}  ✗")
-        mismatches += 1
+        rows.append(BalanceRow(currency, name, cents, 0, "diff", None, sw_user))
 
     foreign = sorted(({c for b in sw_balances.values() for c in b} | set(ids_by_currency)) - {gc})
     for currency in foreign:
         ours_foreign = _imported_nets(group, ids_by_currency.get(currency, []))
-        for member_id in sorted(set(user_map.values())):
+        for member_id in member_ids:
             sw = sw_balances.get(member_id, {}).get(currency, 0)
-            mine = ours_foreign.get(member_id, 0)
-            lines.append(
-                f"{currency}  {names[member_id]}  Splitwise {_signed(sw)} {currency}; "
-                f"ours {_signed(mine)} {gc} at ECB rates, not compared"
+            rows.append(
+                BalanceRow(
+                    currency,
+                    names[member_id],
+                    sw,
+                    ours_foreign.get(member_id, 0),
+                    "not_compared",
+                    member_id,
+                )
             )
-    return lines, mismatches
+    return rows
+
+
+def balance_check(
+    group: Group,
+    sw_group: Mapping[str, Any],
+    currency_by_sw_id: Mapping[int, str],
+    adjustments: Iterable[CentAdjustment],
+    user_map: Mapping[int, int],
+) -> tuple[list[str], int]:
+    """`balance_rows` as the import prints them. Returns (lines, number of ✗)."""
+    gc = group.currency
+    lines: list[str] = []
+    for row in balance_rows(group, sw_group, currency_by_sw_id, adjustments, user_map):
+        if row.sw_user_id is not None:
+            lines.append(
+                f"{row.currency}  {row.name} (Splitwise {row.sw_user_id}, not mapped)  "
+                f"{_signed(row.splitwise_cents)}  ✗"
+            )
+        elif row.status == "not_compared":
+            lines.append(
+                f"{row.currency}  {row.name}  Splitwise {_signed(row.splitwise_cents)} "
+                f"{row.currency}; ours {_signed(row.ours_cents)} {gc} at ECB rates, not compared"
+            )
+        else:
+            line = (
+                f"{row.currency}  {row.name}  splitwise {_signed(row.splitwise_cents)}  "
+                f"ours {_signed(row.ours_cents)}"
+            )
+            if row.status == "ok_adjusted":
+                ids = ", ".join(str(i) for i in row.adjusted_ids)
+                line += f"  = after cent adjustment (sw ids {ids})"
+            elif row.status == "diff":
+                line += "  ✗"
+            lines.append(line)
+    return lines, sum(1 for line in lines if line.endswith("✗"))

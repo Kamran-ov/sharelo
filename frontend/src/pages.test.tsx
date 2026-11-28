@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { RequireAccess } from "./auth";
 import GoogleButton from "./components/GoogleButton";
 import { NewGroupSheet } from "./pages/Groups";
+import { ROUTER_FUTURE } from "./lib/router";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -26,7 +27,7 @@ function mockMe(body: object) {
 function renderGuard() {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter initialEntries={["/groups"]}>
+      <MemoryRouter future={ROUTER_FUTURE} initialEntries={["/groups"]}>
         <Routes>
           <Route path="/login" element={<p>login page</p>} />
           <Route element={<RequireAccess />}>

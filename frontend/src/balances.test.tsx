@@ -7,6 +7,7 @@ import { UNDO_MS } from "./components/Toast";
 import { moveBadge, moveToHomeLines, topCardText } from "./lib/balances";
 import { parseAmountForSubmit } from "./lib/money";
 import Balances from "./pages/Balances";
+import { ROUTER_FUTURE } from "./lib/router";
 
 vi.mock("./lib/summaryImage", () => ({ renderSummaryPng: vi.fn(async () => new Blob(["png"], { type: "image/png" })) }));
 
@@ -68,7 +69,7 @@ function renderPage(client = new QueryClient({ defaultOptions: { queries: { retr
   document.cookie = "csrftoken=tok";
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={["/g/7/balances"]}>
+      <MemoryRouter future={ROUTER_FUTURE} initialEntries={["/g/7/balances"]}>
         <Routes>
           <Route path="/g/7" element={<Outlet context={group} />}>
             <Route path="balances" element={<Balances />} />
