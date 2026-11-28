@@ -1011,6 +1011,7 @@ export interface components {
             guest_memberships: number[];
             guest_refused: components["schemas"]["GuestRefused"][];
             google_enabled: boolean;
+            version: components["schemas"]["Version"];
         };
         MeProfile: {
             id: number;
@@ -1329,6 +1330,10 @@ export interface components {
         UnclaimedMember: {
             id: number;
             display_name: string;
+        };
+        Version: {
+            commit: string | null;
+            deployed_at: string | null;
         };
     };
     responses: never;

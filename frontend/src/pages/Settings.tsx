@@ -3,7 +3,9 @@ import { useState } from "react";
 import { useOutletContext } from "react-router-dom";
 
 import { api, ApiError, type GroupDetail, type RecurringStatus } from "../api";
+import { useMe } from "../auth";
 import { INPUT } from "../components/ui";
+import { versionText } from "../lib/version";
 import DefaultSplits from "./DefaultSplits";
 import ShopRules from "./ShopRules";
 import { groupKey } from "./GroupShell";
@@ -51,6 +53,7 @@ function AddPerson({ groupId }: { groupId: number }) {
 
 export default function Settings() {
   const group = useOutletContext<GroupDetail>();
+  const { data: me } = useMe();
   const qc = useQueryClient();
   const [copied, setCopied] = useState(false);
   const shareUrl = `${window.location.origin}/join/${group.share_token}`;
@@ -116,6 +119,9 @@ export default function Settings() {
           )}
         </div>
       )}
+      <p className="px-1 text-xs text-muted" data-testid="app-version">
+        {versionText(me?.version)}
+      </p>
     </section>
   );
 }

@@ -3003,6 +3003,9 @@
                     },
                     "google_enabled": {
                         "type": "boolean"
+                    },
+                    "version": {
+                        "$ref": "#/components/schemas/Version"
                     }
                 },
                 "required": [
@@ -3010,7 +3013,8 @@
                     "google_enabled",
                     "guest_memberships",
                     "guest_refused",
-                    "profile"
+                    "profile",
+                    "version"
                 ]
             },
             "MeProfile": {
@@ -4035,6 +4039,23 @@
                 "required": [
                     "display_name",
                     "id"
+                ]
+            },
+            "Version": {
+                "type": "object",
+                "properties": {
+                    "commit": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "deployed_at": {
+                        "type": "string",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "commit",
+                    "deployed_at"
                 ]
             }
         },

@@ -104,6 +104,7 @@ body; `docs/REVIEW-LOG.md` updated with the reviewer's entries; ticket `status: 
 | Merge preflight | `gh pr checks <n>`; `gh pr view <n> --json mergeStateStatus` | `UNKNOWN`/`UNSTABLE` = not answered yet; settle on `gh run view <run> --json jobs` |
 | Browser e2e | `make e2e` | Playwright starts/stops the servers itself; own `sharelo_e2e` database (`E2E=1` refuses any other name); CI needs `npx playwright install --with-deps chromium` first, the cloud image already has Chromium; see `docs/e2e.md` |
 | Rates | `python manage.py fetch_rates --since YYYY-MM-DD` | Network; stub in tests |
+| Server deploy | `deploy/update.sh`, `deploy/autodeploy.sh`, `deploy/backup.sh`, `deploy/restore.sh` | Server only (`docs/deploy.md`); always the pair `-f compose.prod.yml -f deploy/compose.server.yml`; tests drive them with stubbed `docker`/`curl` and real throwaway git repos; `make lint` runs `shellcheck` |
 
 ## 6. CURRENT STATE
 

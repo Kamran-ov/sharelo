@@ -17,10 +17,27 @@ RUN SECRET_KEY=build-only python manage.py collectstatic --noinput
 CMD ["gunicorn", "sharelo.wsgi", "--bind", "0.0.0.0:8000", "--workers", "2"]
 
 FROM app AS cron
-# Literal version and checksum from https://github.com/aptible/supercronic/releases (linux-amd64).
+# pg_dump must be at least the server's major version (postgres:17); Debian's own client is 15,
+# so it comes from the PostgreSQL apt repository. rclone copies backups off the server.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends postgresql-common ca-certificates curl \
+ && /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y \
+ && apt-get install -y --no-install-recommends postgresql-client-17 rclone \
+ && rm -rf /var/lib/apt/lists/*
+# Literal version and checksums from https://github.com/aptible/supercronic/releases.
+# TARGETARCH is set by buildx (amd64 or arm64); any other arch fails the checksum step.
+ARG TARGETARCH
 ARG SUPERCRONIC_VERSION=v0.2.33
-ARG SUPERCRONIC_SHA256=feefa310da569c81b99e1027b86b27b51e6ee9ab647747b49099645120cfc671
-ADD https://github.com/aptible/supercronic/releases/download/${SUPERCRONIC_VERSION}/supercronic-linux-amd64 /usr/local/bin/supercronic
-RUN echo "${SUPERCRONIC_SHA256}  /usr/local/bin/supercronic" | sha256sum -c - && chmod +x /usr/local/bin/supercronic
+ARG SUPERCRONIC_SHA256_AMD64=feefa310da569c81b99e1027b86b27b51e6ee9ab647747b49099645120cfc671
+ARG SUPERCRONIC_SHA256_ARM64=f1f8585c66de020fef494dd636058f99949d108f569fef00016a1c8b9eb145b3
+ADD https://github.com/aptible/supercronic/releases/download/${SUPERCRONIC_VERSION}/supercronic-linux-${TARGETARCH} /usr/local/bin/supercronic
+RUN case "${TARGETARCH}" in \
+      amd64) sha="${SUPERCRONIC_SHA256_AMD64}" ;; \
+      arm64) sha="${SUPERCRONIC_SHA256_ARM64}" ;; \
+      *) echo "unsupported arch: ${TARGETARCH}" >&2; exit 1 ;; \
+    esac \
+ && echo "${sha}  /usr/local/bin/supercronic" | sha256sum -c - \
+ && chmod +x /usr/local/bin/supercronic
+COPY deploy/backup.sh deploy/restore.sh /app/deploy/
 COPY deploy/crontab /etc/crontab
 CMD ["supercronic", "/etc/crontab"]

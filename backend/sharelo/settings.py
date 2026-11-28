@@ -130,6 +130,8 @@ SESSION_COOKIE_SAMESITE = "Lax"
 SECURE_REFERRER_POLICY = "same-origin"
 X_FRAME_OPTIONS = "DENY"
 if HTTPS:
+    # Safe to trust only because nothing reaches gunicorn except the proxy: on the server no
+    # service publishes a host port (deploy/compose.server.yml), cloudflared is the only client.
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SECURE_SSL_REDIRECT = True
     SECURE_HSTS_SECONDS = 31536000
@@ -152,3 +154,8 @@ if E2E:
 
 # Optional by design: empty disables Google sign-in rather than refusing to boot.
 GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")
+
+# Written by deploy/update.sh into .release.env; empty on a laptop or in tests ("development
+# build" in Settings), so optional by design.
+SHARELO_COMMIT = os.environ.get("SHARELO_COMMIT", "")
+SHARELO_DEPLOYED_AT = os.environ.get("SHARELO_DEPLOYED_AT", "")

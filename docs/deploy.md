@@ -1,0 +1,241 @@
+# Put Sharelo on a server
+
+One small Ubuntu server runs the whole app (database, web app, daily jobs) with Docker. The
+public address `https://sharelo.<your-domain>` comes through a **Cloudflare Tunnel**: the
+server makes an outgoing connection to Cloudflare, so **no port is opened to the internet
+except SSH (22)**. Backups run every night and can be copied off the server. When `main`
+changes, the server deploys it by itself within 10 minutes.
+
+You need: a Cloudflare account with your domain in it, an SSH key, about an hour.
+
+All commands below run on the server unless it says otherwise. `$COMPOSE` is short for:
+
+```sh
+cd /opt/sharelo
+COMPOSE="docker compose -f compose.prod.yml -f deploy/compose.server.yml"
+```
+
+---
+
+## 1. Create the server
+
+**Oracle Cloud Always Free (preferred, free):** Compute → Instances → Create instance.
+- Image: **Canonical Ubuntu 24.04**. Shape: **Ampere (Arm) VM.Standard.A1.Flex**, 1 OCPU and
+  6 GB RAM is plenty.
+- Add your SSH public key.
+- Networking: the default security list allows only SSH (22) inbound. Leave it like that; do
+  **not** add 80 or 443.
+
+**Any other VPS (about €6/month, x86 or Arm):** pick Ubuntu 24.04, add your SSH key, and in the
+provider's firewall allow inbound **22 only**.
+
+Then from your laptop: `ssh ubuntu@<server-ip>` (the user may be `root` on other providers).
+
+## 2. Create the Cloudflare Tunnel
+
+In the Cloudflare dashboard (on your laptop):
+1. **Zero Trust → Networks → Tunnels → Create a tunnel** → type **Cloudflared** → name it
+   `sharelo`.
+2. On "Install and run a connector", choose **Docker**. The command shown contains
+   `--token eyJ...`. Copy **only the long token** (everything after `--token `). Do not run
+   the command; our compose file runs cloudflared for you.
+3. **Public hostname** tab → Add a public hostname:
+   - Subdomain: `sharelo`, Domain: your domain → this becomes `sharelo.<domain>`
+   - Service: Type **HTTP**, URL **`backend:8000`**
+   - Save. Cloudflare creates the DNS record itself.
+
+## 3. Prepare the server (bootstrap)
+
+```sh
+sudo apt-get update && sudo apt-get install -y git
+sudo git clone https://github.com/Kamran-ov/sharelo.git /opt/sharelo
+sudo /opt/sharelo/deploy/bootstrap.sh
+```
+
+`bootstrap.sh` installs Docker (from Docker's own repository), turns on automatic security
+updates, sets the firewall (`ufw`) to allow only SSH, creates the folders
+`/var/backups/sharelo`, `/var/log/sharelo`, `/var/lib/sharelo`, `/etc/sharelo`, installs the
+auto-deploy timer, copies `deploy/env.server.example` to `/opt/sharelo/.env`, and **stops**
+asking you to fill it in. Running it again is safe.
+
+## 4. Fill in `.env`
+
+```sh
+sudo nano /opt/sharelo/.env
+```
+
+- `SECRET_KEY`: paste the output of
+  `python3 -c "import secrets; print(secrets.token_urlsafe(50))"`.
+- `SHARELO_HOST`: `sharelo.<domain>` (no `https://`). The app's `ALLOWED_HOSTS` and
+  `CSRF_TRUSTED_ORIGINS` are made from it automatically.
+- `TUNNEL_TOKEN`: the token from step 2.
+- Leave `BACKUP_REMOTE` empty for now (step 7).
+
+## 5. First start
+
+```sh
+sudo /opt/sharelo/deploy/update.sh
+```
+
+It builds the images (the first build takes 5–10 minutes on a small Arm server), runs the
+database migrations, starts everything and prints `deployed <commit> (<message>)`.
+
+Check:
+
+```sh
+cd /opt/sharelo && sudo $COMPOSE ps
+```
+
+Four services are running: `db`, `backend`, `cron`, `cloudflared`, and the **PORTS column is
+empty for all of them**. `sudo ss -tlnp` shows only `:22` on public addresses.
+
+Open `https://sharelo.<domain>` on your phone.
+
+## 6. Create the first account
+
+In the browser: **Create account** with your email and a password. Your Home group is created
+with it. Invite your partner with the group's share link (Settings).
+
+Settings also shows `Version <commit>, deployed <date>` (UTC) at the bottom.
+
+## 7. Backups off the server (Cloudflare R2)
+
+Every night at **03:30 UTC** the `cron` container writes
+`/var/backups/sharelo/sharelo-YYYY-MM-DD.dump` and keeps the newest 14. A copy on the same
+disk does not survive losing the server, so copy them to R2 (free up to 10 GB):
+
+1. Cloudflare dashboard → **R2** → Create bucket `sharelo-backups`.
+2. Bucket → **Settings → Object lifecycle rules** → delete objects after 30 days (the script
+   does not delete anything remotely).
+3. R2 → **Manage API tokens** → Create token, permission **Object Read & Write**, only this
+   bucket. Note the Access Key ID, Secret Access Key and the S3 endpoint
+   (`https://<account-id>.r2.cloudflarestorage.com`).
+4. On the server, write the rclone config (this file is never in git):
+
+   ```sh
+   sudo tee /etc/sharelo/rclone.conf >/dev/null <<'EOF'
+   [r2]
+   type = s3
+   provider = Cloudflare
+   access_key_id = <Access Key ID>
+   secret_access_key = <Secret Access Key>
+   endpoint = https://<account-id>.r2.cloudflarestorage.com
+   acl = private
+   EOF
+   sudo chmod 600 /etc/sharelo/rclone.conf
+   ```
+5. In `.env` set `BACKUP_REMOTE=r2:sharelo-backups`, then apply it:
+   `sudo /opt/sharelo/deploy/update.sh`.
+
+Any other rclone backend works the same way (Google Drive, Backblaze…): name the remote in
+`rclone.conf` and point `BACKUP_REMOTE` at `<remote>:<folder>`.
+
+### Check that a backup exists
+
+Run one now instead of waiting for the night:
+
+```sh
+cd /opt/sharelo && sudo $COMPOSE exec cron /app/deploy/backup.sh
+ls -l /var/backups/sharelo/
+sudo $COMPOSE exec cron rclone ls r2:sharelo-backups
+```
+
+Expected: `backup: /var/backups/sharelo/sharelo-<today>.dump (<size> bytes)`, the file is
+larger than 10 KB, and R2 lists the same name with the same size. If `backup.sh` exits with an
+error, it says why (`pg_dump failed`, `rclone copy ... failed; local copy kept`). Nightly runs
+are logged in `sudo $COMPOSE logs cron`.
+
+## 8. How auto-deploy works
+
+- A release is a merge of `develop` into `main` on GitHub. Nothing on GitHub needs secrets or
+  access to the server.
+- Every 10 minutes the systemd timer `sharelo-autodeploy` runs `deploy/autodeploy.sh` on the
+  server. It runs on the server itself, not in a container, because a deploy recreates the
+  containers (`docs/adr/003-server-deploy.md`).
+- If `main` has a new commit, it: (1) takes a backup (no backup → no deploy), (2) runs
+  `update.sh` for the new commit, (3) checks `https://<SHARELO_HOST>/api/me` answers within 60 s.
+- If the update or the check fails, it goes back to the previous commit, rebuilds and restarts
+  it, and remembers the failed commit so it does not retry it every 10 minutes. The next push to
+  `main` is tried normally. The database is **not** rolled back automatically; see "Restore".
+- Only one run at a time (a lock); a manual `update.sh` uses the same lock.
+
+**After every release, check it went out:**
+
+```sh
+tail -n 20 /var/log/sharelo/deploy.log
+systemctl status sharelo-autodeploy.service
+journalctl -u sharelo-autodeploy -n 100     # full output of the last runs (build logs)
+```
+
+`deploy.log` lines you can see:
+
+| Line | Meaning |
+|---|---|
+| `deployed abc1234→def5678` | Release is live. Settings shows the new version. |
+| `rolled back def5678→abc1234: health check failed (curl exit N)` | The new version did not answer; the old one runs again. |
+| `rolled back …: update failed (exit N)` | Build or migration failed; the old one runs again. |
+| `rollback to abc1234 FAILED (exit N) after …; site may be down` | **Act now**, see below. |
+| `backup failed (exit N); deploy of def5678 skipped` | Nothing changed; fix the backup first. |
+| `fetch failed (exit N): …` | GitHub not reachable from the server; retried in 10 minutes. |
+| `skipped: another run holds the lock` | A deploy was already running. |
+
+A failed commit is logged **once**; later runs skip it silently until `main` moves. To try the
+same commit again: `sudo rm /var/lib/sharelo/failed-commit`.
+
+**Turn auto-deploy off:** `AUTODEPLOY=0` in `.env` (takes effect on the next run, no restart).
+Deploy by hand with `sudo /opt/sharelo/deploy/update.sh`.
+
+### "rollback FAILED; site may be down"
+
+1. `cd /opt/sharelo && sudo $COMPOSE ps` and `sudo $COMPOSE logs --tail 100 backend`.
+2. `journalctl -u sharelo-autodeploy -n 200` shows which step failed (build, migrate, up).
+3. Try the previous commit again by hand: `sudo deploy/update.sh <old commit>` (the commit is in
+   the log line).
+4. If the database is the problem, restore the backup taken just before the deploy ("Restore").
+
+## 9. Restore a backup
+
+Never restore over the live database blindly. First restore into a scratch database and
+compare:
+
+```sh
+cd /opt/sharelo
+ls -l /var/backups/sharelo/                # pick a file, e.g. sharelo-2026-11-27.dump
+sudo $COMPOSE exec db createdb -U sharelo sharelo_check
+sudo $COMPOSE exec -e DATABASE_URL=postgres://sharelo:sharelo@db:5432/sharelo_check cron \
+  /app/deploy/restore.sh /var/backups/sharelo/sharelo-2026-11-27.dump
+# prints: restored ...: <N> expenses
+sudo $COMPOSE exec db psql -U sharelo -tAc "SELECT count(*) FROM ledger_expense"
+```
+
+If the restored copy is the one you want, replace the live database:
+
+```sh
+sudo $COMPOSE stop backend cron
+sudo $COMPOSE exec db dropdb -U sharelo sharelo
+sudo $COMPOSE exec db createdb -U sharelo sharelo
+sudo $COMPOSE run --rm cron /app/deploy/restore.sh /var/backups/sharelo/sharelo-2026-11-27.dump
+sudo $COMPOSE start backend cron
+sudo $COMPOSE exec db dropdb -U sharelo sharelo_check
+```
+
+`restore.sh` refuses a database that already has tables, an empty file, or a file that is not
+a backup. It never overwrites data. A backup only in R2: first
+`sudo $COMPOSE exec cron rclone copy r2:sharelo-backups/<file> /var/backups/sharelo/`.
+
+## 10. Change the hostname later
+
+1. Cloudflare → Zero Trust → Tunnels → `sharelo` → Public hostname → edit it (or add the new
+   one and delete the old one).
+2. `.env`: `SHARELO_HOST=<new host>`.
+3. `sudo /opt/sharelo/deploy/update.sh`.
+
+Sessions are per hostname, so everyone signs in again once.
+
+## Notes
+
+- The database password inside compose is the fixed internal `sharelo`. No port of the
+  database (or of anything else) is reachable from outside the server.
+- The app trusts the `X-Forwarded-Proto` header only because nothing but cloudflared can
+  reach it. Never add `ports:` to `deploy/compose.server.yml`.
+- Times on the server (backups, `deploy.log`, the Settings date) are UTC.

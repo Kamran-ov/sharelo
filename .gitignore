@@ -9,3 +9,4 @@ frontend/dist/
 frontend/test-results/
 backend/frontend_dist/
 backend/staticfiles/
+.release.env
