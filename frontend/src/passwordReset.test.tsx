@@ -7,7 +7,7 @@ import AuthForm from "./components/AuthForm";
 import { ROUTER_FUTURE } from "./lib/router";
 import ForgotPassword, { NO_EMAIL_SERVICE_TEXT, TOO_MANY_TEXT } from "./pages/ForgotPassword";
 import ResetPassword, { LINK_INVALID_TEXT, MISMATCH_TEXT } from "./pages/ResetPassword";
-import { VERIFY_BANNER_TEXT, VerifyEmailBanner } from "./pages/Settings";
+import { VERIFY_BANNER_TEXT, VerifyEmailBanner, VerifyEmailGate } from "./pages/Settings";
 import VerifyEmail, { VERIFY_INVALID_TEXT } from "./pages/VerifyEmail";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -175,4 +175,25 @@ test("forgot_password_link_only_in_sign_in_mode", () => {
   expect(screen.getByRole("link", { name: "Forgot password?" })).toHaveAttribute("href", "/forgot");
   fireEvent.click(screen.getByRole("button", { name: "Create account" }));
   expect(screen.queryByRole("link", { name: "Forgot password?" })).not.toBeInTheDocument();
+});
+
+const profile = (email_verified: boolean) => ({ id: 1, display_name: "Ann", email: "ann@example.com", main_group_id: 1, email_verified });
+
+test("settings_banner_only_for_an_unverified_profile", () => {
+  mockApi([]);
+  const cases: [string, object | undefined, boolean][] = [
+    ["unverified profile", { ...ME, authenticated: true, profile: profile(false) }, true],
+    ["verified profile", { ...ME, authenticated: true, profile: profile(true) }, false],
+    ["guest without a profile", { ...ME, guest_memberships: [7] }, false],
+    ["me not loaded yet", undefined, false],
+  ];
+  for (const [name, me, shown] of cases) {
+    const { unmount } = render(
+      <QueryClientProvider client={new QueryClient()}>
+        <VerifyEmailGate me={me as Parameters<typeof VerifyEmailGate>[0]["me"]} />
+      </QueryClientProvider>,
+    );
+    expect(screen.queryByText(VERIFY_BANNER_TEXT) !== null, name).toBe(shown);
+    unmount();
+  }
 });

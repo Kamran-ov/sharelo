@@ -72,7 +72,7 @@ test("settings-verify-banner", async ({ page }, testInfo) => {
   await signIn(page, OLD);
   await expect(page).toHaveURL(/\/groups$/);
   await page.goto(`/g/${HOME}/settings`);
-  const banner = page.getByText("Verify your email so you can reset your password.");
+  const banner = page.getByText("Verify your email address.");
   await expect(banner).toBeVisible();
   await shot(page, testInfo, "028");
   await page.getByRole("button", { name: "Send link" }).click();
