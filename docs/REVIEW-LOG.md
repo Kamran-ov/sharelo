@@ -472,3 +472,15 @@ One entry per review verdict, newest last. The Reviewer reads this first on ever
 - Ticket 024: result review, head 025252d
 - Verdict: ACCEPT — merge. Both items from round 1 are resolved: the REPORT maps each deploy.md step to its heading, with new §11 holding the production checks and their expected numbers, and the TZ red/green runs are shown with commands. The delta was docs only. CI on 025252d was still running at review time; the Author's preflight must see it green. Posted as a COMMENT because GitHub refuses approval of your own PR.
 - Worth remembering: when an acceptance line says the runbook covers the production checks, put the expected numbers in the runbook itself. Numbers that live only in the plan's checks table never reach the operator at the server.
+
+- Ticket 025: plan review, head 07b1bf7 — Verdict: REVISE. Two items: (1) rollback can restore a stale `predeploy.dump` (fixed name, nothing proves it came from this deploy); needs a freshness guard + test with its own red. (2) `REGISTRATION_OPEN` is never shown reaching the backend container through compose; needs a rendered-config test. Q1–Q7 accepted. Posted as a COMMENT because GitHub refuses request-changes on your own PR.
+- Worth remembering: an automatic restore from a fixed-name backup file needs proof that *this* run wrote the file. A readability check (`pg_restore --list`) passes on last month's dump just as well.
+
+- Ticket 025: plan review, head d5abc71. Verdict: ACCEPT PLAN (second round). Fixed: a sha marker ties `predeploy.dump` to this deploy, and rendered-Compose tests prove `REGISTRATION_OPEN` reaches the backend.
+- Worth remembering: a rollback check that runs inside the newly built image can fail along with that image. Every such failure has to fall on the safe path (no restore, exit 2).
+
+- Ticket 025: result review, head 14f88b3. Verdict: REVISE. One item: the spec's production checks (registration 403/201, 429 per IP, CET/CEST, LogConfig JSON, healthchecks event counts, predeploy.dump mtime, no `sharelo_failed_*`) must go into `docs/ops.md`/`deploy.md`, with a check → heading table in the REPORT. All tests are listed. All four reds are shown (KEY 1–3 + freshness), and the marker-image question is answered. Posted as a COMMENT because GitHub refuses request-changes on your own PR.
+- Worth remembering: the 024 lesson holds for every ops ticket. A Production checks section in the spec is not delivered until its expected numbers are in the runbook the operator opens at the server.
+
+- Ticket 025: result review, head b941646. Verdict: ACCEPT — merge (second round). The result REVISE is fixed: the spec's production checks are now a check → command → expected table in `docs/ops.md`. Posted as a COMMENT because GitHub refuses approval of your own PR.
+- Worth remembering: an ops ticket is finished when the operator's runbook holds the expected numbers. A spec section alone does not count. Ask for this at plan time from now on, so it doesn't cost a result round.
