@@ -1,0 +1,237 @@
+"""Who gets which push, and when (ticket 033). Sending itself is `accounts/push/webpush.py`.
+
+Event pushes (expense added, payment) are queued with `transaction.on_commit`: a rolled-back
+write sends nothing, and a push only ever points at a row that exists. Scheduled pushes
+(weekly summary, budget alerts) are claimed in `NotificationSent` before sending, so a job that
+runs twice, or two runs that overlap, send at most once per (profile, key).
+"""
+
+import datetime
+from collections import Counter
+from dataclasses import dataclass
+
+from django.db import connection, transaction
+from django.utils import timezone
+
+from accounts.models import NotificationSent, Profile, PushSubscription
+from accounts.push import webpush
+from ledger.models import Budget, Category, Expense, Group, Member, Settlement
+from ledger.services import budgets, home, insights
+
+PREFS = ("expenses", "payments", "weekly", "budgets")
+
+
+def format_cents(cents: int) -> str:
+    """4210 → "42.10". Integer arithmetic only: money is never divided into a float."""
+    if cents < 0:
+        raise ValueError(f"format_cents needs a non-negative amount, got {cents}")
+    units, rest = divmod(cents, 100)
+    return f"{units}.{rest:02d}"
+
+
+@dataclass(frozen=True)
+class Message:
+    title: str
+    body: str
+    url: str
+    tag: str
+
+    def payload(self) -> dict:
+        return {"title": self.title, "body": self.body, "url": self.url, "tag": self.tag}
+
+
+def _subscribed(profile_ids, pref: str) -> list[int]:
+    """Of `profile_ids`, those with `pref` on and at least one device."""
+    with_device = PushSubscription.objects.filter(profile_id__in=profile_ids).values("profile_id")
+    return list(
+        Profile.objects.filter(id__in=profile_ids, **{f"notify_{pref}": True})
+        .filter(id__in=with_device)
+        .values_list("id", flat=True)
+    )
+
+
+def _push_to(profile_ids, message: Message) -> int:
+    sent = 0
+    # One device after another: worst case N × PUSH_TIMEOUT_SECONDS, fine for a household.
+    for sub in PushSubscription.objects.filter(profile_id__in=profile_ids).order_by("id"):
+        if webpush.send(sub, message.payload()) is webpush.Outcome.SENT:
+            sent += 1
+    return sent
+
+
+def deliver(profile_ids, pref: str, message: Message) -> int:
+    """Send `message` to every device of the profiles that want `pref`; returns pushes sent."""
+    return _push_to(_subscribed(profile_ids, pref), message)
+
+
+# ---- events ----
+
+
+def _others(group: Group, actor: Member, also: set[int] | None = None) -> list[int]:
+    """Profiles of the group's members (or of `also` member ids), never the actor's."""
+    members = Member.objects.filter(group=group, profile__isnull=False)
+    if also is not None:
+        members = members.filter(id__in=also)
+    if actor.profile_id is not None:
+        members = members.exclude(profile_id=actor.profile_id)
+    return list(members.values_list("profile_id", flat=True))
+
+
+def notify_expense_added(expense: Expense, actor: Member) -> None:
+    """After commit: every other profile in the group hears "<actor> added <what> <amount>"."""
+    recipients = _others(expense.group, actor)
+    if not recipients:
+        return
+    message = Message(
+        title=expense.group.name,
+        body=f"{actor.display_name} added {expense.description} "
+        f"{format_cents(expense.amount_cents)}",
+        url=f"/g/{expense.group_id}/expenses#expense-{expense.id}",
+        tag=f"expense-{expense.id}",
+    )
+    transaction.on_commit(lambda: deliver(recipients, "expenses", message))
+
+
+def notify_settlement(settlement: Settlement, actor: Member) -> None:
+    """After commit: the payer and the receiver hear about it, except whoever recorded it."""
+    recipients = _others(
+        settlement.group, actor, also={settlement.from_member_id, settlement.to_member_id}
+    )
+    if not recipients:
+        return
+    paid = (
+        f"{settlement.from_member.display_name} paid {settlement.to_member.display_name} "
+        f"{format_cents(settlement.amount_cents)}"
+    )
+    involved = actor.id in (settlement.from_member_id, settlement.to_member_id)
+    message = Message(
+        title=settlement.group.name,
+        body=paid if involved else f"{actor.display_name} recorded: {paid}",
+        url=f"/g/{settlement.group_id}/balances",
+        tag=f"settlement-{settlement.id}",
+    )
+    transaction.on_commit(lambda: deliver(recipients, "payments", message))
+
+
+# ---- scheduled ----
+
+
+def claim(pairs: list[tuple[int, str]]) -> set[tuple[int, str]]:
+    """Insert (profile, key) claims; returns exactly the pairs THIS statement inserted.
+
+    `ON CONFLICT DO NOTHING RETURNING` reports only rows it wrote, and a concurrent run's
+    conflicting insert waits for ours and then skips, so two overlapping runs never both win.
+    """
+    if not pairs:
+        return set()
+    table = NotificationSent._meta.db_table
+    with connection.cursor() as cursor:
+        cursor.execute(
+            f"INSERT INTO {table} (profile_id, key, created_at) "  # noqa: S608 (table is ours)
+            "SELECT p, k, %s FROM unnest(%s::bigint[], %s::text[]) AS t(p, k) "
+            "ON CONFLICT (profile_id, key) DO NOTHING RETURNING profile_id, key",
+            [timezone.now(), [p for p, _ in pairs], [k for _, k in pairs]],
+        )
+        return {(p, k) for p, k in cursor.fetchall()}
+
+
+def _send_claimed(profile_ids: list[int], key: str, message: Message, extra: str = "") -> int:
+    """Claim `key` (and `extra`, if given) for each profile; send only to those that won `key`."""
+    pairs = [(p, key) for p in profile_ids] + ([(p, extra) for p in profile_ids] if extra else [])
+    return _push_to([p for p, k in claim(pairs) if k == key], message)
+
+
+def week_before(today: datetime.date) -> tuple[datetime.date, datetime.date]:
+    """The Monday..Sunday that ended before `today`'s week."""
+    monday = today - datetime.timedelta(days=today.weekday())
+    return monday - datetime.timedelta(days=7), monday - datetime.timedelta(days=1)
+
+
+def weekly_key(sunday: datetime.date) -> str:
+    year, week, _ = sunday.isocalendar()
+    return f"weekly:{year}-W{week:02d}"
+
+
+STATE_WORDS = (("ok", "ok"), ("warning", "almost used"), ("over", "over"))
+
+
+def weekly_message(main: Group, today: datetime.date) -> Message:
+    """Last week's Home figures: the same reads Insights uses (trips spread)."""
+    monday, sunday = week_before(today)
+    scope = insights.Scope(main, home=True, trips="spread")
+    total = insights.total(scope, monday, sunday)
+    parts = [f"Last week {format_cents(total)}"]
+    by_category = home.home_spending_by_category(main, monday, sunday, "spread", level=1)
+    positive = [(cents, key) for key, cents in by_category.items() if cents > 0]
+    if positive:
+        cents, key = min(positive, key=lambda t: (-t[0], t[1]))
+        name = Category.objects.get(pk=key).name
+        parts.append(f"most on {name} {format_cents(cents)}")
+    # The month of the summarised Sunday: on Monday the 1st, last month is the one that ended.
+    states = Counter(s.state for s in budgets.budget_status(main, sunday, sunday))
+    if states:
+        parts.append("budgets: " + ", ".join(f"{states[s]} {w}" for s, w in STATE_WORDS))
+    return Message(
+        title=f"Your week in {main.name}",
+        body=" · ".join(parts),
+        url=f"/g/{main.id}/insights",
+        tag=weekly_key(sunday),
+    )
+
+
+def send_weekly_summaries(today: datetime.date) -> int:
+    if today.weekday() != 0:
+        return 0
+    _, sunday = week_before(today)
+    key = weekly_key(sunday)
+    by_main: dict[int, list[int]] = {}
+    candidates = Profile.objects.filter(main_group__isnull=False).values_list("id", "main_group_id")
+    for profile_id, main_id in candidates:
+        by_main.setdefault(main_id, []).append(profile_id)
+    sent = 0
+    for main in Group.objects.filter(id__in=by_main).order_by("id"):
+        # No device = no claim, so subscribing later in the week still gets this week's summary.
+        wanted = _subscribed(by_main[main.id], "weekly")
+        if wanted:
+            sent += _send_claimed(wanted, key, weekly_message(main, today))
+    return sent
+
+
+def budget_message(main: Group, status: budgets.BudgetStatus) -> Message:
+    if status.state == "over":
+        title = "Over budget"
+        body = f"{status.category_label} is over budget by {format_cents(status.over_by_cents)}"
+    else:
+        title = "Budget almost used"
+        body = (
+            f"{status.category_label}: {status.percent_tenths // 10}% of "
+            f"{format_cents(status.limit_cents)} used"
+        )
+    return Message(
+        title=title, body=body, url=f"/g/{main.id}/insights", tag=f"budget-{status.budget_id}"
+    )
+
+
+def send_budget_alerts(today: datetime.date) -> int:
+    month = budgets.month_start(today)
+    sent = 0
+    main_ids = Budget.objects.values_list("group_id", flat=True).distinct()
+    for main in Group.objects.filter(id__in=main_ids).order_by("id"):
+        profile_ids = list(Profile.objects.filter(main_group=main).values_list("id", flat=True))
+        # No device = no claim: a person who subscribes mid-month still gets that month's alert.
+        wanted = _subscribed(profile_ids, "budgets")
+        if not wanted:
+            continue
+        for status in budgets.budget_status(main, month, today):
+            if status.state == "ok":
+                continue
+            base = f"budget:{status.budget_id}:{month:%Y-%m}"
+            warning = f"{base}:warning"
+            message = budget_message(main, status)
+            if status.state == "over":
+                # Claims warning too: straight past 100 % is one alert, and a dip back to
+                # warning later in the month sends nothing.
+                sent += _send_claimed(wanted, f"{base}:over", message, extra=warning)
+            else:
+                sent += _send_claimed(wanted, warning, message)
+    return sent

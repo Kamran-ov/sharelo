@@ -9,6 +9,7 @@ import { versionText } from "../lib/version";
 import BudgetSettings from "./BudgetSettings";
 import { useHomeId } from "./budgetQueries";
 import DefaultSplits from "./DefaultSplits";
+import NotificationSettings from "./NotificationSettings";
 import ShopRules from "./ShopRules";
 import { groupKey } from "./GroupShell";
 
@@ -134,6 +135,7 @@ export default function Settings() {
       <DefaultSplits group={group} />
       {homeId === group.id && <BudgetSettings group={group} />}
       <ShopRules group={group} />
+      <NotificationSettings me={me} />
       <p className="px-1 text-sm text-muted" data-testid="recurring-status">
         Recurring expenses are created by the daily job; last run: {lastRun}
       </p>

@@ -45,6 +45,8 @@ export default defineConfig({
       },
       workbox: {
         clientsClaim: true,
+        // 033: push + notificationclick handlers (public/push-sw.js); adds no caching.
+        importScripts: ["push-sw.js"],
         // woff2 so offline.html renders in the brand fonts with no network.
         globPatterns: ["**/*.{js,css,html,woff2}"],
         skipWaiting: true,

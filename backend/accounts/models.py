@@ -15,6 +15,11 @@ class Profile(models.Model):
     google_sub = models.CharField(max_length=255, null=True, blank=True)
     # Set by the verify link or a Google sign-in; unverified users use the app normally.
     email_verified_at = models.DateTimeField(null=True, blank=True)
+    # Push preferences (ticket 033), per person across devices; weekly is opt-in.
+    notify_expenses = models.BooleanField(default=True)
+    notify_payments = models.BooleanField(default=True)
+    notify_weekly = models.BooleanField(default=False)
+    notify_budgets = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -46,4 +51,37 @@ class EmailRequest(models.Model):
         indexes = [
             models.Index(fields=["kind", "email_hash", "created_at"], name="emailreq_kind_email"),
             models.Index(fields=["kind", "ip", "created_at"], name="emailreq_kind_ip"),
+        ]
+
+
+class PushSubscription(models.Model):
+    """One browser/device that accepted Web Push (ticket 033).
+
+    Hard-deleted on purpose: a device token is not ledger data, and the push service tells us
+    when it is gone (404/410). `endpoint` is unique, so one browser is one row and moves to
+    whoever registered it last.
+    """
+
+    profile = models.ForeignKey(
+        Profile, on_delete=models.CASCADE, related_name="push_subscriptions"
+    )
+    endpoint = models.TextField(unique=True)
+    p256dh = models.CharField(max_length=200)
+    auth = models.CharField(max_length=100)
+    user_agent = models.CharField(max_length=300, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_success_at = models.DateTimeField(null=True, blank=True)
+
+
+class NotificationSent(models.Model):
+    """The only idempotence guard for scheduled pushes: one row per (profile, key), claimed
+    before sending. Keys: `weekly:<ISO year>-W<ww>`, `budget:<id>:<YYYY-MM>:warning|over`."""
+
+    profile = models.ForeignKey(Profile, on_delete=models.CASCADE, related_name="+")
+    key = models.CharField(max_length=100)
+    created_at = models.DateTimeField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["profile", "key"], name="uniq_notificationsent")
         ]

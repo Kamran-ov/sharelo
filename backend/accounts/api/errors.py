@@ -10,6 +10,7 @@ STATUS = {
     "google_invalid": 401,
     "not_authenticated": 401,
     "not_found": 404,
+    "push_disabled": 404,
     "registration_closed": 403,
     "google_disabled": 503,
     "throttled": 429,

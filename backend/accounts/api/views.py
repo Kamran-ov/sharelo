@@ -9,7 +9,7 @@ from rest_framework.views import APIView
 from accounts.api import serializers
 from accounts.api.csrf import CsrfProtectedAPIView
 from accounts.api.throttles import AuthThrottle
-from accounts.services import auth, emails, google, password_reset, verification
+from accounts.services import auth, emails, google, password_reset, push, verification
 from accounts.services.access import GUEST_KEY, can_register, require_can_register
 from ledger.errors import LedgerError
 from ledger.models import Member
@@ -39,6 +39,7 @@ def me_body(request, guest_refused: list[dict] | None = None) -> dict:
         "registration_open": settings.REGISTRATION_OPEN,
         "can_register": can_register(request),
         "email_enabled": settings.EMAIL_ENABLED,
+        "push_public_key": settings.VAPID_PUBLIC_KEY if settings.PUSH_ENABLED else None,
         "version": {
             "commit": settings.SHARELO_COMMIT or None,
             "deployed_at": settings.SHARELO_DEPLOYED_AT or None,
@@ -169,3 +170,53 @@ class VerifyEmailConfirmView(CsrfProtectedAPIView):
         data.is_valid(raise_exception=True)
         verification.confirm(data.validated_data["token"])
         return Response({"email_verified": True})
+
+
+def _profile(request):
+    profile = getattr(request.user, "profile", None) if request.user.is_authenticated else None
+    if profile is None:
+        raise LedgerError("not_authenticated", "Sign in to manage notifications.")
+    return profile
+
+
+class NotificationPrefsView(CsrfProtectedAPIView):
+    @extend_schema(responses=serializers.NotificationPrefsSerializer)
+    def get(self, request):
+        return Response(push.preferences(_profile(request)))
+
+    @extend_schema(
+        request=serializers.NotificationPrefsSerializer,
+        responses=serializers.NotificationPrefsSerializer,
+    )
+    def patch(self, request):
+        profile = _profile(request)
+        data = serializers.NotificationPrefsSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        return Response(push.set_preferences(profile, dict(data.validated_data)))
+
+
+class PushSubscriptionView(CsrfProtectedAPIView):
+    @extend_schema(
+        request=serializers.PushSubscribeSerializer, responses={201: serializers.EmptySerializer}
+    )
+    def post(self, request):
+        profile = _profile(request)
+        data = serializers.PushSubscribeSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        d = data.validated_data
+        push.subscribe(
+            profile,
+            d["endpoint"],
+            d["keys"]["p256dh"],
+            d["keys"]["auth"],
+            request.headers.get("User-Agent", ""),
+        )
+        return Response({}, status=201)
+
+    @extend_schema(request=serializers.PushUnsubscribeSerializer, responses={204: None})
+    def delete(self, request):
+        profile = _profile(request)
+        data = serializers.PushUnsubscribeSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        push.unsubscribe(profile, data.validated_data["endpoint"])
+        return Response(status=204)

@@ -12,4 +12,6 @@ urlpatterns = [
     path("auth/verify-email/send", views.VerifyEmailSendView.as_view()),
     path("auth/verify-email/confirm", views.VerifyEmailConfirmView.as_view()),
     path("me", views.MeView.as_view()),
+    path("notifications", views.NotificationPrefsView.as_view()),
+    path("push/subscriptions", views.PushSubscriptionView.as_view()),
 ]

@@ -4,6 +4,7 @@ import { Link, useNavigate } from "react-router-dom";
 
 import { api, ApiError, type GroupSummary } from "../api";
 import { meKey, useMe } from "../auth";
+import { signOut } from "../lib/push";
 import Logo from "../components/Logo";
 import { Button, ErrorText, INPUT } from "../components/ui";
 import GuestSignOutSheet from "./GuestSignOutSheet";
@@ -78,7 +79,8 @@ export default function Groups() {
   const [guestSignOut, setGuestSignOut] = useState(false);
   const groups = useQuery({ queryKey: ["groups"], queryFn: () => api<GroupSummary[]>("GET", "/groups/") });
   const logout = useMutation({
-    mutationFn: () => api("POST", "/auth/logout"),
+    // 033: forgets this device's push subscription first, so the next person here gets none of ours.
+    mutationFn: signOut,
     onSuccess: () => {
       qc.clear();
       navigate("/login", { replace: true });

@@ -10,6 +10,10 @@ x-app-env: &app-env
   # Email (ticket 028): empty key = emails go to the log; a key needs EMAIL_FROM or boot refuses.
   BREVO_API_KEY: ${BREVO_API_KEY:-}
   EMAIL_FROM: ${EMAIL_FROM:-}
+  # Web Push (ticket 033): all three or none; none = notifications hidden (docs/ops.md).
+  VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+  VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+  VAPID_SUBJECT: ${VAPID_SUBJECT:-}
   # Closed unless .env opens it (deploy/registration.sh); share-link sessions may still sign up.
   REGISTRATION_OPEN: ${REGISTRATION_OPEN:-false}
   # Django's "today" and the cron schedule (TZ drives supercronic and `date`).

@@ -37,6 +37,7 @@ from ledger.services import (
     budgets,
     expenses,
     groups,
+    notifications,
     rates,
     recurring,
     search,
@@ -386,6 +387,7 @@ class ExpenseListView(GroupScopedView):
         data = sz.ExpenseWriteSerializer(data=request.data)
         data.is_valid(raise_exception=True)
         expense = _create_expense(self.group, data.validated_data)
+        notifications.notify_expense_added(expense, self.me)
         return Response(_expense_body(expense), status=201)
 
 
@@ -626,6 +628,7 @@ class SettlementListView(GroupScopedView):
         row = balances.record_settlement(
             self.group, sender, receiver, d["amount_cents"], d["date"], d.get("notes", "")
         )
+        notifications.notify_settlement(row, self.me)
         return Response(sz.SettlementOutSerializer(row).data, status=201)
 
 
