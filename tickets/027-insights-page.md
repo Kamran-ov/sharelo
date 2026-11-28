@@ -4,7 +4,7 @@ title: Insights page — where did our money go (month, year, category, trips)
 status: in-review
 risk: normal
 depends_on: [022, 023]
-pr:
+pr: 38
 ---
 
 ## Goal
