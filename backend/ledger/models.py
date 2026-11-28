@@ -328,3 +328,59 @@ class JobRun(models.Model):
 
     name = models.CharField(max_length=50, unique=True)
     last_run_at = models.DateTimeField()
+
+
+class ActiveBudgetManager(models.Manager):
+    def get_queryset(self):
+        return super().get_queryset().filter(deleted_at__isnull=True)
+
+
+class Budget(models.Model):
+    """A monthly limit on one category of a main group (ticket 029).
+
+    The limit itself lives only in `BudgetLimit` (one row per month it changed), so there is
+    one stored copy of it; what was spent is always computed from expenses, never stored.
+    """
+
+    group = models.ForeignKey(Group, on_delete=models.PROTECT, related_name="budgets")
+    category = models.ForeignKey(Category, on_delete=models.PROTECT, related_name="+")
+    created_by = models.ForeignKey(
+        "accounts.Profile", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    deleted_at = models.DateTimeField(null=True, blank=True)
+
+    objects = ActiveBudgetManager()
+    all_objects = models.Manager()
+
+    class Meta:
+        base_manager_name = "all_objects"
+        constraints = [
+            # Only live budgets: a deleted one keeps its history and can be created again.
+            models.UniqueConstraint(
+                fields=["group", "category"],
+                condition=Q(deleted_at__isnull=True),
+                name="uniq_live_budget_group_category",
+            )
+        ]
+
+
+class BudgetLimit(models.Model):
+    """The limit of a budget from `valid_from` (the 1st of a month) until the next row."""
+
+    budget = models.ForeignKey(Budget, on_delete=models.CASCADE, related_name="limits")
+    valid_from = models.DateField()
+    amount_cents = models.IntegerField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["budget", "valid_from"], name="uniq_budget_limit_month"
+            ),
+            models.CheckConstraint(
+                condition=Q(amount_cents__gt=0), name="budget_limit_amount_positive"
+            ),
+            models.CheckConstraint(
+                condition=Q(valid_from__day=1), name="budget_limit_starts_on_first"
+            ),
+        ]

@@ -413,3 +413,41 @@ AnalyticsSerializer = type(
         "changes": AnalyticsRowSerializer(many=True, required=False),
     },
 )
+
+
+class BudgetWriteSerializer(serializers.Serializer):
+    category = StrictInt()
+    amount_cents = StrictInt()
+
+
+class BudgetUpdateSerializer(serializers.Serializer):
+    amount_cents = StrictInt()
+
+
+class BudgetOutSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    category = serializers.IntegerField()
+    category_label = serializers.CharField()
+    level = serializers.IntegerField()
+    amount_cents = serializers.IntegerField(help_text="the limit in effect this month")
+
+
+class BudgetStatusRowSerializer(serializers.Serializer):
+    budget_id = serializers.IntegerField()
+    category_id = serializers.IntegerField()
+    category_label = serializers.CharField()
+    level = serializers.IntegerField()
+    limit_cents = serializers.IntegerField()
+    spent_cents = serializers.IntegerField()
+    remaining_cents = serializers.IntegerField()
+    over_by_cents = serializers.IntegerField()
+    percent_tenths = serializers.IntegerField(help_text="spent / limit in tenths of %, floored")
+    state = serializers.ChoiceField(choices=["ok", "warning", "over"])
+    projected_cents = serializers.IntegerField(allow_null=True)
+    projected_over = serializers.BooleanField()
+
+
+class BudgetStatusSerializer(serializers.Serializer):
+    currency = serializers.CharField()
+    month = serializers.CharField()
+    rows = BudgetStatusRowSerializer(many=True)

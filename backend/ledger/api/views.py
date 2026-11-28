@@ -19,6 +19,7 @@ from ledger.api.access import GroupScopedView, profile_of, require_profile
 from ledger.api.presets import to_service_preset
 from ledger.errors import LedgerError
 from ledger.models import (
+    Budget,
     Category,
     CategoryDefault,
     Expense,
@@ -33,6 +34,7 @@ from ledger.models import (
 from ledger.services import (
     analytics_report,
     balances,
+    budgets,
     expenses,
     groups,
     rates,
@@ -844,3 +846,89 @@ class HomeTripAnalyticsView(CsrfProtectedAPIView):
                 raise LedgerError("not_found") from exc
             raise
         return Response(sz.AnalyticsSerializer(report).data)
+
+
+class BudgetScopedView(GroupScopedView):
+    """Budgets live on a main group; only a profile whose Home this is may read or change them.
+
+    A guest session is 401 (`require_profile`); any other group answers 404, the same as Home
+    analytics for a profile without Home.
+    """
+
+    def initial(self, request, *args, **kwargs):
+        super().initial(request, *args, **kwargs)
+        self.profile = require_profile(request)
+        if self.profile.main_group_id != self.group.id:
+            raise LedgerError("not_found")
+
+    def budget(self, bid: int) -> Budget:
+        found = Budget.objects.filter(group=self.group, pk=bid).select_related("category").first()
+        if found is None:
+            raise LedgerError("not_found")
+        return found
+
+
+def _budget_rows(group: Group) -> list[dict]:
+    return [
+        {
+            "id": item.budget.id,
+            "category": item.budget.category_id,
+            "category_label": budgets.label(item.budget.category),
+            "level": 2 if item.budget.category.parent_id else 1,
+            "amount_cents": item.limit_cents,
+        }
+        for item in budgets.budgets_for_month(group, today())
+    ]
+
+
+class BudgetListView(BudgetScopedView):
+    @extend_schema(responses=sz.BudgetOutSerializer(many=True))
+    def get(self, request, group_id):
+        rows = sorted(_budget_rows(self.group), key=lambda r: (r["category_label"], r["id"]))
+        return Response(sz.BudgetOutSerializer(rows, many=True).data)
+
+    @extend_schema(request=sz.BudgetWriteSerializer, responses={201: sz.BudgetOutSerializer})
+    def post(self, request, group_id):
+        data = sz.BudgetWriteSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        category = Category.objects.filter(pk=data.validated_data["category"]).first()
+        if category is None:
+            raise LedgerError("invalid_category", "unknown category")
+        budget = budgets.create_budget(
+            self.group, category, data.validated_data["amount_cents"], self.profile, today()
+        )
+        row = next(r for r in _budget_rows(self.group) if r["id"] == budget.id)
+        return Response(sz.BudgetOutSerializer(row).data, status=201)
+
+
+class BudgetDetailView(BudgetScopedView):
+    @extend_schema(request=sz.BudgetUpdateSerializer, responses=sz.BudgetOutSerializer)
+    def patch(self, request, group_id, bid):
+        budget = self.budget(bid)
+        data = sz.BudgetUpdateSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        budgets.update_budget(budget, data.validated_data["amount_cents"], today())
+        row = next(r for r in _budget_rows(self.group) if r["id"] == budget.id)
+        return Response(sz.BudgetOutSerializer(row).data)
+
+    @extend_schema(responses={204: None})
+    def delete(self, request, group_id, bid):
+        budgets.delete_budget(self.budget(bid))
+        return Response(status=204)
+
+
+class BudgetStatusView(BudgetScopedView):
+    @extend_schema(
+        parameters=[OpenApiParameter("month", str, description="YYYY-MM; default this month")],
+        responses=sz.BudgetStatusSerializer,
+    )
+    def get(self, request, group_id):
+        text = request.query_params.get("month")
+        month = budgets.parse_month(text) if text is not None else today().replace(day=1)
+        rows = budgets.budget_status(self.group, month, today())
+        body = {
+            "currency": self.group.currency,
+            "month": f"{month.year:04d}-{month.month:02d}",
+            "rows": [r.__dict__ for r in rows],
+        }
+        return Response(sz.BudgetStatusSerializer(body).data)
