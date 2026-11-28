@@ -320,12 +320,35 @@
                             "type": "string",
                             "enum": [
                                 "category",
+                                "fixed_flexible",
                                 "member",
                                 "member_category",
-                                "month"
+                                "month",
+                                "top_expenses",
+                                "year"
                             ]
                         },
                         "description": "default: category"
+                    },
+                    {
+                        "in": "query",
+                        "name": "category",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "a level-1 category id: that category only"
+                    },
+                    {
+                        "in": "query",
+                        "name": "compare",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "last_year",
+                                "prev"
+                            ]
+                        },
+                        "description": "by=category over a whole month or year only"
                     },
                     {
                         "in": "query",
@@ -1963,11 +1986,35 @@
                             "type": "string",
                             "enum": [
                                 "category",
+                                "fixed_flexible",
                                 "member",
-                                "month"
+                                "month",
+                                "top_expenses",
+                                "trip",
+                                "year"
                             ]
                         },
                         "description": "default: category"
+                    },
+                    {
+                        "in": "query",
+                        "name": "category",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "a level-1 category id: that category only"
+                    },
+                    {
+                        "in": "query",
+                        "name": "compare",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "last_year",
+                                "prev"
+                            ]
+                        },
+                        "description": "by=category over a whole month or year only"
                     },
                     {
                         "in": "query",
@@ -2039,6 +2086,19 @@
             "get": {
                 "operationId": "home_analytics_trip_retrieve",
                 "parameters": [
+                    {
+                        "in": "query",
+                        "name": "by",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "category",
+                                "member_category",
+                                "top_expenses"
+                            ]
+                        },
+                        "description": "default: member_category"
+                    },
                     {
                         "in": "query",
                         "name": "from",
@@ -2295,6 +2355,26 @@
                         "items": {
                             "$ref": "#/components/schemas/AnalyticsRow"
                         }
+                    },
+                    "total_cents": {
+                        "type": "integer"
+                    },
+                    "projection_cents": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "per_month_cents": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "compare": {
+                        "$ref": "#/components/schemas/AnalyticsCompare"
+                    },
+                    "changes": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/AnalyticsRow"
+                        }
                     }
                 },
                 "required": [
@@ -2302,6 +2382,27 @@
                     "from",
                     "rows",
                     "to"
+                ]
+            },
+            "AnalyticsCompare": {
+                "type": "object",
+                "properties": {
+                    "from": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "to": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "total_cents": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "from",
+                    "to",
+                    "total_cents"
                 ]
             },
             "AnalyticsLeafRow": {
@@ -2340,6 +2441,33 @@
                         "items": {
                             "$ref": "#/components/schemas/AnalyticsLeafRow"
                         }
+                    },
+                    "compare_cents": {
+                        "type": "integer"
+                    },
+                    "diff_cents": {
+                        "type": "integer"
+                    },
+                    "first": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "last": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "days": {
+                        "type": "integer"
+                    },
+                    "per_day_cents": {
+                        "type": "integer"
+                    },
+                    "date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "category": {
+                        "type": "string"
                     }
                 },
                 "required": [

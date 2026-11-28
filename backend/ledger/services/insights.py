@@ -1,0 +1,198 @@
+"""Insights figures (ticket 027): comparison, fixed vs flexible, projection, years, trips.
+
+Every amount is integer cents read from `analytics` (one group) or `home` (main group plus
+linked trips), so an Insights figure is built from the same numbers as the 022 reports. The
+only arithmetic here is subtraction and one integer half-even division (`div_half_even`).
+"""
+
+import calendar
+import datetime
+from collections.abc import Hashable, Mapping
+from dataclasses import dataclass
+from typing import Literal
+
+from ledger.errors import LedgerError
+from ledger.models import Group
+from ledger.services import analytics, home
+
+PeriodKind = Literal["month", "year", "range"]
+COMPARE = ("prev", "last_year")
+
+
+@dataclass(frozen=True)
+class Scope:
+    """One group's own spending (`home=False`) or a main group's Home (`home=True`)."""
+
+    group: Group
+    home: bool
+    trips: home.Trips = "lines"
+
+
+def div_half_even(numerator: int, denominator: int) -> int:
+    if denominator <= 0:
+        raise ValueError("denominator must be positive")
+    q, r = divmod(numerator, denominator)
+    if 2 * r > denominator or (2 * r == denominator and q % 2 == 1):
+        q += 1
+    return q
+
+
+def _month_end(year: int, month: int) -> datetime.date:
+    return datetime.date(year, month, calendar.monthrange(year, month)[1])
+
+
+def period_kind(date_from: datetime.date, date_to: datetime.date) -> PeriodKind:
+    if date_from.day == 1 and date_to == _month_end(date_from.year, date_from.month):
+        return "month"
+    if (date_from.month, date_from.day) == (1, 1) and date_to == datetime.date(
+        date_from.year, 12, 31
+    ):
+        return "year"
+    return "range"
+
+
+def compare_range(
+    date_from: datetime.date, date_to: datetime.date, mode: str
+) -> tuple[datetime.date, datetime.date]:
+    """`prev`: the previous calendar month/year; `last_year`: the same month/year a year earlier."""
+    if mode not in COMPARE:
+        raise LedgerError("invalid_compare", f"compare={mode!r}; one of {', '.join(COMPARE)}")
+    kind = period_kind(date_from, date_to)
+    if kind == "range":
+        raise LedgerError("invalid_compare", "compare needs a whole calendar month or year")
+    if kind == "year" or mode == "last_year":
+        year = date_from.year - 1
+        if kind == "year":
+            return datetime.date(year, 1, 1), datetime.date(year, 12, 31)
+        return datetime.date(year, date_from.month, 1), _month_end(year, date_from.month)
+    prev_last = date_from - datetime.timedelta(days=1)
+    return prev_last.replace(day=1), prev_last
+
+
+def is_current(date_from: datetime.date, date_to: datetime.date, today: datetime.date) -> bool:
+    return period_kind(date_from, date_to) != "range" and date_from <= today <= date_to
+
+
+def projection(
+    total: int, date_from: datetime.date, date_to: datetime.date, today: datetime.date
+) -> int | None:
+    """`total / days_elapsed * days_in_period`, half-even; only for the current month or year."""
+    if not is_current(date_from, date_to, today):
+        return None
+    elapsed = (today - date_from).days + 1
+    days = (date_to - date_from).days + 1
+    return div_half_even(total * days, elapsed)
+
+
+def per_month(
+    total: int, date_from: datetime.date, date_to: datetime.date, today: datetime.date
+) -> int | None:
+    """Year periods only: total over the months elapsed (12 for a past year), half-even."""
+    if period_kind(date_from, date_to) != "year" or date_from > today:
+        return None
+    months = today.month if is_current(date_from, date_to, today) else 12
+    return div_half_even(total, months)
+
+
+def total(
+    scope: Scope,
+    date_from: datetime.date,
+    date_to: datetime.date,
+    *,
+    category: int | None = None,
+    recurring: bool | None = None,
+) -> int:
+    if scope.home:
+        return home.home_total(
+            scope.group, date_from, date_to, scope.trips, category=category, recurring=recurring
+        )
+    return analytics.spending_total(
+        scope.group, date_from, date_to, category=category, recurring=recurring
+    )
+
+
+def fixed_flexible(
+    scope: Scope,
+    date_from: datetime.date,
+    date_to: datetime.date,
+    *,
+    category: int | None = None,
+) -> tuple[int, int]:
+    """(fixed, flexible): fixed = spending from rule-created expenses; flexible = the rest.
+
+    Flexible is the total minus fixed, so the pair sums to the total by construction. In Home a
+    foreign trip cell that mixes rule-created and manual expenses is converted twice (whole cell
+    for the total, rule part alone for fixed); see `home.home_total`.
+    """
+    whole = total(scope, date_from, date_to, category=category)
+    fixed = total(scope, date_from, date_to, category=category, recurring=True)
+    return fixed, whole - fixed
+
+
+@dataclass(frozen=True)
+class TripLine:
+    group_id: int
+    name: str
+    cents: int
+    first: datetime.date
+    last: datetime.date
+    days: int
+    per_day_cents: int
+
+
+def trips(main_group: Group, date_from: datetime.date, date_to: datetime.date) -> list[TripLine]:
+    """Per linked trip with Home spending in the range; days counted inclusively."""
+    out = []
+    for t in home.home_trip_totals(main_group, date_from, date_to):
+        days = (t.last - t.first).days + 1
+        out.append(
+            TripLine(
+                t.group_id, t.name, t.cents, t.first, t.last, days, div_half_even(t.cents, days)
+            )
+        )
+    return out
+
+
+def years(
+    scope: Scope, today: datetime.date
+) -> tuple[datetime.date, datetime.date, dict[str, int]]:
+    """Totals per calendar year, from the year of the first live expense to today's year.
+
+    Exempt from the 5-year range limit: the Splitwise history alone spans six calendar years.
+    Years without spending are left out, as months are.
+    """
+    if scope.home:
+        first = home.home_first_date(scope.group)
+    else:
+        first = analytics.first_expense_date([scope.group.id])
+    date_to = datetime.date(today.year, 12, 31)
+    date_from = datetime.date(first.year if first else today.year, 1, 1)
+    if first is None:
+        return date_from, date_to, {}
+    if scope.home:
+        months = home.home_spending_by_month(scope.group, date_from, date_to)
+    else:
+        months = analytics.spending_by_month(scope.group, date_from, date_to)
+    result: dict[str, int] = {}
+    for month, cents in months.items():
+        result[month[:4]] = result.get(month[:4], 0) + cents
+    return date_from, date_to, {y: c for y, c in sorted(result.items()) if c}
+
+
+@dataclass(frozen=True)
+class Change:
+    cents: int
+    compare_cents: int
+    diff_cents: int
+
+
+def differences(
+    current: Mapping[Hashable, int], previous: Mapping[Hashable, int]
+) -> dict[Hashable, Change]:
+    """Per key over both periods; a key on one side only counts 0 on the other."""
+    keys = list(current) + [k for k in previous if k not in current]
+    out = {}
+    for key in keys:
+        now, then = current.get(key, 0), previous.get(key, 0)
+        out[key] = Change(now, then, now - then)
+    return out

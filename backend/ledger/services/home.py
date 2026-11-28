@@ -85,6 +85,9 @@ def _trip_cells(
     date_from: datetime.date,
     date_to: datetime.date,
     only_group_id: int | None = None,
+    *,
+    category: int | None = None,
+    recurring: bool | None = None,
 ) -> tuple[list[_Cell], list[LinkedTrip]]:
     by_group: dict[int, list[int]] = {}
     trips: dict[int, LinkedTrip] = {}
@@ -98,7 +101,14 @@ def _trip_cells(
     for group_id, profile_ids in by_group.items():
         trip = trips[group_id]
         rows = list(
-            analytics._splits_in_range(Group(pk=group_id), date_from, date_to, None)
+            analytics._splits_in_range(
+                Group(pk=group_id),
+                date_from,
+                date_to,
+                None,
+                category=category,
+                recurring=recurring,
+            )
             .filter(member__profile_id__in=profile_ids)
             .values(
                 "expense__date",
@@ -136,15 +146,39 @@ def _trip_cells(
     return cells, list(trips.values())
 
 
+def _filtered_cells(
+    main_group: Group,
+    date_from: datetime.date,
+    date_to: datetime.date,
+    trips: Trips,
+    *,
+    category: int | None,
+    recurring: bool | None,
+) -> list[_Cell]:
+    """Trip cells for a filtered read. In `lines` mode a trip is its own line, never part of a
+    category, so a `category`-filtered figure leaves trips out (it then matches the category's
+    bar, which in `lines` mode is the main group's part only)."""
+    if category is not None and trips == "lines":
+        return []
+    cells, _ = _trip_cells(main_group, date_from, date_to, category=category, recurring=recurring)
+    return cells
+
+
 def home_spending_by_member(
     main_group: Group,
     date_from: datetime.date,
     date_to: datetime.date,
     trips: Trips = "lines",
+    *,
+    category: int | None = None,
+    recurring: bool | None = None,
 ) -> dict[int, int]:
     _check_trips(trips)
-    result = analytics.spending_by_member(main_group, date_from, date_to, profiles_only=True)
-    cells, _ = _trip_cells(main_group, date_from, date_to)
+    filters = {"category": category, "recurring": recurring}
+    result = analytics.spending_by_member(
+        main_group, date_from, date_to, profiles_only=True, **filters
+    )
+    cells = _filtered_cells(main_group, date_from, date_to, trips, **filters)
     if not cells:
         return result
     home_member = dict(
@@ -163,15 +197,19 @@ def home_spending_by_category(
     date_to: datetime.date,
     trips: Trips = "lines",
     level: int = 1,
+    *,
+    category: int | None = None,
+    recurring: bool | None = None,
 ) -> dict[CategoryKey, int]:
     _check_trips(trips)
     _check_level(level)
+    filters = {"category": category, "recurring": recurring}
     result: dict[CategoryKey, int] = dict(
         analytics.spending_by_category(
-            main_group, date_from, date_to, level=level, profiles_only=True
+            main_group, date_from, date_to, level=level, profiles_only=True, **filters
         )
     )
-    cells, _ = _trip_cells(main_group, date_from, date_to)
+    cells = _filtered_cells(main_group, date_from, date_to, trips, **filters)
     for cell in cells:
         key: CategoryKey = ("trip", cell.group_id) if trips == "lines" else cell.category(level)
         result[key] = result.get(key, 0) + cell.cents
@@ -183,10 +221,16 @@ def home_spending_by_month(
     date_from: datetime.date,
     date_to: datetime.date,
     trips: Trips = "lines",
+    *,
+    category: int | None = None,
+    recurring: bool | None = None,
 ) -> dict[str, int]:
     _check_trips(trips)
-    result = dict(analytics.spending_by_month(main_group, date_from, date_to, profiles_only=True))
-    cells, _ = _trip_cells(main_group, date_from, date_to)
+    filters = {"category": category, "recurring": recurring}
+    result = dict(
+        analytics.spending_by_month(main_group, date_from, date_to, profiles_only=True, **filters)
+    )
+    cells = _filtered_cells(main_group, date_from, date_to, trips, **filters)
     for cell in cells:
         month = cell.date.strftime("%Y-%m")
         result[month] = result.get(month, 0) + cell.cents
@@ -210,3 +254,110 @@ def home_trip_breakdown(
         key = cell.category(level)
         by_category[key] = by_category.get(key, 0) + cell.cents
     return result
+
+
+def home_total(
+    main_group: Group,
+    date_from: datetime.date,
+    date_to: datetime.date,
+    trips: Trips = "lines",
+    *,
+    category: int | None = None,
+    recurring: bool | None = None,
+) -> int:
+    """Sum of the same converted cells as every other Home figure (so it equals their sums).
+
+    With `recurring` the read keeps only that part of each cell's expenses, and that part is
+    converted on its own: where a foreign trip has a rule-created and a manual expense on the
+    same (date, member, category), `home_total(recurring=True)` rounds the rule part alone.
+    Callers derive the other part as total minus this one, so the pair always sums to the total.
+    """
+    _check_trips(trips)
+    filters = {"category": category, "recurring": recurring}
+    total = analytics.spending_total(main_group, date_from, date_to, profiles_only=True, **filters)
+    cells = _filtered_cells(main_group, date_from, date_to, trips, **filters)
+    return total + sum(cell.cents for cell in cells)
+
+
+@dataclass(frozen=True)
+class TripTotal:
+    group_id: int
+    name: str
+    cents: int
+    first: datetime.date
+    last: datetime.date
+
+
+def home_trip_totals(
+    main_group: Group, date_from: datetime.date, date_to: datetime.date
+) -> list[TripTotal]:
+    """Per linked trip with Home spending in the range: its cells' sum and first/last cell date."""
+    cells, trips = _trip_cells(main_group, date_from, date_to)
+    out = []
+    for trip in trips:
+        own = [c for c in cells if c.group_id == trip.group_id]
+        if not own:
+            continue
+        days = [c.date for c in own]
+        out.append(
+            TripTotal(trip.group_id, trip.name, sum(c.cents for c in own), min(days), max(days))
+        )
+    return sorted(out, key=lambda t: (t.first, t.group_id))
+
+
+def home_first_date(main_group: Group) -> datetime.date | None:
+    """Earliest live expense date in Home or any contributing linked trip (one query + links)."""
+    group_ids = [main_group.id, *(t.group_id for t in linked_trips(main_group))]
+    return analytics.first_expense_date(group_ids)
+
+
+def home_top_expenses(
+    main_group: Group,
+    date_from: datetime.date,
+    date_to: datetime.date,
+    trips: Trips = "lines",
+    *,
+    category: int | None = None,
+    only_group_id: int | None = None,
+    limit: int = 3,
+) -> list[analytics.TopExpense]:
+    """Biggest single expenses by the Home profiles' owed share, in Home's currency.
+
+    Each trip expense is converted once at its own date, half-even. These are per-expense
+    conversions, not cells, so they need not sum to a category figure (they are not a total).
+    `only_group_id` reads that one linked trip and nothing of the main group (trip drill-down);
+    otherwise trip expenses appear only with `trips="spread"` (in `lines` a trip is one line).
+    """
+    _check_trips(trips)
+    found: list[analytics.TopExpense] = []
+    if only_group_id is None:
+        found += analytics.top_expenses(
+            main_group, date_from, date_to, profiles_only=True, category=category, limit=limit
+        )
+    if only_group_id is not None or trips == "spread":
+        by_group: dict[int, list[int]] = {}
+        currency: dict[int, str] = {}
+        for group_id, _, cur, profile_id in _links(main_group):
+            if only_group_id is not None and group_id != only_group_id:
+                continue
+            by_group.setdefault(group_id, []).append(profile_id)
+            currency[group_id] = cur
+        if only_group_id is not None and not by_group:
+            raise LedgerError("trip_not_linked", f"group {only_group_id} is not linked")
+        for group_id, profile_ids in by_group.items():
+            rows = analytics.top_expenses(
+                Group(pk=group_id),
+                date_from,
+                date_to,
+                category=category,
+                profile_ids=profile_ids,
+                limit=None,
+            )
+            if not rows:
+                continue
+            days = [r.date for r in rows]
+            to_main = rates.range_converter(
+                currency[group_id], main_group.currency, min(days), max(days)
+            )
+            found += [r.with_cents(to_main(r.date, r.cents)) for r in rows]
+    return analytics.rank_top(found, limit)

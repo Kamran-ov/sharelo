@@ -1,0 +1,300 @@
+import inspect
+
+import pytest
+
+from ledger.errors import LedgerError
+from ledger.models import ExchangeRate, Expense
+from ledger.services import analytics, home, insights
+from ledger.services.expenses import delete_expense
+from ledger.services.groups import set_link_active
+from ledger.services.insights import Scope
+from tests.insights_world import NOV, OCT, TOKYO_DAY, YEAR, D, InsightsWorld
+
+pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture
+def w():
+    return InsightsWorld()
+
+
+# ---- fixed vs flexible ----
+
+
+def test_recurring_rule_expense_counts_as_fixed_and_pair_sums_to_total(w):
+    """KEY: the rent is rule-created; counting it as flexible (filter removed or inverted) fails."""
+    group = Scope(w.home, home=False)
+    fixed, flexible = insights.fixed_flexible(group, *NOV)
+    assert (fixed, flexible) == (100000, 30000 + 3000 + 6000)
+    assert fixed + flexible == insights.total(group, *NOV)
+
+    home_scope = Scope(w.home, home=True)
+    fixed, flexible = insights.fixed_flexible(home_scope, *NOV)
+    assert (fixed, flexible) == (100000 + 6, 30000 + 2000 + 6000 + 7)
+    assert fixed + flexible == insights.total(home_scope, *NOV) == 138013
+
+
+def test_fixed_flexible_sums_to_total_with_foreign_trip_cells(w):
+    """Tokyo has a rule-created and a manual 1040 JPY expense in ONE (date, member, category)
+    cell: the cell converts to 13, the rule part alone to 6 (6.5 half-even), so flexible = 7,
+    which is NOT the manual part converted on its own (also 6.5 → 6). The pair still sums."""
+    scope = Scope(w.home, home=True)
+    day = (TOKYO_DAY, TOKYO_DAY)
+    assert insights.fixed_flexible(scope, *day) == (6, 7)
+    assert insights.total(scope, *day) == 13
+    assert home.home_total(w.home, *day, recurring=False) == 6  # independent: differs from 7
+
+
+def test_fixed_flexible_in_spread_mode_equals_lines_mode(w):
+    lines = insights.fixed_flexible(Scope(w.home, home=True), *NOV)
+    spread = insights.fixed_flexible(Scope(w.home, home=True, trips="spread"), *NOV)
+    assert lines == spread
+
+
+# ---- comparison ----
+
+
+def test_compare_prev_returns_previous_month_totals_and_differences():
+    assert insights.compare_range(*NOV, "prev") == OCT
+    assert insights.compare_range(D(2026, 1, 1), D(2026, 1, 31), "prev") == (
+        D(2025, 12, 1),
+        D(2025, 12, 31),
+    )
+
+
+def test_compare_last_year_returns_same_month_one_year_earlier():
+    assert insights.compare_range(*NOV, "last_year") == (D(2025, 11, 1), D(2025, 11, 30))
+    assert insights.compare_range(D(2028, 2, 1), D(2028, 2, 29), "last_year") == (
+        D(2027, 2, 1),
+        D(2027, 2, 28),
+    )
+
+
+def test_compare_year_prev_and_last_year_are_previous_year():
+    last = (D(2025, 1, 1), D(2025, 12, 31))
+    assert insights.compare_range(*YEAR, "prev") == last
+    assert insights.compare_range(*YEAR, "last_year") == last
+
+
+def test_compare_on_free_range_is_invalid_compare():
+    with pytest.raises(LedgerError) as exc:
+        insights.compare_range(D(2026, 11, 2), D(2026, 11, 30), "prev")
+    assert exc.value.code == "invalid_compare"
+    with pytest.raises(LedgerError):
+        insights.compare_range(*NOV, "yesterday")
+
+
+def test_differences_include_keys_on_either_side_only():
+    out = insights.differences({"a": 5, "b": 3}, {"b": 4, "c": 2})
+    assert {k: (v.cents, v.compare_cents, v.diff_cents) for k, v in out.items()} == {
+        "a": (5, 0, 5),
+        "b": (3, 4, -1),
+        "c": (0, 2, -2),
+    }
+
+
+# ---- projection ----
+
+
+def test_div_half_even_rounds_ties_to_even():
+    assert [insights.div_half_even(n, 2) for n in (1, 3, 5, -1)] == [0, 2, 2, 0]
+    assert insights.div_half_even(10, 3) == 3
+    assert insights.div_half_even(11, 3) == 4
+
+
+def test_projection_day_28_of_30_is_total_over_28_times_30_half_even():
+    # A tie needs (total * 30) % 28 == 14: 7 → 7.5 → 8 (7 is odd); 21 → 22.5 → 22 (even).
+    today = D(2026, 11, 28)
+    assert insights.projection(7, *NOV, today) == 8
+    assert insights.projection(21, *NOV, today) == 22  # half-up would give 23
+    assert insights.projection(138013, *NOV, today) == insights.div_half_even(138013 * 30, 28)
+    assert insights.projection(138013, *NOV, today) == 147871
+
+
+def test_projection_is_null_for_past_and_future_month():
+    assert insights.projection(1000, *OCT, D(2026, 11, 28)) is None
+    assert insights.projection(1000, *NOV, D(2026, 10, 28)) is None
+    assert insights.projection(1000, D(2026, 11, 2), D(2026, 11, 30), D(2026, 11, 28)) is None
+
+
+def test_projection_is_set_for_current_month():
+    assert insights.projection(1000, *NOV, D(2026, 11, 30)) == 1000
+    assert insights.projection(1000, *NOV, D(2026, 11, 1)) == 30000
+
+
+def test_year_projection_and_per_month_for_current_year():
+    today = D(2026, 11, 28)  # day 332 of 365, month 11
+    assert insights.projection(332, *YEAR, today) == 365
+    assert insights.per_month(1100, *YEAR, today) == 100
+
+
+def test_per_month_is_total_over_12_for_past_year():
+    assert insights.per_month(1206, D(2025, 1, 1), D(2025, 12, 31), D(2026, 11, 28)) == 100
+    assert insights.per_month(1206, *NOV, D(2026, 11, 28)) is None
+
+
+# ---- years ----
+
+
+def test_years_cover_every_year_with_data_beyond_five_years(w):
+    date_from, date_to, totals = insights.years(Scope(w.home, home=True), D(2026, 11, 28))
+    assert (date_from, date_to) == (D(2020, 1, 1), D(2026, 12, 31))
+    assert totals == {
+        "2020": 1000,
+        "2025": 225000,
+        "2026": 124000 + 138013 + 8000,
+    }
+
+
+def test_years_sum_equals_month_totals(w):
+    scope = Scope(w.home, home=True)
+    date_from, date_to, totals = insights.years(scope, D(2026, 11, 28))
+    months = home.home_spending_by_month(w.home, date_from, date_to)
+    assert sum(totals.values()) == sum(months.values())
+
+
+def test_group_years_count_guest_shares(w):
+    _, _, totals = insights.years(Scope(w.home, home=False), D(2026, 11, 28))
+    assert totals["2026"] == 124000 + 139000
+
+
+# ---- trips ----
+
+
+def test_trip_days_are_inclusive_and_per_day_half_even(w):
+    lines = insights.trips(w.home, *YEAR)
+    rome = next(t for t in lines if t.group_id == w.rome.id)
+    assert (rome.first, rome.last, rome.days) == (D(2026, 7, 1), D(2026, 7, 5), 5)
+    assert (rome.cents, rome.per_day_cents) == (8000, 1600)
+    tokyo = next(t for t in lines if t.group_id == w.tokyo.id)
+    assert (tokyo.days, tokyo.cents, tokyo.per_day_cents) == (1, 13, 13)
+    assert [t.group_id for t in lines] == [w.rome.id, w.tokyo.id]  # by first date
+
+
+def test_trips_exclude_guest_shares_and_unlinked_and_inactive_groups(w):
+    lines = insights.trips(w.home, *YEAR)
+    assert {t.group_id for t in lines} == {w.rome.id, w.tokyo.id}  # Lone never
+    assert next(t for t in lines if t.group_id == w.rome.id).cents == 8000  # Tim's 3000 out
+    set_link_active(w.b, w.rome, False)
+    rome = next(t for t in insights.trips(w.home, *YEAR) if t.group_id == w.rome.id)
+    assert rome.cents == 3000 + 1000  # Bea's shares left with her link
+    set_link_active(w.a, w.tokyo, False)
+    assert w.tokyo.id not in {t.group_id for t in insights.trips(w.home, *YEAR)}
+
+
+def test_insights_exclude_home_guest_shares(w):
+    assert insights.total(Scope(w.home, home=True), *NOV) == 138013
+    assert insights.total(Scope(w.home, home=False), *NOV) == 100000 + 30000 + 3000 + 6000
+
+
+# ---- category filter ----
+
+
+def test_category_filter_level2_lists_only_children_and_sums_to_parent(w):
+    level1 = home.home_spending_by_category(w.home, *NOV, "spread")
+    children = home.home_spending_by_category(w.home, *NOV, "spread", 2, category=w.food.id)
+    assert set(children) == {w.groceries.id, w.dining.id}
+    assert sum(children.values()) == level1[w.food.id] == 38013
+
+
+def test_category_filter_in_lines_mode_leaves_trips_out(w):
+    lines = home.home_spending_by_category(w.home, *NOV, "lines")
+    children = home.home_spending_by_category(w.home, *NOV, "lines", 2, category=w.food.id)
+    assert sum(children.values()) == lines[w.food.id] == 38000
+
+
+def test_category_filter_month_trend_sums_to_category_total(w):
+    span = (D(2026, 6, 1), D(2026, 11, 30))
+    months = home.home_spending_by_month(w.home, *span, "spread", category=w.food.id)
+    assert months == {"2026-07": 6000, "2026-10": 20000, "2026-11": 38013}
+    total = home.home_spending_by_category(w.home, *span, "spread")[w.food.id]
+    assert sum(months.values()) == total
+
+
+def test_unfiltered_home_figures_unchanged(w):
+    """The threaded filters default to None: the 022 numbers are the same calls as before."""
+    assert sum(home.home_spending_by_member(w.home, *NOV).values()) == 138013
+    assert home.home_total(w.home, *NOV) == 138013
+    assert analytics.spending_total(w.home, *NOV) == 139000
+
+
+# ---- top expenses ----
+
+
+def test_top_expenses_ordered_by_our_share_and_respect_trips_mode(w):
+    lines = home.home_top_expenses(w.home, *YEAR, "lines", category=w.food.id)
+    assert [(e.description, e.cents) for e in lines] == [
+        ("Market", 30000),
+        ("x", 20000),
+        ("Pizza", 6000),
+    ]
+    spread = home.home_top_expenses(w.home, *YEAR, "spread", category=w.food.id, limit=10)
+    assert ("x", 6000) in [(e.description, e.cents) for e in spread]  # Rome dining, Tim out
+    assert [e.cents for e in spread] == sorted((e.cents for e in spread), reverse=True)
+
+
+def test_top_expenses_of_one_trip(w):
+    found = home.home_top_expenses(w.home, *YEAR, only_group_id=w.tokyo.id)
+    assert [e.cents for e in found] == [6, 6]  # each converted alone at its date
+    with pytest.raises(LedgerError) as exc:
+        home.home_top_expenses(w.home, *YEAR, only_group_id=w.lone.id)
+    assert exc.value.code == "trip_not_linked"
+
+
+def test_deleted_expense_excluded_from_insights(w):
+    delete_expense(Expense.objects.get(description="Pizza"))
+    assert insights.total(Scope(w.home, home=True), *NOV) == 138013 - 6000
+
+
+# ---- query counts ----
+
+
+def _more_tokyo(w, days: int):
+    t_ann = w.member(w.tokyo, w.a)
+    for i in range(days):
+        day = D(2026, 11, 11) + (D(2026, 11, 2) - D(2026, 11, 1)) * i
+        ExchangeRate.objects.update_or_create(
+            date=day, currency="JPY", defaults={"rate_to_eur": 150 + i}
+        )
+        for _ in range(3):
+            w.spend(w.tokyo, t_ann, 1000, w.groceries, day, preset="personal")
+
+
+def test_insights_query_count_is_bounded_per_linked_trip(w, django_assert_max_num_queries):
+    """Home reads cost 2 + per sub-group (one cell aggregate + one rate query) + main group.
+    N = 2 linked trips (Rome, Tokyo)."""
+    n = 2
+    calls = {
+        "total": (lambda: insights.total(Scope(w.home, home=True), *NOV), 2 + 2 * n),
+        "fixed_flexible": (
+            lambda: insights.fixed_flexible(Scope(w.home, home=True), *NOV),
+            2 * (2 + 2 * n),
+        ),
+        "trips": (lambda: insights.trips(w.home, *YEAR), 1 + 2 * n),
+        "years": (lambda: insights.years(Scope(w.home, home=True), D(2026, 11, 28)), 2 + 3 + 2 * n),
+        "top": (lambda: home.home_top_expenses(w.home, *YEAR, "spread"), 2 + 2 * n),
+    }
+    for _ in range(2):
+        for name, (call, budget) in calls.items():
+            with django_assert_max_num_queries(budget, info=name):
+                call()
+        _more_tokyo(w, days=10)
+
+
+def test_group_insights_query_count_is_constant(w, django_assert_max_num_queries):
+    group = Scope(w.home, home=False)
+    for _ in range(2):
+        with django_assert_max_num_queries(2):
+            insights.fixed_flexible(group, *NOV)
+        with django_assert_max_num_queries(2):
+            insights.years(group, D(2026, 11, 28))
+        with django_assert_max_num_queries(1):
+            analytics.top_expenses(w.home, *YEAR)
+        for i in range(10):
+            w.spend(w.home, w.ann, 100 + i, w.taxi, D(2026, 11, 20))
+
+
+def test_insights_module_has_no_float_or_decimal():
+    source = inspect.getsource(insights)
+    for word in ("float", "Decimal", "/ 100", "round("):
+        assert word not in source

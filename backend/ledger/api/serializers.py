@@ -374,9 +374,30 @@ class AnalyticsLeafRowSerializer(serializers.Serializer):
 
 class AnalyticsRowSerializer(AnalyticsLeafRowSerializer):
     rows = AnalyticsLeafRowSerializer(many=True, required=False)
+    # compare=… (by=category)
+    compare_cents = serializers.IntegerField(required=False)
+    diff_cents = serializers.IntegerField(required=False)
+    # by=trip
+    first = serializers.DateField(required=False)
+    last = serializers.DateField(required=False)
+    days = serializers.IntegerField(required=False)
+    per_day_cents = serializers.IntegerField(required=False)
+    # by=top_expenses
+    date = serializers.DateField(required=False)
+    category = serializers.CharField(required=False)
 
 
-# `from` is a Python keyword, so the class is built with type() to keep the JSON name.
+# `from` is a Python keyword, so these classes are built with type() to keep the JSON name.
+AnalyticsCompareSerializer = type(
+    "AnalyticsCompareSerializer",
+    (serializers.Serializer,),
+    {
+        "from": serializers.DateField(),
+        "to": serializers.DateField(),
+        "total_cents": serializers.IntegerField(),
+    },
+)
+
 AnalyticsSerializer = type(
     "AnalyticsSerializer",
     (serializers.Serializer,),
@@ -385,5 +406,10 @@ AnalyticsSerializer = type(
         "from": serializers.DateField(),
         "to": serializers.DateField(),
         "rows": AnalyticsRowSerializer(many=True),
+        "total_cents": serializers.IntegerField(required=False),
+        "projection_cents": serializers.IntegerField(required=False, allow_null=True),
+        "per_month_cents": serializers.IntegerField(required=False, allow_null=True),
+        "compare": AnalyticsCompareSerializer(required=False),
+        "changes": AnalyticsRowSerializer(many=True, required=False),
     },
 )
