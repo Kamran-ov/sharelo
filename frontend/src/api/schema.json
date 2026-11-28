@@ -123,6 +123,91 @@
                 }
             }
         },
+        "/api/auth/password-reset": {
+            "post": {
+                "operationId": "auth_password_reset_create",
+                "tags": [
+                    "auth"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PasswordReset"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PasswordReset"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PasswordReset"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "description": "No response body"
+                    }
+                }
+            }
+        },
+        "/api/auth/password-reset/confirm": {
+            "post": {
+                "operationId": "auth_password_reset_confirm_create",
+                "tags": [
+                    "auth"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PasswordResetConfirm"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PasswordResetConfirm"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PasswordResetConfirm"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Me"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/auth/register": {
             "post": {
                 "operationId": "auth_register_create",
@@ -165,6 +250,71 @@
                             }
                         },
                         "description": ""
+                    }
+                }
+            }
+        },
+        "/api/auth/verify-email/confirm": {
+            "post": {
+                "operationId": "auth_verify_email_confirm_create",
+                "tags": [
+                    "auth"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/VerifyEmailConfirm"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/VerifyEmailConfirm"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/VerifyEmailConfirm"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/VerifyEmailResult"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/auth/verify-email/send": {
+            "post": {
+                "operationId": "auth_verify_email_send_create",
+                "tags": [
+                    "auth"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "description": "No response body"
                     }
                 }
             }
@@ -3138,6 +3288,9 @@
                     "can_register": {
                         "type": "boolean"
                     },
+                    "email_enabled": {
+                        "type": "boolean"
+                    },
                     "version": {
                         "$ref": "#/components/schemas/Version"
                     }
@@ -3145,6 +3298,7 @@
                 "required": [
                     "authenticated",
                     "can_register",
+                    "email_enabled",
                     "google_enabled",
                     "guest_memberships",
                     "guest_refused",
@@ -3168,11 +3322,15 @@
                     "main_group_id": {
                         "type": "integer",
                         "nullable": true
+                    },
+                    "email_verified": {
+                        "type": "boolean"
                     }
                 },
                 "required": [
                     "display_name",
                     "email",
+                    "email_verified",
                     "id",
                     "main_group_id"
                 ]
@@ -3246,6 +3404,36 @@
                     "amount_cents",
                     "date",
                     "to_profile"
+                ]
+            },
+            "PasswordReset": {
+                "type": "object",
+                "properties": {
+                    "email": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "email"
+                ]
+            },
+            "PasswordResetConfirm": {
+                "type": "object",
+                "properties": {
+                    "uid": {
+                        "type": "string"
+                    },
+                    "token": {
+                        "type": "string"
+                    },
+                    "new_password": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "new_password",
+                    "token",
+                    "uid"
                 ]
             },
             "PatchedExpenseWrite": {
@@ -4175,6 +4363,28 @@
                 "required": [
                     "display_name",
                     "id"
+                ]
+            },
+            "VerifyEmailConfirm": {
+                "type": "object",
+                "properties": {
+                    "token": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "token"
+                ]
+            },
+            "VerifyEmailResult": {
+                "type": "object",
+                "properties": {
+                    "email_verified": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "email_verified"
                 ]
             },
             "Version": {

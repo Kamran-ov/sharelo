@@ -9,10 +9,12 @@ from rest_framework.views import APIView
 from accounts.api import serializers
 from accounts.api.csrf import CsrfProtectedAPIView
 from accounts.api.throttles import AuthThrottle
-from accounts.services import auth, google
+from accounts.services import auth, emails, google, password_reset, verification
 from accounts.services.access import GUEST_KEY, can_register, require_can_register
+from ledger.errors import LedgerError
 from ledger.models import Member
 from ledger.services import groups
+from sharelo.net import client_ip
 
 
 def me_body(request, guest_refused: list[dict] | None = None) -> dict:
@@ -29,12 +31,14 @@ def me_body(request, guest_refused: list[dict] | None = None) -> dict:
             "display_name": profile.display_name,
             "email": user.email,
             "main_group_id": profile.main_group_id,
+            "email_verified": profile.email_verified_at is not None,
         },
         "guest_memberships": guests,
         "guest_refused": guest_refused or [],
         "google_enabled": bool(settings.GOOGLE_CLIENT_ID),
         "registration_open": settings.REGISTRATION_OPEN,
         "can_register": can_register(request),
+        "email_enabled": settings.EMAIL_ENABLED,
         "version": {
             "commit": settings.SHARELO_COMMIT or None,
             "deployed_at": settings.SHARELO_DEPLOYED_AT or None,
@@ -77,6 +81,7 @@ class RegisterView(CsrfProtectedAPIView):
         data = serializers.RegisterSerializer(data=request.data)
         data.is_valid(raise_exception=True)
         profile = auth.register(**data.validated_data)
+        verification.send_after_register(profile, client_ip(request), emails.origin_of(request))
         return sign_in(request, profile.user, status=201)
 
 
@@ -111,3 +116,56 @@ class LogoutView(CsrfProtectedAPIView):
             groups.release_guest(member)
         logout(request)
         return Response(me_body(request))
+
+
+class PasswordResetView(CsrfProtectedAPIView):
+    throttle_classes = [AuthThrottle]
+
+    @extend_schema(
+        request=serializers.PasswordResetSerializer, responses=serializers.EmptySerializer
+    )
+    def post(self, request):
+        data = serializers.PasswordResetSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        password_reset.request_reset(
+            data.validated_data["email"], client_ip(request), emails.origin_of(request)
+        )
+        # The same body whether or not the account exists.
+        return Response({})
+
+
+class PasswordResetConfirmView(CsrfProtectedAPIView):
+    throttle_classes = [AuthThrottle]
+
+    @extend_schema(
+        request=serializers.PasswordResetConfirmSerializer, responses=serializers.MeSerializer
+    )
+    def post(self, request):
+        data = serializers.PasswordResetConfirmSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        user = password_reset.confirm_reset(**data.validated_data)
+        return sign_in(request, user)
+
+
+class VerifyEmailSendView(CsrfProtectedAPIView):
+    @extend_schema(request=None, responses=serializers.EmptySerializer)
+    def post(self, request):
+        profile = getattr(request.user, "profile", None) if request.user.is_authenticated else None
+        if profile is None:
+            raise LedgerError("not_authenticated", "Sign in to verify your email.")
+        verification.send_verification(profile, client_ip(request), emails.origin_of(request))
+        return Response({})
+
+
+class VerifyEmailConfirmView(CsrfProtectedAPIView):
+    throttle_classes = [AuthThrottle]
+
+    @extend_schema(
+        request=serializers.VerifyEmailConfirmSerializer,
+        responses=serializers.VerifyEmailResultSerializer,
+    )
+    def post(self, request):
+        data = serializers.VerifyEmailConfirmSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        verification.confirm(data.validated_data["token"])
+        return Response({"email_verified": True})

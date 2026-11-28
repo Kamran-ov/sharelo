@@ -7,6 +7,9 @@ x-app-env: &app-env
   CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS:-}
   HTTPS: ${HTTPS:-0}
   GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+  # Email (ticket 028): empty key = emails go to the log; a key needs EMAIL_FROM or boot refuses.
+  BREVO_API_KEY: ${BREVO_API_KEY:-}
+  EMAIL_FROM: ${EMAIL_FROM:-}
   # Closed unless .env opens it (deploy/registration.sh); share-link sessions may still sign up.
   REGISTRATION_OPEN: ${REGISTRATION_OPEN:-false}
   # Django's "today" and the cron schedule (TZ drives supercronic and `date`).

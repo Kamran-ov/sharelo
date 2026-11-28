@@ -5,6 +5,7 @@ import InstallHint from "./components/InstallHint";
 import BankImport from "./pages/BankImport";
 import Balances from "./pages/Balances";
 import Expenses from "./pages/Expenses";
+import ForgotPassword from "./pages/ForgotPassword";
 import GroupShell from "./pages/GroupShell";
 import Groups from "./pages/Groups";
 import Insights from "./pages/Insights";
@@ -13,7 +14,9 @@ import InsightsTrip from "./pages/InsightsTrip";
 import Join from "./pages/Join";
 import Login from "./pages/Login";
 import Recurring from "./pages/Recurring";
+import ResetPassword from "./pages/ResetPassword";
 import Settings from "./pages/Settings";
+import VerifyEmail from "./pages/VerifyEmail";
 
 export default function App() {
   return (
@@ -22,6 +25,9 @@ export default function App() {
       <Routes>
         <Route path="/login" element={<Login />} />
         <Route path="/join/:token" element={<Join />} />
+        <Route path="/forgot" element={<ForgotPassword />} />
+        <Route path="/reset/:uid/:token" element={<ResetPassword />} />
+        <Route path="/verify/:token" element={<VerifyEmail />} />
         <Route element={<RequireAccess />}>
           <Route path="/groups" element={<Groups />} />
           <Route path="/g/:id" element={<GroupShell />}>

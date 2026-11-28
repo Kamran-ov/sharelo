@@ -3,6 +3,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db import IntegrityError, transaction
+from django.utils import timezone
 
 from accounts.models import Profile
 from ledger.errors import LedgerError
@@ -62,10 +63,10 @@ def login_with_google(claims: dict, allow_create: bool) -> Profile:
     if not claims.get("email_verified"):
         raise LedgerError("google_invalid", "email not verified")
     sub = claims["sub"]
+    email = normalize_email(claims["email"])
     profile = Profile.objects.select_related("user").filter(google_sub=sub).first()
     if profile is not None:
-        return profile
-    email = normalize_email(claims["email"])
+        return _mark_verified(profile, email)
     user = User.objects.filter(username=email).first()
     if user is not None:
         profile = Profile.objects.select_related("user").filter(user=user).first()
@@ -77,7 +78,7 @@ def login_with_google(claims: dict, allow_create: bool) -> Profile:
             raise LedgerError("google_conflict")
         profile.google_sub = sub
         profile.save(update_fields=["google_sub"])
-        return profile
+        return _mark_verified(profile, email)
     if not allow_create:
         raise LedgerError("registration_closed", "Sign-up is closed. Ask for a group link to join.")
     with transaction.atomic():
@@ -88,4 +89,13 @@ def login_with_google(claims: dict, allow_create: bool) -> Profile:
             user=user,
             display_name=(claims.get("name") or email.split("@")[0])[:100],
             google_sub=sub,
+            email_verified_at=timezone.now(),
         )
+
+
+def _mark_verified(profile: Profile, google_email: str) -> Profile:
+    """Google sign-in counts as verified, but only for the address Google vouched for."""
+    if profile.email_verified_at is None and profile.user.email == google_email:
+        profile.email_verified_at = timezone.now()
+        profile.save(update_fields=["email_verified_at"])
+    return profile

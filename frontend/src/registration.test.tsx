@@ -1,14 +1,19 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 
 import AuthForm, { REGISTRATION_CLOSED_TEXT } from "./components/AuthForm";
+import { ROUTER_FUTURE } from "./lib/router";
 
 afterEach(() => vi.unstubAllGlobals());
 
 function renderForm(props: { canRegister: boolean; startCreating?: boolean }) {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <AuthForm googleEnabled={false} onSignedIn={() => {}} {...props} />
+      {/* 028: the form links to /forgot, so it needs a router */}
+      <MemoryRouter future={ROUTER_FUTURE}>
+        <AuthForm googleEnabled={false} onSignedIn={() => {}} {...props} />
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 }

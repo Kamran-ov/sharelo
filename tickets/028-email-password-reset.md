@@ -1,10 +1,10 @@
 ---
 id: 028
 title: Email via Brevo — password reset and email verification
-status: ready
+status: done
 risk: risky
 depends_on: [025]
-pr:
+pr: 40
 ---
 
 ## Goal

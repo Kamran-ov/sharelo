@@ -2,9 +2,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useOutletContext } from "react-router-dom";
 
-import { api, ApiError, type GroupDetail, type RecurringStatus } from "../api";
+import { api, ApiError, type GroupDetail, type Me, type RecurringStatus } from "../api";
 import { useMe } from "../auth";
-import { INPUT } from "../components/ui";
+import { Button, Card, ErrorText, INPUT } from "../components/ui";
 import { versionText } from "../lib/version";
 import DefaultSplits from "./DefaultSplits";
 import ShopRules from "./ShopRules";
@@ -51,6 +51,38 @@ function AddPerson({ groupId }: { groupId: number }) {
   );
 }
 
+export const VERIFY_BANNER_TEXT = "Verify your email address.";
+
+/** Shown only to a profile whose email is not verified yet (ticket 028). */
+export function VerifyEmailBanner() {
+  const send = useMutation({ mutationFn: () => api<object>("POST", "/auth/verify-email/send") });
+  const error =
+    send.error instanceof ApiError
+      ? send.error.code === "throttled"
+        ? "Too many requests. Try again in an hour."
+        : send.error.detail || send.error.code
+      : null;
+  return (
+    <Card variant="soft" className="space-y-2 p-4">
+      <p className="text-md">{VERIFY_BANNER_TEXT}</p>
+      {send.isSuccess ? (
+        <p className="text-sm font-medium">Sent. Check your inbox.</p>
+      ) : (
+        <Button onClick={() => send.mutate()} disabled={send.isPending}>
+          Send link
+        </Button>
+      )}
+      {error && <ErrorText>{error}</ErrorText>}
+    </Card>
+  );
+}
+
+/** The one rule for the banner: a profile whose email is not verified; never a guest or a
+ * verified profile. */
+export function VerifyEmailGate({ me }: { me: Me | undefined }) {
+  return me?.profile && !me.profile.email_verified ? <VerifyEmailBanner /> : null;
+}
+
 export default function Settings() {
   const group = useOutletContext<GroupDetail>();
   const { data: me } = useMe();
@@ -73,6 +105,7 @@ export default function Settings() {
   const toggleError = toggle.error instanceof ApiError ? toggle.error.detail || toggle.error.code : null;
   return (
     <section className="space-y-4 px-5 pb-6">
+      <VerifyEmailGate me={me} />
       <div className="space-y-2 rounded-card border border-line bg-card p-4">
         <h2 className="font-heading text-lg font-semibold">Share link</h2>
         <p className="break-all rounded-md bg-sunken p-3 text-sm" data-testid="share-url">

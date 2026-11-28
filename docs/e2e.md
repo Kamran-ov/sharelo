@@ -41,3 +41,12 @@ afterwards; never start either by hand. Since 015 a third entry, Django on 8002 
 closed switch is covered by the API tests (`backend/tests/test_registration.py`) and, in the
 browser, by `registration.spec.ts`, which rewrites `/api/me` to `can_register: false` with
 `page.route` and checks "Create account" is gone.
+
+## Emails (ticket 028)
+
+`BACKEND_ENV` sets `E2E_MAIL_DIR` (`frontend/.e2e-mail/`, git-ignored). With `E2E=1` and no
+`BREVO_API_KEY`, Django's file email backend writes every email there (the setting is required
+in E2E mode; outside it the backend is the console). `e2e/mail.ts` has `clearMail()` (called in
+`beforeEach`) and `latestLink(email, "/reset/" | "/verify/")`, which polls for the newest mail
+to that address and returns the link's path; `password-reset.spec.ts` opens it with
+`page.goto`.

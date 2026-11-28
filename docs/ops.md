@@ -24,7 +24,9 @@ sudo $COMPOSE exec backend python manage.py create_account --email you@example.c
 sudo $COMPOSE exec backend python manage.py changepassword you@example.com
 ```
 
-Password reset by email comes with the email service at release.
+People who forgot their password reset it themselves: **Forgot password?** on the sign-in page
+mails a link (valid 1 hour, single use). That needs the email service below; without it the
+link only appears in `sudo $COMPOSE logs backend`, and the page says so.
 
 ## Open or close registration
 
@@ -189,6 +191,45 @@ With registration closed, Google sign-in follows the same rule as email: an exis
 (also one made with `create_account`) always signs in; a new Google account needs an opened
 share link or open registration.
 
+## Email (Brevo)
+
+Password reset and "Verify your email" mails go through Brevo's free plan (300 emails a day).
+Without `BREVO_API_KEY` the app works and writes each email to the backend log instead, and the
+backend logs one warning per worker at start: `BREVO_API_KEY is empty: …`.
+
+1. Create a free account at [brevo.com](https://www.brevo.com) (no card needed).
+2. **Senders, Domains & Dedicated IPs → Domains → Add a domain**: your domain (the one in
+   `SHARELO_HOST`, or its parent). Brevo shows the records to add; choose to add them manually.
+3. In **Cloudflare → your domain → DNS → Records**, add exactly what Brevo shows:
+   - the **Brevo code** `TXT` record (`brevo-code:…`) on the domain;
+   - the **DKIM** record(s) (`TXT` on `mail._domainkey`, or the `CNAME`s Brevo lists) — set any
+     `CNAME` to **DNS only** (grey cloud), never proxied;
+   - **SPF**: if the domain has no `TXT` starting with `v=spf1`, add `v=spf1 include:spf.brevo.com ~all`;
+     if it has one, add `include:spf.brevo.com` into that record (a domain must have only one SPF record);
+   - the **DMARC** `TXT` on `_dmarc` that Brevo suggests (e.g. `v=DMARC1; p=none; rua=mailto:…`),
+     unless one exists.
+   Back in Brevo press **Authenticate**; wait until the domain shows **Authenticated** (minutes,
+   sometimes an hour).
+4. **Senders → Add a sender**: `no-reply@<your domain>`, name `Sharelo`.
+5. **SMTP & API → API keys → Generate a new API key**, name it `sharelo`. Copy it once.
+6. In `/opt/sharelo/.env`:
+   ```sh
+   BREVO_API_KEY=xkeysib-…
+   EMAIL_FROM=Sharelo <no-reply@your.domain>
+   ```
+   then `sudo deploy/update.sh`. A key without `EMAIL_FROM` makes the backend refuse to start (the
+   deploy rolls back and `deploy.log` says why).
+7. Send a test (the logo and link use `https://<SHARELO_HOST>`; `--origin https://…` overrides):
+   ```sh
+   sudo $COMPOSE exec backend python manage.py send_test_email you@example.com
+   ```
+   It prints `sent via brevo, message id <…>`. A Brevo refusal prints its status and reason
+   (`401` = wrong key, `400 … sender` = sender not added or domain not authenticated) and exits 1.
+
+Limits: 5 reset mails per hour per address and per visitor, and separately 5 verification mails;
+the 6th gets "Too many requests. Try again in an hour." To rotate the key: generate a new one in
+Brevo, put it in `.env`, `sudo deploy/update.sh`, then delete the old key in Brevo.
+
 ## Time zone
 
 The containers run in `Europe/Rome` (`TIME_ZONE` in `.env`, default `Europe/Rome`): the daily job
@@ -211,3 +252,31 @@ Run these once after the release that brings sign-up control, alerts and the Rom
 | Alerts | healthchecks.io after the first night | `sharelo backup`: 2 events (start + success) at ~03:30 Rome; `sharelo daily job`: 2 events at ~06:00 Rome; `sharelo deploy`: events only after a merge to `main` |
 | Pre-deploy dump | After the next deploy: `ls -l /var/backups/sharelo/predeploy.*` and `cat /var/backups/sharelo/predeploy.sha` | `predeploy.dump` and `predeploy.sha` with today's date; the sha is the deployed commit (`git -C /opt/sharelo rev-parse HEAD`) |
 | No leftover rollback databases | `sudo $COMPOSE exec db psql -U sharelo -l` | No `sharelo_failed_*` row, unless `deploy.log` reports a rollback that restored the database |
+
+## Production checks after deploying ticket 028 (expected values)
+
+Run these after the release that brings email. `$SHARELO_HOST` and `$COMPOSE` as above. Checks 3
+and 6 use this helper (it gets a CSRF cookie first, as the app does), pasted once into the shell:
+
+```sh
+reset_req() {  # usage: reset_req you@example.com  → prints the HTTP status
+  curl -s -c /tmp/sharelo.jar -o /dev/null "https://$SHARELO_HOST/api/me"
+  curl -s -b /tmp/sharelo.jar -o /dev/null -w '%{http_code}\n' \
+    -H "X-CSRFToken: $(awk '/csrftoken/ {print $7}' /tmp/sharelo.jar)" \
+    -H "Origin: https://$SHARELO_HOST" -H "Referer: https://$SHARELO_HOST/" \
+    -H 'Content-Type: application/json' -d "{\"email\": \"$1\"}" \
+    "https://$SHARELO_HOST/api/auth/password-reset"
+}
+```
+
+| # | Check | Command | Expected |
+|---|---|---|---|
+| 1 | Test mail through Brevo | `sudo $COMPOSE exec backend python manage.py send_test_email <your address>` | Prints `sent via brevo, message id <…>`, exit 0; the mail arrives within a minute, **not in spam**, **the logo is visible** (image from `https://$SHARELO_HOST/icons/icon-192.png`) and its button opens the sign-in page; Gmail → ⋮ → **Show original** shows `SPF: PASS`, `DKIM: PASS` with your domain, `DMARC: PASS` |
+| 2 | Warning while no key is set (before step 6 of "Email (Brevo)") | `sudo $COMPOSE logs backend \| grep -c 'BREVO_API_KEY is empty'` right after a deploy | `2` (one per gunicorn worker, `--workers 2`); `0` once the key is set and redeployed |
+| 3 | Same answer, mail only for real accounts | `reset_req nobody-<random>@example.com`, then `reset_req <your address>`; look at Brevo **Transactional → Logs** after each | `200` and **0** new log entries; then `200` and exactly **1** new entry (to your address) |
+| 4 | The link works and ends other sessions | Open the mail from check 3 on the laptop; set a new password; then refresh the app on your phone (signed in before) | The link is `https://$SHARELO_HOST/reset/…`; saving lands on **Groups** signed in; the phone shows the sign-in page |
+| 5 | Single use | Open the same link again and save a password | "This link has expired or was already used." |
+| 6 | Limit | `reset_req <a second address of yours>` six times in a row (a fresh address, so check 3's request does not count) | `200 200 200 200 200 429` |
+| 7 | Old limit rows are cleaned | `sudo $COMPOSE exec db psql -U sharelo -tAc "SELECT count(*) FROM accounts_emailrequest WHERE created_at < now() - interval '1 hour'"` right after any request | `0` |
+| 8 | Google accounts count as verified | `sudo $COMPOSE exec db psql -U sharelo -tAc "SELECT count(*) FROM accounts_profile WHERE google_sub IS NOT NULL AND email_verified_at IS NULL"` | `0` |
+| 9 | Verify banner | Sign in with an email-only account → any group's **Settings** → **Send link** → open the mail's link | Banner "Verify your email address." until the link is opened, then "Email verified" and no banner; Brevo's daily count stays far under 300 |

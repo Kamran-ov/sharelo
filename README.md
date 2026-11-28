@@ -144,6 +144,9 @@ Switch by editing `.env`, then `docker compose -f compose.prod.yml up -d` (recre
 environment). With `HTTPS=1` the app redirects plain http to https, so `localhost:8000` stops working until you
 switch back. The `cron` service runs `python manage.py run_daily` at 06:00 UTC (08:00 Rome).
 
+Email (password reset, verification): without `BREVO_API_KEY` in `.env` every email is printed to
+`docker compose -f compose.prod.yml logs backend`; to really send, see `docs/ops.md` "Email (Brevo)".
+
 Without Docker: `make build-frontend` builds the SPA into `backend/frontend_dist` and collects static files;
 Django then serves it at the site root.
 
