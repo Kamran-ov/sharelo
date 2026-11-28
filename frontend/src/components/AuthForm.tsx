@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
 
 import { api, ApiError, type Me } from "../api";
 import { meKey } from "../auth";
@@ -80,6 +81,11 @@ export default function AuthForm({
             required
           />
         </label>
+        {!creating && (
+          <Link to="/forgot" className="inline-block min-h-11 py-2 text-sm font-medium text-primary underline">
+            Forgot password?
+          </Link>
+        )}
         {error && (
           <p role="alert" className="break-words text-sm text-danger">
             {error}

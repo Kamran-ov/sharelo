@@ -1,0 +1,1 @@
+{% extends "email/base.txt" %}{% block body %}This is a test email from Sharelo. If you can read it, sending works. Sign in:{% endblock %}

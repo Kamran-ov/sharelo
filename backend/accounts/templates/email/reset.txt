@@ -1,0 +1,1 @@
+{% extends "email/base.txt" %}{% block body %}Someone asked to reset the password of your Sharelo account. Open this link to choose a new one. It works once, for 1 hour:{% endblock %}

@@ -103,6 +103,7 @@ def test_me_anonymous_shape():
         "google_enabled": False,
         "registration_open": True,  # settings_test opens it; test_registration.py covers closed
         "can_register": True,
+        "email_enabled": False,  # 028: no BREVO_API_KEY in tests
         "version": {"commit": None, "deployed_at": None},
     }
 
@@ -119,9 +120,10 @@ def test_me_authenticated_shape():
         "google_enabled",
         "registration_open",
         "can_register",
+        "email_enabled",
         "version",
     }
-    assert set(me["profile"]) == {"id", "display_name", "email", "main_group_id"}
+    assert set(me["profile"]) == {"id", "display_name", "email", "main_group_id", "email_verified"}
 
 
 def test_eleventh_auth_attempt_in_a_minute_is_429():

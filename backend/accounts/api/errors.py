@@ -12,6 +12,8 @@ STATUS = {
     "not_found": 404,
     "registration_closed": 403,
     "google_disabled": 503,
+    "throttled": 429,
+    "email_send_failed": 502,
 }
 
 

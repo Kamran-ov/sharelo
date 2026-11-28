@@ -182,6 +182,30 @@ TRUST_CF_HEADER = env_bool("TRUST_CF_HEADER", False)
 # healthchecks.io ping URL for run_daily; empty = no ping (docs/ops.md "Alerts").
 HC_DAILY_URL = os.environ.get("HC_DAILY_URL", "")
 
+# Email (ticket 028). Optional by design: no key = no email service, messages go to the log.
+BREVO_API_KEY = os.environ.get("BREVO_API_KEY", "")
+EMAIL_FROM = os.environ.get("EMAIL_FROM", "")
+if BREVO_API_KEY and "@" not in EMAIL_FROM:
+    raise RuntimeError("EMAIL_FROM is missing or not an address while BREVO_API_KEY is set")
+DEFAULT_FROM_EMAIL = EMAIL_FROM or "Sharelo <no-reply@localhost>"
+EMAIL_ENABLED = bool(BREVO_API_KEY)
+if BREVO_API_KEY:
+    EMAIL_BACKEND = "accounts.email.backend.BrevoEmailBackend"
+elif E2E:
+    # Specs read the link from these files (docs/e2e.md); never outside E2E mode.
+    EMAIL_BACKEND = "django.core.mail.backends.filebased.EmailBackend"
+    EMAIL_FILE_PATH = required_env("E2E_MAIL_DIR")
+else:
+    EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+if HTTPS and not BREVO_API_KEY:
+    import logging
+
+    logging.getLogger("sharelo").warning(
+        "BREVO_API_KEY is empty: password reset and verification emails go to the log only"
+    )
+# Password reset links: 1 hour; single use comes from the token hashing the password.
+PASSWORD_RESET_TIMEOUT = 3600
+
 # Optional by design: empty disables Google sign-in rather than refusing to boot.
 GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")
 

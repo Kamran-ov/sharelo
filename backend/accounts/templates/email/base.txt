@@ -1,0 +1,6 @@
+{% block body %}{% endblock %}
+
+{{ link }}
+
+If you didn't ask for this, ignore this email.
+-- Sharelo

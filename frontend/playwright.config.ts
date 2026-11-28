@@ -15,6 +15,8 @@ export const BACKEND_ENV = {
   // The specs create accounts through the UI; registration.spec.ts covers the closed switch by
   // rewriting /api/me (ticket 025).
   REGISTRATION_OPEN: "true",
+  // No BREVO_API_KEY: Django's file backend writes every email here; password-reset.spec.ts reads the links (ticket 028).
+  E2E_MAIL_DIR: path.resolve(process.cwd(), ".e2e-mail"),
 };
 
 export default defineConfig({

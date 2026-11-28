@@ -4,22 +4,27 @@ All routes are under `/api/`, session-cookie authenticated. Errors are always `{
 
 | Route | Body | Result |
 |---|---|---|
-| `GET /api/me` | — | `{authenticated, profile: {id, display_name, email, main_group_id} \| null, guest_memberships: [member_id], guest_refused: [{member_id, group_id, code}], google_enabled, registration_open, can_register, version: {commit, deployed_at}}`; `registration_open` is the `REGISTRATION_OPEN` switch, `can_register` whether this session may create an account (switch open, or the session opened a share link of an existing group, or holds a guest member; `accounts/services/access.py:can_register`) — the UI shows "Create account" only when it is true; sets the `csrftoken` cookie; `version` comes from `.release.env` written by `deploy/update.sh` (`null`s on a laptop: "development build"); the auto-deploy health check calls this URL; `guest_refused` is `[]` except on a sign-in response |
+| `GET /api/me` | — | `{authenticated, profile: {id, display_name, email, main_group_id, email_verified} \| null, guest_memberships: [member_id], guest_refused: [{member_id, group_id, code}], google_enabled, registration_open, can_register, email_enabled, version: {commit, deployed_at}}`; `email_enabled` = `BREVO_API_KEY` is set (false: emails only reach the server log, and the "Check your inbox" screen says so); `registration_open` is the `REGISTRATION_OPEN` switch, `can_register` whether this session may create an account (switch open, or the session opened a share link of an existing group, or holds a guest member; `accounts/services/access.py:can_register`) — the UI shows "Create account" only when it is true; sets the `csrftoken` cookie; `version` comes from `.release.env` written by `deploy/update.sh` (`null`s on a laptop: "development build"); the auto-deploy health check calls this URL; `guest_refused` is `[]` except on a sign-in response |
 | `POST /api/auth/register` | `{email, password, display_name}` | **201**, logs in, returns the `/api/me` body; 403 `registration_closed` when `can_register` is false (checked before the body, so a closed site never says `email_taken`); the session's guest members are attached to the profile (same member id and history; see Guests) |
 | `POST /api/auth/login` | `{email, password}` | same |
 | `POST /api/auth/google` | `{id_token}` | same (200); 503 `google_disabled` when `GOOGLE_CLIENT_ID` is unset; 403 `registration_closed` only when it would create a new account and `can_register` is false (an existing profile or email account always signs in) |
 | Throttle | — | `auth` scope, 10/min per client address: `CF-Connecting-IP` when `TRUST_CF_HEADER=1` (server, behind the tunnel), else `REMOTE_ADDR` (`sharelo/net.py:client_ip`) |
+| `POST /api/auth/password-reset` | `{email}` | always **200 `{}`** — known, unknown, inactive or malformed address alike (never reveals an account); a known active account gets one mail with `/reset/<uid>/<token>` (Django's token, valid 1 hour, single use: it hashes the password and `last_login`, so a sign-in after the mail also voids it); a send failure is logged, still 200; 429 `throttled` on the 6th request in an hour for one address **or** one client address |
+| `POST /api/auth/password-reset/confirm` | `{uid, token, new_password}` | sets the password (normal validators, 400 `weak_password`), signs this session in and returns the `/api/me` body; every other session of the user ends on its next request (session auth hash); 400 `reset_link_invalid` for a bad uid, a used, tampered or >1 h old token |
+| `POST /api/auth/verify-email/send` | — | signed-in profile only (else 401 `not_authenticated`): mails `/verify/<token>` (signed, 3 days); 400 `already_verified`; 502 `email_send_failed`; 429 on the 6th in an hour. Register sends the same mail once (recorded, never refused, a failure does not fail the sign-up) |
+| `POST /api/auth/verify-email/confirm` | `{token}` | no sign-in needed (the link may open on another device): `{email_verified: true}`; idempotent (a second confirm keeps the first time); 400 `verify_link_invalid` when tampered, older than 3 days, or the account's email changed. Google sign-in also marks the email verified (only the address Google vouched for) |
 | `POST /api/auth/logout` | — | releases every guest member the session holds (their names become claimable from the link again), then clears the session |
 
 ## Error codes
 
 | Code | Status |
 |---|---|
-| `email_taken`, `invalid_email`, `invalid_display_name`, `weak_password`, `google_conflict`, `invalid_request` | 400 |
+| `email_taken`, `invalid_email`, `invalid_display_name`, `weak_password`, `google_conflict`, `invalid_request`, `reset_link_invalid`, `verify_link_invalid`, `already_verified` | 400 |
 | `invalid_credentials`, `google_invalid`, `not_authenticated` | 401 |
 | `csrf_failed`, `forbidden` | 403 |
 | `not_found` | 404 (also what a non-member gets for a group: existence is not revealed) |
 | `throttled` | 429 |
+| `email_send_failed` | 502 |
 | `google_disabled` | 503 |
 
 ## CSRF
@@ -35,6 +40,12 @@ Login, register and Google share one bucket: 10 per minute per `REMOTE_ADDR`, si
 `X-Forwarded-For` is ignored (`NUM_PROXIES = 0`); trusting a proxy header and a shared cache are
 release-step work. The counter lives in the per-process cache, so with several workers the real
 limit is 10 per worker.
+
+Reset and verification mails have their own limit on top (ticket 028): 5 per hour per address
+and per client address, one budget each for `reset` and `verify`, counted in Postgres
+(`accounts.EmailRequest`, rows kept one hour, the address stored as a sha256 hash) so that
+every gunicorn worker sees the same count and a deploy does not reset it
+(`accounts/services/email_limits.py`).
 
 ## Local development
 

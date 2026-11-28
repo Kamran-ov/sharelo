@@ -12,6 +12,28 @@ class LoginSerializer(serializers.Serializer):
     password = serializers.CharField(trim_whitespace=False, allow_blank=True)
 
 
+class PasswordResetSerializer(serializers.Serializer):
+    email = serializers.CharField(allow_blank=True)
+
+
+class PasswordResetConfirmSerializer(serializers.Serializer):
+    uid = serializers.CharField(allow_blank=True)
+    token = serializers.CharField(allow_blank=True)
+    new_password = serializers.CharField(trim_whitespace=False, allow_blank=True)
+
+
+class VerifyEmailConfirmSerializer(serializers.Serializer):
+    token = serializers.CharField(allow_blank=True)
+
+
+class VerifyEmailResultSerializer(serializers.Serializer):
+    email_verified = serializers.BooleanField()
+
+
+class EmptySerializer(serializers.Serializer):
+    pass
+
+
 class GoogleSerializer(serializers.Serializer):
     id_token = serializers.CharField()
 
@@ -21,6 +43,7 @@ class MeProfileSerializer(serializers.Serializer):
     display_name = serializers.CharField()
     email = serializers.CharField()
     main_group_id = serializers.IntegerField(allow_null=True)
+    email_verified = serializers.BooleanField()
 
 
 class GuestRefusedSerializer(serializers.Serializer):
@@ -42,4 +65,5 @@ class MeSerializer(serializers.Serializer):
     google_enabled = serializers.BooleanField()
     registration_open = serializers.BooleanField()
     can_register = serializers.BooleanField()
+    email_enabled = serializers.BooleanField()
     version = VersionSerializer()
