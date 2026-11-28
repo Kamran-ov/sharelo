@@ -7,6 +7,9 @@ import Balances from "./pages/Balances";
 import Expenses from "./pages/Expenses";
 import GroupShell from "./pages/GroupShell";
 import Groups from "./pages/Groups";
+import Insights from "./pages/Insights";
+import InsightsCategory from "./pages/InsightsCategory";
+import InsightsTrip from "./pages/InsightsTrip";
 import Join from "./pages/Join";
 import Login from "./pages/Login";
 import Recurring from "./pages/Recurring";
@@ -26,6 +29,9 @@ export default function App() {
             <Route path="expenses" element={<Expenses />} />
             <Route path="bank-import" element={<BankImport />} />
             <Route path="balances" element={<Balances />} />
+            <Route path="insights" element={<Insights />} />
+            <Route path="insights/category/:cat" element={<InsightsCategory />} />
+            <Route path="insights/trip/:trip" element={<InsightsTrip />} />
             <Route path="recurring" element={<Recurring />} />
             <Route path="settings" element={<Settings />} />
           </Route>

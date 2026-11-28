@@ -722,6 +722,26 @@ def _analytics_dates(params) -> tuple[datetime.date, datetime.date]:
     return out[0], out[1]
 
 
+def _analytics_category(params) -> int | None:
+    raw = params.get("category")
+    if raw is None:
+        return None
+    if not raw.isdigit():
+        raise LedgerError("invalid_category", f"category={raw!r}")
+    return int(raw)
+
+
+_INSIGHT_PARAMS = [
+    OpenApiParameter(
+        "compare",
+        str,
+        enum=["prev", "last_year"],
+        description="by=category over a whole month or year only",
+    ),
+    OpenApiParameter("category", int, description="a level-1 category id: that category only"),
+]
+
+
 def _analytics_level(params) -> int:
     level = params.get("level", "1")
     if level not in ("1", "2"):
@@ -741,6 +761,7 @@ class GroupAnalyticsView(GroupScopedView):
     @extend_schema(
         parameters=[
             *_ANALYTICS_PARAMS,
+            *_INSIGHT_PARAMS,
             OpenApiParameter(
                 "by", str, enum=list(analytics_report.BY), description="default: category"
             ),
@@ -756,6 +777,9 @@ class GroupAnalyticsView(GroupScopedView):
             date_to,
             params.get("by", "category"),
             _analytics_level(params),
+            compare=params.get("compare"),
+            category=_analytics_category(params),
+            today=today(),
         )
         return Response(sz.AnalyticsSerializer(report).data)
 
@@ -768,6 +792,7 @@ class HomeAnalyticsView(CsrfProtectedAPIView):
                 "by", str, enum=list(analytics_report.HOME_BY), description="default: category"
             ),
             OpenApiParameter("trips", str, enum=["lines", "spread"], description="default: lines"),
+            *_INSIGHT_PARAMS,
         ],
         responses=sz.AnalyticsSerializer,
     )
@@ -782,22 +807,37 @@ class HomeAnalyticsView(CsrfProtectedAPIView):
             params.get("by", "category"),
             params.get("trips", "lines"),
             _analytics_level(params),
+            compare=params.get("compare"),
+            category=_analytics_category(params),
+            today=today(),
         )
         return Response(sz.AnalyticsSerializer(report).data)
 
 
 class HomeTripAnalyticsView(CsrfProtectedAPIView):
-    @extend_schema(parameters=_ANALYTICS_PARAMS, responses=sz.AnalyticsSerializer)
+    @extend_schema(
+        parameters=[
+            *_ANALYTICS_PARAMS,
+            OpenApiParameter(
+                "by",
+                str,
+                enum=list(analytics_report.TRIP_BY),
+                description="default: member_category",
+            ),
+        ],
+        responses=sz.AnalyticsSerializer,
+    )
     def get(self, request, group_id):
         main_group = _home_group(request)
         params = request.query_params
         date_from, date_to = _analytics_dates(params)
         level = _analytics_level(params)
+        by = params.get("by", "member_category")
         trip = Group.objects.filter(pk=group_id).first()
         if trip is None:
             raise LedgerError("not_found")
         try:
-            report = analytics_report.trip_report(main_group, trip, date_from, date_to, level)
+            report = analytics_report.trip_report(main_group, trip, date_from, date_to, level, by)
         except LedgerError as exc:
             if exc.code == "trip_not_linked":
                 # Same 404 as a missing group: the route must not reveal other groups.

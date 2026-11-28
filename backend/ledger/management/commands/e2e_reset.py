@@ -9,8 +9,8 @@ from django.db import connection, transaction
 from django.utils import timezone
 
 from accounts.models import Profile
-from ledger.models import Category, CategoryDefault, ExchangeRate, Group, Member
-from ledger.services import groups, recurring
+from ledger.models import Category, CategoryDefault, ExchangeRate, Expense, Group, Member
+from ledger.services import expenses, groups, recurring
 from sharelo.e2e import is_e2e_database
 
 # Reference data that migrations seed; wiping it would leave the app unusable.
@@ -89,6 +89,85 @@ def seed_recurring_run(home: Group) -> None:
     recurring.record_job_run("run_daily", RECURRING_RUN_AT)
 
 
+def _cat(parent: str, name: str) -> Category:
+    return Category.objects.get(parent__name=parent, name=name)
+
+
+# (date, description, (parent, child), cents, from the Rent rule). Owed 50/50 by Alice and Bea.
+INSIGHTS_HOME = [
+    ("2024-01-01", "Rent", ("Home", "Rent"), 85000, True),
+    ("2025-01-01", "Rent", ("Home", "Rent"), 90000, True),
+    ("2025-11-01", "Rent", ("Home", "Rent"), 90000, True),
+    ("2025-11-10", "Esselunga", ("Food and drink", "Groceries"), 30000, False),
+    ("2025-11-20", "Dinner", ("Food and drink", "Dining out"), 10000, False),
+    ("2026-10-01", "Rent", ("Home", "Rent"), 95000, True),
+    ("2026-10-09", "Esselunga", ("Food and drink", "Groceries"), 29000, False),
+    ("2026-10-17", "Dinner", ("Food and drink", "Dining out"), 12000, False),
+    ("2026-10-21", "Train tickets", ("Transportation", "Bus/train"), 24660, False),
+    ("2026-11-01", "Rent", ("Home", "Rent"), 95000, True),
+    ("2026-11-06", "Esselunga", ("Food and drink", "Groceries"), 16820, False),
+    ("2026-11-13", "Carrefour", ("Food and drink", "Groceries"), 14460, False),
+    ("2026-11-18", "Pizza night", ("Food and drink", "Dining out"), 17360, False),
+    ("2026-11-12", "Train tickets", ("Transportation", "Bus/train"), 17260, False),
+    ("2026-11-15", "Electricity", ("Utilities", "Electricity"), 6380, False),
+]
+INSIGHTS_ROME = [
+    ("2026-07-01", "Trattoria", ("Food and drink", "Dining out"), 90000),
+    ("2026-07-05", "Hotel", ("Transportation", "Hotel"), 72000),
+]
+
+
+def seed_insights(home: Group) -> None:
+    """Two years of Home spending at fixed dates, one Rent rule, and a linked Rome trip in July.
+
+    Literal dates: the Insights e2e opens `?period=2026-11` and asserts these exact figures.
+    """
+    alice = Member.objects.get(group=home, display_name="Alice")
+    bea = Member.objects.get(group=home, display_name="Bea")
+    rome = Group.objects.get(share_token=ROME_TOKEN)
+    groups.join_group_by_token(ROME_TOKEN, "Alice", alice.profile)
+    r_alice = Member.objects.get(group=rome, display_name="Alice")
+    r_bea = Member.objects.get(group=rome, display_name="Bea")
+    rent = recurring.create_rule(
+        home,
+        description="Rent",
+        amount_cents=95000,
+        payer=alice,
+        split_type="equal",
+        split_params={},
+        category=_cat("Home", "Rent"),
+        frequency="monthly",
+        day_of_month=1,
+        start_date=datetime.date(2024, 1, 1),
+    )
+    for day, description, (parent, child), cents, ruled in INSIGHTS_HOME:
+        expense = expenses.create_expense_from_preset(
+            home,
+            preset="equal",
+            payer_id=alice.id,
+            member_ids=[alice.id, bea.id],
+            description=description,
+            amount_cents=cents,
+            currency="EUR",
+            date=datetime.date.fromisoformat(day),
+            category=_cat(parent, child),
+        )
+        if ruled:
+            Expense.objects.filter(pk=expense.pk).update(recurring_rule=rent)
+    for day, description, (parent, child), cents in INSIGHTS_ROME:
+        expenses.create_expense_from_preset(
+            rome,
+            preset="equal",
+            payer_id=r_bea.id,
+            member_ids=[r_alice.id, r_bea.id],
+            description=description,
+            amount_cents=cents,
+            currency="EUR",
+            date=datetime.date.fromisoformat(day),
+            category=_cat(parent, child),
+        )
+
+
 class Command(BaseCommand):
     help = "Wipe user data and seed the fixed browser-test fixture. Only on a *_e2e database."
 
@@ -97,6 +176,11 @@ class Command(BaseCommand):
             "--with-recurring-run",
             action="store_true",
             help="also seed the Rent rule in Home and the expense one daily run creates for it",
+        )
+        parser.add_argument(
+            "--with-insights",
+            action="store_true",
+            help="also seed two years of Home spending and a linked Rome trip (Insights)",
         )
 
     def handle(self, *args, **options):
@@ -111,4 +195,6 @@ class Command(BaseCommand):
             seed()
             if options["with_recurring_run"]:
                 seed_recurring_run(Group.objects.get(name="Home"))
+            if options["with_insights"]:
+                seed_insights(Group.objects.get(name="Home"))
         self.stdout.write("e2e fixture ready")

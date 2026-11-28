@@ -214,6 +214,23 @@ member ids. 400 codes: `invalid_date` (`from`/`to` not an ISO date), `invalid_ra
 Home `by=member_category` is not offered yet (400 `invalid_by`): `home.py` has no such function.
 The dashboard ticket may need it; it would be added from the same converted cells.
 
+### Insights additions (ticket 027)
+
+Built in `ledger/services/insights.py` from the same `analytics`/`home` reads; all additive.
+
+| Param / by | Where | What |
+|---|---|---|
+| `total_cents` (response) | every report except `top_expenses` | sum of the rows' `cents` |
+| `projection_cents` | whole current month or year (`from ≤ today ≤ to`) | `total × days_in_period / days_elapsed`, integer half-even; `null` for a past/future period or a free range. `by=year`: the current year's |
+| `per_month_cents` | whole year | total / months elapsed (12 for a past year, today's month number for the current one), half-even; else `null` |
+| `compare=prev\|last_year` | `by=category` over a whole calendar month or year | `prev`: previous month / year; `last_year`: same month a year earlier (a year: the previous year). Adds `compare: {from, to, total_cents}`, per row `compare_cents` + `diff_cents` (a key in one period only counts 0 in the other; rows with `cents: 0` sort last), and `changes`: the top 3 rows by `\|diff_cents\|` (then key; unchanged rows never listed). In `trips=lines` a trip line takes part like a category. Any other `by` or a free range → 400 `invalid_compare` |
+| `category=<level-1 id>` | `by=category\|month\|member\|member_category\|fixed_flexible\|top_expenses` | that category and its children only; with `level=2` the labels are the child names only. In Home `trips=lines` mode trips are left out (there a trip is its own line, so the figures match the category's bar); `trips=spread` includes the trips' expenses of that category. A child or unknown id → 400 `invalid_category` |
+| `by=fixed_flexible` | group, Home | rows `fixed` (expenses with a `recurring_rule`) and `flexible` = total − fixed. **How `fixed` is converted in Home:** the trip cells are read again with only rule-created expenses and each such cell is converted at its date, half-even. A foreign-trip cell that mixes a rule-created and a manual expense on the same (date, member, category) is therefore rounded twice: the whole cell for the total, the rule part alone for `fixed`. `flexible` is the difference, so `fixed + flexible = total` always, but `flexible` can differ by a cent per mixed cell from converting the manual part on its own |
+| `by=year` | group, Home | rows `YYYY` (years with spending), from 1 Jan of the first live expense's year (Home: main group and linked trips) to 31 Dec of today's year; `from`/`to` are ignored and the response echoes the computed range. Exempt from the 5-year limit (the Splitwise history spans six calendar years) |
+| `by=trip` | Home only (group → 400 `invalid_by`) | per linked trip with Home spending in the range, ordered by first date: `key` `trip:<id>`, `cents`, `first`/`last` (first and last date with a Home share), `days` (inclusive), `per_day_cents` (half-even) |
+| `by=top_expenses` | group, Home, trip drill-down | the 3 biggest single expenses by our owed share: `key` `expense:<id>`, `label` description, `cents`, `date`, `category` (the expense's own category name). Home: trip expenses only with `trips=spread`. Each trip expense is converted once at its date, so these are not cells and need not sum to a category figure; no `total_cents` |
+| trip drill-down `by=member_category\|category\|top_expenses` | `home/analytics/trip/{id}/` | default `member_category` (the 022 nested shape); `category` sums the members per category |
+
 # Frontend
 
 `vite dev` (port 5173) and `vite preview` (port 4173) both proxy `/api` to Django with `changeOrigin: false`.

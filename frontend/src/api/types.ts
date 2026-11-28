@@ -806,6 +806,18 @@ export interface components {
             /** Format: date */
             to: string;
             rows: components["schemas"]["AnalyticsRow"][];
+            total_cents?: number;
+            projection_cents?: number | null;
+            per_month_cents?: number | null;
+            compare?: components["schemas"]["AnalyticsCompare"];
+            changes?: components["schemas"]["AnalyticsRow"][];
+        };
+        AnalyticsCompare: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            total_cents: number;
         };
         AnalyticsLeafRow: {
             key: string;
@@ -817,6 +829,17 @@ export interface components {
             label: string;
             cents: number;
             rows?: components["schemas"]["AnalyticsLeafRow"][];
+            compare_cents?: number;
+            diff_cents?: number;
+            /** Format: date */
+            first?: string;
+            /** Format: date */
+            last?: string;
+            days?: number;
+            per_day_cents?: number;
+            /** Format: date */
+            date?: string;
+            category?: string;
         };
         Balances: {
             currency: string;
@@ -1528,7 +1551,11 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description default: category */
-                by?: "category" | "member" | "member_category" | "month";
+                by?: "category" | "fixed_flexible" | "member" | "member_category" | "month" | "top_expenses" | "year";
+                /** @description a level-1 category id: that category only */
+                category?: number;
+                /** @description by=category over a whole month or year only */
+                compare?: "last_year" | "prev";
                 /** @description default: first day of this month */
                 from?: string;
                 /** @description category level, default 1 */
@@ -2330,7 +2357,11 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description default: category */
-                by?: "category" | "member" | "month";
+                by?: "category" | "fixed_flexible" | "member" | "month" | "top_expenses" | "trip" | "year";
+                /** @description a level-1 category id: that category only */
+                category?: number;
+                /** @description by=category over a whole month or year only */
+                compare?: "last_year" | "prev";
                 /** @description default: first day of this month */
                 from?: string;
                 /** @description category level, default 1 */
@@ -2359,6 +2390,8 @@ export interface operations {
     home_analytics_trip_retrieve: {
         parameters: {
             query?: {
+                /** @description default: member_category */
+                by?: "category" | "member_category" | "top_expenses";
                 /** @description default: first day of this month */
                 from?: string;
                 /** @description category level, default 1 */

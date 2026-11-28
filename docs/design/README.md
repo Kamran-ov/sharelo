@@ -13,6 +13,9 @@ Approved by Kamran on 2026-11-20. This folder is the source of truth for the loo
 | `screens/Expenses.dc.html` | Expenses list (390 px phone). |
 | `screens/AddExpense.dc.html` | Add-expense bottom sheet. |
 | `screens/Balances.dc.html` | Balances, suggested payments, Move to Home, Share. |
+| `screens/InsightsMonth.dc.html` | Insights, Month view (Home + linked trips): hero, On track, Where it went, Fixed vs flexible, Biggest changes, Year over year, Trips this year. |
+| `screens/InsightsYear.dc.html` | Insights, Year view: hero, Month by month, Where it went. |
+| `screens/InsightsCategory.dc.html` | One level-1 category: sub-category bars, last 6 months, biggest of the period. |
 
 The `screens/*.dc.html` files are design references written as HTML with inline styles: read the
 markup for exact layout, sizes and values. They are not app code and are not served.
@@ -29,7 +32,7 @@ markup for exact layout, sizes and values. They are not app code and are not ser
 - Segmented controls ("Who paid", "Who it's for"): sunken track, selected item is a white pill
   with `--shadow-segment`.
 - Primary button and FAB: `--brand-primary`, white text, min height 56 px (button) / 60 px (FAB).
-- Bottom nav: 4 items, active item in `--brand-primary` and weight 600.
+- Bottom nav: 5 items (Expenses, Balances, Insights, Recurring, Settings; Insights only for a signed-in profile with a main group), active item in `--brand-primary` and weight 600.
 - Icons: simple 2 px stroke line icons, round caps; no emoji.
 - Touch targets ≥ `--tap-min`.
 

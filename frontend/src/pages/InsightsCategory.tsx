@@ -1,0 +1,101 @@
+import { Link, useOutletContext, useParams, useSearchParams } from "react-router-dom";
+
+import { type GroupDetail } from "../api";
+import { ChartCard, Columns, HBars } from "../components/charts";
+import Icon from "../components/Icon";
+import { compareName, formatMoney, monthColumns, monthSpan, percentOf, periodLabel, periodRange, readPref, PREF_COMPARE, shortDate, type Compare, type Period } from "../lib/insights";
+import { periodQuery, usePeriod, useReport, type ReportRow } from "./Insights";
+
+const HOME = "/home/analytics/";
+
+function monthName(p: Period) {
+  return p.kind === "year" ? String(p.year) : periodLabel(p).split(" ")[0];
+}
+
+export function DrillHeader({ title, sub, back }: { title: string; sub: string; back: string }) {
+  return (
+    <div className="flex items-center gap-2">
+      <Link to={back} aria-label="Back to Insights" className="flex size-11 shrink-0 items-center justify-center text-ink">
+        <Icon name="chevronLeft" size={22} />
+      </Link>
+      <div className="flex min-w-0 flex-col">
+        <h2 className="break-words font-heading text-xl font-semibold">{title}</h2>
+        <span className="text-xs text-muted">{sub}</span>
+      </div>
+    </div>
+  );
+}
+
+export function TopList({ title, rows }: { title: string; rows: ReportRow[] }) {
+  return (
+    <section aria-label={title} className="rounded-card border border-line bg-card">
+      <h2 className="px-4 pb-1.5 pt-3.5 font-heading text-md font-semibold">{title}</h2>
+      <ul>
+        {rows.map((t) => (
+          <li key={t.key} className="flex items-center justify-between gap-2 border-t border-line-subtle px-4 py-2.5 text-md" data-testid="top-row">
+            <span className="flex min-w-0 flex-col">
+              <span className="break-words font-medium">{t.label}</span>
+              <span className="text-xs text-muted">
+                {t.category} · {shortDate(t.date ?? "")}
+              </span>
+            </span>
+            <b className="shrink-0 tabular-nums">{formatMoney(t.cents)}</b>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+export default function InsightsCategory() {
+  const group = useOutletContext<GroupDetail>();
+  const { cat = "" } = useParams();
+  const [params] = useSearchParams();
+  const [period, , today] = usePeriod();
+  const trips = params.get("trips") === "spread" ? "spread" : "lines";
+  const compare: Compare = period.kind === "year" ? "prev" : readPref(PREF_COMPARE, ["prev", "last_year"] as const, "prev");
+  const range = periodRange(period);
+  const span = monthSpan(period);
+
+  const level1 = useReport(HOME, { ...range, compare, trips });
+  const subs = useReport(HOME, { ...range, trips, level: "2", category: cat });
+  const months = useReport(HOME, { ...span, by: "month", trips, category: cat });
+  const top = useReport(HOME, { ...range, by: "top_expenses", trips, category: cat });
+
+  const row = level1.data?.rows.find((r) => r.key === cat);
+  const total = row?.cents ?? 0;
+  const back = `/g/${group.id}/insights?${periodQuery(period)}`;
+  const name = row?.label ?? "Category";
+  const diff = row?.diff_cents ?? 0;
+  const diffText = diff === 0 ? `same as ${compareName(period, compare)}` : `${formatMoney(Math.abs(diff))} ${diff > 0 ? "more" : "less"} than ${compareName(period, compare)}`;
+  const cols = monthColumns(period).map((c) => ({ ...c, cents: months.data?.rows.find((r) => r.key === c.key)?.cents ?? 0, current: period.kind === "month" ? c.key === range.from.slice(0, 7) : c.key === today.slice(0, 7), name: c.key }));
+
+  return (
+    <section className="space-y-3.5 px-5 pb-6" aria-label={name}>
+      <DrillHeader title={name} sub={`${periodLabel(period)} · our shares · ${level1.data?.currency ?? group.currency}`} back={back} />
+      {level1.isPending && <p className="text-muted">Loading…</p>}
+      {level1.data && (
+        <div className="space-y-2">
+          <p className="font-heading text-[40px] font-semibold leading-none tracking-[-1px] tabular-nums" data-testid="hero-total">
+            {formatMoney(total)}
+          </p>
+          <p className="text-sm text-muted" data-testid="hero-subtitle">
+            {percentOf(total, level1.data.total_cents ?? 0)} of {monthName(period)} · {diffText}
+          </p>
+        </div>
+      )}
+      {level1.data && total === 0 && <p className="rounded-card border border-line bg-card p-4 text-md">Nothing spent in {periodLabel(period)} yet.</p>}
+      {total > 0 && subs.data && (
+        <ChartCard title="Sub-categories" table={subs.data.rows}>
+          <HBars bars={subs.data.rows.map((r) => ({ key: r.key, label: r.label, cents: r.cents }))} total={subs.data.total_cents ?? 0} />
+        </ChartCard>
+      )}
+      {total > 0 && (
+        <ChartCard title={period.kind === "month" ? "Last 6 months" : "Month by month"} table={cols.map((c) => ({ key: c.key, label: c.key, cents: c.cents }))}>
+          <Columns cols={cols} height={100} />
+        </ChartCard>
+      )}
+      {total > 0 && top.data && <TopList title={`Biggest this ${period.kind}`} rows={top.data.rows} />}
+    </section>
+  );
+}

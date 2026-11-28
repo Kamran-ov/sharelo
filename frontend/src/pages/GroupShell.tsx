@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, NavLink, Outlet, useParams } from "react-router-dom";
 
-import { api, ApiError, type GroupDetail } from "../api";
+import { api, ApiError, type GroupDetail, type Me } from "../api";
 import { useMe } from "../auth";
 import Icon from "../components/Icon";
 import Logo from "../components/Logo";
@@ -20,17 +20,24 @@ export function useGroup(id: string | undefined) {
   });
 }
 
-const TABS = [
+export const TABS = [
   ["expenses", "Expenses", "list"],
   ["balances", "Balances", "scale"],
+  ["insights", "Insights", "chart"],
   ["recurring", "Recurring", "repeat"],
   ["settings", "Settings", "settings"],
 ] as const;
 
-function BottomNav({ id }: { id: string | undefined }) {
+/** Insights are Home's: only a signed-in profile with a main group has them (else 401/404). */
+export function showInsights(me: Me | undefined): boolean {
+  return Boolean(me?.authenticated && me.profile?.main_group_id);
+}
+
+function BottomNav({ id, insights }: { id: string | undefined; insights: boolean }) {
+  const tabs = TABS.filter(([path]) => insights || path !== "insights");
   return (
-    <nav className="sticky bottom-0 z-10 grid grid-cols-4 border-t border-line bg-card pb-[env(safe-area-inset-bottom)]" aria-label="Group">
-      {TABS.map(([path, label, icon]) => (
+    <nav className={`sticky bottom-0 z-10 grid border-t border-line bg-card pb-[env(safe-area-inset-bottom)] ${tabs.length === 5 ? "grid-cols-5" : "grid-cols-4"}`} aria-label="Group">
+      {tabs.map(([path, label, icon]) => (
         <NavLink
           key={path}
           to={`/g/${id}/${path}`}
@@ -95,7 +102,7 @@ export default function GroupShell() {
       <div className="flex-1">
         <Outlet context={group.data} />
       </div>
-      <BottomNav id={id} />
+      <BottomNav id={id} insights={showInsights(me)} />
     </div>
   );
 }

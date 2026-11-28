@@ -1,0 +1,51 @@
+import { useOutletContext, useParams, useSearchParams } from "react-router-dom";
+
+import { type GroupDetail } from "../api";
+import { ChartCard, HBars } from "../components/charts";
+import { formatMoney, periodRange } from "../lib/insights";
+import { DrillHeader, TopList } from "./InsightsCategory";
+import { periodQuery, usePeriod, useReport } from "./Insights";
+
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+
+export default function InsightsTrip() {
+  const group = useOutletContext<GroupDetail>();
+  const { trip = "" } = useParams();
+  const [params] = useSearchParams();
+  const [period] = usePeriod();
+  const fallback = periodRange(period);
+  const from = ISO.test(params.get("from") ?? "") ? (params.get("from") as string) : fallback.from;
+  const to = ISO.test(params.get("to") ?? "") ? (params.get("to") as string) : fallback.to;
+  const path = `/home/analytics/trip/${trip}/`;
+
+  const cats = useReport(path, { from, to, by: "category" });
+  const top = useReport(path, { from, to, by: "top_expenses" });
+  const trips = useReport("/home/analytics/", { from, to, by: "trip" });
+  const name = trips.data?.rows.find((r) => r.key === `trip:${trip}`)?.label ?? "Trip";
+  const total = cats.data?.total_cents ?? 0;
+  const span = from.slice(0, 4) === to.slice(0, 4) && from.endsWith("-01-01") && to.endsWith("-12-31") ? from.slice(0, 4) : `${from} – ${to}`;
+
+  return (
+    <section className="space-y-3.5 px-5 pb-6" aria-label={name}>
+      <DrillHeader title={name} sub={`${span} · our shares · ${cats.data?.currency ?? group.currency}`} back={`/g/${group.id}/insights?${periodQuery(period)}`} />
+      {cats.isPending && <p className="text-muted">Loading…</p>}
+      {cats.isError && (
+        <p role="alert" className="text-sm">
+          Could not load this trip.
+        </p>
+      )}
+      {cats.data && (
+        <p className="font-heading text-[40px] font-semibold leading-none tracking-[-1px] tabular-nums" data-testid="hero-total">
+          {formatMoney(total)}
+        </p>
+      )}
+      {cats.data && total === 0 && <p className="rounded-card border border-line bg-card p-4 text-md">Nothing spent on this trip in {span} yet.</p>}
+      {cats.data && total > 0 && (
+        <ChartCard title="Categories" table={cats.data.rows}>
+          <HBars bars={cats.data.rows.map((r) => ({ key: r.key, label: r.label, cents: r.cents }))} total={total} />
+        </ChartCard>
+      )}
+      {total > 0 && top.data && <TopList title="Biggest on this trip" rows={top.data.rows} />}
+    </section>
+  );
+}
