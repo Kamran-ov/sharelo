@@ -167,7 +167,7 @@ params, basis, rule}`. `decision` (`shared`/`personal`) is the highlighted butto
 longest shop rule whose text is in the merchant or description (case-insensitive) → `basis
 rule`; else the group's latest decided row for the same shop (preset and params from that row,
 category from its expense) → `history`; else Uncategorized › General with its default →
-`default`. A rule or history split the members no longer fit falls back to the category split.
+`default`. (030 replaced history with merchant memory and renamed `default` to `none`; see below.) A rule or history split the members no longer fit falls back to the category split.
 `category_splits`: `{<leaf category id>: {preset, params}}` — the Shared split for a category
 (its default; `equal` when that is `personal` or no longer valid). When the user changes a row's
 category the page shows and sends `category_splits[new]`; choosing the suggested category again
@@ -190,6 +190,28 @@ updates the shop rule for the row's merchant (else description). Presets accept 
 params, created_by, last_used_at}`; `POST` → 201; `PATCH groups/{id}/shop-rules/{rule}/`;
 `DELETE` → 204 (soft). 400 `duplicate_rule` (same text, case-insensitive), `invalid_category`
 (a main type), `invalid_params`/`empty_members` (a split the group cannot take).
+
+## Merchant memory (ticket 030)
+
+Every Shared/Personal decision on a bank row is remembered per group under the shop's
+`merchant_key` (lower case, payment-processor prefix, every token with a digit, trailing legal
+forms/cities/country codes removed: "ESSELUNGA SPA 4417 MILANO" and "Esselunga S.p.A. 0921" →
+`esselunga`). The most recent choice wins; Skip learns nothing; Undo resets the memory to the
+newest remaining decision linked to it, or forgets it. A manual expense whose description has a
+known key refreshes that memory's description and category (not its split).
+
+Bank review changes: `suggestion` gains `description` (the remembered one, else the bank text)
+and `times_used` (0 when nothing is remembered); `basis` is `rule` | `history` | `none` (was
+`default`). Order: shop rule (also matched against the row's `merchant_key`) → memory →
+Uncategorized › General. `resolve` accepts `description` (≤ 300; blank → 400
+`invalid_request`); omitted → the suggestion's.
+
+`GET groups/{id}/merchants/[?text=…]` → live memories `{id, merchant_key, description, category,
+category_name, preset, params, times_used, last_used_at}` by most used; with `text`, the one for
+that text's key (0 or 1 rows; the new-expense sheet uses it to pre-select a category).
+`DELETE groups/{id}/merchants/{m}/` → 204 (Forget, soft). `POST groups/{id}/merchants/{m}/make-rule`
+→ 201 shop rule with `match_text` = the key; errors as shop rules (`invalid_params` when the
+stored split no longer fits the members). Any member of the group.
 
 ## Analytics (ticket 022)
 

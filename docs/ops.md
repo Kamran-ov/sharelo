@@ -280,3 +280,18 @@ reset_req() {  # usage: reset_req you@example.com  → prints the HTTP status
 | 7 | Old limit rows are cleaned | `sudo $COMPOSE exec db psql -U sharelo -tAc "SELECT count(*) FROM accounts_emailrequest WHERE created_at < now() - interval '1 hour'"` right after any request | `0` |
 | 8 | Google accounts count as verified | `sudo $COMPOSE exec db psql -U sharelo -tAc "SELECT count(*) FROM accounts_profile WHERE google_sub IS NOT NULL AND email_verified_at IS NULL"` | `0` |
 | 9 | Verify banner | Sign in with an email-only account → any group's **Settings** → **Send link** → open the mail's link | Banner "Verify your email address." until the link is opened, then "Email verified" and no banner; Brevo's daily count stays far under 300 |
+
+## Production checks after deploying ticket 030 (expected values)
+
+The 030 release runs one data migration (`importers/0004_learn_merchants`): every bank row
+already decided Shared or Personal is replayed into the new merchant memory. Run this once right
+after the deploy, **before** anyone uses Forget (a Forget makes the first number smaller, which
+is correct). `$COMPOSE` as at the top of this page.
+
+| Check | Command | Expected |
+|---|---|---|
+| Every decided shop was learned | `sudo $COMPOSE exec backend python manage.py shell -c 'from importers.models import PendingBankRow as R; from importers.banks.shop_rules import row_text as t; from ledger.models import Group as G, MerchantMemory as M; from ledger.services.merchants import merchant_key as k; [print(g.id, g.name, M.objects.filter(group=g).count(), len({k(t(r)) for r in R.objects.filter(group=g, status__in=["shared","personal"], expense__deleted_at__isnull=True)})) for g in G.objects.order_by("id")]'` | One line per group: `<id> <name> <a> <b>` with **a = b** on every line (`0 0` for a group where no bank row was ever decided) |
+| Learned shops are visible | Open a group's **Settings** | Under **Shop rules**, **Learned shops** lists as many entries as `a` above for that group |
+
+The migration's reverse is a no-op: a rollback past it keeps the memories until
+`importers/0003` (link columns) and `ledger/0011` (the table) are reversed; nothing else changes.
