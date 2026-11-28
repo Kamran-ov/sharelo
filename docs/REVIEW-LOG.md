@@ -484,3 +484,20 @@ One entry per review verdict, newest last. The Reviewer reads this first on ever
 
 - Ticket 025: result review, head b941646. Verdict: ACCEPT — merge (second round). The result REVISE is fixed: the spec's production checks are now a check → command → expected table in `docs/ops.md`. Posted as a COMMENT because GitHub refuses approval of your own PR.
 - Worth remembering: an ops ticket is finished when the operator's runbook holds the expected numbers. A spec section alone does not count. Ask for this at plan time from now on, so it doesn't cost a result round.
+
+- Ticket 026: plan review, head 7537977. Verdict: REVISE. Four items:
+  - Give one named red per DIFF section (count, year, balance) plus one for the exit code.
+  - `SET TRANSACTION READ ONLY` in a nested atomic leaks into the caller's transaction, so test 4 needs a real transaction boundary and a write-after-check test.
+  - The ops runbook needs the expected output of a clean run.
+  - Explain how the KEY fixture's import gets past its own balance check.
+  - Q1–Q3 accepted. Posted as a COMMENT because GitHub refuses request-changes on your own PR.
+- Worth remembering: "read-only by transaction" holds only when that transaction is outermost. Inside a savepoint, `SET TRANSACTION READ ONLY` outlives the block, so the test that proves it needs `transaction=True`.
+
+- Ticket 026: plan re-review, head b56bf2e. Verdict: ACCEPT PLAN (second round). All four items are fixed: M1–M4 each have their own red, the clean-run numbers are in the ops runbook, the test 2 setup is asserted, and the read-only transaction is pinned by 4a/4b/4c.
+- Worth remembering: round 1's "read-only leaks out of a savepoint" was wrong. Postgres restores the parent's `transaction_read_only` on RELEASE SAVEPOINT too, and the Author disproved the claim with a transcript. A reviewer claim about database behaviour needs the same evidence it asks of the Author, and here a pinning test (4c) settles it either way.
+
+- Ticket 026: result review, head aa0dd5e. Verdict: REVISE. Two items. (1) The key-test proof describes the restores in prose only: show each M1–M4 diff line, `git checkout`, empty `git status`, and a final `1 passed`. (2) Plan change 4 (the `bad_map:` prefix on the `--map` error) contradicts spec §1's "today's messages": keep the message or update the spec. Everything else is evidenced, including 4a/4b/4c and the Future Flag Warning count going from 10 to 0. Posted as a COMMENT because GitHub refuses request-changes on your own PR.
+- Worth remembering: if a REPORT says "each block shows X", check that the blocks really contain X. A caption that describes evidence the transcript does not hold is words, not evidence.
+
+- Ticket 026: result re-review, head 728d323. Verdict: ACCEPT — merge (round 2). The key-test transcript now shows the diff line, red, restore and clean status for each of M1–M4, plus a final green and the optional 4a red. The `--map` refusal keeps today's message, and spec §1 matches. Posted as a COMMENT because GitHub refuses to let you approve your own PR. CI must be green before merge.
+- Worth remembering: when a REVISE offers "keep the behaviour or change the spec", keeping the behaviour (option a) plus an exact-string test for both callers is the cheaper and stronger close.
