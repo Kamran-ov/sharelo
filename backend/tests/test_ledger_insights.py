@@ -1,12 +1,14 @@
 import inspect
 
 import pytest
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 
 from ledger.errors import LedgerError
 from ledger.models import ExchangeRate, Expense
 from ledger.services import analytics, home, insights
 from ledger.services.expenses import delete_expense
-from ledger.services.groups import set_link_active
+from ledger.services.groups import create_group, set_link_active
 from ledger.services.insights import Scope
 from tests.insights_world import NOV, OCT, TOKYO_DAY, YEAR, D, InsightsWorld
 
@@ -171,6 +173,16 @@ def test_trip_days_are_inclusive_and_per_day_half_even(w):
     assert [t.group_id for t in lines] == [w.rome.id, w.tokyo.id]  # by first date
 
 
+def test_trip_per_day_tie_rounds_half_even(w):
+    """501 / 2 days = 250.5: half-even gives 250 (floor 250 is even), half-up would give 251."""
+    bari = create_group(w.a, "Bari", "EUR")
+    b_ann = w.member(bari, w.a)
+    w.spend(bari, b_ann, 300, w.taxi, D(2026, 8, 1), preset="personal")
+    w.spend(bari, b_ann, 201, w.taxi, D(2026, 8, 2), preset="personal")
+    line = next(t for t in insights.trips(w.home, *YEAR) if t.group_id == bari.id)
+    assert (line.cents, line.days, line.per_day_cents) == (501, 2, 250)
+
+
 def test_trips_exclude_guest_shares_and_unlinked_and_inactive_groups(w):
     lines = insights.trips(w.home, *YEAR)
     assert {t.group_id for t in lines} == {w.rome.id, w.tokyo.id}  # Lone never
@@ -260,24 +272,34 @@ def _more_tokyo(w, days: int):
             w.spend(w.tokyo, t_ann, 1000, w.groceries, day, preset="personal")
 
 
-def test_insights_query_count_is_bounded_per_linked_trip(w, django_assert_max_num_queries):
-    """Home reads cost 2 + per sub-group (one cell aggregate + one rate query) + main group.
-    N = 2 linked trips (Rome, Tokyo)."""
-    n = 2
-    calls = {
-        "total": (lambda: insights.total(Scope(w.home, home=True), *NOV), 2 + 2 * n),
-        "fixed_flexible": (
-            lambda: insights.fixed_flexible(Scope(w.home, home=True), *NOV),
-            2 * (2 + 2 * n),
-        ),
-        "trips": (lambda: insights.trips(w.home, *YEAR), 1 + 2 * n),
-        "years": (lambda: insights.years(Scope(w.home, home=True), D(2026, 11, 28)), 2 + 3 + 2 * n),
-        "top": (lambda: home.home_top_expenses(w.home, *YEAR, "spread"), 2 + 2 * n),
+def _queries(call) -> int:
+    with CaptureQueriesContext(connection) as ctx:
+        call()
+    return len(ctx.captured_queries)
+
+
+def test_insights_query_count_is_bounded_per_linked_trip(w):
+    """Each Home read = a constant + per linked trip one cell aggregate + one rate query.
+
+    Measured at N=1 (Rome; Tokyo's link off) and N=2 (Rome + Tokyo, JPY): the step must be the
+    plan's per-trip term, so a query that grows per trip beyond it (an N+1 over linked groups)
+    fails. Repeated after 30 more Tokyo expenses on 10 new dates: the counts must not move.
+    """
+    scope = Scope(w.home, home=True)
+    calls = {  # name: (call, count at N=1, per-trip step)
+        "total": (lambda: insights.total(scope, *NOV), 3, 2),
+        "fixed_flexible": (lambda: insights.fixed_flexible(scope, *NOV), 6, 4),  # two reads
+        "trips": (lambda: insights.trips(w.home, *YEAR), 2, 2),
+        "years": (lambda: insights.years(scope, D(2026, 11, 28)), 5, 2),
+        "top": (lambda: home.home_top_expenses(w.home, *YEAR, "spread"), 3, 2),
     }
     for _ in range(2):
-        for name, (call, budget) in calls.items():
-            with django_assert_max_num_queries(budget, info=name):
-                call()
+        set_link_active(w.a, w.tokyo, False)
+        one = {name: _queries(call) for name, (call, _, _) in calls.items()}
+        set_link_active(w.a, w.tokyo, True)
+        two = {name: _queries(call) for name, (call, _, _) in calls.items()}
+        assert one == {name: base for name, (_, base, _) in calls.items()}
+        assert {k: two[k] - one[k] for k in calls} == {k: step for k, (_, _, step) in calls.items()}
         _more_tokyo(w, days=10)
 
 

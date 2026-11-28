@@ -6,6 +6,7 @@ from rest_framework.test import APIClient
 from ledger.api import views
 from ledger.models import Category, ExchangeRate
 from ledger.services import analytics_report, home, insights
+from ledger.services.groups import set_link_active
 from ledger.services.insights import Scope
 from tests.insights_world import NOV, YEAR, D, InsightsWorld
 
@@ -272,26 +273,41 @@ def _count(client, path, params) -> int:
 
 
 def test_insights_api_query_count_bounded(w):
-    """Asserted for N=2 linked trips, then again after 10x more Tokyo expenses on new dates."""
+    """Per request (auth and session queries included) at N=1 (Tokyo's link off) and N=2
+    linked trips: the step is the per-trip term (2 per Home read: cell aggregate + rate query;
+    fixed_flexible reads twice). Compare reads twice too, but Tokyo has no October cells, so its
+    second read skips the rate query: +3. Then 30 more Tokyo expenses: nothing moves."""
     client = login(w.a)
-    calls = [
-        ("/api/home/analytics/", {**MONTH, "compare": "prev"}),
-        ("/api/home/analytics/", {**MONTH, "by": "fixed_flexible"}),
-        ("/api/home/analytics/", {"by": "year"}),
-        ("/api/home/analytics/", {"by": "trip"}),
-        ("/api/home/analytics/", {**MONTH, "by": "top_expenses", "trips": "spread"}),
-        (f"/api/groups/{w.home.id}/analytics/", {**MONTH, "compare": "prev"}),
-        (f"/api/groups/{w.home.id}/analytics/", {"by": "year"}),
-    ]
-    before = [_count(client, path, params) for path, params in calls]
+    calls = {  # name: (path, params, count at N=1, per-trip step)
+        "compare": ("/api/home/analytics/", {**MONTH, "compare": "prev"}, 12, 3),
+        "fixed_flexible": ("/api/home/analytics/", {**MONTH, "by": "fixed_flexible"}, 10, 4),
+        "year": ("/api/home/analytics/", {"by": "year"}, 9, 2),
+        "trip": ("/api/home/analytics/", {"by": "trip"}, 6, 2),
+        "top": ("/api/home/analytics/", {**MONTH, "by": "top_expenses", "trips": "spread"}, 7, 2),
+        "group compare": (
+            f"/api/groups/{w.home.id}/analytics/",
+            {**MONTH, "compare": "prev"},
+            8,
+            0,
+        ),
+        "group year": (f"/api/groups/{w.home.id}/analytics/", {"by": "year"}, 7, 0),
+    }
+
+    def measure() -> dict[str, int]:
+        return {k: _count(client, path, params) for k, (path, params, _, _) in calls.items()}
+
     t_ann = w.member(w.tokyo, w.a)
-    for i in range(10):
-        day = D(2026, 11, 11 + i)
-        ExchangeRate.objects.update_or_create(
-            date=day, currency="JPY", defaults={"rate_to_eur": 150 + i}
-        )
-        for _ in range(3):
-            w.spend(w.tokyo, t_ann, 1000, w.groceries, day, preset="personal")
-    after = [_count(client, path, params) for path, params in calls]
-    assert after == before
-    assert max(before) <= 30
+    for _ in range(2):
+        set_link_active(w.a, w.tokyo, False)
+        one = measure()
+        set_link_active(w.a, w.tokyo, True)
+        two = measure()
+        assert one == {k: base for k, (_, _, base, _) in calls.items()}
+        assert {k: two[k] - one[k] for k in calls} == {k: step for k, (*_, step) in calls.items()}
+        for i in range(10):
+            day = D(2026, 11, 11 + i)
+            ExchangeRate.objects.update_or_create(
+                date=day, currency="JPY", defaults={"rate_to_eur": 150 + i}
+            )
+            for _ in range(3):
+                w.spend(w.tokyo, t_ann, 1000, w.groceries, day, preset="personal")
