@@ -33,6 +33,10 @@ def me_body(request, guest_refused: list[dict] | None = None) -> dict:
         "guest_memberships": guests,
         "guest_refused": guest_refused or [],
         "google_enabled": bool(settings.GOOGLE_CLIENT_ID),
+        "version": {
+            "commit": settings.SHARELO_COMMIT or None,
+            "deployed_at": settings.SHARELO_DEPLOYED_AT or None,
+        },
     }
 
 

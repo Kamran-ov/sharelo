@@ -136,3 +136,10 @@ switch back. The `cron` service runs `python manage.py run_daily` at 06:00 UTC (
 
 Without Docker: `make build-frontend` builds the SPA into `backend/frontend_dist` and collects static files;
 Django then serves it at the site root.
+
+## Put it on a server
+
+One Ubuntu server behind a Cloudflare Tunnel (no open ports except SSH), nightly backups copied
+off the server, automatic deploys when `main` changes: follow [`docs/deploy.md`](docs/deploy.md)
+step by step. Scripts live in `deploy/` (`bootstrap.sh`, `update.sh`, `autodeploy.sh`,
+`backup.sh`, `restore.sh`); the decisions are in `docs/adr/003-server-deploy.md`.

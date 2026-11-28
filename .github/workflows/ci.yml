@@ -66,3 +66,20 @@ jobs:
         with:
           name: e2e-screenshots
           path: docs/screenshots/
+  images:
+    # Both server architectures (Oracle Arm, x86 VPS); arm64 builds under QEMU, nothing is pushed.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      # Target cron builds web (frontend) -> app (backend) -> cron, i.e. every image we run.
+      - run: >-
+          docker buildx build --platform linux/amd64,linux/arm64 --target cron
+          --cache-from type=gha --cache-to type=gha,mode=max .
+      - run: docker compose -f compose.prod.yml -f deploy/compose.server.yml config -q
+        env:
+          SECRET_KEY: ci-only-not-a-secret
+          SHARELO_HOST: sharelo.example.test
+          TUNNEL_TOKEN: ci-only-not-a-token

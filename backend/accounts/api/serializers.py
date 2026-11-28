@@ -29,9 +29,15 @@ class GuestRefusedSerializer(serializers.Serializer):
     code = serializers.CharField()
 
 
+class VersionSerializer(serializers.Serializer):
+    commit = serializers.CharField(allow_null=True)
+    deployed_at = serializers.CharField(allow_null=True)
+
+
 class MeSerializer(serializers.Serializer):
     authenticated = serializers.BooleanField()
     profile = MeProfileSerializer(allow_null=True)
     guest_memberships = serializers.ListField(child=serializers.IntegerField())
     guest_refused = GuestRefusedSerializer(many=True)
     google_enabled = serializers.BooleanField()
+    version = VersionSerializer()

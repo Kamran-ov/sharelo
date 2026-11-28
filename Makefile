@@ -30,6 +30,7 @@ test-frontend:
 lint:
 	$(BACKEND) $(PYTHON) -m ruff check .
 	$(BACKEND) $(PYTHON) -m ruff format --check .
+	$(BACKEND) shellcheck -x ../deploy/*.sh
 	$(FRONTEND) npm run lint
 
 schema:

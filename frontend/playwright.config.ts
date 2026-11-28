@@ -9,6 +9,9 @@ export const BACKEND_ENV = {
   E2E: "1",
   SECRET_KEY: process.env.SECRET_KEY ?? "test-only-not-a-secret",
   DATABASE_URL: process.env.DATABASE_URL ?? "postgres://sharelo:sharelo@localhost:5432/sharelo_e2e",
+  // What deploy/update.sh writes into .release.env on the server; Settings shows it (version.spec.ts).
+  SHARELO_COMMIT: "e2e1234",
+  SHARELO_DEPLOYED_AT: "2026-11-28T03:30:00Z",
 };
 
 export default defineConfig({

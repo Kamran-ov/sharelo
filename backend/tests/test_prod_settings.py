@@ -70,14 +70,17 @@ def test_no_silenced_checks():
     assert result.stdout.strip() == "[]"
 
 
-def test_crontab_runs_run_daily_once_at_0600():
+def test_crontab_runs_run_daily_at_0600_and_backup_at_0330():
     lines = [
         line
         for line in (ROOT / "deploy" / "crontab").read_text().splitlines()
         if line.strip() and not line.lstrip().startswith("#")
     ]
-    assert len(lines) == 1
-    assert re.fullmatch(r"0 6 \* \* \* .*manage\.py run_daily", lines[0])
+    daily = [line for line in lines if "run_daily" in line]
+    backups = [line for line in lines if "backup.sh" in line]
+    assert len(daily) == 1 and re.fullmatch(r"0 6 \* \* \* .*manage\.py run_daily", daily[0])
+    assert backups == ["30 3 * * * /app/deploy/backup.sh"]
+    assert len(lines) == 2
 
 
 def test_compose_prod_declares_expected_services():
@@ -119,3 +122,22 @@ def test_compose_backend_mounts_repo_root_and_frontend_only_frontend():
 def test_frontend_test_script_never_watches():
     scripts = json.loads((ROOT / "frontend" / "package.json").read_text())["scripts"]
     assert scripts["test"] == "vitest run"
+
+
+REQUEST = (
+    "import django;django.setup();"
+    "from django.test import Client;"
+    "r = Client().get('/api/me', HTTP_HOST='example.test'{extra});"
+    "print(r.status_code, r.get('Location'))"
+)
+
+
+def test_forwarded_https_request_is_not_redirected():
+    # What cloudflared sends; Django's test client stands in for gunicorn here.
+    result = run_python(REQUEST.format(extra=", HTTP_X_FORWARDED_PROTO='https'"), PROD_ENV)
+    assert result.stdout.strip() == "200 None", result.stderr
+
+
+def test_plain_http_request_is_redirected_under_https():
+    result = run_python(REQUEST.format(extra=""), PROD_ENV)
+    assert result.stdout.strip() == "301 https://example.test/api/me", result.stderr

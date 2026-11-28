@@ -101,6 +101,7 @@ def test_me_anonymous_shape():
         "guest_memberships": [],
         "guest_refused": [],
         "google_enabled": False,
+        "version": {"commit": None, "deployed_at": None},
     }
 
 
@@ -114,6 +115,7 @@ def test_me_authenticated_shape():
         "guest_memberships",
         "guest_refused",
         "google_enabled",
+        "version",
     }
     assert set(me["profile"]) == {"id", "display_name", "email", "main_group_id"}
 
@@ -282,3 +284,17 @@ def test_register_race_on_username_is_email_taken(monkeypatch):
         auth.register("ann@example.com", PASSWORD, "Ann")
     assert e.value.code == "email_taken"
     assert User.objects.count() == 1
+
+
+def test_me_reports_deployed_version(settings):
+    settings.SHARELO_COMMIT = "abc1234"
+    settings.SHARELO_DEPLOYED_AT = "2026-11-28T03:30:00Z"
+    version = APIClient().get("/api/me").json()["version"]
+    assert version == {"commit": "abc1234", "deployed_at": "2026-11-28T03:30:00Z"}
+
+
+def test_me_version_is_null_when_not_deployed(settings):
+    settings.SHARELO_COMMIT = ""
+    settings.SHARELO_DEPLOYED_AT = ""
+    version = APIClient().get("/api/me").json()["version"]
+    assert version == {"commit": None, "deployed_at": None}

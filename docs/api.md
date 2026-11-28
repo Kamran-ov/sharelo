@@ -4,7 +4,7 @@ All routes are under `/api/`, session-cookie authenticated. Errors are always `{
 
 | Route | Body | Result |
 |---|---|---|
-| `GET /api/me` | — | `{authenticated, profile: {id, display_name, email, main_group_id} \| null, guest_memberships: [member_id], guest_refused: [{member_id, group_id, code}], google_enabled}`; sets the `csrftoken` cookie; `guest_refused` is `[]` except on a sign-in response |
+| `GET /api/me` | — | `{authenticated, profile: {id, display_name, email, main_group_id} \| null, guest_memberships: [member_id], guest_refused: [{member_id, group_id, code}], google_enabled, version: {commit, deployed_at}}`; sets the `csrftoken` cookie; `version` comes from `.release.env` written by `deploy/update.sh` (`null`s on a laptop: "development build"); the auto-deploy health check calls this URL; `guest_refused` is `[]` except on a sign-in response |
 | `POST /api/auth/register` | `{email, password, display_name}` | logs in, returns the `/api/me` body; the session's guest members are attached to the profile (same member id and history; see Guests) |
 | `POST /api/auth/login` | `{email, password}` | same |
 | `POST /api/auth/google` | `{id_token}` | same; 503 `google_disabled` when `GOOGLE_CLIENT_ID` is unset |

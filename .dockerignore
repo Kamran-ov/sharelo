@@ -6,3 +6,4 @@ frontend/dist
 backend/frontend_dist
 backend/staticfiles
 .env
+.release.env
