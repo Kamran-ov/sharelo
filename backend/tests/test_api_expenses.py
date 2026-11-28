@@ -199,7 +199,9 @@ def test_expense_list_filters_from_to_category_member(world, api_a):
     assert descriptions(f"?category={food.id}") == ["E2026-03-01"]  # parent matches its children
     assert descriptions(f"?category={dining.id}") == ["E2026-03-01"]
     assert descriptions(f"?member={bea.id}") == [both.description]
-    assert descriptions("?from=2026-06-01&to=2026-01-01") == []
+    # 032: an inverted range is refused instead of answering an empty list (plan 032 §4)
+    inverted = api_a.get(url(world) + "?from=2026-06-01&to=2026-01-01")
+    assert inverted.status_code == 400 and inverted.json()["code"] == "invalid_range"
     assert api_a.get(url(world) + "?from=garbage").status_code == 400
 
 

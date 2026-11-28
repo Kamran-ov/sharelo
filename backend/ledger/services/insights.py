@@ -213,17 +213,18 @@ class MerchantLine:
     count: int
 
 
-def merchant_expense_ids(expenses: QuerySet[Expense], key: str) -> list[int]:
+def merchant_expense_ids(expenses: QuerySet[Expense], key: str) -> QuerySet:
     """Ids of the expenses Top shops (Home) counts as visits of `key`: shop sources, a share
-    > 0 for a member with a profile, same `merchant_key`. One query; the key is computed in
-    Python (032 replaces this with an indexed search)."""
+    > 0 for a member with a profile, same `merchant_key` (the stored, indexed column since
+    032). The one place this predicate lives; returned as a subquery, not a list."""
     shared = ExpenseSplit.objects.filter(member__profile__isnull=False, owed_cents__gt=0)
-    rows = expenses.filter(source__in=SHOP_SOURCES, id__in=shared.values("expense_id"))
-    return [
-        pk
-        for pk, description in rows.values_list("id", "description")
-        if merchants.merchant_key(description) == key
-    ]
+    return (
+        expenses.filter(
+            source__in=SHOP_SOURCES, merchant_key=key, id__in=shared.values("expense_id")
+        )
+        .order_by()
+        .values("id")
+    )
 
 
 def top_merchants(

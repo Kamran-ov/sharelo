@@ -222,6 +222,38 @@ def seed_subscriptions(home: Group) -> None:
     )
 
 
+# (date, description, (parent, child), cents, source). Paid by Alice, 50/50 with Bea.
+SEARCH_HOME = [
+    ("2024-12-31", "ESSELUNGA SPA 4417", ("Food and drink", "Groceries"), 2500, "revolut"),
+    ("2025-01-01", "esselunga milano", ("Food and drink", "Groceries"), 1800, "wise"),
+    ("2025-03-04", "ESSELUNGA SPA 4417", ("Food and drink", "Groceries"), 6000, "revolut"),
+    ("2025-11-20", "Esselunga 0921", ("Food and drink", "Groceries"), 4000, "manual"),
+    ("2025-02-02", "Café Rossi", ("Food and drink", "Dining out"), 350, "manual"),
+    ("2025-05-05", "Farmacia Centrale", ("Life", "Medical expenses"), 1200, "manual"),
+]
+
+
+def seed_search(home: Group) -> None:
+    """Ticket 032: Esselunga in every bank spelling around the 2024/2025 boundary (2025 =
+    3 rows, 11800) and an accented café."""
+    alice = Member.objects.get(group=home, display_name="Alice")
+    bea = Member.objects.get(group=home, display_name="Bea")
+    for i, (day, description, (parent, child), cents, source) in enumerate(SEARCH_HOME):
+        expenses.create_expense_from_preset(
+            home,
+            preset="equal",
+            payer_id=alice.id,
+            member_ids=[alice.id, bea.id],
+            description=description,
+            amount_cents=cents,
+            currency="EUR",
+            date=datetime.date.fromisoformat(day),
+            category=_cat(parent, child),
+            source=source,
+            external_id=None if source == "manual" else f"e2e-search-{i}",
+        )
+
+
 class Command(BaseCommand):
     help = "Wipe user data and seed the fixed browser-test fixture. Only on a *_e2e database."
 
@@ -242,6 +274,12 @@ class Command(BaseCommand):
             help="also seed recurring rules with a flatmate and shop expenses today (031)",
         )
 
+        parser.add_argument(
+            "--with-search",
+            action="store_true",
+            help="also seed Esselunga spellings around 2024/2025 and a café (032)",
+        )
+
     def handle(self, *args, **options):
         if os.environ.get("E2E") != "1" or not settings.E2E:
             raise CommandError("e2e_reset only runs with E2E=1")
@@ -258,4 +296,6 @@ class Command(BaseCommand):
                 seed_insights(Group.objects.get(name="Home"))
             if options["with_subscriptions"]:
                 seed_subscriptions(Group.objects.get(name="Home"))
+            if options["with_search"]:
+                seed_search(Group.objects.get(name="Home"))
         self.stdout.write("e2e fixture ready")

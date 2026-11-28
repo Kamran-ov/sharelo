@@ -1,9 +1,11 @@
 import secrets
 
+from django.contrib.postgres.indexes import GinIndex, OpClass
 from django.db import models
 from django.db.models import F, Q
 
 from .errors import LedgerError
+from .search import SearchText
 
 
 def new_share_token() -> str:
@@ -219,6 +221,9 @@ class Expense(models.Model):
         RecurringRule, null=True, blank=True, on_delete=models.PROTECT, related_name="expenses"
     )
     notes = models.TextField(blank=True)
+    # `merchants.merchant_key(description)`, written only by create_expense/update_expense (032).
+    # Derived text for the indexed `merchant=` filter and search; not money, not a balance.
+    merchant_key = models.CharField(max_length=300, blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     deleted_at = models.DateTimeField(null=True, blank=True)
@@ -228,6 +233,11 @@ class Expense(models.Model):
 
     class Meta:
         base_manager_name = "all_objects"
+        indexes = [
+            # Needs the SQL functions of migration 0012; see ledger/search.py.
+            GinIndex(OpClass(SearchText(), name="gin_trgm_ops"), name="expense_search_trgm"),
+            models.Index(fields=["group", "merchant_key"], name="expense_group_merchant"),
+        ]
         constraints = [
             models.CheckConstraint(condition=Q(amount_cents__gt=0), name="expense_amount_positive"),
             # Not filtered by deleted_at: a soft-deleted row still blocks re-import of its id.
