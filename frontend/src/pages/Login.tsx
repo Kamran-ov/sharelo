@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Navigate, useNavigate } from "react-router-dom";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
 
 import { hasAccess, meKey, useMe } from "../auth";
 import AuthForm from "../components/AuthForm";
@@ -11,12 +11,18 @@ export default function Login() {
   const me = meQuery.data;
   const qc = useQueryClient();
   const navigate = useNavigate();
+  const notice = (useLocation().state as { notice?: string } | null)?.notice;
   if (me && hasAccess(me)) return <Navigate to="/groups" replace />;
   return (
     <main className="space-y-8 px-5 pb-8 pt-10">
       <div className="flex justify-center">
         <Logo size={48} wordmark />
       </div>
+      {notice && (
+        <p role="status" className="text-center text-md" data-testid="login-notice">
+          {notice}
+        </p>
+      )}
       {meQuery.isError && <LoadFailure label="the sign-in options" error={meQuery.error} retrying={meQuery.isFetching} onRetry={() => void meQuery.refetch()} />}
       <Card className="p-5">
         <AuthForm

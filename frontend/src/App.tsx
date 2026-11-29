@@ -2,8 +2,10 @@ import { Navigate, Route, Routes } from "react-router-dom";
 
 import { RequireAccess } from "./auth";
 import InstallHint from "./components/InstallHint";
+import Account from "./pages/Account";
 import BankImport from "./pages/BankImport";
 import Balances from "./pages/Balances";
+import ConfirmEmail from "./pages/ConfirmEmail";
 import Expenses from "./pages/Expenses";
 import ForgotPassword from "./pages/ForgotPassword";
 import GroupShell from "./pages/GroupShell";
@@ -29,8 +31,10 @@ export default function App() {
         <Route path="/forgot" element={<ForgotPassword />} />
         <Route path="/reset/:uid/:token" element={<ResetPassword />} />
         <Route path="/verify/:token" element={<VerifyEmail />} />
+        <Route path="/confirm-email/:token" element={<ConfirmEmail />} />
         <Route element={<RequireAccess />}>
           <Route path="/groups" element={<Groups />} />
+          <Route path="/account" element={<Account />} />
           <Route path="/g/:id" element={<GroupShell />}>
             <Route index element={<Navigate to="expenses" replace />} />
             <Route path="expenses" element={<Expenses />} />

@@ -116,6 +116,12 @@ export default function Groups() {
           <Logo size={32} />
           <h1 className="font-heading text-xl font-semibold">Groups</h1>
         </span>
+        <span className="flex shrink-0 items-center">
+        {me?.profile && (
+          <Link to="/account" className="flex min-h-11 items-center px-2 text-sm text-muted underline" data-testid="account-link">
+            Account
+          </Link>
+        )}
         <button
           className="min-h-11 shrink-0 px-2 text-sm text-muted underline disabled:opacity-50"
           disabled={logout.isPending}
@@ -123,6 +129,7 @@ export default function Groups() {
         >
           {logout.isPending ? "Signing out…" : "Sign out"}
         </button>
+        </span>
       </header>
       {logout.isError && <ErrorText className="text-right">Could not sign out: {logout.error instanceof Error ? logout.error.message : "try again"}.</ErrorText>}
       {groups.isPending && <p className="text-muted">Loading…</p>}
