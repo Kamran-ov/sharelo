@@ -7,6 +7,7 @@ runs twice, or two runs that overlap, send at most once per (profile, key).
 """
 
 import datetime
+import logging
 from collections import Counter
 from dataclasses import dataclass
 
@@ -18,15 +19,20 @@ from accounts.push import webpush
 from ledger.models import Budget, Category, Expense, Group, Member, Settlement
 from ledger.services import budgets, home, insights
 
+logger = logging.getLogger(__name__)
+
 PREFS = ("expenses", "payments", "weekly", "budgets")
 
 
 def format_cents(cents: int) -> str:
-    """4210 → "42.10". Integer arithmetic only: money is never divided into a float."""
+    """1234567 → "12,345.67", the app's display format (`frontend/src/lib/money.ts:formatMoney`).
+
+    Integer arithmetic only: money is never divided into a float.
+    """
     if cents < 0:
         raise ValueError(f"format_cents needs a non-negative amount, got {cents}")
     units, rest = divmod(cents, 100)
-    return f"{units}.{rest:02d}"
+    return f"{units:,}.{rest:02d}"
 
 
 @dataclass(frozen=True)
@@ -50,12 +56,16 @@ def _subscribed(profile_ids, pref: str) -> list[int]:
     )
 
 
-def _push_to(profile_ids, message: Message) -> int:
+def _push_to(profile_ids, message: Message, delivered: set[int] | None = None) -> int:
+    """Push to every device; returns pushes sent. `delivered` collects, as each send returns,
+    the profiles with at least one device that took it."""
     sent = 0
     # One device after another: worst case N × PUSH_TIMEOUT_SECONDS, fine for a household.
     for sub in PushSubscription.objects.filter(profile_id__in=profile_ids).order_by("id"):
         if webpush.send(sub, message.payload()) is webpush.Outcome.SENT:
             sent += 1
+            if delivered is not None:
+                delivered.add(sub.profile_id)
     return sent
 
 
@@ -135,10 +145,36 @@ def claim(pairs: list[tuple[int, str]]) -> set[tuple[int, str]]:
         return {(p, k) for p, k in cursor.fetchall()}
 
 
+def release(pairs: set[tuple[int, str]]) -> None:
+    """Delete these claims: what they recorded as sent never reached a device."""
+    if not pairs:
+        return
+    profiles, keys = zip(*sorted(pairs), strict=True)
+    table = NotificationSent._meta.db_table
+    with connection.cursor() as cursor:
+        cursor.execute(
+            f"DELETE FROM {table} WHERE (profile_id, key) IN "  # noqa: S608 (table is ours)
+            "(SELECT * FROM unnest(%s::bigint[], %s::text[]))",
+            [list(profiles), list(keys)],
+        )
+
+
 def _send_claimed(profile_ids: list[int], key: str, message: Message, extra: str = "") -> int:
-    """Claim `key` (and `extra`, if given) for each profile; send only to those that won `key`."""
+    """Claim `key` (and `extra`, if given) for each profile; send only to those that won `key`.
+
+    The message is built before this is called, so nothing that can raise sits between the claim
+    and the push. A winner none of whose devices took the push gets its claims back (only the
+    ones THIS call inserted), so the next run retries instead of recording a lie (044 class 11).
+    No transaction wraps the push: a rollback can never remove a claim whose push went out.
+    """
     pairs = [(p, key) for p in profile_ids] + ([(p, extra) for p in profile_ids] if extra else [])
-    return _push_to([p for p, k in claim(pairs) if k == key], message)
+    won = claim(pairs)
+    winners = sorted({p for p, k in won if k == key})
+    delivered: set[int] = set()
+    try:
+        return _push_to(winners, message, delivered)
+    finally:
+        release({(p, k) for p, k in won if p not in delivered})
 
 
 def week_before(today: datetime.date) -> tuple[datetime.date, datetime.date]:
@@ -179,9 +215,27 @@ def weekly_message(main: Group, today: datetime.date) -> Message:
     )
 
 
-def send_weekly_summaries(today: datetime.date) -> int:
-    if today.weekday() != 0:
+# Monday sends; Tuesday is the one retry for whoever Monday's run did not reach (its claim was
+# released, or there was no run). `week_before(Tuesday)` is Monday's week: same key, same body.
+WEEKLY_DAYS = (0, 1)
+
+
+class Failures:
+    """Groups a scheduled pass could not handle: (pass, group id, code). The pass goes on."""
+
+    def __init__(self) -> None:
+        self.items: list[tuple[str, int, str]] = []
+
+    def add(self, job: str, group: Group, exc: Exception) -> None:
+        code = getattr(exc, "code", type(exc).__name__)
+        logger.exception("%s failed for group %s (%s)", job, group.id, code)
+        self.items.append((job, group.id, code))
+
+
+def send_weekly_summaries(today: datetime.date, failures: Failures | None = None) -> int:
+    if today.weekday() not in WEEKLY_DAYS:
         return 0
+    failures = failures if failures is not None else Failures()
     _, sunday = week_before(today)
     key = weekly_key(sunday)
     by_main: dict[int, list[int]] = {}
@@ -190,10 +244,15 @@ def send_weekly_summaries(today: datetime.date) -> int:
         by_main.setdefault(main_id, []).append(profile_id)
     sent = 0
     for main in Group.objects.filter(id__in=by_main).order_by("id"):
-        # No device = no claim, so subscribing later in the week still gets this week's summary.
-        wanted = _subscribed(by_main[main.id], "weekly")
-        if wanted:
-            sent += _send_claimed(wanted, key, weekly_message(main, today))
+        try:
+            # No device = no claim, so subscribing on Tuesday still gets last week's summary.
+            wanted = _subscribed(by_main[main.id], "weekly")
+            if not wanted:
+                continue
+            message = weekly_message(main, today)
+            sent += _send_claimed(wanted, key, message)
+        except Exception as exc:  # one group's failure must not cost every later group its push
+            failures.add("weekly", main, exc)
     return sent
 
 
@@ -212,26 +271,37 @@ def budget_message(main: Group, status: budgets.BudgetStatus) -> Message:
     )
 
 
-def send_budget_alerts(today: datetime.date) -> int:
+def send_budget_alerts(today: datetime.date, failures: Failures | None = None) -> int:
+    failures = failures if failures is not None else Failures()
     month = budgets.month_start(today)
     sent = 0
     main_ids = Budget.objects.values_list("group_id", flat=True).distinct()
     for main in Group.objects.filter(id__in=main_ids).order_by("id"):
-        profile_ids = list(Profile.objects.filter(main_group=main).values_list("id", flat=True))
-        # No device = no claim: a person who subscribes mid-month still gets that month's alert.
-        wanted = _subscribed(profile_ids, "budgets")
-        if not wanted:
-            continue
-        for status in budgets.budget_status(main, month, today):
-            if status.state == "ok":
-                continue
-            base = f"budget:{status.budget_id}:{month:%Y-%m}"
-            warning = f"{base}:warning"
-            message = budget_message(main, status)
-            if status.state == "over":
-                # Claims warning too: straight past 100 % is one alert, and a dip back to
-                # warning later in the month sends nothing.
-                sent += _send_claimed(wanted, f"{base}:over", message, extra=warning)
-            else:
-                sent += _send_claimed(wanted, warning, message)
+        try:
+            sent += _budget_alerts_for(main, month, today)
+        except Exception as exc:  # one group's failure must not cost every later group its alert
+            failures.add("budgets", main, exc)
     return sent
+
+
+def _budget_alerts_for(main: Group, month: datetime.date, today: datetime.date) -> int:
+    profile_ids = list(Profile.objects.filter(main_group=main).values_list("id", flat=True))
+    # No device = no claim: a person who subscribes mid-month still gets that month's alert.
+    wanted = _subscribed(profile_ids, "budgets")
+    if not wanted:
+        return 0
+    # Compute every message first: nothing that can raise may run after a claim.
+    sends: list[tuple[str, str, Message]] = []
+    for status in budgets.budget_status(main, month, today):
+        if status.state == "ok":
+            continue
+        base = f"budget:{status.budget_id}:{month:%Y-%m}"
+        warning = f"{base}:warning"
+        message = budget_message(main, status)
+        if status.state == "over":
+            # Claims warning too: straight past 100 % is one alert, and a dip back to
+            # warning later in the month sends nothing.
+            sends.append((f"{base}:over", warning, message))
+        else:
+            sends.append((warning, "", message))
+    return sum(_send_claimed(wanted, key, message, extra=extra) for key, extra, message in sends)

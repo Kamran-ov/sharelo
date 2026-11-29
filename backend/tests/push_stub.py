@@ -10,6 +10,8 @@ class PushStub:
         self.calls: list[dict] = []
         self.status = 201
         self.raises: Exception | None = None
+        # Endpoints that answer 500 (044: some devices fail, others take it).
+        self.failing: set[str] = set()
 
     def __call__(self, subscription_info: dict, data: str, timeout: float) -> int:
         self.calls.append(
@@ -21,6 +23,8 @@ class PushStub:
         )
         if self.raises is not None:
             raise self.raises
+        if subscription_info["endpoint"] in self.failing:
+            return 500
         return self.status
 
     def payloads(self, endpoint: str | None = None) -> list[dict]:

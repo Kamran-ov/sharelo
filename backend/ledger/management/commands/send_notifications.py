@@ -3,12 +3,12 @@ import datetime
 from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
-from ledger.services.notifications import send_budget_alerts, send_weekly_summaries
+from ledger.services.notifications import Failures, send_budget_alerts, send_weekly_summaries
 from ledger.services.recurring import record_job_run
 
 
 class Command(BaseCommand):
-    help = "08:00 Rome (deploy/crontab): budget alerts every day, the weekly summary on Mondays."
+    help = "08:00 Rome (deploy/crontab): budget alerts daily; weekly summary Monday, retry Tuesday."
 
     def add_arguments(self, parser):
         parser.add_argument("--today", help="YYYY-MM-DD; default is today's local (Rome) date")
@@ -21,9 +21,14 @@ class Command(BaseCommand):
                 raise CommandError(f"invalid --today {options['today']!r}") from exc
         else:
             today = timezone.localdate()
-        budget_pushes = send_budget_alerts(today)
-        weekly_pushes = send_weekly_summaries(today)
+        failures = Failures()
+        budget_pushes = send_budget_alerts(today, failures)
+        weekly_pushes = send_weekly_summaries(today, failures)
         record_job_run("send_notifications", timezone.now())
         self.stdout.write(
             f"budget pushes sent: {budget_pushes}\nweekly pushes sent: {weekly_pushes}"
         )
+        if failures.items:
+            # Same shape as run_daily: everything that could run ran, then the job says it failed.
+            names = ", ".join(f"{job} group {g} ({code})" for job, g, code in failures.items)
+            raise CommandError(f"failed: {names}")
