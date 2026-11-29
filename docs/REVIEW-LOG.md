@@ -648,3 +648,12 @@ One entry per review verdict, newest last. The Reviewer reads this first on ever
 
 - Ticket 039: result review round 3, head 586ccad. Verdict: ACCEPT — merge. The shop-rule merge is now in `shop_rules.patch_rule`. The view only adapts types (grep shows no stored-field fallback), and proof 7 is red when the service's `params` merge line is changed. CI on the final head is still owed at preflight.
 - Worth remembering: once a red proof shows where logic really lives, the fix is to move the logic and plant the proof again in its new home. A rewritten summary is not enough.
+
+- Ticket 040: plan review round 1, head 87f21f6. Verdict: REVISE. Two items: (1) Link writes the category's Shared split into merchant memory, and memory (`basis = history`) makes the shop bulk-eligible, so later rows get bulk-added with a split nobody chose; (2) state and test that each `resolve_many` row commits on its own (no outer atomic). Q1–Q5 accepted.
+- Worth remembering: anything that writes into a "confident suggestion" source (rules, memory) also widens bulk accept. Check that every write path into that source records a user's real choice, not a default filled in for convenience.
+
+- Ticket 040: plan review round 2, head c9659fd. Verdict: ACCEPT PLAN. Link learns only description + category and never creates a bulk-eligible memory. Each `resolve_many` row commits in its own outermost `atomic()`, guarded by `test_bulk_rows_commit_one_by_one`.
+- Worth remembering: when a guard is checked in two places, the red proof only counts if the removed check is the one that actually refuses. A pre-filter that also refuses makes "remove the inner check" stay green.
+
+- Ticket 040: result review round 1, head ca84fba. Verdict: ACCEPT — merge. Plan-named tests, KEY red (in-lock `possibly_recorded` re-check removed), full suite and e2e with screenshots are all in evidence. CI on this head is still owed at preflight.
+- Worth remembering: a KEY red only counts when the REPORT also shows the removed check is the *only* one on the path (here: no pre-loop `bulk_eligible` filter in `resolve_many`). If not, a second check can hide the removal and the red cannot happen.

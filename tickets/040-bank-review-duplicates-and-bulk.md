@@ -1,7 +1,7 @@
 ---
 id: 040
 title: Bank review — "already added by hand?" with Link, filter chips, bulk accept
-status: in-review
+status: done
 risk: risky
 depends_on: [036]
 pr: 54
