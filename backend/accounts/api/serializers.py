@@ -69,6 +69,7 @@ class MeSerializer(serializers.Serializer):
     can_register = serializers.BooleanField()
     email_enabled = serializers.BooleanField()
     push_public_key = serializers.CharField(allow_null=True)
+    time_zone = serializers.CharField(help_text="IANA zone timestamps' dates are shown in (044)")
     version = VersionSerializer()
 
 

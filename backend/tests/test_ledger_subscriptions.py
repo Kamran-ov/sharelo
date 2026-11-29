@@ -22,7 +22,7 @@ from ledger.services.insights import Scope
 from ledger.services.recurring import create_rule, delete_rule, pause_rule, resume_rule
 from tests.insights_world import D, cat, make_profile
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.calendar_matrix]  # 044 class 20
 
 TODAY = D(2026, 11, 28)
 

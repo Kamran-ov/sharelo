@@ -8,7 +8,7 @@ from ledger.models import Member
 from ledger.services import expenses, groups
 from tests.test_account_delete import DAY, DeleteWorld
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.calendar_matrix]  # 044 class 20
 
 
 @pytest.fixture

@@ -16,7 +16,7 @@ from ledger.services.groups import create_group, join_group_by_token
 from tests.insights_world import InsightsWorld, cat, make_profile
 from tests.push_stub import device
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.calendar_matrix]  # 044 class 20
 D = datetime.date
 NOV_5 = D(2026, 11, 5)
 

@@ -8,6 +8,7 @@ pytest-cov==7.1.0
 pytest-testmon==2.4.1
 ruff==0.17.6
 shellcheck-py==0.10.0.1
+time-machine==3.6.0
 
 # transitive (pip freeze in a clean Python 3.12 venv)
 coverage==7.17.5

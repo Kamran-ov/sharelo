@@ -15,7 +15,7 @@ from ledger.models import Group, ImportBatch, Member
 
 FIXTURES = Path(__file__).parent / "fixtures" / "banks"
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.calendar_matrix]  # 044 class 20
 
 
 def upload(name: str, extra: bytes = b"") -> SimpleUploadedFile:

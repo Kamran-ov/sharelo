@@ -449,7 +449,20 @@ def test_autodeploy_backs_up_then_updates_on_new_commit(server):
     assert server.head() == new
     assert f"SHARELO_COMMIT={new[:7]}" in (server.dir / ".release.env").read_text()
     assert f"deployed {old[:7]}→{new[:7]}" in server.log()
-    assert any("curl" in c and "https://sharelo.example.test/api/me" in c for c in trace)
+    # 044: the gate queries the database; /api/me without a cookie did not.
+    assert any("curl" in c and "https://sharelo.example.test/api/health?db=1" in c for c in trace)
+
+
+def test_autodeploy_rolls_back_when_the_database_health_check_fails(server):
+    """A release that boots but cannot query Postgres answers 503 on ?db=1; curl -f exits 22."""
+    old = server.head()
+    new = server.push("release without its database")
+
+    result = server.autodeploy(FAIL_CURL=r"/api/health\?db=1$")
+
+    assert result.returncode == 1
+    assert server.head() == old
+    assert f"rolled back {new[:7]}→{old[:7]}: health check failed" in server.log()
 
 
 def test_autodeploy_rolls_back_and_logs_reason_when_health_check_fails(server):
@@ -999,7 +1012,7 @@ def test_autodeploy_pings_fail_on_rollback(server):
     server.write_env(AUTODEPLOY="1", HC_DEPLOY_URL=HC)
     server.push("broken release")
 
-    assert server.autodeploy(FAIL_CURL="api/me").returncode == 1
+    assert server.autodeploy(FAIL_CURL="api/health").returncode == 1
 
     sent = pings(server)
     assert sent[-1].endswith(f"{HC}/fail")

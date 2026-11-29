@@ -52,6 +52,9 @@ def me_body(request, guest_refused: list[dict] | None = None) -> dict:
         "can_register": can_register(request),
         "email_enabled": settings.EMAIL_ENABLED,
         "push_public_key": settings.VAPID_PUBLIC_KEY if settings.PUSH_ENABLED else None,
+        # The zone every timestamp's date is shown in (044 class 18): the server's, never the
+        # phone's — the zone "today", expense dates and rates are decided in.
+        "time_zone": settings.TIME_ZONE,
         "version": {
             "commit": settings.SHARELO_COMMIT or None,
             "deployed_at": settings.SHARELO_DEPLOYED_AT or None,

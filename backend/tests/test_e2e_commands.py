@@ -12,7 +12,7 @@ from ledger.models import Category, ExchangeRate, Expense, Group, GroupLink, Mem
 from ledger.services.recurring import job_status
 from sharelo.e2e import check_e2e_settings
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.calendar_matrix]  # 044 class 20
 
 User = get_user_model()
 

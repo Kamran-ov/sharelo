@@ -27,6 +27,8 @@ from ledger.services.recurring import (
 
 D = datetime.date
 
+pytestmark = pytest.mark.calendar_matrix  # 044 class 20
+
 
 def make_rule(group, payer, category, **kw):
     fields = {

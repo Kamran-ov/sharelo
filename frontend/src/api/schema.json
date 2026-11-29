@@ -5881,6 +5881,10 @@
                         "type": "string",
                         "nullable": true
                     },
+                    "time_zone": {
+                        "type": "string",
+                        "description": "IANA zone timestamps' dates are shown in (044)"
+                    },
                     "version": {
                         "$ref": "#/components/schemas/Version"
                     }
@@ -5895,6 +5899,7 @@
                     "profile",
                     "push_public_key",
                     "registration_open",
+                    "time_zone",
                     "version"
                 ]
             },
