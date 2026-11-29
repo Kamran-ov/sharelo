@@ -97,16 +97,20 @@ def test_concurrent_claim_same_member_one_200_rest_409(world):
 
 
 def test_concurrent_stage_same_file_rows_created_once(world):
-    """Not 409 by design (plan Q2, ADR 008): a racing upload must look like a re-upload."""
+    """Not 409 by design (plan Q2, ADR 008): a racing upload must look like a re-upload.
+
+    Each racer sends the same rows in a file that differs by trailing blank lines: byte-identical
+    files are refused up front since 041 (UX only), and this race is about the rows.
+    """
     data = (FIXTURES / "revolut_2026_09.csv").read_bytes()
     clients = [world.login(world.a) for _ in range(N)]
     url = f"/api/groups/{world.rome.id}/bank-imports/"
 
-    def upload(client):
-        res = client.post(url, {"file": SimpleUploadedFile("r.csv", data, content_type="text/csv")})
-        return res.status_code
+    def upload(client, i):
+        file = SimpleUploadedFile("r.csv", data + b"\n" * i, content_type="text/csv")
+        return client.post(url, {"file": file}).status_code
 
-    outcomes = race([lambda c=c: upload(c) for c in clients])
+    outcomes = race([lambda c=c, i=i: upload(c, i) for i, c in enumerate(clients)])
 
     assert outcomes == [201] * N
     batches = ImportBatch.objects.filter(group=world.rome, source="revolut")

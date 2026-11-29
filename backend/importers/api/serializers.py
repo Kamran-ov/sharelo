@@ -1,8 +1,9 @@
+from django.utils import timezone
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from importers.models import PendingBankRow, ShopRule
-from ledger.api.serializers import StrictInt
+from ledger.api.serializers import BoundedDate, StrictInt
 from ledger.models import ImportBatch, MerchantMemory
 from sharelo.params import INT_MAX
 
@@ -45,10 +46,16 @@ class BankImportSerializer(serializers.Serializer):
 
 class BankUploadResultSerializer(BankImportSerializer):
     ignored = serializers.IntegerField(help_text="rows that are not money out (top-ups, declined)")
+    before_start = serializers.IntegerField(
+        help_text="money-out rows dated before from_date: counted, not staged"
+    )
 
 
 class BankUploadSerializer(serializers.Serializer):
     file = serializers.FileField()
+    from_date = BoundedDate(
+        required=False, help_text="rows dated before it are counted as before_start, not staged"
+    )
 
 
 class SuggestionSerializer(serializers.Serializer):
@@ -71,6 +78,18 @@ class PossiblyRecordedSerializer(serializers.Serializer):
     currency = serializers.CharField(source="original_currency")
 
 
+class PossiblyReimportedSerializer(serializers.Serializer):
+    row = serializers.IntegerField(source="id", help_text="the earlier bank row")
+    description = serializers.CharField(allow_blank=True)
+    date = serializers.DateField()
+    status = serializers.CharField(help_text="what was decided on the earlier row")
+    uploaded_on = serializers.SerializerMethodField(help_text="the earlier upload's day (Rome)")
+
+    @extend_schema_field(serializers.DateField())
+    def get_uploaded_on(self, row):
+        return timezone.localtime(row.import_batch.started_at).date().isoformat()
+
+
 class RowResultSerializer(serializers.Serializer):
     expense = serializers.IntegerField(allow_null=True)
     description = serializers.CharField(allow_blank=True)
@@ -81,6 +100,7 @@ class RowResultSerializer(serializers.Serializer):
 class ReviewRowSerializer(serializers.ModelSerializer):
     suggestion = serializers.SerializerMethodField()
     possibly_recorded = serializers.SerializerMethodField()
+    possibly_reimported = serializers.SerializerMethodField()
     bulk_eligible = serializers.SerializerMethodField()
     result = serializers.SerializerMethodField()
 
@@ -97,6 +117,7 @@ class ReviewRowSerializer(serializers.ModelSerializer):
             "status",
             "suggestion",
             "possibly_recorded",
+            "possibly_reimported",
             "bulk_eligible",
             "result",
         ]
@@ -115,6 +136,13 @@ class ReviewRowSerializer(serializers.ModelSerializer):
         if hint is None or hint.possibly_recorded is None:
             return None
         return PossiblyRecordedSerializer(hint.possibly_recorded).data
+
+    @extend_schema_field(PossiblyReimportedSerializer(allow_null=True))
+    def get_possibly_reimported(self, row):
+        hint = self._hint(row)
+        if hint is None or hint.possibly_reimported is None:
+            return None
+        return PossiblyReimportedSerializer(hint.possibly_reimported).data
 
     @extend_schema_field(serializers.BooleanField())
     def get_bulk_eligible(self, row) -> bool:

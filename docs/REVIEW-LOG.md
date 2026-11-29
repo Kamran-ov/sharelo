@@ -657,3 +657,13 @@ One entry per review verdict, newest last. The Reviewer reads this first on ever
 
 - Ticket 040: result review round 1, head ca84fba. Verdict: ACCEPT — merge. Plan-named tests, KEY red (in-lock `possibly_recorded` re-check removed), full suite and e2e with screenshots are all in evidence. CI on this head is still owed at preflight.
 - Worth remembering: a KEY red only counts when the REPORT also shows the removed check is the *only* one on the path (here: no pre-loop `bulk_eligible` filter in `resolve_many`). If not, a second check can hide the removal and the red cannot happen.
+
+
+- Ticket 041: plan review round 1, head 6898729. Verdict: REVISE (posted as COMMENT). (1) `bkref:<format_id>:` ids re-key on format recreation and are excluded from `possibly_reimported`, so there is no net; (2) ignoring a sign inside a debit/credit column turns a refund into an expense; (3) the mapped re-upload→0-new acceptance is deferred to 042 without saying so. Q1–Q4 accepted.
+- Worth remembering: when an id recipe has two branches (content hash vs bank reference), check the duplicate safety net covers both. A net scoped to 'content-derived ids' leaves the other branch bare exactly when the id's namespace (format pk) changes.
+
+- Ticket 041: plan review round 2, head 5279492. Verdict: ACCEPT PLAN. Round 1 is closed: `bkref:` rows are flagged after a format is recreated, a mixed-sign debit/credit column refuses with `amount_mixed_signs`, and the mapped re-upload → 0 new is split explicitly (041 the ids, 042 the staging).
+- Worth remembering: when a REVISE changes a rule, grep the plan for the old rule's wording (open questions, test names). Leftover text like "sign inside a column is ignored" turns into a test that guards the rule we just replaced.
+
+- Ticket 041: result review, head 150f296. Verdict: ACCEPT — merge. KEY red shown (old grammar refuses "1.234,56"), the recreated-format flag is shown biting for both `bk:` and `bkref:`, `make test` is green and local e2e is 110 passed. Accepted gaps: production check 5's N is Kamran's pre-deploy measurement, and no real non-English export has been parsed (042 must parse one).
+- Worth remembering: when a new refusal (byte-identical re-upload) breaks old tests that reused the same bytes, re-aiming each one to "same rows, different bytes" keeps its property, but the REPORT must name each test and its property, as this one did.

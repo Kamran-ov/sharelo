@@ -147,10 +147,28 @@ export function flagLine(recorded: { description: string; date: string }): strin
   return `Looks like ${recorded.description} · ${dayMonth(recorded.date)} you added by hand`;
 }
 
+// ---- 041: start date, re-uploads, "imported before?" ----
+
+/** The line under the file input after an upload; the before-start part only when rows were left out. */
+export function uploadLine(created: number, skipped: number, ignored: number, beforeStart: number): string {
+  const head = `${created} new, ${skipped} already imported, ${ignored} not money out`;
+  return beforeStart > 0 ? `${head}, ${beforeStart} before the start date` : head;
+}
+
+/** The server message without its `code: ` prefix ("This file was already uploaded on 3 Nov"). */
+export function serverMessage(code: string, detail: string): string {
+  return detail.startsWith(`${code}: `) ? detail.slice(code.length + 2) : detail;
+}
+
+export function reimportLine(earlier: { description: string; date: string; uploaded_on: string }): string {
+  return `Maybe imported before: ${earlier.description} · ${dayMonth(earlier.date)} from your ${dayMonth(earlier.uploaded_on)} upload`;
+}
+
 const REFUSALS: Record<string, string> = {
   not_pending: "already decided",
   row_already_resolved: "already decided elsewhere",
   possibly_recorded: "may already be added by hand",
+  possibly_reimported: "may repeat a row you uploaded before",
   no_confident_suggestion: "no shop rule or history",
   not_found: "not one of your rows",
   no_rate: "no exchange rate for that day",

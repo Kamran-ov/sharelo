@@ -115,6 +115,14 @@ class ImportBatch(models.Model):
     rows_seen = models.IntegerField(default=0)
     rows_created = models.IntegerField(default=0)
     rows_skipped = models.IntegerField(default=0)
+    # Bank uploads only (041): SHA-256 of the uploaded bytes, "" elsewhere, and the upload's
+    # optional start date. Together they decide "this file was already uploaded" (UX only:
+    # the unique (source, external_id, group) on bank rows stays the duplicate guard).
+    file_sha256 = models.CharField(max_length=64, blank=True, default="")
+    from_date = models.DateField(null=True, blank=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["group", "file_sha256"], name="importbatch_group_sha")]
 
 
 class SplitType(models.TextChoices):

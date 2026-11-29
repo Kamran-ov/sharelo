@@ -43,3 +43,6 @@ only from Shared/Personal rows and forgets a memory left with linked rows only.
 row's `resolve_row` `atomic()` is the outermost block: its lock is released and its expense
 committed before the next row starts, and an unexpected error keeps the rows already done
 (`test_bulk_rows_commit_one_by_one`). Do not wrap the loop in a transaction.
+
+**Addendum (041).** `possibly_reimported` (ADR 010) is the same kind of flag: computed per read by
+`review.reimport_candidates`, refused by bulk only inside the row lock, never stored.

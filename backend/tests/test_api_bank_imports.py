@@ -12,13 +12,17 @@ FIXTURES = Path(__file__).parent / "fixtures" / "banks"
 pytestmark = pytest.mark.django_db
 
 
-def csv_file(name: str) -> SimpleUploadedFile:
-    return SimpleUploadedFile(name, (FIXTURES / name).read_bytes(), content_type="text/csv")
+def csv_file(name: str, extra: bytes = b"") -> SimpleUploadedFile:
+    # `extra` = a trailing blank line: same rows, not byte-identical (041 refuses identical bytes).
+    data = (FIXTURES / name).read_bytes() + extra
+    return SimpleUploadedFile(name, data, content_type="text/csv")
 
 
-def post(client, group, name):
+def post(client, group, name, extra: bytes = b"", **fields):
     return client.post(
-        f"/api/groups/{group.id}/bank-imports/", {"file": csv_file(name)}, format="multipart"
+        f"/api/groups/{group.id}/bank-imports/",
+        {"file": csv_file(name, extra), **fields},
+        format="multipart",
     )
 
 
@@ -48,9 +52,9 @@ def test_upload_returns_201_with_batch_counts_and_rows(world, api_a):
     )
 
 
-def test_upload_same_file_again_returns_created_0(world, api_a):
+def test_upload_same_rows_again_returns_created_0(world, api_a):
     post(api_a, world.home, "revolut_2026_09.csv")
-    res = post(api_a, world.home, "revolut_2026_09.csv")
+    res = post(api_a, world.home, "revolut_2026_09.csv", extra=b"\n")
     assert res.status_code == 201
     batch = res.json()["batch"]
     assert (batch["rows_seen"], batch["rows_created"], batch["rows_skipped"]) == (7, 0, 7)
@@ -111,7 +115,7 @@ def test_batch_of_another_uploader_is_404(world, api_a, api_b):
 
 def test_empty_batch_counts_are_visible_to_any_member(world, api_a, api_b):
     post(api_a, world.home, "wise_2026_09.csv")
-    empty_id = post(api_a, world.home, "wise_2026_09.csv").json()["batch"]["id"]
+    empty_id = post(api_a, world.home, "wise_2026_09.csv", extra=b"\n").json()["batch"]["id"]
     res = api_b.get(f"/api/groups/{world.home.id}/bank-imports/{empty_id}/")
     assert res.status_code == 200
     assert res.json()["rows"] == []
@@ -128,3 +132,60 @@ def test_splitwise_batch_is_not_a_bank_import(world, api_a):
     batch = ImportBatch.objects.create(group=world.home, source="splitwise")
     res = api_a.get(f"/api/groups/{world.home.id}/bank-imports/{batch.id}/")
     assert res.status_code == 404
+
+
+# ---- 041 ----
+
+
+def test_upload_accepts_from_date_and_reports_before_start(world, api_a):
+    res = post(api_a, world.home, "revolut_2026_09.csv", from_date="2026-09-29")
+    assert res.status_code == 201, res.content
+    body = res.json()
+    assert body["before_start"] == 3
+    assert body["batch"]["rows_created"] == 4
+    assert all(r["date"] >= "2026-09-29" for r in body["rows"])
+
+
+def test_upload_without_from_date_reports_zero_before_start(world, api_a):
+    assert post(api_a, world.home, "revolut_2026_09.csv").json()["before_start"] == 0
+
+
+@pytest.mark.parametrize("bad", ["29/09/2026", "1899-12-31", "2026-02-30", "x"])
+def test_upload_refuses_bad_from_date(world, api_a, bad):
+    res = post(api_a, world.home, "revolut_2026_09.csv", from_date=bad)
+    assert res.status_code == 400
+    assert res.json()["code"] == "invalid_request"
+    assert not ImportBatch.objects.exists()
+
+
+def test_byte_identical_upload_is_409_with_the_first_upload_day(world, api_a, api_b):
+    post(api_a, world.home, "revolut_2026_09.csv")
+    res = post(api_b, world.home, "revolut_2026_09.csv")
+    assert res.status_code == 409
+    assert res.json()["code"] == "file_already_uploaded"
+    assert "This file was already uploaded on " in res.json()["detail"]
+    assert ImportBatch.objects.count() == 1
+
+
+def test_review_list_shows_possibly_reimported_rows_in_the_possibly_added_chip(world, api_a):
+    post(api_a, world.home, "revolut_review.csv")
+    edited = (FIXTURES / "revolut_review.csv").read_text().replace("Esselunga", "ESSELUNGA SPA")
+    res = api_a.post(
+        f"/api/groups/{world.home.id}/bank-imports/",
+        {"file": SimpleUploadedFile("edited.csv", edited.encode(), content_type="text/csv")},
+        format="multipart",
+    )
+    assert res.status_code == 201, res.content
+    assert res.json()["batch"]["rows_created"] == 1
+    first = PendingBankRow.objects.get(description="Esselunga")
+    body = api_a.get(f"/api/groups/{world.home.id}/bank-rows/?state=possibly_added").json()
+    assert body["counts"]["possibly_added"] == 1
+    [row] = body["rows"]
+    assert row["description"] == "ESSELUNGA SPA"
+    assert row["bulk_eligible"] is False
+    assert row["possibly_reimported"]["row"] == first.id
+    assert row["possibly_reimported"]["description"] == "Esselunga"
+    assert row["possibly_reimported"]["status"] == "pending"
+    assert len(row["possibly_reimported"]["uploaded_on"]) == 10
+    others = api_a.get(f"/api/groups/{world.home.id}/bank-rows/").json()["rows"]
+    assert [r["possibly_reimported"] for r in others if r["id"] == first.id] == [None]

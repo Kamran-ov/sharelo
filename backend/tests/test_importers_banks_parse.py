@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from importers.banks import revolut, wise
-from importers.banks.common import detect, parse_cents, read_csv
+from importers.banks.common import canonical_lines, detect, parse_cents, read_csv
 from ledger.errors import LedgerError
 
 FIXTURES = Path(__file__).parent / "fixtures" / "banks"
@@ -15,6 +15,7 @@ BANKS_PKG = Path(__file__).resolve().parents[1] / "importers" / "banks"
 def parse_bytes(data: bytes):
     header, lines = read_csv(data)
     bank = detect(header)
+    lines = canonical_lines(bank, header, lines)
     return bank, (revolut.parse if bank == "revolut" else wise.parse)(lines)
 
 
@@ -245,3 +246,44 @@ def test_banks_package_has_no_float_or_round():
         if pattern.search(line)
     ]
     assert offenders == []
+
+
+# Captured from develop before 041 changed the shared parser (ADR 002: these never change).
+FROZEN_IDS = {
+    "revolut_2026_09.csv": [
+        "rv:3f67045dad843f8a7373abd4dba4bff7396db2a697dbd217783674ecf11e67f9",
+        "rv:643ded25553ff23711af05ee22a4880f4f0c4864b580384cdf069ce2871691b8",
+        "rv:f47b32e3c984c2ce7edcb351532535f38d4465fd58da88b49b981145929c5a7d",
+        "rv:01165a9c8a9dceb38f5b76194c4b37ab110b7dd8919bf95cbb390b5ed81deee0",
+        "rv:5ed53400a8fb7c8e249013da664e15986223a91bb6313b8993a0280ab73176f8",
+        "rv:15f2da92fa1eee6d4b0e6db8a5c09e8ee1b41c09bf325b4b24b05e0d615c7d77",
+        "rv:dd9193bd25f49b10b4dba4c4e4519ed240517b28c62709c162a02bb093cac908",
+    ],
+    "revolut_2026_10.csv": [
+        "rv:5ed53400a8fb7c8e249013da664e15986223a91bb6313b8993a0280ab73176f8",
+        "rv:15f2da92fa1eee6d4b0e6db8a5c09e8ee1b41c09bf325b4b24b05e0d615c7d77",
+        "rv:dd9193bd25f49b10b4dba4c4e4519ed240517b28c62709c162a02bb093cac908",
+        "rv:4082d1ddc7606d11ad0988d3f11d4a86a7cd40e26017a6e2fbbde4ec493845d8",
+        "rv:35a4d0f9ef82484d85e6eb6ccafc0263a6199fe2f496e551feefb2c10568fcbb",
+        "rv:2ddc0ff9e76466098e14ad38433d4fc56cca6afb2e11c42790180bbdd9edf723",
+        "rv:fdeec5d66e1a3c2846a9aeead4268c985ebafd3e75f7233461d7cb52adab9871",
+    ],
+    "wise_2026_09.csv": [
+        "wise:CARD-1001",
+        "wise:TRANSFER-2001",
+        "wise:CARD-1002",
+        "wise:CONVERSION-3001",
+    ],
+    "wise_2026_10.csv": [
+        "wise:CARD-1002",
+        "wise:CONVERSION-3001",
+        "wise:CARD-1003",
+        "wise:CARD-1004",
+    ],
+}
+
+
+@pytest.mark.parametrize("name", sorted(FROZEN_IDS))
+def test_revolut_and_wise_fixture_ids_are_frozen(name):
+    _, rows = parse_fixture(name)
+    assert [r.external_id for r in rows] == FROZEN_IDS[name]

@@ -46,6 +46,9 @@ CONFIDENT = ("rule", "history")
 # A hand-typed expense this many days either side of the bank date may be the same purchase.
 MATCH_DAYS = 3
 BULK_MAX_IDS = 500
+# Ids built from the row's content (041): a bank editing a description, or a mapped format being
+# recreated, gives the same transaction a new id. Wise ids are the bank's transfer id alone.
+REIMPORT_ID_PREFIXES = ("rv:", "bk:", "bkref:")
 
 Split = tuple[str, dict[str, Any]]
 
@@ -62,11 +65,18 @@ class Suggestion:
     times_used: int = 0  # the shop's memory count, 0 when nothing is remembered
     # The hand-typed expense this row may duplicate (040), best match first; computed, never stored.
     possibly_recorded: Expense | None = None
+    # A row from an earlier upload this one may repeat (041); computed, never stored.
+    possibly_reimported: PendingBankRow | None = None
 
     @property
     def bulk_eligible(self) -> bool:
-        """The one rule for "Accept from your rules": confident and not possibly typed by hand."""
-        return self.basis in CONFIDENT and self.possibly_recorded is None
+        """The one rule for "Accept from your rules": confident, not possibly typed by hand, not
+        possibly imported before."""
+        return (
+            self.basis in CONFIDENT
+            and self.possibly_recorded is None
+            and self.possibly_reimported is None
+        )
 
 
 @dataclass
@@ -183,11 +193,52 @@ def recorded_candidates(group: Group, rows: Iterable[PendingBankRow]) -> dict[in
     return out
 
 
+def reimport_candidates(group: Group, rows: Iterable[PendingBankRow]) -> dict[int, PendingBankRow]:
+    """For each pending row with a content-derived id, a row from an EARLIER upload it may
+    repeat: same uploader, source, date, amount and currency, any status. One query.
+
+    Best match = the newest earlier batch, then the lowest id. Rows of the same batch never
+    match each other (two identical coffees in one file are two purchases).
+    """
+    rows = [
+        r
+        for r in rows
+        if r.status == BankRowStatus.PENDING and r.external_id.startswith(REIMPORT_ID_PREFIXES)
+    ]
+    if not rows:
+        return {}
+    keys = Q()
+    for uploader, source, day, cents, currency in {
+        (r.uploaded_by_id, r.source, r.date, r.amount_cents, r.currency) for r in rows
+    }:
+        keys |= Q(
+            uploaded_by_id=uploader, source=source, date=day, amount_cents=cents, currency=currency
+        )
+    earlier = list(
+        PendingBankRow.objects.filter(
+            keys, group=group, import_batch_id__lt=max(r.import_batch_id for r in rows)
+        ).select_related("import_batch")
+    )
+    out: dict[int, PendingBankRow] = {}
+    for row in rows:
+        matches = [
+            e
+            for e in earlier
+            if e.import_batch_id < row.import_batch_id
+            and (e.uploaded_by_id, e.source, e.date, e.amount_cents, e.currency)
+            == (row.uploaded_by_id, row.source, row.date, row.amount_cents, row.currency)
+        ]
+        if matches:
+            out[row.id] = min(matches, key=lambda e: (-e.import_batch_id, e.id))
+    return out
+
+
 def suggest_many(group: Group, rows: Iterable[PendingBankRow]) -> dict[int, Suggestion]:
     rows = list(rows)
     if not rows:
         return {}
     recorded = recorded_candidates(group, rows)
+    reimported = reimport_candidates(group, rows)
     rules = list(ShopRule.objects.filter(group=group).select_related("category"))
     memory = merchants.lookup_many(group, [shop_rules.row_text(r) for r in rows])
     member_ids = sorted(group.members.values_list("id", flat=True))
@@ -235,6 +286,7 @@ def suggest_many(group: Group, rows: Iterable[PendingBankRow]) -> dict[int, Sugg
             description[:300],
             times_used,
             candidates[0] if candidates else None,
+            reimported.get(row.id),
         )
     return out
 
@@ -306,6 +358,8 @@ def resolve_row(
             # expense typed after the page loaded is still caught.
             if hint.possibly_recorded is not None:
                 raise LedgerError("possibly_recorded", "this may already be added by hand")
+            if hint.possibly_reimported is not None:
+                raise LedgerError("possibly_reimported", "this may repeat a row uploaded before")
             decision = hint.decision
         category = category or hint.category
         description = (description or hint.description)[:300]
