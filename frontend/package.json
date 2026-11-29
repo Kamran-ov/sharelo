@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "lint": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "TZ=Europe/Rome vitest run",
+    "test:changed": "TZ=Europe/Rome vitest run --changed --passWithNoTests",
+    "test:coverage": "TZ=Europe/Rome vitest run --coverage"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.104.4",
@@ -26,6 +28,7 @@
     "@types/react": "^18.3.5",
     "@types/react-dom": "^18.3.0",
     "@vitejs/plugin-react": "^4.3.1",
+    "@vitest/coverage-v8": "2.1.9",
     "jsdom": "^25.0.0",
     "openapi-typescript": "^7.13.0",
     "tailwindcss": "^4.3.3",

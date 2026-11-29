@@ -1,5 +1,6 @@
-import { expect, test, type Browser, type Page, type TestInfo } from "@playwright/test";
+import type { Browser, Page, TestInfo } from "@playwright/test";
 
+import { expect, test } from "./fixtures";
 import {
   apiCall,
   expectNoHorizontalScroll,

@@ -1,5 +1,6 @@
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import type { Browser, Page } from "@playwright/test";
 
+import { expect, test } from "./fixtures";
 import { apiCall, expectNoHorizontalScroll, loginAsFixtureUser, resetFixture, shot } from "./helpers";
 
 test.beforeEach(() => resetFixture());

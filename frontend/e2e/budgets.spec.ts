@@ -1,7 +1,8 @@
 import path from "node:path";
 
-import { expect, test, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 
+import { expect, test } from "./fixtures";
 import { categoryId, expectNoHorizontalScroll, HOME, loginAsFixtureUser, resetFixture, seedExpense } from "./helpers";
 
 // Ticket 029. Budgets apply from the month they are made in, so the spec seeds its spending

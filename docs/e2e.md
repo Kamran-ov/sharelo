@@ -1,14 +1,34 @@
 # Browser tests (Playwright)
 
-`make e2e` builds the frontend and runs `playwright test` in `frontend/`. Playwright's `webServer` entries start
-Django (`E2E=1 manage.py runserver 8001 --noreload`, after `e2e_prepare`) and `vite preview` (4173) and stop them
-afterwards; never start either by hand. Since 015 a third entry, Django on 8002 serving `frontend/dist` itself
-(no `e2e_prepare`: the 8001 entry prepared the shared `sharelo_e2e` database), backs the `served` project.
+Runs **locally only** (laptop or a builder session), never in GitHub CI (ticket 034, decision
+2026-11-29); a UI ticket's REPORT carries the `make e2e` summary line. How the layers fit
+together and how to add a test: `docs/testing.md`.
 
-- **Database:** `sharelo_e2e`, separate from the dev database. `e2e_prepare` creates it if missing (needs CREATEDB,
-  else it prints `createdb sharelo_e2e`) and migrates it. `e2e_reset` refuses unless `E2E=1` and the database name
-  ends in `_e2e`; the settings refuse to boot in E2E mode on any other name or on a foreign `ALLOWED_HOSTS`.
-- **Reset:** before every test, `e2e_reset` truncates all tables except `django_migrations`, `django_content_type`,
+`make e2e` builds the frontend, runs `e2e_prepare --workers $E2E_WORKERS` and then `playwright
+test` in `frontend/`, with `E2E_WORKERS` workers (default: half the CPU cores, at least 1) and
+`fullyParallel: true`. Playwright's `webServer` list starts, per worker `N`, Django
+(`E2E=1 E2E_WORKER=N manage.py runserver 81NN --noreload`, which also serves `frontend/dist`
+for the `served` project) and `vite preview` on `41NN` proxying `/api` to `81NN`
+(`E2E_API_PORT`), and stops them afterwards; never start either by hand. `e2e/fixtures.ts`
+points `baseURL` at the current worker's servers (`testInfo.parallelIndex`). Change the worker
+count only through `E2E_WORKERS`: `--workers` would start workers that have no servers.
+`make e2e-one T=<file.spec.ts | title grep>` runs one spec (no rebuild unless `dist` is
+missing, `--no-deps`).
+
+- **Projects (Chromium only):** `isolation` (runs first and alone: the KEY test that two
+  workers on the same fixture do not interfere), `phone` (390×844, touch — every other spec),
+  `served` (`pwa.spec.ts` against the worker's Django), `desktop` (1280×800 smoke,
+  `desktop.spec.ts`).
+- **Databases:** one per worker, `sharelo_w<N>_e2e` (`sharelo/e2e.py:worker_database_name`;
+  the worker goes before the suffix so the `_e2e` guard is unchanged). `e2e_prepare` creates
+  and migrates `sharelo_e2e` (needs CREATEDB, else it prints `createdb sharelo_e2e`), then
+  with `--workers N` drops and re-creates each worker database as a `TEMPLATE` clone of it,
+  after checking every name. `e2e_reset [--worker N]` refuses unless `E2E=1` and the database
+  name ends in `_e2e`; the settings refuse to boot in E2E mode on any other name, on a
+  foreign `ALLOWED_HOSTS`, or on an `E2E_WORKER` that is not a non-negative integer.
+- **Mail:** each worker's backend writes into `frontend/.e2e-mail/w<N>/`; `mail.ts` reads the
+  current worker's directory.
+- **Reset:** before every test, `e2e_reset --worker <N>` (helper `resetFixture`) truncates the worker's database: all tables except `django_migrations`, `django_content_type`,
   `auth_permission`, `ledger_category` and `ledger_exchangerate`, then seeds the fixture below.
 - **Fixture:** `a@example.com` / `password1234` ("Alice") and `b@example.com` ("Bea") share main group "Home"
   (EUR). "Rome trip" (EUR) belongs to Bea only, share token `e2e-rome-token`.

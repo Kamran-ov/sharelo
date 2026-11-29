@@ -11,3 +11,6 @@ frontend/.e2e-mail/
 backend/frontend_dist/
 backend/staticfiles/
 .release.env
+.testmondata*
+.coverage*
+frontend/coverage/

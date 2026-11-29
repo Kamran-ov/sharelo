@@ -4,6 +4,7 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.core.exceptions import ImproperlyConfigured
 from django.core.management.base import BaseCommand, CommandError
 from django.db import connection, transaction
 from django.utils import timezone
@@ -11,7 +12,7 @@ from django.utils import timezone
 from accounts.models import Profile
 from ledger.models import Category, CategoryDefault, ExchangeRate, Expense, Group, Member
 from ledger.services import expenses, groups, merchants, recurring
-from sharelo.e2e import is_e2e_database
+from sharelo.e2e import is_e2e_database, worker_database_name
 
 # Reference data that migrations seed; wiping it would leave the app unusable.
 KEEP_TABLES = {
@@ -275,6 +276,12 @@ class Command(BaseCommand):
         )
 
         parser.add_argument(
+            "--worker",
+            type=int,
+            default=None,
+            help="reset Playwright worker N's database instead of DATABASE_URL's (034)",
+        )
+        parser.add_argument(
             "--with-search",
             action="store_true",
             help="also seed Esselunga spellings around 2024/2025 and a café (032)",
@@ -287,6 +294,14 @@ class Command(BaseCommand):
             raise CommandError(
                 f"refusing to wipe {database_name()!r}: the database name must end in '_e2e'"
             )
+        if options["worker"] is not None:
+            try:
+                target = worker_database_name(database_name(), options["worker"])
+            except ImproperlyConfigured as exc:
+                raise CommandError(str(exc)) from exc
+            # Before the first query of this command: the next query connects to the worker's db.
+            connection.close()
+            connection.settings_dict["NAME"] = target
         with transaction.atomic():
             wipe()
             seed()

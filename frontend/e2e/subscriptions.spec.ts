@@ -1,7 +1,8 @@
 import path from "node:path";
 
-import { expect, test, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 
+import { expect, test } from "./fixtures";
 import { expectNoHorizontalScroll, HOME, loginAsFixtureUser, resetFixture } from "./helpers";
 
 // Ticket 031. `e2e_reset --with-subscriptions`: rent 950 monthly, Netflix 17.99 monthly,

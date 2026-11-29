@@ -1,7 +1,8 @@
 import path from "node:path";
 
-import { expect, test, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 
+import { expect, test } from "./fixtures";
 import { expectNoHorizontalScroll, HOME, loginAsFixtureUser, resetFixture } from "./helpers";
 
 // Figures from `e2e_reset --with-insights` (literal dates; see backend e2e_reset.INSIGHTS_HOME).

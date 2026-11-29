@@ -8,7 +8,11 @@ is blanked, digits are dropped before trailing noise is stripped):
 3. dots inside letter runs go (`s.p.a.` → `spa`), any other non-letter/digit/`&` → space;
 4. every token containing a digit goes: card numbers, masked cards, dates, references;
 5. trailing legal forms, cities and country codes go, never the last token;
-6. collapse spaces; an empty result falls back to the plain text, so a key is never empty.
+6. collapse spaces; an empty result falls back to the plain text, so a key is never empty
+   (blank text gives "", which callers treat as "no shop");
+7. cut to MAX_KEY_LENGTH: NFKD can lengthen text (`ß` → `ss`, `ﬃ` → `ffi`) and bank texts
+   are unbounded, so without the cut a key overflows `MerchantMemory.merchant_key` (200) or
+   `Expense.merchant_key` (300) and the write fails (ticket 034).
 
 Trap: the lists in step 5 are short and explicit on purpose. A new noisy suffix gets a list
 entry and a table row in the tests, never fuzzy matching (ticket 030 Out of scope).
@@ -41,6 +45,8 @@ CITIES = frozenset(
 )
 COUNTRIES = frozenset("it ita gb uk de fr es nl pt at ie us az".split())
 _TRAILING = LEGAL_FORMS | CITIES | COUNTRIES
+# The narrower of the two key columns (MerchantMemory.merchant_key); test-pinned to the model.
+MAX_KEY_LENGTH = 200
 
 
 def _plain(text: str) -> str:
@@ -56,7 +62,8 @@ def merchant_key(text: str) -> str:
     tokens = [t for t in folded.split() if not _DIGIT.search(t)]
     while len(tokens) > 1 and tokens[-1] in _TRAILING:
         tokens.pop()
-    return " ".join(tokens) or _plain(text)
+    key = " ".join(tokens) or _plain(text)
+    return key[:MAX_KEY_LENGTH].rstrip()
 
 
 def lookup(group: Group, text: str) -> MerchantMemory | None:

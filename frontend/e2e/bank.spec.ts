@@ -1,7 +1,8 @@
 import path from "node:path";
 
-import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import type { Page, TestInfo } from "@playwright/test";
 
+import { expect, test } from "./fixtures";
 import { expectNoHorizontalScroll, HOME, loginAsFixtureUser, resetFixture, shot } from "./helpers";
 
 test.beforeEach(() => resetFixture());

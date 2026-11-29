@@ -3,13 +3,17 @@ import path from "node:path";
 
 import { expect, type Page, type TestInfo } from "@playwright/test";
 
+import { test } from "./fixtures";
 import { BACKEND_ENV } from "../playwright.config";
 
 const SHOTS = (ticket: string) => path.resolve(process.cwd(), `../docs/screenshots/${ticket}`);
 
-/** Wipes user data and re-seeds the known fixture; the command finishes on its own. */
+/** The current worker slot; its servers and database (sharelo_w<N>_e2e) are its own (034). */
+export const worker = () => test.info().parallelIndex;
+
+/** Wipes the CURRENT worker's user data and re-seeds the known fixture; finishes on its own. */
 export function resetFixture(...flags: string[]) {
-  execFileSync("python3", ["manage.py", "e2e_reset", ...flags], {
+  execFileSync("python3", ["manage.py", "e2e_reset", "--worker", String(worker()), ...flags], {
     cwd: path.resolve(process.cwd(), "../backend"),
     env: { ...process.env, ...BACKEND_ENV },
     stdio: "pipe",

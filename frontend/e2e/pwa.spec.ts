@@ -3,12 +3,14 @@ import http from "node:http";
 import type { Socket } from "node:net";
 import path from "node:path";
 
-import { expect, test, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 
 import { lightToken } from "../src/lib/designTokens";
-import { HOME, loginAsFixtureUser, resetFixture, shot } from "./helpers";
+import { expect, test } from "./fixtures";
+import { HOME, loginAsFixtureUser, resetFixture, shot, worker } from "./helpers";
+import { backendPort } from "../playwright.config";
 
-// Runs in the `served` project: Django serves the built SPA itself on 8002, no vite preview.
+// Runs in the `served` project: the worker's Django serves the built SPA itself, no vite preview.
 test.beforeEach(() => resetFixture());
 
 const snap = (page: Page, info: import("@playwright/test").TestInfo) => shot(page, info, "015");
@@ -101,8 +103,10 @@ function startProxy(port: number, target: number): Promise<{ stop: () => Promise
 }
 
 test("test_offline_reload_shows_offline_page", async ({ browser }, testInfo) => {
-  const proxy = await startProxy(8003, 8002);
-  const context = await browser.newContext({ baseURL: "http://localhost:8003", viewport: { width: 390, height: 844 } });
+  // A per-worker proxy port, so parallel workers never collide (034).
+  const proxyPort = 8300 + worker();
+  const proxy = await startProxy(proxyPort, backendPort(worker()));
+  const context = await browser.newContext({ baseURL: `http://localhost:${proxyPort}`, viewport: { width: 390, height: 844 } });
   const page = await context.newPage();
   await loginAsFixtureUser(page);
   await page.goto(`/g/${HOME}/expenses`);
@@ -152,7 +156,7 @@ test("test_unknown_api_path_is_not_the_spa_shell_e2e", async ({ page, request },
 
 test("test_install_hint_visible_then_dismissed", async ({ browser }, testInfo) => {
   const context = await browser.newContext({
-    baseURL: "http://localhost:8002",
+    baseURL: `http://localhost:${backendPort(worker())}`,
     viewport: { width: 390, height: 844 },
     userAgent:
       "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",

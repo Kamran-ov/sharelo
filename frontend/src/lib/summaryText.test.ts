@@ -49,3 +49,32 @@ test("test_summary_dates_are_locale_free", () => {
   expect(shortDate("2026-11-02")).toBe("2 Nov");
   expect(shortDate("2026-01-31")).toBe("31 Jan");
 });
+
+test("test_summary_text_formats_cent_boundaries", () => {
+  // Ticket 034: 5 cents, exactly one euro and a four-digit amount, integer cents only.
+  const text = summaryText({
+    ...fixture,
+    total_spent_cents: 100000,
+    transfers: [
+      { from_member: 2, to_member: 1, amount_cents: 5 },
+      { from_member: 3, to_member: 1, amount_cents: 100 },
+    ],
+    recent_expenses: [{ id: 1, date: "2026-11-01", description: "Gum", amount_cents: 5, paid_by: [2] }],
+  });
+  expect(text).toBe(
+    [
+      "Rome trip — total 1000.00 EUR",
+      "",
+      "Bea pays Alice 0.05",
+      "Carl pays Alice 1.00",
+      "",
+      "Last expenses:",
+      "1 Nov Gum 0.05 (Bea)",
+    ].join("\n"),
+  );
+});
+
+test("test_summary_text_uses_the_group_currency", () => {
+  const text = summaryText({ ...fixture, currency: "USD", transfers: [], recent_expenses: [] });
+  expect(text).toBe("Rome trip — total 1240.00 USD\n\nAll settled up.");
+});
