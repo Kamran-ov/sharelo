@@ -246,3 +246,47 @@ def test_max_int_amount_is_accepted_where_the_service_allows_it(world, api_a):
     body = {"category": world.groceries.id, "amount_cents": INT_MAX}
     res = api_a.post(f"/api/groups/{world.home.id}/budgets/", body, format="json")
     assert res.status_code == 201, res.content
+
+
+def _rule_body(world, **over):
+    body = {
+        "description": "Rent",
+        "amount_cents": 1000,
+        "category": world.groceries.id,
+        "payer": world.member(world.a, world.home).id,
+        "split_type": "equal",
+        "frequency": "monthly",
+        "day_of_month": 1,
+        "start_date": "2026-10-01",
+    }
+    body.update(over)
+    return body
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("start_date", "9999-12-31"),
+        ("start_date", "0001-01-01"),
+        ("end_date", "9999-12-31"),
+        ("end_date", "0001-01-01"),
+    ],
+)
+def test_rule_date_outside_1900_2999_is_400_naming_the_field(world, api_a, field, value):
+    api_a.raise_request_exception = False
+    url = f"/api/groups/{world.home.id}/recurring/"
+    res = api_a.post(url, _rule_body(world, **{field: value}), format="json")
+    assert res.status_code == 400, res.content
+    assert field in res.json()["detail"]
+    created = api_a.post(url, _rule_body(world), format="json")
+    assert created.status_code == 201, created.content
+    patched = api_a.patch(f"{url}{created.json()['id']}/", {field: value}, format="json")
+    assert patched.status_code == 400, patched.content
+    assert field in patched.json()["detail"]
+
+
+def test_rule_dates_at_the_1900_2999_bounds_are_accepted(world, api_a):
+    url = f"/api/groups/{world.home.id}/recurring/"
+    body = _rule_body(world, start_date="1900-01-01", end_date="2999-12-31")
+    res = api_a.post(url, body, format="json")
+    assert res.status_code == 201, res.content

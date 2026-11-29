@@ -157,10 +157,13 @@ class MoveToHomeSerializer(serializers.Serializer):
 
 class RuleWriteSerializer(serializers.ModelSerializer):
     # Not required here because a solo group (036) fixes both; `validate` requires them otherwise.
-    payer = serializers.IntegerField(required=False)
+    payer = serializers.IntegerField(required=False, min_value=INT_MIN, max_value=INT_MAX)
     category = serializers.PrimaryKeyRelatedField(queryset=Category.objects.all())
     amount_cents = StrictInt()
     frequency = serializers.ChoiceField(choices=Frequency.choices)
+    # 038: next_occurrence/generate_due step through dates; year 9999 would leave the calendar
+    start_date = BoundedDate()
+    end_date = BoundedDate(required=False, allow_null=True)
     split_type = serializers.ChoiceField(choices=SplitType.choices, required=False)
     split_params = serializers.DictField(required=False)
 

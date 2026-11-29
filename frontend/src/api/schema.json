@@ -4701,7 +4701,9 @@
                         "minimum": -2147483648
                     },
                     "payer": {
-                        "type": "integer"
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": -2147483648
                     },
                     "split_type": {
                         "$ref": "#/components/schemas/SplitTypeEnum"
@@ -5121,7 +5123,9 @@
                         "minimum": -2147483648
                     },
                     "payer": {
-                        "type": "integer"
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": -2147483648
                     },
                     "split_type": {
                         "$ref": "#/components/schemas/SplitTypeEnum"

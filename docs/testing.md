@@ -96,7 +96,10 @@ the serial pass, so `serial` tests count) followed by `coverage report --skip-co
 - **Port in use (`81NN`/`41NN`):** a previous Playwright run was killed; stop its
   `runserver`/`vite preview` processes.
 - **Chromium not found:** set `CHROMIUM_PATH` to a local Chromium (the cloud image has one
-  under `/opt/pw-browsers/`).
+  under `/opt/pw-browsers/`). The symptom in the cloud image is `browserType.launch:
+  Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1194/…`: the image
+  ships a newer headless shell than the pinned Playwright expects, so run
+  `CHROMIUM_PATH=/opt/pw-browsers/chromium make e2e` (ticket 038: 104 passed that way).
 - **Fewer cores / debugging one spec:** `E2E_WORKERS=1 make e2e-one T=…`. The `isolation`
   spec skips itself with one worker.
 - **vitest and time zones:** the threads pool cannot change a thread's time zone, so the npm
@@ -151,6 +154,19 @@ on Debian's system Python, a property of the image and not of the pins (a clean
 SETUPTOOLS_USE_DISTUTILS=stdlib python3 -m pip install -q --ignore-installed cryptography -r backend/requirements-dev.txt
 cd frontend && npm ci
 ```
+
+Alternative that sidesteps both (used for ticket 038): a venv with a fresh setuptools, then
+point the Makefile at it. Put the venv's `bin` first on `PATH` so `shellcheck` (from
+`shellcheck-py`) is found by `test_deploy_scripts.py`:
+
+```
+python3 -m venv /tmp/venv && /tmp/venv/bin/pip install -q -U pip setuptools wheel
+make install-backend PYTHON=/tmp/venv/bin/python
+PATH=/tmp/venv/bin:$PATH make test PYTHON=/tmp/venv/bin/python
+```
+
+The image's default `python3` is 3.11; CI runs 3.12. Treat a local green as provisional until
+CI's `backend` job is green on the same head.
 
 ## Updating a dependency (ticket 037)
 
