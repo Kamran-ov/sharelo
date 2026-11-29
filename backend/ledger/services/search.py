@@ -21,7 +21,7 @@ from ledger.services import home, insights, rates
 MAX_TOKENS = 10
 SOURCES: dict[str, tuple[str, ...]] = {
     "manual": (Source.MANUAL,),
-    "bank": (Source.REVOLUT, Source.WISE),
+    "bank": (Source.REVOLUT, Source.WISE, Source.BANK),
     "splitwise": (Source.SPLITWISE,),
     "recurring": (Source.RECURRING,),
 }

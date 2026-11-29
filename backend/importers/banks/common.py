@@ -6,6 +6,7 @@ keeps binary floating point and decimal types out of this package.
 
 import csv
 import datetime
+import hashlib
 import io
 import re
 import unicodedata
@@ -276,15 +277,26 @@ def canonical_lines(source: str, header: list[str], lines: list[CsvLine]) -> lis
     ]
 
 
+@dataclass(frozen=True)
+class CellProblem:
+    line: int
+    column: str
+    value: str
+    code: str
+
+
 class BadRows:
     """Collects every unreadable row, so one error lists them all."""
 
     def __init__(self) -> None:
         self.problems: list[str] = []
+        # The same problems, structured, for the mapping preview's per-cell errors (042).
+        self.cells: list[CellProblem] = []
 
     def add(self, line: CsvLine, column: str, value: str, code: str = "") -> None:
         suffix = f" ({code})" if code else ""
         self.problems.append(f"line {line.number}: {column} {value!r}{suffix}")
+        self.cells.append(CellProblem(line.number, column, value, code))
 
     def raise_if_any(self) -> None:
         if self.problems:
@@ -293,3 +305,90 @@ class BadRows:
 
 def collapse_spaces(text: str) -> str:
     return " ".join(text.split())
+
+
+# --- Any bank's file (042): decoding, splitting, header lookup. ---
+
+ENCODINGS = ("utf-8", "cp1252", "latin-1")
+DELIMITERS = (",", ";", "\t", "|")
+
+
+def decode_chain(data: bytes) -> tuple[str, str]:
+    """Strict UTF-8 (BOM allowed), else strict cp1252, else latin-1 (always decodes).
+
+    Never a replacement character. UTF-8 is tried first, so UTF-8 bytes are never read as cp1252.
+    """
+    try:
+        return data.decode("utf-8-sig"), "utf-8"
+    except UnicodeDecodeError:
+        pass
+    try:
+        return data.decode("cp1252"), "cp1252"
+    except UnicodeDecodeError:
+        return data.decode("latin-1"), "latin-1"
+
+
+def decode_as(data: bytes, encoding: str) -> str | None:
+    """One explicit encoding, strict; None when the bytes are not in it."""
+    try:
+        return data.decode("utf-8-sig" if encoding == "utf-8" else encoding)
+    except UnicodeDecodeError:
+        return None
+
+
+@dataclass(frozen=True)
+class RawRow:
+    number: int  # line number in the file where the row ends
+    cells: list[str]
+
+
+def split_rows(text: str, delimiter: str) -> list[RawRow]:
+    """Every non-blank CSV row with its line number."""
+    reader = csv.reader(io.StringIO(text, newline=""), delimiter=delimiter)
+    rows: list[RawRow] = []
+    try:
+        for cells in reader:
+            if any(c.strip() for c in cells):
+                rows.append(RawRow(reader.line_num, cells))
+    except csv.Error as exc:
+        raise LedgerError("unknown_bank_format", f"the file is not readable CSV: {exc}") from exc
+    return rows
+
+
+def header_columns(cells: list[str]) -> list[str]:
+    """The header cells as written, blanks dropped; two cells with one normalised name refuse."""
+    seen: dict[str, str] = {}
+    columns: list[str] = []
+    for cell in cells:
+        name = cell.strip()
+        if not name:
+            continue
+        key = normalise_header(name)
+        if key in seen:
+            raise LedgerError(
+                "duplicate_column",
+                f"columns {seen[key]!r} and {name!r} are both read as {key!r}",
+            )
+        seen[key] = name
+        columns.append(name)
+    return columns
+
+
+def fingerprint(columns: Iterable[str]) -> str:
+    """sha256 of the sorted set of normalised header names (ADR 011)."""
+    names = sorted({normalise_header(c) for c in columns if c.strip()})
+    return hashlib.sha256("\x1f".join(names).encode()).hexdigest()
+
+
+def keyed_lines(rows: list[RawRow], header_index: int) -> list[CsvLine]:
+    """Lines after the header, keyed by the normalised header name; blank-named columns dropped."""
+    names = [normalise_header(c) for c in rows[header_index].cells]
+    lines: list[CsvLine] = []
+    for row in rows[header_index + 1 :]:
+        values = {
+            name: (row.cells[i] if i < len(row.cells) else "")
+            for i, name in enumerate(names)
+            if name
+        }
+        lines.append(CsvLine(row.number, values))
+    return lines

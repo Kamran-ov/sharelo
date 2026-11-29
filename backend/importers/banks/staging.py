@@ -9,9 +9,9 @@ from typing import Protocol
 from django.db import transaction
 from django.utils import timezone
 
-from importers.banks import revolut, wise
+from importers.banks import formats, revolut, wise
 from importers.banks.common import REVOLUT, WISE, BankRow, canonical_lines, detect, read_csv
-from importers.models import BankSource, PendingBankRow
+from importers.models import BankFormat, BankSource, PendingBankRow
 from ledger.errors import LedgerError
 from ledger.models import Group, ImportBatch, Member
 
@@ -33,6 +33,7 @@ class Parsed:
     ignored: int
     file_sha256: str = ""
     before_start: int = 0
+    format: BankFormat | None = None  # the user-mapped format that read the file (042)
 
 
 @dataclass
@@ -40,6 +41,7 @@ class StageResult:
     batch: ImportBatch
     ignored: int
     before_start: int = 0
+    format: BankFormat | None = None
 
 
 @dataclass
@@ -54,21 +56,47 @@ class DryRun:
     kind_counts: dict[str, int] = field(default_factory=dict)
     before_start: int = 0
     already_uploaded_on: datetime.date | None = None
+    format: BankFormat | None = None
 
 
-def parse_file(file: UploadedFile, from_date: datetime.date | None = None) -> Parsed:
+def read_upload(file: UploadedFile) -> bytes:
+    """The one size check for every bank upload route (staging and the 042 format routes)."""
+    if file.size > MAX_BYTES:
+        raise LedgerError("file_too_large", f"{file.size} bytes; the limit is {MAX_BYTES}")
+    return file.read()
+
+
+def _builtin(data: bytes) -> tuple[str, list[BankRow], int] | str:
+    """Revolut/Wise exactly as before 042 (ids frozen, ADR 002); the refusal text otherwise."""
+    try:
+        header, lines = read_csv(data)
+        source = detect(header)
+    except LedgerError as exc:
+        return exc.message
+    rows = PARSERS[source](canonical_lines(source, header, lines))
+    return source, rows, len(lines) - len(rows)
+
+
+def parse_file(group: Group, file: UploadedFile, from_date: datetime.date | None = None) -> Parsed:
     """Read, detect, parse. Every refusal happens here, before anything is written.
 
+    Order (ADR 011): Revolut/Wise → a recognised format of this group → a near match
+    (`bank_format_changed`) → `unknown_bank_format`, which opens the wizard.
     Ids are computed over the whole file before `from_date` drops older rows, so the start date
     can never shift an id.
     """
-    if file.size > MAX_BYTES:
-        raise LedgerError("file_too_large", f"{file.size} bytes; the limit is {MAX_BYTES}")
-    data = file.read()
-    header, lines = read_csv(data)
-    source = detect(header)
-    rows = PARSERS[source](canonical_lines(source, header, lines))
-    ignored = len(lines) - len(rows)
+    data = read_upload(file)
+    fmt: BankFormat | None = None
+    builtin = _builtin(data)
+    if isinstance(builtin, tuple):
+        source, rows, ignored = builtin
+    else:
+        found = formats.recognise(group, data)
+        if found is None:
+            formats.near_match(group, data)
+            raise LedgerError("unknown_bank_format", f"We don't know this bank yet ({builtin})")
+        result = formats.parse_recognised(group, found)
+        source, rows, ignored, fmt = BankSource.BANK, result.rows, result.ignored, found.format
     kept = [r for r in rows if from_date is None or r.date >= from_date]
     return Parsed(
         source,
@@ -76,6 +104,7 @@ def parse_file(file: UploadedFile, from_date: datetime.date | None = None) -> Pa
         ignored=ignored,
         file_sha256=hashlib.sha256(data).hexdigest(),
         before_start=len(rows) - len(kept),
+        format=fmt,
     )
 
 
@@ -108,7 +137,7 @@ def dry_run(
 ) -> DryRun:
     """Never refuses on the file hash: a production check dry-runs files already uploaded."""
     _check_member(group, member)
-    parsed = parse_file(file, from_date)
+    parsed = parse_file(group, file, from_date)
     earlier = next(iter(_earlier_uploads(group, parsed)), None)
     ids = {r.external_id for r in parsed.rows}
     existing = set(
@@ -135,6 +164,7 @@ def dry_run(
         kind_counts=dict(Counter(r.kind or "-" for r in parsed.rows)),
         before_start=parsed.before_start,
         already_uploaded_on=timezone.localtime(earlier.started_at).date() if earlier else None,
+        format=parsed.format,
     )
 
 
@@ -142,7 +172,7 @@ def stage_bank_file(
     group: Group, member: Member, file: UploadedFile, from_date: datetime.date | None = None
 ) -> StageResult:
     _check_member(group, member)
-    parsed = parse_file(file, from_date)
+    parsed = parse_file(group, file, from_date)
     # UX only, no lock: two identical uploads racing both pass, and the unique constraint then
     # skips every row of the second one.
     earlier = next((b for b in _earlier_uploads(group, parsed) if _covers(b, from_date)), None)
@@ -188,4 +218,6 @@ def stage_bank_file(
         batch.rows_skipped = batch.rows_seen - created
         batch.finished_at = timezone.now()
         batch.save()
-    return StageResult(batch, parsed.ignored, parsed.before_start)
+        if parsed.format is not None:
+            formats.touch(parsed.format)
+    return StageResult(batch, parsed.ignored, parsed.before_start, parsed.format)

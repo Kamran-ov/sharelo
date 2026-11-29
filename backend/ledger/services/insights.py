@@ -206,7 +206,7 @@ def differences(
 
 # Shop visits: what was bought by hand or came from a bank file. Splitwise history and
 # rule-created expenses are not shop visits (the latter are the subscriptions card).
-SHOP_SOURCES = (Source.MANUAL, Source.REVOLUT, Source.WISE)
+SHOP_SOURCES = (Source.MANUAL, Source.REVOLUT, Source.WISE, Source.BANK)
 
 
 @dataclass(frozen=True)

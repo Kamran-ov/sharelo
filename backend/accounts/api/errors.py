@@ -19,6 +19,7 @@ STATUS = {
     "throttled": 429,
     "email_send_failed": 502,
     "import_conflict": 409,
+    "bank_format_exists": 409,
     "file_already_uploaded": 409,
     "conflict": 409,
     "budget_exists": 409,
@@ -46,8 +47,11 @@ INPUT_SQLSTATES = {
 }
 
 
-def error_body(code: str, detail: str) -> dict:
-    return {"code": code, "detail": detail}
+def error_body(code: str, detail: str, data: dict | None = None) -> dict:
+    body: dict = {"code": code, "detail": detail}
+    if data is not None:
+        body["data"] = data
+    return body
 
 
 def csrf_failure(request, reason: str = "") -> JsonResponse:
@@ -90,7 +94,7 @@ def _database_error(exc: Exception) -> Response | None:
 
 def handler(exc, context):
     if isinstance(exc, LedgerError):
-        return Response(error_body(exc.code, str(exc)), status=STATUS.get(exc.code, 400))
+        return Response(error_body(exc.code, str(exc), exc.data), status=STATUS.get(exc.code, 400))
     db = _database_error(exc)
     if db is not None:
         return db

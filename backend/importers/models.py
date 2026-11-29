@@ -9,6 +9,8 @@ class BankSource(models.TextChoices):
     # A subset of ledger.Source: the banks this app reads files from.
     REVOLUT = "revolut"
     WISE = "wise"
+    # Every user-mapped format (042): ids `bk:<format_id>:` / `bkref:<format_id>:` (ADR 010).
+    BANK = "bank"
 
 
 class BankRowStatus(models.TextChoices):
@@ -122,4 +124,45 @@ class ShopRule(models.Model):
                 name="uniq_shoprule_group_text",
             ),
             models.CheckConstraint(condition=~Q(match_text=""), name="shoprule_text_not_empty"),
+        ]
+
+
+class LiveBankFormatManager(models.Manager):
+    def get_queryset(self):
+        return super().get_queryset().filter(deleted_at__isnull=True)
+
+
+class BankFormat(models.Model):
+    """A user's mapping of one bank's CSV (042), recognised later by its header set (ADR 011).
+
+    `pk` is the `format_id` inside row ids (ADR 010): never reused, so formats are only ever
+    soft-deleted, and editing a format keeps its pk.
+    """
+
+    group = models.ForeignKey("ledger.Group", on_delete=models.PROTECT, related_name="+")
+    name = models.CharField(max_length=60)
+    # Header cells as written in the file (blanks dropped), for the UI and the near match.
+    columns = models.JSONField()
+    # sha256 of the sorted set of normalised header names.
+    header_fingerprint = models.CharField(max_length=64)
+    # Column names inside are normalised (`common.normalise_header`); see formats.spec_from_mapping.
+    mapping = models.JSONField()
+    created_by = models.ForeignKey("ledger.Member", on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    last_used_at = models.DateTimeField(null=True, blank=True)
+    deleted_at = models.DateTimeField(null=True, blank=True)
+
+    objects = LiveBankFormatManager()
+    all_objects = models.Manager()
+
+    class Meta:
+        base_manager_name = "all_objects"
+        constraints = [
+            # One live format per header set per group, so recognition is never ambiguous.
+            models.UniqueConstraint(
+                fields=["group", "header_fingerprint"],
+                condition=Q(deleted_at__isnull=True),
+                name="uniq_live_bankformat_fingerprint",
+            ),
         ]
