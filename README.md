@@ -46,7 +46,21 @@ rule failed. Example cron line (scheduling it on a server is the release step):
 
 ## Import from Splitwise
 
-A one-off import of a Splitwise group's history (`backend/importers/splitwise/`). Every expense
+**From the app (CSV, the main path).**
+1. In Splitwise, open the group and choose Settings → *Export as spreadsheet*.
+2. In this app, go to the group's Settings → *Import from Splitwise*. The link is also on an
+   empty group's expense list. Upload the CSV.
+3. Match each Splitwise person to a member, or choose *Add as new person*. Exact name matches
+   are pre-selected.
+4. Check the preview. Import is enabled only when every person's balance after the import
+   equals the file's "Total balance" row.
+
+Uploading a newer export later adds only the new rows. Rows edited or deleted in Splitwise after
+an import are listed and must be deleted here first. Personal expenses (no effect on anyone) are
+skipped, because the export does not say whose they are. Details: `docs/api.md` "Splitwise CSV
+import" and `docs/adr/006-splitwise-csv-row-ids.md`.
+
+**Through the API (backup, for power users).** A one-off import of a Splitwise group's history (`backend/importers/splitwise/`). Every expense
 comes in with its real paid and owed shares, payments become settlements, and categories map one
 to one. Re-running it creates nothing new.
 

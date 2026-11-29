@@ -19,4 +19,6 @@ urlpatterns = [
         "groups/<int:group_id>/merchants/<int:merchant_id>/make-rule",
         views.MerchantMakeRuleView.as_view(),
     ),
+    path("groups/<int:group_id>/splitwise-csv/preview", views.SplitwiseCsvPreviewView.as_view()),
+    path("groups/<int:group_id>/splitwise-csv/import", views.SplitwiseCsvImportView.as_view()),
 ]

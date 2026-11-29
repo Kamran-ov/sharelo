@@ -358,3 +358,26 @@ Migration `ledger 0012` installs the `unaccent` and `pg_trgm` extensions, two SQ
 | The index survives a restore | after the next nightly backup, `deploy/restore.sh` into a scratch database (see Backups), then `psql -tAc "SELECT indexname FROM pg_indexes WHERE indexname = 'expense_search_trgm'"` there | `expense_search_trgm` (a restore runs with an empty `search_path`; the functions are schema-qualified for this) |
 | Search is fast on the real history | Expenses in Home, type "esselunga" | the list and the result bar answer in well under a second (target < 300 ms for the request; not measurable before deploy) |
 | A search total by hand | Search a shop you know, set This year | "N expenses · total" equals the rows below added up; "our share" equals the Insights category figure only when the filter is a category and dates (a shop search is not a category) |
+
+## Production checks after deploying ticket 035 (expected values)
+
+The Splitwise CSV import was built against the layout described in ticket 035 and hand-written
+fixtures (`backend/tests/fixtures/splitwise_csv/`). Nobody has run it on a real export yet
+(issue #49). Before relying on it, with a real export of one group:
+
+1. Create a **test group** in the export's currency. Upload the file and match the people. On
+   the preview, the "Splitwise" column must equal, to the cent, the balances the Splitwise app
+   shows for that group. For example, "Sam owes you €356.25" means you +356.25 and Sam −356.25.
+   Every person must show ✓ Equal.
+2. Counts: new expenses + new payments + skipped = the file's data lines (all lines minus the
+   header, blank lines and the `Total balance` lines). "Skipped" must equal the personal
+   expenses you know of (rows that are 0.00 for everyone).
+3. Import. The Balances page must show the same amounts as step 1. In the database,
+   `ImportBatch.rows_seen` must equal the data lines of step 2.
+4. Upload the same file again: "0 new rows: nothing new in this file", and Import disabled.
+5. Next month, upload a fresh export: new rows = the rows added in Splitwise since then, and
+   every person still shows ✓.
+
+If step 1 shows ✗ or a format error, keep the test group and attach the anonymised file to
+issue #49. `check_splitwise` (026) compares only **API** imports. On a CSV-imported group it
+reports every row as `only ours`, which is expected.

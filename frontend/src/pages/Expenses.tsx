@@ -277,6 +277,12 @@ export default function Expenses() {
       {list.isPending && <p className="pt-4 text-muted">Loading…</p>}
       {list.isError && <p role="alert" className="pt-4">{list.error instanceof ApiError && list.error.status === 400 ? errorText(list.error) : "Could not load expenses."}</p>}
       {list.isSuccess && items.length === 0 && <p className="pt-4 text-muted">{filtered ? "No expenses match these filters." : "No expenses yet."}</p>}
+      {list.isSuccess && items.length === 0 && !filtered && me.data?.profile && (
+        <Link to={`/g/${group.id}/splitwise-import`} data-testid="empty-splitwise-import" className="mt-2 inline-flex min-h-11 items-center gap-2 font-medium text-primary">
+          <Icon name="upload" size={18} />
+          Import from Splitwise
+        </Link>
+      )}
       {months.map((m) => (
         <div key={m}>
           <h2 className="flex items-baseline justify-between gap-2 px-1 pb-2 pt-5" data-testid={`month-${m}`}>

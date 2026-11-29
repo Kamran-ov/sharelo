@@ -1,0 +1,8 @@
+Date,Description,Category,Cost,Currency,Alex,Sam,Robin,Kim
+
+2026-03-01,Hotel,Hotel,400.00,EUR,300.00,-100.00,-100.00,-100.00
+2026-03-02,Dinner,Dining out,100.00,EUR,35.00,15.00,-25.00,-25.00
+2026-03-02,Taxi,Taxi,10.00,EUR,0.00,-3.33,6.66,-3.33
+2026-03-04,Kim paid Alex,Payment,50.00,EUR,-50.00,0.00,0.00,50.00
+
+2026-03-05,Total balance, , ,EUR,285.00,-88.33,-118.34,-78.33

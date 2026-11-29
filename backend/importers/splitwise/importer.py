@@ -261,46 +261,13 @@ def import_group(
 
 
 def _write(result: ImportResult, group: Group) -> None:
-    categories = Category.objects.in_bulk()
-    members = Member.objects.filter(group=group).in_bulk()
     with transaction.atomic():
         batch = ImportBatch.objects.create(
             group=group,
             source=SOURCE,
             label=f"splitwise group {result.sw_group_id} {result.sw_group_name}"[:200],
         )
-        for row in result.to_write:
-            if isinstance(row, MappedExpense):
-                create_expense(
-                    group,
-                    description=row.description,
-                    amount_cents=row.amount_cents,
-                    currency=group.currency,
-                    date=row.date,
-                    category=categories[row.category_id],
-                    payers=row.payers,
-                    splits=row.splits,
-                    split_type=row.split_type,
-                    source=SOURCE,
-                    external_id=row.external_id,
-                    original_amount_cents=row.original_amount_cents,
-                    original_currency=row.original_currency,
-                    rate_used=row.rate_used,
-                    import_batch=batch,
-                    notes=row.notes,
-                )
-            else:
-                record_settlement(
-                    group,
-                    members[row.from_member_id],
-                    members[row.to_member_id],
-                    row.amount_cents,
-                    row.date,
-                    row.notes,
-                    source=SOURCE,
-                    external_id=row.external_id,
-                    import_batch=batch,
-                )
+        _write_rows(group, result.to_write, batch)
         batch.rows_seen = result.seen
         batch.rows_created = len(result.to_write)
         batch.rows_skipped = sum(result.skipped.values())
@@ -309,6 +276,46 @@ def _write(result: ImportResult, group: Group) -> None:
         batch.finished_at = timezone.now()
         batch.save()
     result.batch = batch
+
+
+def _write_rows(group: Group, rows: Iterable[Any], batch: ImportBatch) -> None:
+    """Expense-like rows (`payers`/`splits`) through `create_expense`, payment-like rows
+    (`from_member_id`/`to_member_id`) through `record_settlement`. Shared by the API import
+    (019) and the CSV import (035); the caller owns the transaction."""
+    categories = Category.objects.in_bulk()
+    members = Member.objects.filter(group=group).in_bulk()
+    for row in rows:
+        if hasattr(row, "from_member_id"):
+            record_settlement(
+                group,
+                members[row.from_member_id],
+                members[row.to_member_id],
+                row.amount_cents,
+                row.date,
+                row.notes,
+                source=SOURCE,
+                external_id=row.external_id,
+                import_batch=batch,
+            )
+        else:
+            create_expense(
+                group,
+                description=row.description,
+                amount_cents=row.amount_cents,
+                currency=group.currency,
+                date=row.date,
+                category=categories[row.category_id],
+                payers=row.payers,
+                splits=row.splits,
+                split_type=row.split_type,
+                source=SOURCE,
+                external_id=row.external_id,
+                original_amount_cents=row.original_amount_cents,
+                original_currency=row.original_currency,
+                rate_used=row.rate_used,
+                import_batch=batch,
+                notes=row.notes,
+            )
 
 
 def _imported_nets(group: Group, external_ids: list[str]) -> dict[int, int]:

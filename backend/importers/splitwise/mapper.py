@@ -154,12 +154,47 @@ class CategoryMap:
                     by_sw_id[int(sub["id"])] = by_path[(top["name"], sub["name"])]
         return cls(by_sw_id, fallback)
 
+    @classmethod
+    def by_name(cls, ours: Iterable[tuple[int, str | None, str]]) -> "NameCategoryMap":
+        """The CSV export carries only a category's name; see `NameCategoryMap`."""
+        return NameCategoryMap(ours)
+
     def resolve(self, category: Mapping[str, Any] | None) -> tuple[int, str | None]:
         """(our id, the Splitwise name when it is unknown and the fallback was used)."""
         sw_id = (category or {}).get("id")
         if sw_id is not None and int(sw_id) in self.by_sw_id:
             return self.by_sw_id[int(sw_id)], None
         return self.fallback_id, str((category or {}).get("name") or sw_id)
+
+
+class NameCategoryMap:
+    """Category name (as Splitwise's CSV writes it) -> our category id, same fallback as
+    `CategoryMap`. A child name unique across the tree maps to that child, a top-level name to
+    the parent; an ambiguous name ("Other" sits under six parents) or an unknown one falls back
+    to Uncategorized › General and is reported."""
+
+    def __init__(self, ours: Iterable[tuple[int, str | None, str]]) -> None:
+        rows = list(ours)
+        by_path = {(parent, name): cid for cid, parent, name in rows}
+        self.fallback_id = by_path[("Uncategorized", "General")]
+        children: dict[str, list[int]] = {}
+        parents: dict[str, int] = {}
+        for cid, parent, name in rows:
+            if parent is None:
+                parents[name.casefold()] = cid
+            else:
+                children.setdefault(name.casefold(), []).append(cid)
+        self.by_name = {name: ids[0] for name, ids in children.items() if len(ids) == 1}
+        for name, cid in parents.items():
+            if name not in children:
+                self.by_name[name] = cid
+
+    def resolve(self, name: str) -> tuple[int, str | None]:
+        """(our id, the name when it is unknown or ambiguous and the fallback was used)."""
+        key = (name or "").strip().casefold()
+        if key in self.by_name:
+            return self.by_name[key], None
+        return self.fallback_id, (name or "").strip()
 
 
 def _shares(raw: Mapping[str, Any], key: str, user_map: Mapping[int, int]) -> dict[int, int]:
@@ -176,7 +211,7 @@ def _shares(raw: Mapping[str, Any], key: str, user_map: Mapping[int, int]) -> di
     return out
 
 
-def _close_gap(
+def close_gap(
     shares: dict[int, int], cost: int, *, side: str, sw_id: int, currency: str
 ) -> list[CentAdjustment]:
     gap = cost - sum(shares.values())
@@ -198,7 +233,7 @@ def _close_gap(
     return [CentAdjustment(sw_id=sw_id, member_id=member, delta=delta, currency=currency)]
 
 
-def _split_type(payers: Mapping[int, int], splits: Mapping[int, int], amount: int) -> str:
+def split_type_for(payers: Mapping[int, int], splits: Mapping[int, int], amount: int) -> str:
     owers = set(splits)
     if len(payers) == 1 and len(owers) == 1:
         return SplitType.PERSONAL if owers == set(payers) else SplitType.FULL_FOR_OTHER
@@ -229,8 +264,8 @@ def map_expense(
 
     payers = _shares(raw, "paid_share", user_map)
     splits = _shares(raw, "owed_share", user_map)
-    adjustments = _close_gap(payers, cost, side="paid", sw_id=sw_id, currency=currency)
-    adjustments += _close_gap(splits, cost, side="owed", sw_id=sw_id, currency=currency)
+    adjustments = close_gap(payers, cost, side="paid", sw_id=sw_id, currency=currency)
+    adjustments += close_gap(splits, cost, side="owed", sw_id=sw_id, currency=currency)
 
     amount = cost
     rate: Decimal | None = None
@@ -271,7 +306,7 @@ def map_expense(
         notes=str(raw.get("details") or ""),
         category_id=category_id,
         unknown_category=unknown,
-        split_type=_split_type(payers, splits, amount),
+        split_type=split_type_for(payers, splits, amount),
         amount_cents=amount,
         payers=payers,
         splits=splits,

@@ -1,3 +1,5 @@
+import json
+
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
@@ -5,10 +7,12 @@ from rest_framework.response import Response
 from importers.api import serializers as sz
 from importers.banks import review, shop_rules, staging
 from importers.models import BankRowStatus, BankSource, PendingBankRow, ShopRule
-from ledger.api.access import GroupScopedView
+from importers.splitwise import csv_import
+from importers.splitwise.csv_mapper import CsvExpense, CsvPayment, CsvSkipped
+from ledger.api.access import GroupScopedView, require_profile
 from ledger.api.presets import to_service_preset
 from ledger.errors import LedgerError
-from ledger.models import Category, ImportBatch, MerchantMemory
+from ledger.models import Category, ImportBatch, Member, MerchantMemory
 from ledger.services import merchants
 
 
@@ -222,3 +226,182 @@ class MerchantMakeRuleView(MerchantView):
     def post(self, request, group_id, merchant_id):
         rule = shop_rules.rule_from_memory(self.memory(merchant_id), self.me)
         return Response(sz.ShopRuleSerializer(rule).data, status=201)
+
+
+# ---- Splitwise CSV import (035) ----
+
+PREVIEW_ROWS = 20
+
+
+def _csv_request(request) -> dict:
+    upload = request.FILES.get("file")
+    if upload is None:
+        raise LedgerError("invalid_request", "send the CSV as the multipart field 'file'")
+    raw_people = request.data.get("people")
+    people = None
+    if raw_people not in (None, ""):
+        try:
+            people = json.loads(raw_people)
+        except (TypeError, ValueError) as exc:
+            raise LedgerError("invalid_request", "people must be a JSON object") from exc
+        if not isinstance(people, dict):
+            raise LedgerError("invalid_request", "people must be a JSON object")
+    date_order = request.data.get("date_order") or None
+    if date_order not in (None, "dmy", "mdy"):
+        raise LedgerError("invalid_request", "date_order is dmy or mdy")
+    data, name = csv_import.read_upload(upload)
+    accept = str(request.data.get("accept_deleted", "")).lower() in ("true", "1", "on")
+    return {
+        "data": data,
+        "name": name,
+        "people": people,
+        "date_order": date_order,
+        "accept_deleted": accept,
+    }
+
+
+def _shares(shares: dict[int, int], names: dict[int, str]) -> list[dict]:
+    return [{"name": names.get(m, f"#{m}"), "cents": c} for m, c in sorted(shares.items())]
+
+
+def _row_body(row, names: dict[int, str], gc: str) -> dict:
+    mapped = row.row if isinstance(row, CsvSkipped) else row
+    flags: list[str] = []
+    body = {
+        "line": row.line,
+        "date": row.date,
+        "description": row.description,
+        "category": "",
+        "amount_cents": getattr(row, "cost_cents", 0),
+        "currency": row.currency,
+        "original_amount_cents": None,
+        "original_currency": None,
+        "payers": [],
+        "splits": [],
+    }
+    if isinstance(row, CsvSkipped) and mapped is None:
+        body.update(kind="skipped", status=row.reason)
+    else:
+        body["status"] = row.reason if isinstance(row, CsvSkipped) else "new"
+        body["amount_cents"] = mapped.amount_cents
+        body["currency"] = gc
+        if mapped.adjustments:
+            flags.append("adjusted")
+        if mapped.currency != gc:
+            flags.append("foreign")
+            body["original_currency"] = mapped.currency
+        if isinstance(mapped, CsvPayment):
+            body.update(
+                kind="payment",
+                category="Payment",
+                payers=_shares({mapped.from_member_id: mapped.amount_cents}, names),
+                splits=_shares({mapped.to_member_id: mapped.amount_cents}, names),
+            )
+        else:
+            body.update(
+                kind="expense",
+                category=mapped.category_name,
+                payers=_shares(mapped.payers, names),
+                splits=_shares(mapped.splits, names),
+                original_amount_cents=mapped.original_amount_cents,
+            )
+            if mapped.unknown_category:
+                flags.append("unknown_category")
+    body["flags"] = flags
+    return body
+
+
+def _preview_body(pre: csv_import.Preview, group) -> dict:
+    file = pre.file
+    dates = [r.date for r in file.rows]
+    to_create = pre.to_create
+    known = set(Member.objects.filter(group=group).values_list("id", flat=True))
+    names = dict(pre.names)
+    return {
+        "file": {
+            "rows": len(file.rows),
+            "date_from": min(dates) if dates else None,
+            "date_to": max(dates) if dates else None,
+            "currencies": file.currencies,
+            "decimal": file.decimal,
+            "date_format": file.date_format,
+            "date_ambiguous": file.date_ambiguous,
+            "people": [vars(p) for p in pre.people],
+        },
+        "mapped": pre.mapped,
+        "counts": {
+            "expenses": sum(isinstance(r, CsvExpense) for r in to_create),
+            "payments": sum(isinstance(r, CsvPayment) for r in to_create),
+            "skipped": pre.skipped,
+            "adjusted": sum(bool(r.adjustments) for r in to_create),
+            "foreign": sum(r.currency != group.currency for r in to_create),
+            "unknown_categories": sum(
+                bool(getattr(r, "unknown_category", None)) for r in to_create
+            ),
+        },
+        "rows": [_row_body(r, names, group.currency) for r in pre.rows[:PREVIEW_ROWS]],
+        "balances": [
+            {**vars(b), "member_id": b.member_id if b.member_id in known else None}
+            for b in pre.balances
+        ],
+        "only_ours": [vars(h) for h in pre.only_ours],
+        "deleted_here": [vars(h) for h in pre.deleted_here],
+        "errors": [{"line": ln, "code": c, "detail": d} for ln, c, d in pre.errors],
+        "can_import": pre.can_import,
+        "refusal_code": pre.refusal_code,
+        "refusal": pre.refusal,
+    }
+
+
+class SplitwiseCsvPreviewView(GroupScopedView):
+    parser_classes = [MultiPartParser]
+
+    @extend_schema(
+        request={"multipart/form-data": sz.SplitwiseCsvRequestSerializer},
+        responses={200: sz.SplitwiseCsvPreviewSerializer},
+    )
+    def post(self, request, group_id):
+        require_profile(request)
+        args = _csv_request(request)
+        pre = csv_import.prepare(
+            self.group,
+            args["data"],
+            people=args["people"],
+            date_order=args["date_order"],
+            accept_deleted=args["accept_deleted"],
+        )
+        return Response(sz.SplitwiseCsvPreviewSerializer(_preview_body(pre, self.group)).data)
+
+
+class SplitwiseCsvImportView(GroupScopedView):
+    parser_classes = [MultiPartParser]
+
+    @extend_schema(
+        request={"multipart/form-data": sz.SplitwiseCsvRequestSerializer},
+        responses={201: sz.SplitwiseCsvImportResultSerializer},
+    )
+    def post(self, request, group_id):
+        require_profile(request)
+        args = _csv_request(request)
+        if args["people"] is None:
+            raise LedgerError("unmapped_person", "match the people in the file first")
+        outcome = csv_import.import_file(
+            self.group,
+            self.me,
+            args["data"],
+            args["name"],
+            people=args["people"],
+            date_order=args["date_order"],
+            accept_deleted=args["accept_deleted"],
+        )
+        body = {
+            "batch_id": outcome.batch.pk,
+            "created_expenses": outcome.created_expenses,
+            "created_payments": outcome.created_payments,
+            "skipped": outcome.skipped,
+            "adjusted": outcome.adjusted,
+            "members_created": [
+                {"id": m.pk, "display_name": m.display_name} for m in outcome.members_created
+            ],
+        }
+        return Response(sz.SplitwiseCsvImportResultSerializer(body).data, status=201)

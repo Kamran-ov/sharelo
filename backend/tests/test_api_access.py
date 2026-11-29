@@ -68,6 +68,9 @@ ROUTES = [
     ("groups/{g}/budgets/status/", "GET", None, 401),
     ("groups/{g}/budgets/{u}/", "PATCH", lambda w: {"amount_cents": 1}, 401),
     ("groups/{g}/budgets/{u}/", "DELETE", None, 401),
+    # Splitwise CSV import (035) rewrites the group's balances: a profile member only.
+    ("groups/{g}/splitwise-csv/preview", "POST", lambda w: {}, 401),
+    ("groups/{g}/splitwise-csv/import", "POST", lambda w: {}, 401),
 ]
 ROW_IDS = [f"{m} {t}" for t, m, _, _ in ROUTES]
 

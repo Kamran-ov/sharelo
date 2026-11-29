@@ -901,6 +901,50 @@ export interface paths {
         patch: operations["groups_shop_rules_partial_update"];
         trace?: never;
     };
+    "/api/groups/{group_id}/splitwise-csv/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Every `groups/<group_id>/...` view derives from this; it is the only membership check.
+         *
+         *     CSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.
+         *     A missing group and a non-member get the same 404 so existence is not revealed.
+         */
+        post: operations["groups_splitwise_csv_import_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{group_id}/splitwise-csv/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Every `groups/<group_id>/...` view derives from this; it is the only membership check.
+         *
+         *     CSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.
+         *     A missing group and a non-member get the same 404 so existence is not revealed.
+         */
+        post: operations["groups_splitwise_csv_preview_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/groups/{group_id}/summary/": {
         parameters: {
             query?: never;
@@ -1206,6 +1250,12 @@ export interface components {
         Claim: {
             member_id: number;
         };
+        /**
+         * @description * `dmy` - dmy
+         *     * `mdy` - mdy
+         * @enum {string}
+         */
+        DateOrderEnum: "dmy" | "mdy";
         ExpenseOut: {
             readonly id: number;
             description: string;
@@ -1669,6 +1719,140 @@ export interface components {
          * @enum {string}
          */
         SplitTypeEnum: "equal" | "personal" | "full_for_other" | "percentage" | "exact" | "shares";
+        SplitwiseCsvBalance: {
+            name: string;
+            /** @description null for a new person */
+            member_id: number | null;
+            currency: string;
+            file_cents: number;
+            ours_cents: number;
+            deleted_cents: number;
+            whole_group_cents: number | null;
+            status: components["schemas"]["SplitwiseCsvBalanceStatusEnum"];
+        };
+        /**
+         * @description * `ok` - ok
+         *     * `ok_adjusted` - ok_adjusted
+         *     * `deleted_here` - deleted_here
+         *     * `diff` - diff
+         *     * `not_compared` - not_compared
+         * @enum {string}
+         */
+        SplitwiseCsvBalanceStatusEnum: "ok" | "ok_adjusted" | "deleted_here" | "diff" | "not_compared";
+        SplitwiseCsvCounts: {
+            /** @description expenses to create */
+            expenses: number;
+            /** @description payments to create */
+            payments: number;
+            skipped: components["schemas"]["SplitwiseCsvSkipped"];
+            adjusted: number;
+            foreign: number;
+            unknown_categories: number;
+        };
+        SplitwiseCsvError: {
+            line: number;
+            code: string;
+            detail: string;
+        };
+        SplitwiseCsvFile: {
+            rows: number;
+            /** Format: date */
+            date_from: string | null;
+            /** Format: date */
+            date_to: string | null;
+            currencies: string[];
+            decimal: string;
+            date_format: string;
+            date_ambiguous: boolean;
+            people: components["schemas"]["SplitwiseCsvPerson"][];
+        };
+        SplitwiseCsvHeldRow: {
+            kind: components["schemas"]["SplitwiseCsvHeldRowKindEnum"];
+            /** Format: date */
+            date: string;
+            description: string;
+            amount_cents: number;
+            members: string[];
+        };
+        /**
+         * @description * `expense` - expense
+         *     * `payment` - payment
+         * @enum {string}
+         */
+        SplitwiseCsvHeldRowKindEnum: "expense" | "payment";
+        SplitwiseCsvImportResult: {
+            batch_id: number;
+            created_expenses: number;
+            created_payments: number;
+            skipped: number;
+            adjusted: number;
+            members_created: components["schemas"]["SplitwiseCsvMember"][];
+        };
+        SplitwiseCsvMember: {
+            id: number;
+            display_name: string;
+        };
+        SplitwiseCsvPerson: {
+            name: string;
+            has_amounts: boolean;
+            suggested_member_id: number | null;
+        };
+        SplitwiseCsvPreview: {
+            file: components["schemas"]["SplitwiseCsvFile"];
+            mapped: boolean;
+            counts: components["schemas"]["SplitwiseCsvCounts"];
+            /** @description the first 20 rows of the file */
+            rows: components["schemas"]["SplitwiseCsvRow"][];
+            balances: components["schemas"]["SplitwiseCsvBalance"][];
+            only_ours: components["schemas"]["SplitwiseCsvHeldRow"][];
+            deleted_here: components["schemas"]["SplitwiseCsvHeldRow"][];
+            errors: components["schemas"]["SplitwiseCsvError"][];
+            can_import: boolean;
+            refusal_code: string | null;
+            refusal: string | null;
+        };
+        SplitwiseCsvRequest: {
+            /** Format: uri */
+            file: string;
+            /** @description JSON object {"<Splitwise name>": <member id> | "new" | "ignore"}; omit it to get the file summary and suggested matches only */
+            people?: string;
+            date_order?: components["schemas"]["DateOrderEnum"];
+            /** @default false */
+            accept_deleted: boolean;
+        };
+        SplitwiseCsvRow: {
+            line: number;
+            kind: components["schemas"]["SplitwiseCsvRowKindEnum"];
+            /** @description new | existing | zero_cost | no_effect */
+            status: string;
+            /** Format: date */
+            date: string;
+            description: string;
+            category: string;
+            amount_cents: number;
+            currency: string;
+            original_amount_cents: number | null;
+            original_currency: string | null;
+            payers: components["schemas"]["SplitwiseCsvShare"][];
+            splits: components["schemas"]["SplitwiseCsvShare"][];
+            flags: string[];
+        };
+        /**
+         * @description * `expense` - expense
+         *     * `payment` - payment
+         *     * `skipped` - skipped
+         * @enum {string}
+         */
+        SplitwiseCsvRowKindEnum: "expense" | "payment" | "skipped";
+        SplitwiseCsvShare: {
+            name: string;
+            cents: number;
+        };
+        SplitwiseCsvSkipped: {
+            existing: number;
+            zero_cost: number;
+            no_effect: number;
+        };
         /**
          * @description * `ok` - ok
          *     * `warning` - warning
@@ -3014,6 +3198,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ShopRule"];
+                };
+            };
+        };
+    };
+    groups_splitwise_csv_import_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["SplitwiseCsvRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SplitwiseCsvImportResult"];
+                };
+            };
+        };
+    };
+    groups_splitwise_csv_preview_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["SplitwiseCsvRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SplitwiseCsvPreview"];
                 };
             };
         };
