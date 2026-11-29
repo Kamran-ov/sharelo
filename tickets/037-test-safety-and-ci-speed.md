@@ -1,7 +1,7 @@
 ---
 id: 037
 title: Test safety and CI speed — run guard, pinned deps, checks that can fail, lean CI
-status: ready
+status: in-review
 risk: normal
 depends_on: [034]
 pr:
