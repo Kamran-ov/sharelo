@@ -4,7 +4,7 @@ title: Account — change email, change password, export my data, delete my acco
 status: in-review
 risk: risky
 depends_on: [036]
-pr:
+pr: 57
 ---
 
 ## Goal
