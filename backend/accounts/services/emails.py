@@ -66,3 +66,32 @@ def verify_message(user, origin: str, token: str) -> EmailMultiAlternatives:
 
 def test_message(to: str, origin: str) -> EmailMultiAlternatives:
     return _message(to, "Sharelo test email", "test", origin, {"link": f"{origin}/login"})
+
+
+def change_email_message(new_email: str, origin: str, token: str) -> EmailMultiAlternatives:
+    link = f"{origin}/confirm-email/{token}"
+    return _message(
+        new_email, "Confirm your new email for Sharelo", "change_email", origin, {"link": link}
+    )
+
+
+def email_taken_message(new_email: str, origin: str) -> EmailMultiAlternatives:
+    """Sent instead of a change link when the address already has an account (043)."""
+    return _message(
+        new_email,
+        "This address already has a Sharelo account",
+        "email_taken",
+        origin,
+        {"link": f"{origin}/login"},
+    )
+
+
+def email_changed_message(old_email: str, new_email: str, origin: str) -> EmailMultiAlternatives:
+    # No reset link on purpose: a reset would now go to the new address.
+    return _message(
+        old_email,
+        "Your Sharelo email was changed",
+        "email_changed",
+        origin,
+        {"link": f"{origin}/login", "new_email": new_email},
+    )

@@ -28,6 +28,8 @@ STATUS = {
     # Two tabs or two people deciding one bank row (040): the second never adds an expense.
     "row_already_resolved": 409,
     "expense_already_linked": 409,
+    # Account delete (043): the groups changed after the confirm screen was shown.
+    "delete_preview_stale": 409,
 }
 
 log = logging.getLogger("sharelo.api.errors")

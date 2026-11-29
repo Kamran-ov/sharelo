@@ -336,3 +336,59 @@ def move_debt_to_home(
     in_trip.save(update_fields=["twin"])
     in_home.save(update_fields=["twin"])
     return in_trip, in_home
+
+
+def purge_order() -> tuple:
+    """Every model holding a solo group's rows, in an order no `PROTECT` FK can refuse.
+
+    The only hard delete of ledger rows (account deletion, ADR 012). A test compares this tuple
+    with every model that points at a group or a member, so a new model cannot be forgotten.
+    """
+    from importers.models import BankFormat, PendingBankRow, ShopRule
+    from ledger.models import (
+        Budget,
+        CategoryDefault,
+        Expense,
+        ImportBatch,
+        MerchantMemory,
+        RecurringRule,
+    )
+
+    return (
+        PendingBankRow,
+        ShopRule,
+        BankFormat,
+        MerchantMemory,
+        Expense,  # payers and splits cascade
+        Settlement,
+        RecurringRule,
+        Budget,  # limits cascade
+        ImportBatch,
+        CategoryDefault,
+        GroupLink,
+        Member,
+    )
+
+
+def _all(model):
+    return getattr(model, "all_objects", model._default_manager)
+
+
+def purge_group(group: Group) -> None:
+    """Hard-delete one group and every row in it. Callers hold the transaction and the lock."""
+    # Both directions: a twin's FK is SET_NULL, so a missed pair would break silently.
+    twins_outside = (
+        Settlement.all_objects.filter(group=group, twin__isnull=False)
+        .exclude(twin__group=group)
+        .exists()
+        or Settlement.all_objects.filter(twin__group=group).exclude(group=group).exists()
+    )
+    if twins_outside:
+        raise LedgerError("purge_twin_outside", f"group {group.pk} has a settlement twinned away")
+    for model in purge_order():
+        if model is GroupLink:
+            GroupLink.objects.filter(sub_group=group).delete()
+            GroupLink.objects.filter(main_group=group).delete()
+        else:
+            _all(model).filter(group=group).delete()
+    Group.objects.filter(pk=group.pk).delete()

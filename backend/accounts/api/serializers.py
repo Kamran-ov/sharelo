@@ -44,6 +44,8 @@ class MeProfileSerializer(serializers.Serializer):
     email = serializers.CharField()
     main_group_id = serializers.IntegerField(allow_null=True)
     email_verified = serializers.BooleanField()
+    has_password = serializers.BooleanField()
+    google_linked = serializers.BooleanField()
 
 
 class GuestRefusedSerializer(serializers.Serializer):
@@ -98,3 +100,39 @@ class PushSubscribeSerializer(serializers.Serializer):
 
 class PushUnsubscribeSerializer(serializers.Serializer):
     endpoint = serializers.CharField(max_length=2000)
+
+
+class EmailChangeSerializer(serializers.Serializer):
+    new_email = serializers.CharField(allow_blank=True)
+    password = serializers.CharField(trim_whitespace=False, allow_blank=True)
+
+
+class EmailChangeConfirmSerializer(serializers.Serializer):
+    token = serializers.CharField(allow_blank=True)
+
+
+class EmailChangeResultSerializer(serializers.Serializer):
+    email = serializers.CharField()
+
+
+class PasswordChangeSerializer(serializers.Serializer):
+    current_password = serializers.CharField(trim_whitespace=False, allow_blank=True)
+    new_password = serializers.CharField(trim_whitespace=False, allow_blank=True)
+
+
+class SoloGroupSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+    expense_count = serializers.IntegerField()
+
+
+class DeletePreviewSerializer(serializers.Serializer):
+    solo_groups = SoloGroupSerializer(many=True)
+    shared_group_count = serializers.IntegerField()
+
+
+class DeleteAccountSerializer(serializers.Serializer):
+    confirm = serializers.CharField(allow_blank=True)
+    password = serializers.CharField(trim_whitespace=False, allow_blank=True, required=False)
+    id_token = serializers.CharField(required=False)
+    solo_group_ids = serializers.ListField(child=serializers.IntegerField(), max_length=1000)

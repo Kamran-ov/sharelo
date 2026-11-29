@@ -15,6 +15,9 @@ class Profile(models.Model):
     google_sub = models.CharField(max_length=255, null=True, blank=True)
     # Set by the verify link or a Google sign-in; unverified users use the app normally.
     email_verified_at = models.DateTimeField(null=True, blank=True)
+    # Stamped by every applied email change and carried in the change link (043), so a link
+    # dies once any change applies, even after a round trip A→B→A.
+    email_changed_at = models.DateTimeField(null=True, blank=True)
     # Push preferences (ticket 033), per person across devices; weekly is opt-in.
     notify_expenses = models.BooleanField(default=True)
     notify_payments = models.BooleanField(default=True)
@@ -35,6 +38,7 @@ class Profile(models.Model):
 class EmailRequestKind(models.TextChoices):
     RESET = "reset"
     VERIFY = "verify"
+    CHANGE = "change"
 
 
 class EmailRequest(models.Model):

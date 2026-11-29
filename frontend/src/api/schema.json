@@ -5,6 +5,227 @@
         "version": "1.0.0"
     },
     "paths": {
+        "/api/account/delete": {
+            "get": {
+                "operationId": "account_delete_retrieve",
+                "tags": [
+                    "account"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DeletePreview"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
+            "post": {
+                "operationId": "account_delete_create",
+                "tags": [
+                    "account"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/DeleteAccount"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/DeleteAccount"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/DeleteAccount"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Me"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/account/email": {
+            "post": {
+                "operationId": "account_email_create",
+                "tags": [
+                    "account"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/EmailChange"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/EmailChange"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/EmailChange"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "description": "No response body"
+                    }
+                }
+            }
+        },
+        "/api/account/export": {
+            "get": {
+                "operationId": "account_export_retrieve",
+                "tags": [
+                    "account"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": {}
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/account/password": {
+            "post": {
+                "operationId": "account_password_create",
+                "tags": [
+                    "account"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PasswordChange"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PasswordChange"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PasswordChange"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "description": "No response body"
+                    }
+                }
+            }
+        },
+        "/api/auth/email-change/confirm": {
+            "post": {
+                "operationId": "auth_email_change_confirm_create",
+                "tags": [
+                    "auth"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/EmailChangeConfirm"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/EmailChangeConfirm"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/EmailChangeConfirm"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/EmailChangeResult"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/auth/google": {
             "post": {
                 "operationId": "auth_google_create",
@@ -4887,6 +5108,49 @@
                 "type": "string",
                 "description": "* `.` - .\n* `,` - ,"
             },
+            "DeleteAccount": {
+                "type": "object",
+                "properties": {
+                    "confirm": {
+                        "type": "string"
+                    },
+                    "password": {
+                        "type": "string"
+                    },
+                    "id_token": {
+                        "type": "string"
+                    },
+                    "solo_group_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        },
+                        "maxItems": 1000
+                    }
+                },
+                "required": [
+                    "confirm",
+                    "solo_group_ids"
+                ]
+            },
+            "DeletePreview": {
+                "type": "object",
+                "properties": {
+                    "solo_groups": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SoloGroup"
+                        }
+                    },
+                    "shared_group_count": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "shared_group_count",
+                    "solo_groups"
+                ]
+            },
             "DelimiterEnum": {
                 "enum": [
                     ",",
@@ -4896,6 +5160,43 @@
                 ],
                 "type": "string",
                 "description": "* `,` - ,\n* `;` - ;\n* `\t` - \t\n* `|` - |"
+            },
+            "EmailChange": {
+                "type": "object",
+                "properties": {
+                    "new_email": {
+                        "type": "string"
+                    },
+                    "password": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "new_email",
+                    "password"
+                ]
+            },
+            "EmailChangeConfirm": {
+                "type": "object",
+                "properties": {
+                    "token": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "token"
+                ]
+            },
+            "EmailChangeResult": {
+                "type": "object",
+                "properties": {
+                    "email": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "email"
+                ]
             },
             "EncodingEnum": {
                 "enum": [
@@ -5615,12 +5916,20 @@
                     },
                     "email_verified": {
                         "type": "boolean"
+                    },
+                    "has_password": {
+                        "type": "boolean"
+                    },
+                    "google_linked": {
+                        "type": "boolean"
                     }
                 },
                 "required": [
                     "display_name",
                     "email",
                     "email_verified",
+                    "google_linked",
+                    "has_password",
                     "id",
                     "main_group_id"
                 ]
@@ -5778,6 +6087,21 @@
                         "type": "boolean"
                     }
                 }
+            },
+            "PasswordChange": {
+                "type": "object",
+                "properties": {
+                    "current_password": {
+                        "type": "string"
+                    },
+                    "new_password": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "current_password",
+                    "new_password"
+                ]
             },
             "PasswordReset": {
                 "type": "object",
@@ -6773,6 +7097,25 @@
                     "category",
                     "match_text",
                     "preset"
+                ]
+            },
+            "SoloGroup": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "expense_count": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "expense_count",
+                    "id",
+                    "name"
                 ]
             },
             "SourceEnum": {

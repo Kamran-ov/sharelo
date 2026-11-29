@@ -1,0 +1,1 @@
+{% extends "email/base.txt" %}{% block body %}Open this link to make this address the email of your Sharelo account. It works for 1 hour:{% endblock %}

@@ -1,0 +1,158 @@
+import json
+
+import pytest
+from rest_framework.test import APIClient
+
+from accounts.services.auth import register
+from ledger.models import Member
+from ledger.services import expenses, groups
+from tests.test_account_delete import DAY, DeleteWorld
+
+pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture
+def w():
+    world = DeleteWorld()
+    # A group Ann is not in, with an expense of its own.
+    world.d = register("dan@example.com", "correct-horse-battery-staple", "Dan")
+    world.other = groups.create_group(world.d, "Dan only", "EUR")
+    groups.join_group_by_token(world.other.share_token, "Bea", world.b)
+    return world
+
+
+def download(profile):
+    c = APIClient()
+    c.force_login(profile.user)
+    r = c.get("/api/account/export")
+    assert r.status_code == 200
+    raw = b"".join(r.streaming_content)
+    return r, raw, json.loads(raw)
+
+
+def test_export_contains_only_groups_i_belong_to(w):
+    _, _, data = download(w.a)
+    assert sorted(g["name"] for g in data["groups"]) == ["Diary", "Flat", "Home", "Rome"]
+    assert data["format"] == "sharelo-export/1"
+    assert data["profile"]["email"] == "ann@example.com"
+
+
+def test_export_contains_no_other_users_email(w):
+    _, raw, _ = download(w.a)
+    text = raw.decode()
+    for other in ("bea@example.com", "cyd@example.com", "dan@example.com"):
+        assert other not in text
+    assert text.count("ann@example.com") == 1
+
+
+def test_export_includes_only_expenses_and_settlements_that_involve_me(w):
+    rome = w.rome
+    r_bea, r_cyd = DeleteWorld.m(rome, w.b), DeleteWorld.m(rome, w.c)
+    not_mine = expenses.create_expense(
+        rome,
+        description="Bea and Cyd only",
+        amount_cents=800,
+        currency="EUR",
+        date=DAY,
+        category=w.groceries,
+        payers={r_bea.id: 800},
+        splits={r_bea.id: 400, r_cyd.id: 400},
+        split_type="equal",
+    )
+    _, _, data = download(w.a)
+    group = next(g for g in data["groups"] if g["name"] == "Rome")
+    ids = {e["id"] for e in group["expenses"]}
+    assert not_mine.id not in ids
+    me = group["my_member_id"]
+    for e in group["expenses"]:
+        assert me in {p["member_id"] for p in e["payers"]} | {s["member_id"] for s in e["splits"]}
+    # Bea paid the 3000 dinner; Ann is only a split member there and it is still included.
+    assert any(
+        me not in {p["member_id"] for p in e["payers"]} and e["amount_cents"] == 3000
+        for e in group["expenses"]
+    )
+    for s in group["settlements"]:
+        assert me in (s["from_member_id"], s["to_member_id"])
+    assert [r["description"] for r in group["recurring_rules"]] == ["Netflix"]
+
+
+def test_export_members_are_display_names_only(w):
+    _, _, data = download(w.a)
+    flat = next(g for g in data["groups"] if g["name"] == "Flat")
+    assert flat["members"] == [
+        {"id": m.id, "display_name": m.display_name}
+        for m in Member.objects.filter(group=w.flat).order_by("id")
+    ]
+
+
+def test_export_money_is_integer_cents(w):
+    _, _, data = download(w.a)
+
+    def walk(node):
+        if isinstance(node, dict):
+            for key, value in node.items():
+                if key.endswith("_cents"):
+                    assert type(value) is int, key
+                if key == "rate_used":
+                    assert value is None or isinstance(value, str)
+                walk(value)
+        elif isinstance(node, list):
+            for item in node:
+                walk(item)
+
+    walk(data)
+    rome = next(g for g in data["groups"] if g["name"] == "Rome")
+    foreign = [e for e in rome["expenses"] if e["original_currency"] == "USD"]
+    assert [(e["original_amount_cents"], e["rate_used"]) for e in foreign] == [(1200, "0.83333333")]
+    home = next(g for g in data["groups"] if g["name"] == "Home")
+    assert home["budgets"][0]["limits"][0]["amount_cents"] == 40000
+
+
+def test_export_is_an_attachment_named_by_rome_date(w, settings):
+    from django.utils import timezone
+
+    r, _, _ = download(w.a)
+    assert r["Content-Type"] == "application/json"
+    expected = f'attachment; filename="sharelo-export-{timezone.localdate().isoformat()}.json"'
+    assert r["Content-Disposition"] == expected
+
+
+def test_export_needs_a_signed_in_profile(w):
+    r = APIClient().get("/api/account/export")
+    assert (r.status_code, r.json()["code"]) == (401, "not_authenticated")
+
+
+def test_export_queries_are_bounded_per_group(w, django_assert_max_num_queries):
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    def count(profile):
+        c = APIClient()
+        c.force_login(profile.user)
+        with CaptureQueriesContext(connection) as ctx:
+            b"".join(c.get("/api/account/export").streaming_content)
+        return len(ctx.captured_queries)
+
+    one = register("one@example.com", "correct-horse-battery-staple", "One")
+    groups.create_group(one, "G1", "EUR")
+    three = register("three@example.com", "correct-horse-battery-staple", "Three")
+    for name in ("G1", "G2", "G3"):
+        groups.create_group(three, name, "EUR")
+    per_group = (count(three) - count(one)) / 2
+    assert per_group <= 9
+    # Many expenses in one group do not add queries.
+    before = count(w.a)
+    r_ann = DeleteWorld.m(w.rome, w.a)
+    for _ in range(5):
+        expenses.create_expense(
+            w.rome,
+            description="More",
+            amount_cents=100,
+            currency="EUR",
+            date=DAY,
+            category=w.groceries,
+            payers={r_ann.id: 100},
+            splits={r_ann.id: 100},
+            split_type="equal",
+        )
+    assert count(w.a) == before
