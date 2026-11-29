@@ -1,7 +1,7 @@
 ---
 id: 035
 title: Splitwise CSV import page — upload export, match people, preview, import, check
-status: ready
+status: in-review
 risk: risky
 depends_on: [034]
 pr:
