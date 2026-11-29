@@ -1,10 +1,10 @@
 ---
 id: 043
 title: Account — change email, change password, export my data, delete my account
-status: ready
+status: done
 risk: risky
 depends_on: [036]
-pr:
+pr: 57
 ---
 
 ## Goal

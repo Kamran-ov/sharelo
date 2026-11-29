@@ -1,5 +1,6 @@
 from django.conf import settings
-from django.contrib.auth import login, logout
+from django.contrib.auth import login, logout, update_session_auth_hash
+from django.http import StreamingHttpResponse
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import ensure_csrf_cookie
 from drf_spectacular.utils import extend_schema
@@ -9,7 +10,16 @@ from rest_framework.views import APIView
 from accounts.api import serializers
 from accounts.api.csrf import CsrfProtectedAPIView
 from accounts.api.throttles import AuthThrottle
-from accounts.services import auth, emails, google, password_reset, push, verification
+from accounts.services import (
+    account,
+    auth,
+    emails,
+    export,
+    google,
+    password_reset,
+    push,
+    verification,
+)
 from accounts.services.access import GUEST_KEY, can_register, require_can_register
 from ledger.errors import LedgerError
 from ledger.models import Member
@@ -32,6 +42,8 @@ def me_body(request, guest_refused: list[dict] | None = None) -> dict:
             "email": user.email,
             "main_group_id": profile.main_group_id,
             "email_verified": profile.email_verified_at is not None,
+            "has_password": user.has_usable_password(),
+            "google_linked": bool(profile.google_sub),
         },
         "guest_memberships": guests,
         "guest_refused": guest_refused or [],
@@ -220,3 +232,98 @@ class PushSubscriptionView(CsrfProtectedAPIView):
         data.is_valid(raise_exception=True)
         push.unsubscribe(profile, data.validated_data["endpoint"])
         return Response(status=204)
+
+
+def _me(request):
+    profile = getattr(request.user, "profile", None) if request.user.is_authenticated else None
+    if profile is None:
+        raise LedgerError("not_authenticated", "Sign in to manage your account.")
+    return profile
+
+
+class EmailChangeView(CsrfProtectedAPIView):
+    throttle_classes = [AuthThrottle]
+
+    @extend_schema(request=serializers.EmailChangeSerializer, responses=serializers.EmptySerializer)
+    def post(self, request):
+        profile = _me(request)
+        data = serializers.EmailChangeSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        account.request_email_change(
+            profile, **data.validated_data, ip=client_ip(request), origin=emails.origin_of(request)
+        )
+        # The same body whether or not the new address already has an account.
+        return Response({})
+
+
+class EmailChangeConfirmView(CsrfProtectedAPIView):
+    throttle_classes = [AuthThrottle]
+
+    @extend_schema(
+        request=serializers.EmailChangeConfirmSerializer,
+        responses=serializers.EmailChangeResultSerializer,
+    )
+    def post(self, request):
+        data = serializers.EmailChangeConfirmSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        new = account.confirm_email_change(data.validated_data["token"], emails.origin_of(request))
+        return Response({"email": new})
+
+
+class PasswordChangeView(CsrfProtectedAPIView):
+    throttle_classes = [AuthThrottle]
+
+    @extend_schema(
+        request=serializers.PasswordChangeSerializer, responses=serializers.EmptySerializer
+    )
+    def post(self, request):
+        profile = _me(request)
+        data = serializers.PasswordChangeSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        account.change_password(profile.user, **data.validated_data)
+        # This session keeps working; every other session's auth hash no longer matches.
+        update_session_auth_hash(request, profile.user)
+        return Response({})
+
+
+class ExportView(APIView):
+    @extend_schema(responses={(200, "application/json"): dict})
+    def get(self, request):
+        profile = _me(request)
+        response = StreamingHttpResponse(
+            export.iter_export(profile), content_type="application/json"
+        )
+        response["Content-Disposition"] = f'attachment; filename="{export.filename()}"'
+        return response
+
+
+class DeleteAccountView(CsrfProtectedAPIView):
+    def get_throttles(self):
+        # Only the password-checking POST; the preview is read on every sheet opening.
+        return [AuthThrottle()] if self.request.method == "POST" else []
+
+    @extend_schema(responses=serializers.DeletePreviewSerializer)
+    def get(self, request):
+        preview = account.delete_preview(_me(request))
+        return Response(
+            {
+                "solo_groups": [
+                    {"id": g.id, "name": g.name, "expense_count": g.expense_count}
+                    for g in preview.solo_groups
+                ],
+                "shared_group_count": preview.shared_group_count,
+            }
+        )
+
+    @extend_schema(request=serializers.DeleteAccountSerializer, responses=serializers.MeSerializer)
+    def post(self, request):
+        profile = _me(request)
+        data = serializers.DeleteAccountSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        d = data.validated_data
+        account.check_confirm_word(d["confirm"])
+        claims = google.verify_id_token(d["id_token"]) if d.get("id_token") else None
+        account.reauthenticate(profile, d.get("password"), claims)
+        account.delete_account(profile, d["solo_group_ids"])
+        logout(request)
+        return Response(me_body(request))

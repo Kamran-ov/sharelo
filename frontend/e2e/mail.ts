@@ -29,7 +29,19 @@ function mailsTo(email: string): string[] {
 }
 
 /** The path (no origin) of the newest link in a mail to `email` whose path starts with `prefix`. */
-export async function latestLink(email: string, prefix: "/reset/" | "/verify/"): Promise<string> {
+/** The newest mail to `email` whose text contains `needle`. */
+export async function latestMailWith(email: string, needle: string): Promise<string> {
+  let found: string | undefined;
+  await expect
+    .poll(() => {
+      found = mailsTo(email).filter((m) => m.includes(needle)).at(-1);
+      return found;
+    }, { message: `a mail to ${email} containing ${needle}` })
+    .toBeTruthy();
+  return found!;
+}
+
+export async function latestLink(email: string, prefix: "/reset/" | "/verify/" | "/confirm-email/"): Promise<string> {
   let link: string | undefined;
   await expect
     .poll(() => {

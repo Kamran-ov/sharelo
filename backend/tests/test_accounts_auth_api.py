@@ -125,7 +125,15 @@ def test_me_authenticated_shape():
         "push_public_key",
         "version",
     }
-    assert set(me["profile"]) == {"id", "display_name", "email", "main_group_id", "email_verified"}
+    assert set(me["profile"]) == {
+        "id",
+        "display_name",
+        "email",
+        "main_group_id",
+        "email_verified",
+        "has_password",
+        "google_linked",
+    }
 
 
 def test_eleventh_auth_attempt_in_a_minute_is_429():

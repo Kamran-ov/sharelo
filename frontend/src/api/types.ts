@@ -4,6 +4,86 @@
  */
 
 export interface paths {
+    "/api/account/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["account_delete_retrieve"];
+        put?: never;
+        post: operations["account_delete_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/account/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["account_email_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/account/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["account_export_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/account/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["account_password_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/email-change/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["auth_email_change_confirm_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/google": {
         parameters: {
             query?: never;
@@ -1583,6 +1663,16 @@ export interface components {
          * @enum {string}
          */
         DecimalEnum: "." | ",";
+        DeleteAccount: {
+            confirm: string;
+            password?: string;
+            id_token?: string;
+            solo_group_ids: number[];
+        };
+        DeletePreview: {
+            solo_groups: components["schemas"]["SoloGroup"][];
+            shared_group_count: number;
+        };
         /**
          * @description * `,` - ,
          *     * `;` - ;
@@ -1591,6 +1681,16 @@ export interface components {
          * @enum {string}
          */
         DelimiterEnum: "," | ";" | "\t" | "|";
+        EmailChange: {
+            new_email: string;
+            password: string;
+        };
+        EmailChangeConfirm: {
+            token: string;
+        };
+        EmailChangeResult: {
+            email: string;
+        };
         /**
          * @description * `utf-8` - utf-8
          *     * `cp1252` - cp1252
@@ -1787,6 +1887,8 @@ export interface components {
             email: string;
             main_group_id: number | null;
             email_verified: boolean;
+            has_password: boolean;
+            google_linked: boolean;
         };
         Member: {
             id: number;
@@ -1836,6 +1938,10 @@ export interface components {
             payments?: boolean;
             weekly?: boolean;
             budgets?: boolean;
+        };
+        PasswordChange: {
+            current_password: string;
+            new_password: string;
         };
         PasswordReset: {
             email: string;
@@ -2120,6 +2226,11 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        SoloGroup: {
+            id: number;
+            name: string;
+            expense_count: number;
+        };
         /**
          * @description * `manual` - Manual
          *     * `splitwise` - Splitwise
@@ -2372,6 +2483,144 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    account_delete_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeletePreview"];
+                };
+            };
+        };
+    };
+    account_delete_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeleteAccount"];
+                "application/x-www-form-urlencoded": components["schemas"]["DeleteAccount"];
+                "multipart/form-data": components["schemas"]["DeleteAccount"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+        };
+    };
+    account_email_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailChange"];
+                "application/x-www-form-urlencoded": components["schemas"]["EmailChange"];
+                "multipart/form-data": components["schemas"]["EmailChange"];
+            };
+        };
+        responses: {
+            /** @description No response body */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    account_export_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    account_password_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordChange"];
+                "application/x-www-form-urlencoded": components["schemas"]["PasswordChange"];
+                "multipart/form-data": components["schemas"]["PasswordChange"];
+            };
+        };
+        responses: {
+            /** @description No response body */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    auth_email_change_confirm_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailChangeConfirm"];
+                "application/x-www-form-urlencoded": components["schemas"]["EmailChangeConfirm"];
+                "multipart/form-data": components["schemas"]["EmailChangeConfirm"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailChangeResult"];
+                };
+            };
+        };
+    };
     auth_google_create: {
         parameters: {
             query?: never;

@@ -150,6 +150,12 @@ export default function Settings() {
         <AddPerson groupId={group.id} solo={group.is_solo} />
       </div>
       {me?.profile && (
+        <Link to="/account" data-testid="settings-account-link" className="flex min-h-11 items-center justify-between gap-2 rounded-card border border-line bg-card px-4 font-medium">
+          Account: email, password, my data
+          <Icon name="chevronRight" size={18} />
+        </Link>
+      )}
+      {me?.profile && (
         <Link to={`/g/${group.id}/splitwise-import`} data-testid="splitwise-import-link" className="flex min-h-11 items-center justify-between gap-2 rounded-card border border-line bg-card px-4 font-medium">
           Import from Splitwise
           <Icon name="chevronRight" size={18} />

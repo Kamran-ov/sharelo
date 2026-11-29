@@ -1,0 +1,1 @@
+{% extends "email/base.txt" %}{% block body %}Someone asked to move a Sharelo account to this address, but this address already has its own Sharelo account, so nothing was changed. Sign in:{% endblock %}

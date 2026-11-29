@@ -135,7 +135,7 @@ test("reset_weak_password_shows_the_server_detail", async () => {
 const verifyRoute = <Route path="/verify/:token" element={<VerifyEmail />} />;
 
 test("verify_page_confirms_the_token", async () => {
-  const calls = mockApi([{ status: 200, body: { email_verified: true } }, { status: 200, body: { email_verified: true } }]);
+  const calls = mockApi([{ status: 200, body: { email_verified: true, has_password: true, google_linked: false } }, { status: 200, body: { email_verified: true } }]);
   renderAt("/verify/signed:abc", verifyRoute);
   expect(await screen.findByRole("heading", { name: "Email verified" })).toBeInTheDocument();
   expect(calls[0]).toEqual({ method: "POST", path: "/auth/verify-email/confirm", body: { token: "signed:abc" } });

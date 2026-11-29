@@ -1,0 +1,1 @@
+{% extends "email/base.txt" %}{% block body %}The email of your Sharelo account was changed to {{ new_email }}. You now sign in with that address. If this wasn't you, contact the person who runs your Sharelo site. Sharelo:{% endblock %}
