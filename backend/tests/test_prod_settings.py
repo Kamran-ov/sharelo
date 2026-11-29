@@ -123,8 +123,13 @@ def test_compose_backend_mounts_repo_root_and_frontend_only_frontend():
 
 
 def test_frontend_test_script_never_watches():
+    # Re-aimed in 034 (TZ prefix for the threads pool, two more test scripts); the property is
+    # unchanged: no npm test script can enter vitest's watch mode and hang a session.
     scripts = json.loads((ROOT / "frontend" / "package.json").read_text())["scripts"]
-    assert scripts["test"] == "vitest run"
+    assert scripts["test"] == "TZ=Europe/Rome vitest run"
+    for name in ("test", "test:changed", "test:coverage"):
+        assert " vitest run" in f" {scripts[name]}", name
+        assert "--watch" not in scripts[name] and "vitest watch" not in scripts[name], name
 
 
 REQUEST = (

@@ -196,3 +196,32 @@ def test_ops_doc_lists_every_ticket_command():
     # The Splitwise key is a one-off env var on the command line, never stored in .env.
     assert not re.search(r"SPLITWISE_API_KEY=\S*\s*>>?\s*\S*\.env", text)
     assert "exec -e SPLITWISE_API_KEY" in text
+
+
+# ---- CI shape (ticket 034): browser e2e runs locally, CI runs `make test` ----
+
+CI = ROOT / ".github" / "workflows" / "ci.yml"
+MAKEFILE = ROOT / "Makefile"
+
+
+def _ci_jobs() -> dict:
+    import yaml
+
+    return yaml.safe_load(CI.read_text())["jobs"]
+
+
+def test_ci_has_no_e2e_job_and_runs_make_test():
+    jobs = _ci_jobs()
+    assert "e2e" not in jobs
+    assert "playwright" not in CI.read_text().lower()
+    runs = [step.get("run", "") for step in jobs["test"]["steps"]]
+    assert "make test" in runs
+    make_test = next(s for s in jobs["test"]["steps"] if s.get("run") == "make test")
+    assert make_test["env"]["PYTEST_DB"] == "--create-db"
+
+
+def test_ci_test_job_still_runs_lint():
+    # Lint moved inside `make test` (034); dropping it from the target would drop it from CI.
+    recipe = re.search(r"^test:\n((?:\t.*\n)+)", MAKEFILE.read_text(), re.M).group(1)
+    assert re.search(r"\blint\b", recipe)
+    assert "test-backend" in recipe and "test-frontend" in recipe

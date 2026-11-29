@@ -5,10 +5,10 @@ from django.db import IntegrityError, connection, transaction
 from django.db.migrations.executor import MigrationExecutor
 from django.utils import timezone
 
-from ledger.models import Category, Group, Member, MerchantMemory
+from ledger.models import Category, Expense, Group, Member, MerchantMemory
 from ledger.services import merchants
 from ledger.services.expenses import create_expense_from_preset
-from ledger.services.merchants import merchant_key
+from ledger.services.merchants import MAX_KEY_LENGTH, learn, lookup, merchant_key
 
 EXAMPLES = [
     ("ESSELUNGA SPA 4417 MILANO", "esselunga"),
@@ -54,6 +54,56 @@ def test_merchant_key_examples(text, key):
 def test_merchant_key_strips_card_numbers():
     # KEY (030): a masked card number glued to the shop line is not part of the shop.
     assert merchant_key("ESSELUNGA 535577******4417") == "esselunga"
+
+
+# Ticket 034 edge cases, each from the module's documented steps.
+EDGE_CASES = [
+    ("", ""),  # blank text has no shop; top shops and memory leave "" out
+    ("   \t\n", ""),
+    ("Café Ñandú", "cafe nandu"),
+    ("Straße", "strasse"),
+    ("SRL", "srl"),  # only a legal form: never the last token
+    ("MILANO", "milano"),  # only a city
+    ("IT", "it"),  # only a country code
+    ("Bar Milano", "bar"),  # a shop named after its city loses the city (step 5's cost)
+    ("Esselunga SPA MILANO IT", "esselunga"),
+    ("Bar\tRossi\n", "bar rossi"),
+    ("12/03", "12/03"),  # nothing left after step 4: the plain text
+    ("SUMUP *", "sumup *"),
+]
+
+
+@pytest.mark.parametrize(("text", "key"), EDGE_CASES)
+def test_merchant_key_edge_cases(text, key):
+    assert merchant_key(text) == key
+
+
+def test_merchant_key_is_case_insensitive():
+    assert merchant_key("ESSELUNGA") == merchant_key("esselunga") == merchant_key("EsSeLuNgA")
+
+
+def test_merchant_key_fits_both_key_columns():
+    # KEY-style guard (034): NFKD lengthens text, so a 300-char description became a 600-char key.
+    assert MAX_KEY_LENGTH == MerchantMemory._meta.get_field("merchant_key").max_length
+    assert MAX_KEY_LENGTH <= Expense._meta.get_field("merchant_key").max_length
+    assert len(merchant_key("ß" * 300)) == MAX_KEY_LENGTH
+    assert len(merchant_key("Shop " + "x" * 5000)) == MAX_KEY_LENGTH
+    assert merchant_key("Esselunga " + "a" * 195 + " b") == "esselunga " + "a" * 190
+
+
+def test_expense_with_a_long_folding_description_is_saved(expense_kwargs, group):
+    from ledger.services import expenses
+
+    expense = expenses.create_expense(group, **{**expense_kwargs, "description": "ß" * 300})
+    assert len(expense.merchant_key) == MAX_KEY_LENGTH
+
+
+def test_learning_a_long_bank_text_is_saved(group, category):
+    memory = learn(
+        group, text="Shop " + "x" * 250, description="Shop", category=category, preset="equal"
+    )
+    assert len(memory.merchant_key) == MAX_KEY_LENGTH
+    assert lookup(group, "Shop " + "x" * 250) == memory
 
 
 def test_merchant_key_is_never_empty():

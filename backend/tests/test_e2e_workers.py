@@ -162,7 +162,9 @@ def test_e2e_reset_worker_refuses_a_non_e2e_base(e2e_on, django_user_model):
     assert django_user_model.objects.filter(pk=keep.pk).exists()
 
 
-@pytest.mark.django_db(transaction=True)
+# Plain django_db: the databases are made on a separate autocommit connection, and a
+# transaction=True test without serialized_rollback would break the serialized_rollback tests.
+@pytest.mark.django_db
 def test_e2e_prepare_workers_refuses_a_non_e2e_base(e2e_on, monkeypatch):
     cfg = dict(connection.settings_dict)
     base = cfg["NAME"]

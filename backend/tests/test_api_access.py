@@ -190,6 +190,100 @@ def test_route_table_covers_every_group_url():
     assert covered - seen == set(), "ROUTES rows with no route"
 
 
+# ---- Every route outside groups/{g}/ (ticket 034) ----
+# (path template, method) -> status by design for: anonymous, a guest session (holds only Gus,
+# a guest member of Rome), and signed-in A. Empty JSON bodies: a 400 means "past the access
+# check, refused by validation". {g} is Rome (linked into A's Home), {t} its share token.
+# Profile-only routes (022 home/*, 028 verify-email/send, 033 notifications + push, creating a
+# group) give the guest 401; that is the case most likely to break silently.
+NON_GROUP_ROUTES = [
+    ("schema/", "GET", 200, 200, 200),
+    ("docs/", "GET", 200, 200, 200),
+    ("auth/register", "POST", 400, 400, 400),
+    ("auth/login", "POST", 400, 400, 400),
+    ("auth/logout", "POST", 200, 200, 200),
+    ("auth/google", "POST", 400, 400, 400),
+    ("auth/password-reset", "POST", 400, 400, 400),
+    ("auth/password-reset/confirm", "POST", 400, 400, 400),
+    ("auth/verify-email/send", "POST", 401, 401, 200),
+    ("auth/verify-email/confirm", "POST", 400, 400, 400),
+    ("me", "GET", 200, 200, 200),
+    ("notifications", "GET", 401, 401, 200),
+    ("notifications", "PATCH", 401, 401, 200),
+    ("push/subscriptions", "POST", 401, 401, 400),
+    ("push/subscriptions", "DELETE", 401, 401, 400),
+    ("groups/", "GET", 200, 200, 200),
+    ("groups/", "POST", 401, 401, 400),
+    ("join/{t}/", "GET", 200, 200, 200),
+    ("join/{t}/", "POST", 400, 400, 400),
+    ("join/{t}/claim", "POST", 400, 400, 400),
+    ("categories/", "GET", 200, 200, 200),
+    ("home/analytics/", "GET", 401, 401, 200),
+    ("home/expenses/", "GET", 401, 401, 200),
+    ("home/analytics/trip/{g}/", "GET", 401, 401, 200),
+]
+NON_GROUP_IDS = [f"{m} {t}" for t, m, *_ in NON_GROUP_ROUTES]
+PROFILE_ONLY = {(t, m) for t, m, anon, guest, _ in NON_GROUP_ROUTES if guest == 401}
+
+
+def _non_group_call(world, client, template, method):
+    path = "/api/" + template.format(g=world.rome.id, t=world.rome.share_token)
+    return getattr(client, method.lower())(path, {}, format="json")
+
+
+@pytest.mark.parametrize(
+    ("template", "method", "anon", "guest", "signed_in"), NON_GROUP_ROUTES, ids=NON_GROUP_IDS
+)
+def test_every_non_group_route_gives_anonymous_its_declared_status(
+    world, template, method, anon, guest, signed_in
+):
+    response = _non_group_call(world, APIClient(), template, method)
+    assert response.status_code == anon, response.content
+
+
+@pytest.mark.parametrize(
+    ("template", "method", "anon", "guest", "signed_in"), NON_GROUP_ROUTES, ids=NON_GROUP_IDS
+)
+def test_every_non_group_route_gives_a_guest_session_its_declared_status(
+    world, template, method, anon, guest, signed_in
+):
+    response = _non_group_call(world, world.guest_client(), template, method)
+    assert response.status_code == guest, response.content
+
+
+@pytest.mark.parametrize(
+    ("template", "method", "anon", "guest", "signed_in"), NON_GROUP_ROUTES, ids=NON_GROUP_IDS
+)
+def test_profile_only_routes_are_open_to_a_signed_in_profile(
+    world, api_a, template, method, anon, guest, signed_in
+):
+    response = _non_group_call(world, api_a, template, method)
+    assert response.status_code == signed_in, response.content
+    if (template, method) in PROFILE_ONLY:
+        assert response.status_code != 401  # the passing pair of the guest refusal
+
+
+def test_route_table_covers_every_non_group_url():
+    declared = {(t, m): rest for t, m, *rest in NON_GROUP_ROUTES}
+    assert all(len(rest) == 3 and all(rest) for rest in declared.values()), (
+        "every row needs an anonymous, a guest-session and a signed-in status"
+    )
+    seen = set()
+    for route, callback in _routes(get_resolver().url_patterns):
+        if not route.startswith("api/") or route.startswith("api/groups/<int:group_id>/"):
+            continue
+        template = (
+            route.removeprefix("api/")
+            .replace("<int:group_id>", "{g}")
+            .replace("<str:token>", "{t}")
+        )
+        for method in ("get", "post", "put", "patch", "delete"):
+            if hasattr(callback.cls, method):
+                seen.add((template, method.upper()))
+    assert seen - set(declared) == set(), "non-group routes missing from NON_GROUP_ROUTES"
+    assert set(declared) - seen == set(), "NON_GROUP_ROUTES rows with no route"
+
+
 def test_member_of_group_a_cannot_touch_group_b_expense_by_id(world, api_a, rome_ids):
     other = expenses.create_expense(
         world.home,

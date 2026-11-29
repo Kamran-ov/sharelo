@@ -75,9 +75,14 @@ export default defineConfig({
     globals: true,
     setupFiles: ["./src/setupTests.ts"],
     // Rome, as the server (FACTS): local-day tests (lib/expenseFilters) mean nothing under UTC.
+    // The threads pool shares one process, so `env` alone is too late for the clock: the npm
+    // scripts also start vitest with TZ=Europe/Rome (ticket 034).
     env: { TZ: "Europe/Rome" },
     exclude: ["e2e/**", "node_modules/**"],
     pool: "threads",
+    // A worker thread cannot change its time zone by assigning process.env.TZ (only the main
+    // thread of a process can), and lib.test.ts switches zones mid-test: it runs in a fork.
+    poolMatchGlobs: [["**/src/lib/lib.test.ts", "forks"]],
     coverage: { provider: "v8", include: ["src/**"], reporter: ["text-summary", "text"] },
   },
 });
