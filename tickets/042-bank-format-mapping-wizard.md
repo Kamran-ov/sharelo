@@ -4,7 +4,7 @@ title: Bank format wizard — map any bank's CSV once, recognise it automaticall
 status: in-review
 risk: risky
 depends_on: [041]
-pr:
+pr: 56
 ---
 
 ## Goal
