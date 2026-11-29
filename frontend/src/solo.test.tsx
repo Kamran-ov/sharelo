@@ -9,6 +9,7 @@ import { resultLine as searchLine } from "./lib/expenseFilters";
 import { sharesWord } from "./lib/insights";
 import { ROUTER_FUTURE } from "./lib/router";
 import { ruleBody, rulePatchBody, type RuleValues } from "./lib/ruleBody";
+import Balances from "./pages/Balances";
 import Expenses, { SOLO_JOINED } from "./pages/Expenses";
 import { groupTabs, useGroup } from "./pages/GroupShell";
 import Groups from "./pages/Groups";
@@ -118,6 +119,7 @@ function renderGroup(page: string) {
             <Route path="expenses" element={<Expenses />} />
             <Route path="settings" element={<Settings />} />
             <Route path="insights" element={<Insights />} />
+            <Route path="balances" element={<Balances />} />
           </Route>
         </Routes>
       </MemoryRouter>
@@ -294,4 +296,11 @@ test("groups_list_tags_solo_groups_just_you", async () => {
   const me = await screen.findByRole("link", { name: /Me/ });
   expect(me).toHaveTextContent("just you");
   expect(screen.getByRole("link", { name: /Home/ })).not.toHaveTextContent("just you");
+});
+
+test("solo_balances_link_redirects_to_expenses", async () => {
+  const calls = mockApi(soloRoutes([row()]));
+  renderGroup("balances");
+  expect(await screen.findByTestId("hero-label")).toHaveTextContent("Spent this month");
+  expect(calls.some((c) => c.path.includes("/balances/") || c.path.includes("/settlements/"))).toBe(false);
 });
