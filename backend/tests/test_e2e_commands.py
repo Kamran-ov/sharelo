@@ -188,7 +188,8 @@ def test_e2e_reset_with_long_text_seeds_every_card(e2e_on, as_e2e_database):
     assert expense.amount_cents == 1234567
     category = e2e_reset.longest_category()
     assert expense.category == category
-    labels = [len(c.parent.name) + len(c.name) for c in Category.objects.filter(parent__isnull=False)]
+    leaves = Category.objects.filter(parent__isnull=False).select_related("parent")
+    labels = [len(c.parent.name) + len(c.name) for c in leaves]
     assert len(category.parent.name) + len(category.name) == max(labels)
     assert RecurringRule.objects.get(group=home, description=shop).amount_cents == 1234567
     assert Budget.objects.get(group=home, category=category)

@@ -1,4 +1,5 @@
 import pytest
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from rest_framework.test import APIClient
 
@@ -105,6 +106,7 @@ def test_me_anonymous_shape():
         "can_register": True,
         "email_enabled": False,  # 028: no BREVO_API_KEY in tests
         "push_public_key": None,  # 033: no VAPID keys in tests
+        "time_zone": settings.TIME_ZONE,  # 044: dates of timestamps are shown in this zone
         "version": {"commit": None, "deployed_at": None},
     }
 
@@ -123,6 +125,7 @@ def test_me_authenticated_shape():
         "can_register",
         "email_enabled",
         "push_public_key",
+        "time_zone",
         "version",
     }
     assert set(me["profile"]) == {
