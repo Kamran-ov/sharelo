@@ -12,7 +12,7 @@ from tests.insights_world import NOV, YEAR, D, InsightsWorld, make_profile
 from tests.shops_world import ShopsWorld
 from tests.test_ledger_subscriptions import World as SubscriptionsWorld
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.calendar_matrix]  # 044 class 20
 
 TODAY = D(2026, 11, 28)
 MONTH = {"from": "2026-11-01", "to": "2026-11-30"}

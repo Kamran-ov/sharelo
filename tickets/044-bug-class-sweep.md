@@ -1,10 +1,10 @@
 ---
 id: 044
 title: Bug-class sweep — check tabloto's known bug classes in sharelo, test or fix each
-status: ready
+status: done
 risk: normal
 depends_on: [039, 042]
-pr:
+pr: 58
 ---
 
 ## Goal

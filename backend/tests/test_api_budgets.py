@@ -8,7 +8,7 @@ from ledger.models import Category
 from ledger.services import groups
 from tests.insights_world import D, InsightsWorld, make_profile
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.calendar_matrix]  # 044 class 20
 
 TODAY = D(2026, 11, 28)
 

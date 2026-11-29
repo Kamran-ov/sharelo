@@ -164,7 +164,12 @@ are logged in `sudo $COMPOSE logs cron`.
   server. It runs on the server itself, not in a container, because a deploy recreates the
   containers (`docs/adr/003-server-deploy.md`).
 - If `main` has a new commit, it: (1) takes a backup (no backup → no deploy), (2) runs
-  `update.sh` for the new commit, (3) checks `https://<SHARELO_HOST>/api/me` answers within 60 s.
+  `update.sh` for the new commit, (3) checks `https://<SHARELO_HOST>/api/health?db=1` answers
+  200 within 60 s. That URL queries Postgres (`SELECT 1` and `django_migrations`) and answers 503
+  if it cannot, so a release that boots without its database fails the check and rolls back
+  (ticket 044). `/api/health` without `?db=1` is a liveness probe that touches nothing; both are
+  answered before host validation and the https redirect (`sharelo/health.py`), so any Host
+  header works.
 - If the update or the check fails, it goes back to the previous commit, rebuilds and restarts
   it, and remembers the failed commit so it does not retry it every 10 minutes. The next push to
   `main` is tried normally.

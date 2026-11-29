@@ -3,7 +3,7 @@
  * sheet, a removed chip, the back button and Insights links all read and write the same query
  * string, so they cannot disagree. Money is integer cents; dates are local calendar days.
  */
-import { formatMoney } from "./insights";
+import { formatMoney } from "./money";
 
 export type Source = "manual" | "bank" | "splitwise" | "recurring";
 export const SOURCES: { value: Source; label: string }[] = [

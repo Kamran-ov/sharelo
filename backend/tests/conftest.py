@@ -1,4 +1,5 @@
 import datetime
+import zoneinfo
 
 import pytest
 
@@ -38,6 +39,46 @@ def expense_kwargs(members, category, day):
         "splits": {ann.id: 334, ben.id: 333, cy.id: 333},
         "split_type": "equal",
     }
+
+
+# ---- 044 class 20: the calendar matrix ----
+
+ROME = zoneinfo.ZoneInfo("Europe/Rome")
+# Each at 12:00 Rome with the clock stopped, so no test crosses midnight by running slowly. The
+# Sunday→Monday crossing has its own test that moves the clock (test_calendar_matrix.py).
+CALENDAR_DAYS = (
+    datetime.date(2026, 1, 1),  # new year
+    datetime.date(2026, 2, 28),  # end of a short February
+    datetime.date(2028, 2, 29),  # leap day
+    datetime.date(2026, 3, 1),  # the 1st, right after February
+    datetime.date(2026, 3, 31),  # a 31-day month's end
+    datetime.date(2026, 12, 31),  # new year's eve
+    datetime.date(2026, 11, 29),  # a Sunday
+)
+
+
+def pytest_generate_tests(metafunc: pytest.Metafunc) -> None:
+    if metafunc.definition.get_closest_marker("calendar_matrix") is None:
+        return
+    metafunc.fixturenames.append("calendar_today")
+    metafunc.parametrize(
+        "calendar_today", CALENDAR_DAYS, ids=[d.isoformat() for d in CALENDAR_DAYS]
+    )
+
+
+@pytest.fixture(autouse=True)
+def _frozen_calendar_today(request):
+    if "calendar_today" not in request.fixturenames:
+        yield None
+        return
+    import time_machine
+    from django.test import override_settings
+
+    day = request.getfixturevalue("calendar_today")
+    noon = datetime.datetime.combine(day, datetime.time(12, 0), tzinfo=ROME)
+    # Production runs in Rome (FACTS "Timezone"); settings_test leaves TIME_ZONE at UTC.
+    with override_settings(TIME_ZONE="Europe/Rome"), time_machine.travel(noon, tick=False):
+        yield day
 
 
 @pytest.fixture(autouse=True)

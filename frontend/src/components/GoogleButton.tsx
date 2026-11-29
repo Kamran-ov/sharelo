@@ -28,23 +28,35 @@ export default function GoogleButton({
 }) {
   const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined;
   const slot = useRef<HTMLDivElement>(null);
+  // Callers pass an inline `onCredential`; as an effect dependency it re-initialised Google and,
+  // until the script loaded, appended another <script> on every parent render (044 class 23).
+  const credentialRef = useRef(onCredential);
+  useEffect(() => {
+    credentialRef.current = onCredential;
+  }, [onCredential]);
   useEffect(() => {
     if (!enabled || !clientId) return;
     const render = () => {
       if (!slot.current || !window.google) return;
       window.google.accounts.id.initialize({
         client_id: clientId,
-        callback: (r) => onCredential(r.credential),
+        callback: (r) => credentialRef.current(r.credential),
       });
       window.google.accounts.id.renderButton(slot.current, { theme: "outline", size: "large" });
     };
     if (window.google) return render();
+    const loading = document.querySelector<HTMLScriptElement>(`script[src="${GIS_SRC}"]`);
+    if (loading) {
+      loading.addEventListener("load", render);
+      return () => loading.removeEventListener("load", render);
+    }
     const script = document.createElement("script");
     script.src = GIS_SRC;
     script.async = true;
-    script.onload = render;
+    script.addEventListener("load", render);
     document.head.appendChild(script);
-  }, [enabled, clientId, onCredential]);
+    return () => script.removeEventListener("load", render);
+  }, [enabled, clientId]);
   if (!enabled) return null;
   return (
     <div data-testid="google-button" className="flex min-h-11 flex-col items-center">

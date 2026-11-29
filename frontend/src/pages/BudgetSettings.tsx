@@ -3,8 +3,7 @@ import { useState } from "react";
 
 import { api, ApiError, type CategoryNode, type GroupDetail } from "../api";
 import { INPUT, LoadFailure, LoadingBlock } from "../components/ui";
-import { formatCents, parseAmountForSubmit } from "../lib/money";
-import { formatMoney } from "../lib/insights";
+import { centsToInput, formatMoney, parseAmountForSubmit } from "../lib/money";
 import { budgetsKey, type BudgetOut } from "./budgetQueries";
 
 const ERRORS: Record<string, string> = {
@@ -157,7 +156,7 @@ export default function BudgetSettings({ group }: { group: GroupDetail }) {
             )}
             {editing === b.id && (
               <AmountForm
-                initial={formatCents(b.amount_cents)}
+                initial={centsToInput(b.amount_cents)}
                 label={`Edit budget ${b.category_label}`}
                 onCancel={() => setEditing(null)}
                 submit={async (cents) => {

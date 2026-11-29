@@ -77,8 +77,11 @@ reason=""
 "$here/update.sh" "$new" || reason="update failed (exit $?)"
 if [ -z "$reason" ]; then
   # One bounded command: no new try starts after 50 s, the last one is capped at 10 s.
+  # ?db=1 queries Postgres (503 if it cannot): a release that boots without its database
+  # fails here and rolls back (ADR 004, ticket 044).
   curl -fsS -o /dev/null --max-time 10 --retry 10 --retry-delay 5 --retry-all-errors \
-    --retry-max-time 50 "https://$host/api/me" || reason="health check failed (curl exit $?)"
+    --retry-max-time 50 "https://$host/api/health?db=1" \
+    || reason="health check failed (curl exit $?)"
 fi
 if [ -z "$reason" ]; then
   rm -f "$failed_file"

@@ -31,7 +31,7 @@ OCT_1 = D(2026, 10, 1)
 NOV_5 = D(2026, 11, 5)
 AFTER = D(2027, 1, 15)  # a "today" after November: no projection
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.calendar_matrix]  # 044 class 20
 
 
 @pytest.fixture

@@ -1,5 +1,5 @@
 import type { ShareSummary } from "../api";
-import { formatCents } from "./money";
+import { formatMoney } from "./money";
 
 // A fixed table, not toLocaleString: the message must read the same on every phone and in tests.
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -14,13 +14,13 @@ export function shortDate(iso: string): string {
 export function summaryLines(s: ShareSummary): string[] {
   const names = new Map(s.per_member.map((m) => [m.member_id, m.display_name]));
   const name = (id: number) => names.get(id) ?? "?";
-  const lines = [`${s.group.name} — total ${formatCents(s.total_spent_cents)} ${s.currency}`, ""];
+  const lines = [`${s.group.name} — total ${formatMoney(s.total_spent_cents)} ${s.currency}`, ""];
   if (s.transfers.length === 0) lines.push("All settled up.");
-  for (const t of s.transfers) lines.push(`${name(t.from_member)} pays ${name(t.to_member)} ${formatCents(t.amount_cents)}`);
+  for (const t of s.transfers) lines.push(`${name(t.from_member)} pays ${name(t.to_member)} ${formatMoney(t.amount_cents)}`);
   if (s.recent_expenses.length > 0) {
     lines.push("", "Last expenses:");
     for (const e of s.recent_expenses) {
-      lines.push(`${shortDate(e.date)} ${e.description} ${formatCents(e.amount_cents)} (${e.paid_by.map(name).join(", ")})`);
+      lines.push(`${shortDate(e.date)} ${e.description} ${formatMoney(e.amount_cents)} (${e.paid_by.map(name).join(", ")})`);
     }
   }
   return lines;

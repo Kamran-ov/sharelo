@@ -5,7 +5,7 @@ import pytest
 from ledger.models import Expense, RecurringRule
 from ledger.services import recurring
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.calendar_matrix]  # 044 class 20
 
 TODAY = datetime.date(2026, 10, 18)
 

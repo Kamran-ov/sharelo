@@ -14,7 +14,7 @@ from tests.insights_world import NOV, OCT, TOKYO_DAY, YEAR, D, InsightsWorld
 from tests.shops_world import NOV as SHOPS_NOV
 from tests.shops_world import ShopsWorld
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.calendar_matrix]  # 044 class 20
 
 
 @pytest.fixture

@@ -10,11 +10,24 @@ export function parseAmount(text: string): number | null {
   return cents > 0 ? cents : null;
 }
 
-/** Display only: "4210" → "42.10". Locale-free, no grouping, built from integer division. */
-export function formatCents(cents: number): string {
+/**
+ * An input's starting text: "4210" → "42.10". No grouping, so `parseAmount` reads it back.
+ * Never for display (044 class 13): shown amounts use `formatMoney`; guard/money.test.ts.
+ */
+export function centsToInput(cents: number): string {
   const abs = Math.abs(cents);
   const sign = cents < 0 ? "-" : "";
   return `${sign}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, "0")}`;
+}
+
+/**
+ * Every displayed amount: "1234567" → "12,345.67", negatives with U+2212. English only (no i18n);
+ * the backend's push text (`notifications.format_cents`) groups the same way.
+ */
+export function formatMoney(cents: number): string {
+  const [whole, frac] = centsToInput(Math.abs(cents)).split("."); // money-input: grouped right below
+  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return `${cents < 0 ? "−" : ""}${grouped}.${frac}`;
 }
 
 /** Like `parseAmount` but zero is an amount: the Settle sheet sends it so the server refuses it. */

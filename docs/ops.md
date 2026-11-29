@@ -266,6 +266,26 @@ over, once each per budget per month) and the Monday summary (off by default). T
 A device that uninstalled the app or revoked permission disappears by itself (the push service
 answers 404/410 and the row is deleted). Signing out deletes this device's subscription first.
 
+**When a scheduled push fails (ticket 044).** A budget alert or weekly summary is recorded in
+`accounts_notificationsent` only for a person at least one of whose devices accepted it. If every
+device failed (push service down, 5xx), the record is removed again and the next run retries:
+- a **budget alert** is retried the next morning, for the state the budget is in then, within the
+  same month; once the month ends, last month's unsent alert is dropped;
+- the **weekly summary** runs on Monday and again on Tuesday for whoever Monday did not reach (same
+  week, same text); from Wednesday nothing is sent for that week. A device first enabled on a
+  Tuesday morning therefore gets the previous week's summary that day.
+A group whose figures cannot be computed (for example `no_rate` for a linked foreign trip) is
+skipped and logged; every other group still gets its pushes, and the job ends with an error that
+names the skipped groups (cron log, `JobRun` is still written).
+
+**Who gets a push.** Expense and payment pushes go to the group's members who have an account,
+whatever their Home link says: an inactive link only takes the trip out of that person's Home
+figures. A deleted account gets nothing (its member stays as a guest; its devices are gone).
+
+**Email off banner.** Settings shows "Email is off on this server…" in red when the site is served
+over https and `BREVO_API_KEY` is empty (`/api/me` `email_enabled: false`): password reset and
+verification links then go to the log only.
+
 ## Time zone
 
 The containers run in `Europe/Rome` (`TIME_ZONE` in `.env`, default `Europe/Rome`): the daily job
@@ -482,6 +502,33 @@ Migrations `ledger 0014` (choices only) and `importers 0006` (new `importers_ban
    ```sh
    sudo $COMPOSE exec db psql -U sharelo -d sharelo -c "SELECT count(*) FROM importers_pendingbankrow WHERE source = 'bank' AND external_id NOT LIKE 'bk:%' AND external_id NOT LIKE 'bkref:%'"   # 0
    ```
+
+## Production checks after deploying ticket 044 (expected values)
+
+1. `curl -s -o /dev/null -w '%{http_code}' https://$SHARELO_HOST/api/health` → `200`;
+   `curl -s "https://$SHARELO_HOST/api/health?db=1"` → `{"ok": true, "db": true}`.
+2. A wrong Host still reaches health but nothing else. The `web` image has no `curl`, so use
+   Python inside it:
+   ```sh
+   sudo $COMPOSE exec backend python -c "import urllib.request as u, urllib.error as e
+   for p in ('/api/health', '/api/me'):
+       r = u.Request('http://127.0.0.1:8000' + p, headers={'Host': 'wrong.example'})
+       try: print(p, u.urlopen(r).status)
+       except e.HTTPError as x: print(p, x.code)"
+   ```
+   → `/api/health 200` and `/api/me 400`.
+3. `tail -1 /var/log/sharelo/deploy.log` for this release: `deployed <old>→<new>`, no
+   `health check failed`, no rollback.
+4. On the Tuesday after the first Monday: `sudo $COMPOSE exec backend python manage.py shell -c
+   "from accounts.models import NotificationSent as N; print(N.objects.filter(key__startswith='weekly:').count())"`
+   equals the number of people with the weekly summary on and at least one device that accepted
+   it. On the household today that is **0** (weekly is off by default) unless someone turned it
+   on; a person whose every device failed on both days has **no** row.
+5. `curl -s https://$SHARELO_HOST/api/me | python3 -c "import json,sys; print(json.load(sys.stdin)['time_zone'])"`
+   → `Europe/Rome`.
+6. Settings shows **no** "Email is off" banner (`BREVO_API_KEY` is set since 028). Amounts read
+   with thousands separators everywhere, e.g. a 1,234.00 rent shows "1,234.00" on Expenses,
+   Balances and in a push.
 
 ## Production checks after deploying ticket 043 (expected values)
 

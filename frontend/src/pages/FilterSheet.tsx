@@ -5,7 +5,7 @@ import Sheet from "../components/Sheet";
 import { Button, Chip, ErrorText, INPUT } from "../components/ui";
 import { localToday } from "../lib/dates";
 import { DATE_PRESETS, presetOf, presetRange, SOURCES, type Filters, type Source } from "../lib/expenseFilters";
-import { formatCents, parseAmountForSubmit } from "../lib/money";
+import { centsToInput, parseAmountForSubmit } from "../lib/money";
 
 /** Edits a copy of the filters; Apply writes them to the URL (the only state). The search
  *  words stay in the field on the page, not here. */
@@ -26,8 +26,8 @@ export default function FilterSheet({
 }) {
   const today = localToday();
   const [f, setF] = useState<Filters>(value);
-  const [minText, setMinText] = useState(value.min !== undefined ? formatCents(value.min) : "");
-  const [maxText, setMaxText] = useState(value.max !== undefined ? formatCents(value.max) : "");
+  const [minText, setMinText] = useState(value.min !== undefined ? centsToInput(value.min) : "");
+  const [maxText, setMaxText] = useState(value.max !== undefined ? centsToInput(value.max) : "");
   const [error, setError] = useState<string | null>(null);
   const set = (patch: Partial<Filters>) => setF((old) => ({ ...old, ...patch }));
   const preset = presetOf(f, today);

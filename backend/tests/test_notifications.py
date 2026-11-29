@@ -16,7 +16,7 @@ from ledger.services.groups import create_group, join_group_by_token
 from tests.insights_world import InsightsWorld, cat, make_profile
 from tests.push_stub import device
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.calendar_matrix]  # 044 class 20
 D = datetime.date
 NOV_5 = D(2026, 11, 5)
 
@@ -255,9 +255,18 @@ def test_payment_toggle_off_stops_push(world, api_a, push, django_capture_on_com
 
 
 @pytest.mark.parametrize(
-    ("cents", "text"), [(4210, "42.10"), (5, "0.05"), (0, "0.00"), (100000, "1000.00")]
+    ("cents", "text"),
+    [
+        (4210, "42.10"),
+        (5, "0.05"),
+        (0, "0.00"),
+        (99999, "999.99"),
+        (100000, "1,000.00"),
+        (1234567, "12,345.67"),
+        (123456789, "1,234,567.89"),
+    ],
 )
-def test_format_cents_is_integer_exact(cents, text):
+def test_format_cents_is_integer_exact_and_grouped_like_the_app(cents, text):
     assert notifications.format_cents(cents) == text
 
 
@@ -284,10 +293,10 @@ def test_claim_returns_only_rows_this_statement_inserted(world):
 class Household:
     """Ann and Bea share Home (main); Gus is a guest. Groceries budget 400.00 for November."""
 
-    def __init__(self):
-        self.a, self.b = make_profile("Ann"), make_profile("Bea")
-        self.home = create_group(self.a, "Home", "EUR", as_main=True)
-        join_group_by_token(self.home.share_token, "Bea", profile=self.b, as_main=True)
+    def __init__(self, a="Ann", b="Bea", name="Home"):
+        self.a, self.b = make_profile(a), make_profile(b)
+        self.home = create_group(self.a, name, "EUR", as_main=True)
+        join_group_by_token(self.home.share_token, b, profile=self.b, as_main=True)
         self.ann = self.home.members.get(profile=self.a)
         self.groceries = cat("Food and drink", "Groceries")
         self.budget = create_budget(self.home, self.groceries, 40000, self.a, D(2026, 11, 1))
@@ -421,10 +430,12 @@ def test_weekly_summary_once_per_week_per_person(hh, push):
     }
 
 
-def test_weekly_summary_not_sent_on_other_days(hh, push):
+def test_weekly_summary_not_sent_wednesday_to_sunday(hh, push):
+    # 044 re-aim: Tuesday is now the one retry (test_weekly_summary_retried_on_tuesday_...);
+    # the property kept is "no weekly push on any other day".
     device(hh.a, "ann")
     weekly_on(hh.a)
-    for day in range(17, 23):  # Tuesday .. Sunday
+    for day in range(18, 23):  # Wednesday .. Sunday
         assert notifications.send_weekly_summaries(D(2026, 11, day)) == 0
     assert push.calls == []
 
@@ -484,3 +495,178 @@ def test_send_notifications_command_records_job_run_and_defaults_to_rome_today(
 
 def test_category_seed_has_the_labels_used_here():
     assert Category.objects.filter(name="Groceries", parent__name="Food and drink").exists()
+
+
+# ---- 044: one group's failure, claim order, retries ----
+
+
+def two_households():
+    first = Household()
+    second = Household("Cat", "Dan", "Flat")
+    for h, names in ((first, ("ann", "bea")), (second, ("cat", "dan"))):
+        device(h.a, names[0])
+        device(h.b, names[1])
+        weekly_on(h.a, h.b)
+        h.spend(32000, D(2026, 11, 10))
+    assert first.home.id < second.home.id
+    return first, second
+
+
+def fail_for(monkeypatch, target, group_id, error):
+    real = getattr(target[0], target[1])
+
+    def wrapped(main, *args, **kwargs):
+        if main.id == group_id:
+            raise error
+        return real(main, *args, **kwargs)
+
+    monkeypatch.setattr(target[0], target[1], wrapped)
+
+
+def test_one_failing_group_does_not_stop_other_groups(push, monkeypatch, db):
+    """KEY (044 class 10): group A's Home read raises no_rate; B (later id) still gets its budget
+    alert and its Monday summary, the job run is recorded, and the command fails naming A."""
+    from django.core.management.base import CommandError
+
+    from ledger.errors import LedgerError
+    from ledger.services import budgets
+
+    first, second = two_households()
+    fail_for(monkeypatch, (budgets, "budget_status"), first.home.id, LedgerError("no_rate"))
+    with pytest.raises(CommandError) as raised:
+        call_command("send_notifications", "--today", "2026-11-16")
+    assert f"budgets group {first.home.id} (no_rate)" in str(raised.value)
+    assert f"weekly group {first.home.id} (no_rate)" in str(raised.value)
+    to_second = {
+        "https://fcm.googleapis.com/fcm/send/cat",
+        "https://fcm.googleapis.com/fcm/send/dan",
+    }
+    titles = sorted((c["endpoint"], c["payload"]["title"]) for c in push.calls)
+    assert titles == sorted(
+        [(e, title) for e in to_second for title in ("Budget almost used", "Your week in Flat")]
+    )
+    assert not NotificationSent.objects.filter(profile__in=[first.a, first.b]).exists()
+    assert JobRun.objects.filter(name="send_notifications").exists()
+
+
+def test_no_failing_group_sends_to_every_group_and_exits_cleanly(push, db):
+    two_households()
+    call_command("send_notifications", "--today", "2026-11-16")
+    assert len(push.calls) == 8  # 4 people × (budget alert + weekly)
+    assert JobRun.objects.filter(name="send_notifications").exists()
+
+
+def test_failure_after_the_claim_leaves_no_claim_and_sends_nothing(hh, push, monkeypatch):
+    device(hh.a, "ann")
+    device(hh.b, "bea")
+    hh.spend(32000)
+
+    def broken(profile_ids, message, delivered=None):
+        raise RuntimeError("database went away while pushing")
+
+    monkeypatch.setattr(notifications, "_push_to", broken)
+    failures = notifications.Failures()
+    assert notifications.send_budget_alerts(D(2026, 11, 20), failures) == 0
+    assert [(job, code) for job, _, code in failures.items] == [("budgets", "RuntimeError")]
+    assert push.calls == []
+    assert not NotificationSent.objects.exists()
+
+
+def test_raise_after_a_partial_push_releases_only_who_got_nothing(hh, push, monkeypatch):
+    ann_device, bea_device = device(hh.a, "ann"), device(hh.b, "bea")
+    hh.spend(32000)
+    from accounts.push import webpush
+
+    real = webpush.send
+
+    def send_then_die(sub, payload):
+        if sub.pk == bea_device.pk:
+            raise RuntimeError("worker killed mid-loop")
+        return real(sub, payload)
+
+    monkeypatch.setattr(webpush, "send", send_then_die)
+    assert ann_device.pk < bea_device.pk
+    notifications.send_budget_alerts(D(2026, 11, 20))
+    assert set(NotificationSent.objects.values_list("profile_id", flat=True)) == {hh.a.id}
+
+
+def test_failure_while_building_a_message_claims_nothing(push, monkeypatch, db):
+    first, second = two_households()
+    fail_for(monkeypatch, (notifications, "weekly_message"), first.home.id, RuntimeError("boom"))
+    failures = notifications.Failures()
+    assert notifications.send_weekly_summaries(MONDAY, failures) == 2
+    assert [(job, g) for job, g, _ in failures.items] == [("weekly", first.home.id)]
+    assert set(NotificationSent.objects.values_list("profile_id", flat=True)) == {
+        second.a.id,
+        second.b.id,
+    }
+
+
+def test_rerun_after_a_success_sends_nothing_twice(push, db):
+    two_households()
+    call_command("send_notifications", "--today", "2026-11-16")
+    claims = NotificationSent.objects.count()
+    push.calls.clear()
+    call_command("send_notifications", "--today", "2026-11-16")
+    assert push.calls == []
+    assert NotificationSent.objects.count() == claims
+
+
+def test_budget_alert_retried_next_day_after_every_device_failed(hh, push):
+    device(hh.a, "ann")
+    hh.spend(32000)
+    push.status = 500
+    assert notifications.send_budget_alerts(D(2026, 11, 20)) == 0
+    assert not NotificationSent.objects.exists()
+    push.status = 201
+    assert notifications.send_budget_alerts(D(2026, 11, 21)) == 1
+    assert NotificationSent.objects.count() == 1
+    assert push.bodies()[-1] == "Food and drink › Groceries: 80% of 400.00 used"
+
+
+def test_budget_alert_kept_when_one_of_two_devices_took_it(hh, push):
+    device(hh.a, "ann-phone")
+    device(hh.a, "ann-laptop")
+    hh.spend(32000)
+    push.failing = {"https://fcm.googleapis.com/fcm/send/ann-laptop"}
+    assert notifications.send_budget_alerts(D(2026, 11, 20)) == 1
+    assert NotificationSent.objects.count() == 1
+    push.failing = set()
+    assert notifications.send_budget_alerts(D(2026, 11, 21)) == 0
+
+
+def test_weekly_summary_retried_on_tuesday_not_wednesday(hh, push):
+    device(hh.a, "ann")
+    weekly_on(hh.a)
+    hh.spend(5000, D(2026, 11, 10))
+    push.status = 500
+    assert notifications.send_weekly_summaries(MONDAY) == 0
+    assert not NotificationSent.objects.exists()
+    push.status = 201
+    assert notifications.send_weekly_summaries(D(2026, 11, 17)) == 1
+    assert list(NotificationSent.objects.values_list("key", flat=True)) == ["weekly:2026-W46"]
+    assert push.bodies()[-1] == (
+        "Last week 50.00 · most on Food and drink 50.00 · budgets: 1 ok, 0 almost used, 0 over"
+    )
+    sent = len(push.calls)
+    NotificationSent.objects.all().delete()  # even with no claim, Wednesday is not a weekly day
+    assert notifications.send_weekly_summaries(D(2026, 11, 18)) == 0
+    assert len(push.calls) == sent
+
+
+def test_weekly_summary_delivered_monday_is_not_resent_tuesday(hh, push):
+    device(hh.a, "ann")
+    weekly_on(hh.a)
+    assert notifications.send_weekly_summaries(MONDAY) == 1
+    assert notifications.send_weekly_summaries(D(2026, 11, 17)) == 0
+
+
+def test_budget_push_shows_grouped_amounts(push, db):
+    h = Household()
+    device(h.a, "ann")
+    from ledger.services.budgets import update_budget
+
+    update_budget(h.budget, 1234567, D(2026, 11, 1))
+    h.spend(1000000)
+    notifications.send_budget_alerts(D(2026, 11, 20))
+    assert push.bodies() == ["Food and drink › Groceries: 81% of 12,345.67 used"]

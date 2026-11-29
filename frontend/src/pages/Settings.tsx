@@ -3,9 +3,10 @@ import { useState } from "react";
 import { Link, useOutletContext } from "react-router-dom";
 
 import { api, ApiError, type GroupDetail, type Me, type RecurringStatus } from "../api";
-import { useMe } from "../auth";
+import { useMe, useServerZone } from "../auth";
 import Icon from "../components/Icon";
 import { Button, Card, ErrorText, INPUT, LoadFailure } from "../components/ui";
+import { dateInZone } from "../lib/dates";
 import { versionText } from "../lib/version";
 import BudgetSettings from "./BudgetSettings";
 import { useHomeId } from "./budgetQueries";
@@ -97,11 +98,27 @@ export function VerifyEmailGate({ me }: { me: Me | undefined }) {
   return me?.profile && !me.profile.email_verified ? <VerifyEmailBanner /> : null;
 }
 
+export const EMAIL_OFF_TEXT = "Email is off on this server: password reset and email verification links are not sent.";
+
+/** 044 class 11: a server without an email key would otherwise "send" every link to its log.
+ * Shown over https only, so a laptop or dev run (http) stays quiet. */
+export function EmailOffBanner({ me, protocol = window.location.protocol }: { me: Me | undefined; protocol?: string }) {
+  if (!me || me.email_enabled || protocol !== "https:") return null;
+  return (
+    <div role="alert" className="rounded-card border border-danger bg-card p-4">
+      <p className="break-words text-md text-danger">
+        <Icon name="warning" /> {EMAIL_OFF_TEXT}
+      </p>
+    </div>
+  );
+}
+
 export default function Settings() {
   const group = useOutletContext<GroupDetail>();
   const { data: me } = useMe();
   const qc = useQueryClient();
   const homeId = useHomeId();
+  const zone = useServerZone();
   const [copied, setCopied] = useState(false);
   const [copyFailed, setCopyFailed] = useState(false);
   const shareUrl = `${window.location.origin}/join/${group.share_token}`;
@@ -113,7 +130,7 @@ export default function Settings() {
     queryKey: ["recurring-status", group.id],
     queryFn: () => api<RecurringStatus>("GET", `/groups/${group.id}/recurring/status/`),
   });
-  const lastRun = status.data ? (status.data.last_run_at ? status.data.last_run_at.slice(0, 10) : "never") : "…";
+  const lastRun = status.data ? (status.data.last_run_at ? dateInZone(status.data.last_run_at, zone) : "never") : "…";
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(shareUrl);
@@ -126,6 +143,7 @@ export default function Settings() {
   const toggleError = toggle.error instanceof ApiError ? toggle.error.detail || toggle.error.code : null;
   return (
     <section className="space-y-4 px-5 pb-6">
+      <EmailOffBanner me={me} />
       <VerifyEmailGate me={me} />
       <div className="space-y-2 rounded-card border border-line bg-card p-4">
         <h2 className="font-heading text-lg font-semibold">Share link</h2>

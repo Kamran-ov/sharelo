@@ -9,6 +9,8 @@ markers = [
   "serial: cannot share the machine with other xdist workers; say why at the mark",
   # 037: audited by sharelo/pytest_docs_audit.py; CI's docs job runs only these.
   "reads_docs: opens a docs-only path (docs/** except docs/design, tickets/**, root *.md)",
+  # 044 class 20: run once per frozen "today" in tests/conftest.py CALENDAR_DAYS.
+  "calendar_matrix: reads today through the code; run at seven frozen dates (tick=False)",
 ]
 
 [tool.ruff]

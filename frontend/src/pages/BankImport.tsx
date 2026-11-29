@@ -6,7 +6,7 @@ import { api, ApiError, type BankFormat, type BankUploadResult, type BulkResult,
 import Sheet from "../components/Sheet";
 import { Button, Chip, LoadFailure, LoadingBlock } from "../components/ui";
 import { changedText, editableFormat, type FormatRef } from "../lib/bankFormats";
-import { formatCents } from "../lib/money";
+import { formatMoney } from "../lib/money";
 import BankFormatWizard, { type WizardMode } from "./BankFormatWizard";
 import {
   bulkConfirmText,
@@ -318,7 +318,7 @@ export default function BankImport() {
           const shop = row.merchant || row.description;
           const amount = (
             <span className="shrink-0 content-center pt-2">
-              {formatCents(row.amount_cents)} {row.currency}
+              {formatMoney(row.amount_cents)} {row.currency}
             </span>
           );
           if (finished || !row.suggestion) {
@@ -326,7 +326,7 @@ export default function BankImport() {
             return (
               <li key={row.id} data-testid="bank-row" className="rounded-card border border-line bg-card p-3">
                 <div className="flex items-start justify-between gap-2">
-                  <span className="break-words font-medium">{shop}</span>
+                  <span className="min-w-0 break-words font-medium">{shop}</span>
                   {amount}
                 </div>
                 <div className="text-sm text-muted">{row.date}</div>
@@ -359,7 +359,7 @@ export default function BankImport() {
             <li key={row.id} data-testid="bank-row" className="rounded-card border border-line bg-card p-3">
               <div className="flex items-start justify-between gap-2">
                 {quiet ? (
-                  <span className="break-words font-medium">{shop}</span>
+                  <span className="min-w-0 break-words font-medium">{shop}</span>
                 ) : (
                   <input
                     aria-label={`Description for ${shop}`}

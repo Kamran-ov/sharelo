@@ -2,7 +2,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { api, ApiError, type CategoryNode, type GroupDetail, type MerchantMemory, type ShopRule } from "../api";
+import { useServerZone } from "../auth";
 import { INPUT, LoadFailure, LoadingBlock } from "../components/ui";
+import { dateInZone } from "../lib/dates";
 import { splitLabel, type Params } from "../lib/bankImport";
 import { storedPercent } from "../lib/presets";
 
@@ -109,6 +111,7 @@ function RuleEditor({ group, rule, tree, onClose }: { group: GroupDetail; rule: 
 
 export default function ShopRules({ group }: { group: GroupDetail }) {
   const qc = useQueryClient();
+  const zone = useServerZone();
   const tree = useQuery({ queryKey: ["categories"], queryFn: () => api<CategoryNode[]>("GET", "/categories/") });
   const rules = useQuery({ queryKey: ["shop-rules", group.id], queryFn: () => api<ShopRule[]>("GET", `/groups/${group.id}/shop-rules/`) });
   const [editing, setEditing] = useState<number | null>(null);
@@ -144,7 +147,7 @@ export default function ShopRules({ group }: { group: GroupDetail }) {
             <div className="flex flex-wrap items-center gap-2">
               <span className="min-w-0 flex-1 break-words">
                 <span className="font-medium">{r.match_text}</span> → {r.category_name} · {splitLabel(r.preset, r.params as Params, group.my_member_id ?? 0, memberIds)}
-                {r.last_used_at && <span className="block text-xs text-muted">last used {r.last_used_at.slice(0, 10)}</span>}
+                {r.last_used_at && <span className="block text-xs text-muted">last used {dateInZone(r.last_used_at, zone)}</span>}
               </span>
               <button type="button" className="min-h-11 px-2 text-primary" onClick={() => setEditing(r.id)}>
                 Edit

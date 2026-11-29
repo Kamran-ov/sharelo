@@ -12,7 +12,7 @@ from ledger.models import Category, ExchangeRate, Expense, Group, GroupLink, Mem
 from ledger.services.recurring import job_status
 from sharelo.e2e import check_e2e_settings
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.calendar_matrix]  # 044 class 20
 
 User = get_user_model()
 
@@ -173,3 +173,24 @@ def test_e2e_reset_with_solo_seeds_a_profile_without_groups(e2e_on, as_e2e_datab
     sol = Profile.objects.get(user__email="solo@example.com")
     assert sol.main_group_id is None
     assert not Member.objects.filter(profile=sol).exists()
+
+
+def test_e2e_reset_with_long_text_seeds_every_card(e2e_on, as_e2e_database):
+    """044 class 32: the 390 px design spec reads these rows."""
+    from importers.models import PendingBankRow
+    from ledger.models import Budget
+
+    call_command("e2e_reset", "--with-long-text")
+    home = Group.objects.get(name="Home")
+    shop = e2e_reset.LONG_SHOP
+    assert len(shop) == 60 and " " not in shop
+    expense = Expense.objects.get(group=home, description=shop)
+    assert expense.amount_cents == 1234567
+    category = e2e_reset.longest_category()
+    assert expense.category == category
+    leaves = Category.objects.filter(parent__isnull=False).select_related("parent")
+    labels = [len(c.parent.name) + len(c.name) for c in leaves]
+    assert len(category.parent.name) + len(category.name) == max(labels)
+    assert RecurringRule.objects.get(group=home, description=shop).amount_cents == 1234567
+    assert Budget.objects.get(group=home, category=category)
+    assert PendingBankRow.objects.get(group=home, description=shop).amount_cents == 1234567

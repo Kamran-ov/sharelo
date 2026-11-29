@@ -9,6 +9,12 @@ export function useMe() {
   return useQuery({ queryKey: meKey, queryFn: () => api<Me>("GET", "/me") });
 }
 
+/** The zone a server timestamp's date is shown in: the server's (044 class 18). Rome until /me
+ * has loaded, the zone FACTS fixes for the server. */
+export function useServerZone(): string {
+  return useMe().data?.time_zone ?? "Europe/Rome";
+}
+
 export function hasAccess(me: Me): boolean {
   return me.authenticated || me.guest_memberships.length > 0;
 }

@@ -53,3 +53,16 @@ test("test_percent_text_from_tenths", () => {
   expect(percentText(1000)).toBe("100%");
   expect(percentText(5)).toBe("0.5%");
 });
+
+test("test_budget_percent_text_at_the_warning_edges", () => {
+  // 044 class 13: integer tenths, never rounded up across the 80 % / 100 % thresholds.
+  const cases: [number, string][] = [
+    [0, "0%"],
+    [799, "79.9%"],
+    [800, "80%"],
+    [999, "99.9%"],
+    [1000, "100%"],
+    [12345, "1234.5%"],
+  ];
+  for (const [tenths, text] of cases) expect(percentText(tenths), String(tenths)).toBe(text);
+});

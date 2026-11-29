@@ -19,6 +19,7 @@ const ME = {
   can_register: false,
   email_enabled: false,
   push_public_key: "BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U",
+  time_zone: "Europe/Rome",
   version: { commit: null, deployed_at: null },
 } as Me;
 

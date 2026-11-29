@@ -7,7 +7,7 @@ import Sheet from "../components/Sheet";
 import { Button, Chip, ErrorText, INPUT, LoadFailure, SEG_TRACK, SEG_TRACK_WRAP, segItem } from "../components/ui";
 import { buildCreateBody, buildPatchBody, exactSum, parseRate, type FormValues } from "../lib/expenseBody";
 import { localToday } from "../lib/dates";
-import { convertWithRate, formatCents, parseAmount } from "../lib/money";
+import { centsToInput, convertWithRate, formatMoney, parseAmount } from "../lib/money";
 import { descriptionSuggestions, detectPreset, otherOf, whoFromDefault, type Who } from "../lib/presets";
 import { CURRENCIES } from "./Groups";
 
@@ -55,11 +55,11 @@ export function initialValues(
     const foreign = editing.original_currency != null && editing.original_currency !== group.currency && editing.original_amount_cents != null;
     const detected = detectPreset(editing.amount_cents, payerId, ids, editing.splits);
     const exactTexts = Object.fromEntries(
-      ids.map((id) => [id, formatCents(editing.splits.find((s) => s.member === id)?.owed_cents ?? 0)]),
+      ids.map((id) => [id, centsToInput(editing.splits.find((s) => s.member === id)?.owed_cents ?? 0)]), // money-input: exact-split fields
     );
     return {
       ...blank,
-      amountText: formatCents(foreign ? (editing.original_amount_cents as number) : editing.amount_cents),
+      amountText: centsToInput(foreign ? (editing.original_amount_cents as number) : editing.amount_cents),
       currency: foreign ? (editing.original_currency as string) : group.currency,
       manualRate: "",
       description: editing.description,
@@ -197,7 +197,7 @@ export default function ExpenseSheet({ group, recent, tree, defaults, editing, d
         </label>
         {foreign && cents !== null && (
           <p className="text-sm text-muted" data-testid="converted">
-            {preview !== null ? `≈ ${formatCents(preview)} ${group.currency}` : lookup && rateQuery.isPending ? "Looking up the rate…" : ""}
+            {preview !== null ? `≈ ${formatMoney(preview)} ${group.currency}` : lookup && rateQuery.isPending ? "Looking up the rate…" : ""}
           </p>
         )}
         {foreign && rateQuery.isError && !noRate && !editing && <LoadFailure label="the exchange rate" error={rateQuery.error} retrying={rateQuery.isFetching} onRetry={() => void rateQuery.refetch()} />}
@@ -325,7 +325,7 @@ export default function ExpenseSheet({ group, recent, tree, defaults, editing, d
                 </label>
               ))}
             {v.mode === "exact" && (
-              <p className="text-sm text-muted">{cents === null ? "" : `Remaining ${formatCents(cents - exactSum(v, group))}`}</p>
+              <p className="text-sm text-muted">{cents === null ? "" : `Remaining ${formatMoney(cents - exactSum(v, group))}`}</p>
             )}
             {v.mode === "shares" &&
               group.members.map((m) => (

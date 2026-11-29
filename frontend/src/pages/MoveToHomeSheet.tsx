@@ -5,11 +5,11 @@ import { api, ApiError, type GroupDetail, type Transfer } from "../api";
 import Sheet from "../components/Sheet";
 import { localToday } from "../lib/dates";
 import { moveToHomeLines } from "../lib/balances";
-import { formatCents, parseAmount } from "../lib/money";
+import { centsToInput, parseAmount } from "../lib/money";
 
 export default function MoveToHomeSheet({ group, transfer, onClose, onDone }: { group: GroupDetail; transfer: Transfer; onClose: () => void; onDone: () => void }) {
   const qc = useQueryClient();
-  const [amount, setAmount] = useState(formatCents(transfer.amount_cents));
+  const [amount, setAmount] = useState(centsToInput(transfer.amount_cents));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const cents = parseAmount(amount);
