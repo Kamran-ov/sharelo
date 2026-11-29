@@ -61,7 +61,7 @@ def test_email_change_link_applies_once_and_a_reused_link_is_400(ann):
     assert login("ann@example.com").status_code == 401
 
     again = confirm(APIClient(), token)
-    assert (again.status_code, again.json()["code"]) == (400, "email_change_link_invalid")
+    assert (again.status_code, again.json().get("code")) == (400, "email_change_link_invalid")
     assert User.objects.get(pk=ann.user_id).email == "ann.new@example.com"
 
 
