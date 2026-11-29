@@ -326,7 +326,7 @@ export default function BankImport() {
             return (
               <li key={row.id} data-testid="bank-row" className="rounded-card border border-line bg-card p-3">
                 <div className="flex items-start justify-between gap-2">
-                  <span className="break-words font-medium">{shop}</span>
+                  <span className="min-w-0 break-words font-medium">{shop}</span>
                   {amount}
                 </div>
                 <div className="text-sm text-muted">{row.date}</div>
@@ -359,7 +359,7 @@ export default function BankImport() {
             <li key={row.id} data-testid="bank-row" className="rounded-card border border-line bg-card p-3">
               <div className="flex items-start justify-between gap-2">
                 {quiet ? (
-                  <span className="break-words font-medium">{shop}</span>
+                  <span className="min-w-0 break-words font-medium">{shop}</span>
                 ) : (
                   <input
                     aria-label={`Description for ${shop}`}

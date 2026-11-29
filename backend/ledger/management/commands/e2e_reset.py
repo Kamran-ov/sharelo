@@ -23,6 +23,9 @@ KEEP_TABLES = {
     "ledger_exchangerate",
 }
 ROME_TOKEN = "e2e-rome-token"
+# 044 class 32: one unbroken 60-character shop name and a five-digit amount.
+LONG_SHOP = "SUPERMERCATOSUPERCONVENIENZAMEGASTOREVIALEDELLAREPUBBLICA123"
+LONG_CENTS = 1234567
 # Literals, not derived from today: the fixture and its assertions must not drift with the clock.
 RECURRING_RUN_DAY = datetime.date(2026, 1, 15)
 RECURRING_RUN_AT = datetime.datetime(2026, 1, 15, 7, 13, tzinfo=datetime.UTC)
@@ -261,6 +264,53 @@ def seed_solo() -> Profile:
     return _profile("solo@example.com", "Sol")
 
 
+def longest_category() -> Category:
+    """The leaf with the longest "Parent › Child" label in the seeded tree."""
+    leaves = Category.objects.filter(parent__isnull=False).select_related("parent")
+    return max(leaves, key=lambda c: (len(c.parent.name) + len(c.name), -c.id))
+
+
+def seed_long_text(home: Group) -> None:
+    """Ticket 044 class 32: the longest texts and a large amount on every card at 390 px."""
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    from importers.banks import staging
+    from ledger.services import budgets
+
+    alice = Member.objects.get(group=home, display_name="Alice")
+    category = longest_category()
+    today = timezone.localdate()
+    expenses.create_expense_from_preset(
+        home,
+        preset="equal",
+        payer_id=alice.id,
+        description=LONG_SHOP,
+        currency="EUR",
+        date=today,
+        category=category,
+        amount_cents=LONG_CENTS,
+    )
+    recurring.create_rule(
+        home,
+        description=LONG_SHOP,
+        amount_cents=LONG_CENTS,
+        payer=alice,
+        split_type="equal",
+        split_params={},
+        category=category,
+        frequency="monthly",
+        day_of_month=1,
+        start_date=today.replace(day=1) + datetime.timedelta(days=40),
+    )
+    budgets.create_budget(home, category, LONG_CENTS, alice.profile, today)
+    csv = (
+        "Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance\n"
+        f"CARD_PAYMENT,Current,{today} 10:00:00,{today} 10:01:00,{LONG_SHOP},-12345.67,0.00,"
+        "EUR,COMPLETED,99.00\n"
+    )
+    staging.stage_bank_file(home, alice, SimpleUploadedFile("long.csv", csv.encode()))
+
+
 class Command(BaseCommand):
     help = "Wipe user data and seed the fixed browser-test fixture. Only on a *_e2e database."
 
@@ -291,6 +341,11 @@ class Command(BaseCommand):
             "--with-solo",
             action="store_true",
             help="also seed solo@example.com, a profile with no group yet (036)",
+        )
+        parser.add_argument(
+            "--with-long-text",
+            action="store_true",
+            help="also seed a 60-character shop name and 12,345.67 on every card (044)",
         )
         parser.add_argument(
             "--with-search",
@@ -326,4 +381,6 @@ class Command(BaseCommand):
                 seed_search(Group.objects.get(name="Home"))
             if options["with_solo"]:
                 seed_solo()
+            if options["with_long_text"]:
+                seed_long_text(Group.objects.get(name="Home"))
         self.stdout.write("e2e fixture ready")

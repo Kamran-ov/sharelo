@@ -40,6 +40,14 @@ test("forgot-check-inbox", async ({ page }, testInfo) => {
   await expect(page).toHaveURL(/\/groups$/);
   await expect(page.getByText("Home")).toBeVisible();
   await shot(page, testInfo, "028", "-reset-signed-in");
+  // 044 class 24: the confirm signed us in and rotated the CSRF token. The first POST after it,
+  // through the app with no reload, must carry the new token (api.ts reads it per request).
+  const create = page.waitForResponse((r) => r.url().endsWith("/api/groups/") && r.request().method() === "POST");
+  await page.getByRole("button", { name: "New group" }).click();
+  await page.getByLabel("Name").fill("After reset");
+  await page.getByRole("button", { name: "Create group" }).click();
+  expect((await create).status()).toBe(201);
+  await expect(page.getByRole("link", { name: /After reset/ })).toBeVisible();
 
   await page.context().clearCookies();
   await signIn(page, OLD);
