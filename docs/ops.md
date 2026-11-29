@@ -482,3 +482,35 @@ Migrations `ledger 0014` (choices only) and `importers 0006` (new `importers_ban
    ```sh
    sudo $COMPOSE exec db psql -U sharelo -d sharelo -c "SELECT count(*) FROM importers_pendingbankrow WHERE source = 'bank' AND external_id NOT LIKE 'bk:%' AND external_id NOT LIKE 'bkref:%'"   # 0
    ```
+
+## Production checks after deploying ticket 043 (expected values)
+
+Migration `accounts 0008` (`Profile.email_changed_at`, a new `EmailRequest.kind` choice). No row
+is rewritten. Nothing below writes to the real household group.
+
+1. Note the count of members with neither a profile nor a claim stamp, **before** the deploy and
+   right after it (this ticket adds none; the delete in step 5 must not change it either):
+   ```sh
+   sudo $COMPOSE exec db psql -U sharelo -d sharelo -c "SELECT count(*) FROM ledger_member WHERE profile_id IS NULL AND guest_claimed_at IS NULL"
+   ```
+2. Read-only "before" of the household: save `GET /api/groups/<household>/balances/` (every
+   member's `cents` in `nets`).
+3. Create a throwaway account; with it create a solo group with 2 expenses. As Kamran create a
+   disposable shared group "043 check" (EUR), turn its Home link off at once (`link_active` off,
+   so it never touches Home figures), and let the throwaway join it by link. Add one €10.00 equal
+   expense paid by Kamran there → `balances/`: Kamran +500, throwaway −500.
+4. Change the throwaway's email: the link arrives at the new inbox, the old inbox gets the notice;
+   opening the link a second time shows "This link has expired or was already used."
+5. Delete the throwaway → the confirm lists 1 solo group with 2 expenses and "You stay in 1
+   shared group". Afterwards: "043 check" `balances/` still Kamran +500, the former throwaway
+   member −500 (sum 0); its join page does not offer the throwaway's name; step 1's count is
+   unchanged; the household `balances/` is byte-identical to step 2. Leave "043 check" in place
+   (it keeps a guest member; deleting a shared group is out of scope) and rename it
+   "043 check (done)".
+6. Export from Kamran's account (Account → Download my data):
+   ```sh
+   jq '.groups | length' sharelo-export-*.json          # = the number of groups on the Groups page
+   sudo $COMPOSE exec db psql -U sharelo -d sharelo -tAc "SELECT email FROM auth_user WHERE id <> <kamran's user id>"
+   grep -F -c -- "<each email from the line above>" sharelo-export-*.json   # 0 for every one
+   ```
+

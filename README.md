@@ -147,6 +147,15 @@ upload line says "Read as <bank> · change". If the bank renames a column, the u
 and offers **Edit format**. Formats are listed, renamed, edited and deleted in Settings → Bank
 formats. Dry-run works the same once a format exists (`stage_bank_file --dry-run`).
 
+## Your account
+
+Groups → **Account** (or group Settings → Account): change your email (a 1-hour link goes to the
+new address; the old one gets a notice), change your password (other devices are signed out),
+**Download my data** (a JSON file of your groups and the rows that involve you) and **Delete my
+account** (groups shared with others keep every balance; your one-person groups are deleted with
+their data after the confirm lists them). API: `docs/api.md` "Account"; decisions:
+`docs/adr/012-account-deletion.md`.
+
 ## Run it for real on your laptop
 
 One origin, gunicorn, and the daily job on a clock; needs Docker (`compose.prod.yml`).

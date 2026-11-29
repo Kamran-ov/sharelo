@@ -40,7 +40,8 @@ Layout: `backend/` (Django project `sharelo`, apps `ledger`, `accounts`, later `
 - **source enum:** `manual`, `splitwise`, `revolut`, `wise`, `bank` (any user-mapped bank format, ticket 042), `recurring`. `(source, external_id)`
   is unique where external_id is not null; this is the only duplicate guard for imports.
 - **Soft delete only** (`deleted_at`). Default manager hides deleted rows; `all_objects` shows
-  them. Imports must be re-runnable, so nothing is ever hard-deleted.
+  them. Imports must be re-runnable, so nothing is ever hard-deleted, **except account
+  deletion's solo-group purge and user delete (ADR 012)**.
 - **Categories are two levels** (parent → child), seeded from Splitwise's structure. Max depth 2
   is enforced at the model.
 - **Identity:** a `Profile` (Django User 1:1) is one person across all groups. A `Member` is

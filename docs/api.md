@@ -4,7 +4,7 @@ All routes are under `/api/`, session-cookie authenticated. Errors are always `{
 
 | Route | Body | Result |
 |---|---|---|
-| `GET /api/me` | — | `{authenticated, profile: {id, display_name, email, main_group_id, email_verified} \| null, guest_memberships: [member_id], guest_refused: [{member_id, group_id, code}], google_enabled, registration_open, can_register, email_enabled, version: {commit, deployed_at}}`; `email_enabled` = `BREVO_API_KEY` is set (false: emails only reach the server log, and the "Check your inbox" screen says so); `registration_open` is the `REGISTRATION_OPEN` switch, `can_register` whether this session may create an account (switch open, or the session opened a share link of an existing group, or holds a guest member; `accounts/services/access.py:can_register`) — the UI shows "Create account" only when it is true; sets the `csrftoken` cookie; `version` comes from `.release.env` written by `deploy/update.sh` (`null`s on a laptop: "development build"); the auto-deploy health check calls this URL; `guest_refused` is `[]` except on a sign-in response |
+| `GET /api/me` | — | `{authenticated, profile: {id, display_name, email, main_group_id, email_verified, has_password, google_linked} \| null, guest_memberships: [member_id], guest_refused: [{member_id, group_id, code}], google_enabled, registration_open, can_register, email_enabled, version: {commit, deployed_at}}`; `email_enabled` = `BREVO_API_KEY` is set (false: emails only reach the server log, and the "Check your inbox" screen says so); `registration_open` is the `REGISTRATION_OPEN` switch, `can_register` whether this session may create an account (switch open, or the session opened a share link of an existing group, or holds a guest member; `accounts/services/access.py:can_register`) — the UI shows "Create account" only when it is true; sets the `csrftoken` cookie; `version` comes from `.release.env` written by `deploy/update.sh` (`null`s on a laptop: "development build"); the auto-deploy health check calls this URL; `guest_refused` is `[]` except on a sign-in response |
 | `POST /api/auth/register` | `{email, password, display_name}` | **201**, logs in, returns the `/api/me` body; 403 `registration_closed` when `can_register` is false (checked before the body, so a closed site never says `email_taken`); the session's guest members are attached to the profile (same member id and history; see Guests) |
 | `POST /api/auth/login` | `{email, password}` | same |
 | `POST /api/auth/google` | `{id_token}` | same (200); 503 `google_disabled` when `GOOGLE_CLIENT_ID` is unset; 403 `registration_closed` only when it would create a new account and `can_register` is false (an existing profile or email account always signs in) |
@@ -15,15 +15,31 @@ All routes are under `/api/`, session-cookie authenticated. Errors are always `{
 | `POST /api/auth/verify-email/confirm` | `{token}` | no sign-in needed (the link may open on another device): `{email_verified: true}`; idempotent (a second confirm keeps the first time); 400 `verify_link_invalid` when tampered, older than 3 days, or the account's email changed. Google sign-in also marks the email verified (only the address Google vouched for) |
 | `POST /api/auth/logout` | — | releases every guest member the session holds (their names become claimable from the link again), then clears the session |
 
+## Account (ticket 043)
+
+The signed-in person's own account. Profile only: anonymous and guest sessions get 401
+`not_authenticated` (except the email-change confirm, which needs no session). The POSTs that
+check a password carry the `auth` throttle. Rules live in `accounts/services/account.py` and
+`export.py`; deletion decisions in `docs/adr/012-account-deletion.md`.
+
+| Route | Body | Answer |
+|---|---|---|
+| `POST account/email` | `{new_email, password}` | **200 `{}`**; mails a link `/confirm-email/<token>` to the NEW address (signed, 1 hour). If the new address already has an account, that inbox gets "This address already has a Sharelo account" instead and the answer is the same 200. 400 `google_account` (no usable password: the email follows Google), `invalid_email`, `email_unchanged`, `wrong_password`; 429 `throttled` (its own 5/hour budget per address and per client address, kind `change`); 502 `email_send_failed` |
+| `POST auth/email-change/confirm` | `{token}` | **200 `{email}`**: username and email become the new address, `email_verified` true; the OLD address gets a notice (a failed notice never undoes the change). Not idempotent: 400 `email_change_link_invalid` when tampered, older than 1 hour, already used, or any other change applied since (the link carries `Profile.email_changed_at`); 400 `email_taken` when the address got its own account meanwhile. Pending reset and verify links of the old address stop working |
+| `POST account/password` | `{current_password, new_password}` | **200 `{}`**; this session stays signed in, every other session ends; 400 `wrong_password`, `weak_password`, `no_password` (Google-only account: use Forgot password to add one). "New password twice" is checked in the form only |
+| `GET account/export` | — | `application/json` attachment `sharelo-export-<Rome date>.json`, streamed one group at a time: `{format: "sharelo-export/1", exported_at, profile: {display_name, email, created_at, email_verified, main_group_id, notifications}, groups: [{id, name, currency, created_at, is_main, my_member_id, members: [{id, display_name}], expenses, settlements, recurring_rules, budgets}]}`. Groups = those with a member holding my profile. Expenses: live ones where my member pays or has a split (payers/splits listed, money in integer cents, `rate_used` a string or null, `category` "Parent › Child"); settlements from or to my member; rules I pay or have a share in; every live budget of the group. Never another person's email, share tokens or device data |
+| `GET account/delete` | — | `{solo_groups: [{id, name, expense_count}], shared_group_count}`; solo = exactly one member (036), so a group with me and a placeholder is shared |
+| `POST account/delete` | `{confirm: "delete", password? \| id_token?, solo_group_ids}` | **200** with the signed-out `/api/me` body. In one transaction: my solo groups are hard-deleted with all their rows; my members everywhere else keep their name, payers, splits and settlements and become guests nobody can claim; my pending bank rows become `skipped`; my sessions, devices, links and notification claims go; the user row is deleted (the address can register again, empty). 400 `confirm_mismatch` (not "delete", case and spaces ignored), `wrong_password`, `google_reauth_required` (Google-only account without `id_token`), `google_mismatch` (token of another Google account); 401 `google_invalid`; 409 `delete_preview_stale` when `solo_group_ids` is not exactly the current solo set |
+
 ## Error codes
 
 | Code | Status |
 |---|---|
-| `email_taken`, `invalid_email`, `invalid_display_name`, `weak_password`, `google_conflict`, `invalid_request`, `reset_link_invalid`, `verify_link_invalid`, `already_verified`, `invalid_range`, `invalid_source`, `invalid_member`, `solo_group`, `solo_group_no_split`, `invalid_parameter` | 400 |
+| `email_taken`, `invalid_email`, `invalid_display_name`, `weak_password`, `google_conflict`, `invalid_request`, `reset_link_invalid`, `verify_link_invalid`, `already_verified`, `invalid_range`, `invalid_source`, `invalid_member`, `solo_group`, `solo_group_no_split`, `invalid_parameter`, `wrong_password`, `email_unchanged`, `google_account`, `no_password`, `email_change_link_invalid`, `confirm_mismatch`, `google_reauth_required`, `google_mismatch` | 400 |
 | `invalid_credentials`, `google_invalid`, `not_authenticated` | 401 |
 | `csrf_failed`, `forbidden` | 403 |
 | `not_found` | 404 (also what a non-member gets for a group: existence is not revealed) |
-| `conflict`, `budget_exists`, `duplicate_rule`, `member_already_claimed`, `import_conflict` | 409 (`conflict`: two writers raced; try again) |
+| `conflict`, `budget_exists`, `duplicate_rule`, `member_already_claimed`, `import_conflict`, `delete_preview_stale` | 409 (`conflict`: two writers raced; try again) |
 | `throttled` | 429 |
 | `email_send_failed` | 502 |
 | `google_disabled` | 503 |

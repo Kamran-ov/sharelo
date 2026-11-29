@@ -40,8 +40,9 @@ const PREVIEW = { solo_groups: [{ id: 7, name: "Diary", expense_count: 3 }], sha
 
 type Reply = { status: number; body: unknown };
 
-function mockApi(replies: Record<string, Reply[]>, me: object = ME) {
+function mockApi(replies: Record<string, Reply[]>, initialMe: object = ME) {
   const calls: { method: string; path: string; body: unknown }[] = [];
+  let me = initialMe;
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
@@ -50,6 +51,8 @@ function mockApi(replies: Record<string, Reply[]>, me: object = ME) {
       if (path === "/me") return new Response(JSON.stringify(me), { status: 200 });
       calls.push({ method, path, body: init?.body ? JSON.parse(String(init.body)) : undefined });
       const next = replies[`${method} ${path}`]?.shift() ?? { status: 200, body: {} };
+      // Like the server: once the account is gone, /api/me answers signed out.
+      if (method === "POST" && path === "/account/delete" && next.status === 200) me = SIGNED_OUT;
       return new Response(JSON.stringify(next.body), { status: next.status });
     }),
   );
