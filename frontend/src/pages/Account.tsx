@@ -179,6 +179,9 @@ function DeleteAccountSheet({ profile, googleEnabled, onClose }: { profile: Prof
         // no worker / already gone
       }
       setLoginNotice("Your account was deleted.");
+      // A /api/me fetch still in flight from before the delete would land afterwards with the
+      // signed-in body and send the sign-in page on to /groups (seen in CI).
+      await qc.cancelQueries({ queryKey: meKey });
       qc.setQueryData(meKey, next);
       navigate("/login", { replace: true });
       // After this page has unmounted: clearing first would refetch the preview it still shows.

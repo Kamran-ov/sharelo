@@ -40,7 +40,7 @@ const PREVIEW = { solo_groups: [{ id: 7, name: "Diary", expense_count: 3 }], sha
 
 type Reply = { status: number; body: unknown };
 
-function mockApi(replies: Record<string, Reply[]>, initialMe: object = ME) {
+function mockApi(replies: Record<string, Reply[]>, initialMe: object = ME, meDelayMs = 0) {
   const calls: { method: string; path: string; body: unknown }[] = [];
   let me = initialMe;
   vi.stubGlobal(
@@ -48,7 +48,12 @@ function mockApi(replies: Record<string, Reply[]>, initialMe: object = ME) {
     vi.fn(async (url: string, init?: RequestInit) => {
       const path = url.replace(/^\/api/, "");
       const method = init?.method ?? "GET";
-      if (path === "/me") return new Response(JSON.stringify(me), { status: 200 });
+      if (path === "/me") {
+        // The body is what the server said when asked; a slow answer lands later.
+        const body = JSON.stringify(me);
+        if (meDelayMs) await new Promise((r) => setTimeout(r, meDelayMs));
+        return new Response(body, { status: 200 });
+      }
       calls.push({ method, path, body: init?.body ? JSON.parse(String(init.body)) : undefined });
       const next = replies[`${method} ${path}`]?.shift() ?? { status: 200, body: {} };
       // Like the server: once the account is gone, /api/me answers signed out.
@@ -60,8 +65,9 @@ function mockApi(replies: Record<string, Reply[]>, initialMe: object = ME) {
 }
 
 function renderAt(path: string, routes: ReactNode) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={client}>
       <MemoryRouter future={ROUTER_FUTURE} initialEntries={[path]}>
         <Routes>
           {routes}
@@ -72,6 +78,7 @@ function renderAt(path: string, routes: ReactNode) {
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  return client;
 }
 
 const accountRoute = <Route path="/account" element={<Account />} />;
@@ -191,4 +198,23 @@ test("delete_summary_singular_and_no_shared_line_when_none", () => {
   expect(deleteSummary({ solo_groups: [{ id: 1, name: "A", expense_count: 1 }], shared_group_count: 0 })).toEqual([
     "A (just you): deleted with its 1 expense",
   ]);
+});
+
+test("a_me_fetch_in_flight_during_delete_does_not_sign_the_page_back_in", async () => {
+  mockApi(
+    { "GET /account/delete": [{ status: 200, body: PREVIEW }], "POST /account/delete": [{ status: 200, body: SIGNED_OUT }] },
+    ME,
+    150,
+  );
+  const client = renderAt("/account", accountRoute);
+  fireEvent.click(await screen.findByTestId("delete-account"));
+  await screen.findByTestId("delete-summary");
+  fireEvent.change(screen.getByLabelText('Type "delete" to confirm'), { target: { value: "delete" } });
+  fireEvent.change(screen.getByLabelText("Password"), { target: { value: "pw-123456789" } });
+  // Asked before the delete: answers "signed in", but only after the delete has returned.
+  void client.refetchQueries({ queryKey: ["me"] });
+  fireEvent.click(screen.getByTestId("delete-confirm"));
+  expect(await screen.findByTestId("login-notice", {}, { timeout: 3000 })).toHaveTextContent("Your account was deleted.");
+  await new Promise((r) => setTimeout(r, 300));
+  expect(screen.queryByText("groups page")).not.toBeInTheDocument();
 });
