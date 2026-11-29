@@ -5,7 +5,7 @@ import { Link, useOutletContext } from "react-router-dom";
 import { api, ApiError, type GroupDetail, type Me, type RecurringStatus } from "../api";
 import { useMe } from "../auth";
 import Icon from "../components/Icon";
-import { Button, Card, ErrorText, INPUT } from "../components/ui";
+import { Button, Card, ErrorText, INPUT, LoadFailure } from "../components/ui";
 import { versionText } from "../lib/version";
 import BudgetSettings from "./BudgetSettings";
 import { useHomeId } from "./budgetQueries";
@@ -102,6 +102,7 @@ export default function Settings() {
   const qc = useQueryClient();
   const homeId = useHomeId();
   const [copied, setCopied] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
   const shareUrl = `${window.location.origin}/join/${group.share_token}`;
   const toggle = useMutation({
     mutationFn: (active: boolean) => api("POST", `/groups/${group.id}/link`, { active }),
@@ -113,8 +114,13 @@ export default function Settings() {
   });
   const lastRun = status.data ? (status.data.last_run_at ? status.data.last_run_at.slice(0, 10) : "never") : "…";
   const copy = async () => {
-    await navigator.clipboard.writeText(shareUrl);
-    setCopied(true);
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopied(true);
+      setCopyFailed(false);
+    } catch {
+      setCopyFailed(true);
+    }
   };
   const toggleError = toggle.error instanceof ApiError ? toggle.error.detail || toggle.error.code : null;
   return (
@@ -126,7 +132,7 @@ export default function Settings() {
           {shareUrl}
         </p>
         <button className="min-h-11 w-full rounded-md border border-line bg-card font-medium" onClick={copy}>
-          {copied ? "Copied" : "Copy link"}
+          {copyFailed ? "Could not copy" : copied ? "Copied" : "Copy link"}
         </button>
       </div>
       <div className="space-y-2 rounded-card border border-line bg-card p-4">
@@ -153,8 +159,9 @@ export default function Settings() {
       <ShopRules group={group} />
       <NotificationSettings me={me} />
       <p className="px-1 text-sm text-muted" data-testid="recurring-status">
-        Recurring expenses are created by the daily job; last run: {lastRun}
+        Recurring expenses are created by the daily job; last run: {status.isError ? "unknown" : lastRun}
       </p>
+      {status.isError && <LoadFailure label="the daily job status" error={status.error} retrying={status.isFetching} onRetry={() => void status.refetch()} />}
       {group.link_active !== null && (
         <div className="space-y-2 rounded-card border border-line bg-card p-4">
           <label className="flex min-h-11 items-center gap-3">

@@ -6,7 +6,7 @@ import { api, ApiError, type GroupDetail, type Me } from "../api";
 import { useMe } from "../auth";
 import Icon from "../components/Icon";
 import Logo from "../components/Logo";
-import { Button, Card } from "../components/ui";
+import { Button, Card, LoadFailure } from "../components/ui";
 import AccountSheet from "./AccountSheet";
 import GuestSignOutSheet from "./GuestSignOutSheet";
 
@@ -87,6 +87,7 @@ export default function GroupShell() {
     return (
       <main className="space-y-3 p-5">
         <h1 className="font-heading text-xl font-semibold">{missing ? "Group not found" : "Something went wrong"}</h1>
+        {!missing && <LoadFailure label="this group" error={group.error} retrying={group.isFetching} onRetry={() => void group.refetch()} />}
         <Link to="/groups" className="inline-flex min-h-11 items-center font-medium text-primary underline">
           Back to groups
         </Link>

@@ -107,7 +107,7 @@ def payer_filter(qs: QuerySet[Expense], member_ids: QuerySet | list[int]) -> Que
 
 def check_payer(group: Group, member_id: int) -> None:
     if not Member.objects.filter(group=group, pk=member_id).exists():
-        raise LedgerError("invalid_member", f"member {member_id} is not in this group")
+        raise LedgerError("invalid_member", f"payer={member_id}: not a member of this group")
 
 
 def household(main_group_id: int | None, me: Member | None) -> Q:

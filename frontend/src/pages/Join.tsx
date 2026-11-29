@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 
 import { api, ApiError, type JoinPreview, type JoinResult } from "../api";
 import Logo from "../components/Logo";
-import { INPUT } from "../components/ui";
+import { INPUT, LoadFailure } from "../components/ui";
 import { meKey, useMe } from "../auth";
 
 export default function Join() {
@@ -40,6 +40,13 @@ export default function Join() {
     join.mutate();
   };
   if (preview.isPending) return <p className="p-5 text-muted">Loading…</p>;
+  if (preview.isError && !(preview.error instanceof ApiError && preview.error.status === 404)) {
+    return (
+      <main className="space-y-3 px-5 py-5">
+        <LoadFailure label="this invitation" error={preview.error} retrying={preview.isFetching} onRetry={() => void preview.refetch()} />
+      </main>
+    );
+  }
   if (preview.isError) {
     return (
       <main className="space-y-3 px-5 py-5">

@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { api, ApiError, type CategoryNode, type GroupDetail, type MerchantMemory, type ShopRule } from "../api";
-import { INPUT } from "../components/ui";
+import { INPUT, LoadFailure, LoadingBlock } from "../components/ui";
 import { splitLabel, type Params } from "../lib/bankImport";
 import { storedPercent } from "../lib/presets";
 
@@ -34,13 +34,17 @@ function RuleEditor({ group, rule, tree, onClose }: { group: GroupDetail; rule: 
   const [who, setWho] = useState<Who>(whoOf(rule));
   const [percent, setPercent] = useState(storedPercent(rule.params as Params, me) ?? 50);
   const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const save = async () => {
+    setSaving(true);
     try {
       await api("PATCH", `/groups/${group.id}/shop-rules/${rule.id}/`, { match_text: text, category, ...presetBody(who, percent, rule) });
       await qc.invalidateQueries({ queryKey: ["shop-rules", group.id] });
       onClose();
     } catch (e) {
       setError(e instanceof ApiError ? e.detail || e.code : "Could not save");
+    } finally {
+      setSaving(false);
     }
   };
   return (
@@ -95,7 +99,7 @@ function RuleEditor({ group, rule, tree, onClose }: { group: GroupDetail; rule: 
         <button type="button" className="min-h-11 rounded-md border border-line bg-card font-medium" onClick={onClose}>
           Cancel
         </button>
-        <button type="submit" className="min-h-11 rounded-md bg-primary font-semibold text-on-primary">
+        <button type="submit" disabled={saving} className="min-h-11 rounded-md bg-primary font-semibold text-on-primary disabled:opacity-50">
           Save
         </button>
       </div>
@@ -109,17 +113,31 @@ export default function ShopRules({ group }: { group: GroupDetail }) {
   const rules = useQuery({ queryKey: ["shop-rules", group.id], queryFn: () => api<ShopRule[]>("GET", `/groups/${group.id}/shop-rules/`) });
   const [editing, setEditing] = useState<number | null>(null);
   const [confirm, setConfirm] = useState<number | null>(null);
-  if (!rules.data || !tree.data) return null;
+  const [removeError, setRemoveError] = useState<{ id: number; text: string } | null>(null);
+  const [removing, setRemoving] = useState(false);
+  if (rules.isError || tree.isError) {
+    const failed = [rules, tree].filter((q) => q.isError);
+    return <LoadFailure label="shop rules" error={failed[0].error} retrying={failed.some((q) => q.isFetching)} onRetry={() => failed.forEach((q) => void q.refetch())} />;
+  }
+  if (!rules.data || !tree.data) return <LoadingBlock label="shop rules" />;
   const memberIds = group.members.map((m) => m.id);
   const remove = async (id: number) => {
-    await api("DELETE", `/groups/${group.id}/shop-rules/${id}/`);
-    setConfirm(null);
-    await qc.invalidateQueries({ queryKey: ["shop-rules", group.id] });
+    setRemoving(true);
+    setRemoveError(null);
+    try {
+      await api("DELETE", `/groups/${group.id}/shop-rules/${id}/`);
+      setConfirm(null);
+      await qc.invalidateQueries({ queryKey: ["shop-rules", group.id] });
+    } catch (e) {
+      setRemoveError({ id, text: e instanceof ApiError ? e.detail || e.code : "Could not delete" });
+    } finally {
+      setRemoving(false);
+    }
   };
   return (
     <div className="space-y-2">
       <h2 className="font-heading text-lg font-semibold">Shop rules</h2>
-      {rules.data.length === 0 && <p className="text-sm text-muted">None yet. Tick "Remember for this shop" when you review a bank file.</p>}
+      {rules.isSuccess && rules.data.length === 0 && <p className="text-sm text-muted">None yet. Tick "Remember for this shop" when you review a bank file.</p>}
       <ul className="space-y-2">
         {rules.data.map((r) => (
           <li key={r.id} data-testid="shop-rule" className="space-y-2">
@@ -142,11 +160,16 @@ export default function ShopRules({ group }: { group: GroupDetail }) {
                   <button type="button" className="min-h-11 px-2" onClick={() => setConfirm(null)}>
                     Keep
                   </button>
-                  <button type="button" className="min-h-11 px-2 font-semibold text-danger" onClick={() => void remove(r.id)}>
+                  <button type="button" disabled={removing} className="min-h-11 px-2 font-semibold text-danger disabled:opacity-50" onClick={() => void remove(r.id)}>
                     Delete it
                   </button>
                 </span>
               </div>
+            )}
+            {removeError?.id === r.id && (
+              <p role="alert" className="break-words text-sm text-danger">
+                Could not delete: {removeError.text}
+              </p>
             )}
             {editing === r.id && <RuleEditor group={group} rule={r} tree={tree.data} onClose={() => setEditing(null)} />}
           </li>
@@ -163,22 +186,27 @@ function LearnedShops({ group }: { group: GroupDetail }) {
   const learned = useQuery({ queryKey: ["merchants", group.id], queryFn: () => api<MerchantMemory[]>("GET", `/groups/${group.id}/merchants/`) });
   const [confirm, setConfirm] = useState<number | null>(null);
   const [errors, setErrors] = useState<Record<number, string>>({});
-  if (!learned.data) return null;
+  const [running, setRunning] = useState<number | null>(null);
+  if (learned.isError) return <LoadFailure label="learned shops" error={learned.error} retrying={learned.isFetching} onRetry={() => void learned.refetch()} />;
+  if (!learned.data) return <LoadingBlock label="learned shops" />;
   const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: ["merchants", group.id] }), qc.invalidateQueries({ queryKey: ["shop-rules", group.id] })]);
   const run = async (id: number, call: () => Promise<unknown>) => {
     setErrors((e) => ({ ...e, [id]: "" }));
+    setRunning(id);
     try {
       await call();
       setConfirm(null);
       await refresh();
     } catch (e) {
       setErrors((x) => ({ ...x, [id]: e instanceof ApiError ? e.detail || e.code : "Something went wrong" }));
+    } finally {
+      setRunning(null);
     }
   };
   return (
     <div className="space-y-2 pt-2">
       <h3 className="font-heading text-md font-semibold">Learned shops</h3>
-      {learned.data.length === 0 && <p className="text-sm text-muted">Nothing learned yet. Every Shared or Personal choice in a bank review is remembered here.</p>}
+      {learned.isSuccess && learned.data.length === 0 && <p className="text-sm text-muted">Nothing learned yet. Every Shared or Personal choice in a bank review is remembered here.</p>}
       <ul className="space-y-2">
         {learned.data.map((m) => (
           <li key={m.id} data-testid="learned-shop" className="space-y-2">
@@ -189,7 +217,7 @@ function LearnedShops({ group }: { group: GroupDetail }) {
                   {m.merchant_key} · used {m.times_used}×
                 </span>
               </span>
-              <button type="button" className="min-h-11 px-2 text-primary" onClick={() => void run(m.id, () => api("POST", `/groups/${group.id}/merchants/${m.id}/make-rule`))}>
+              <button type="button" disabled={running === m.id} className="min-h-11 px-2 text-primary disabled:opacity-50" onClick={() => void run(m.id, () => api("POST", `/groups/${group.id}/merchants/${m.id}/make-rule`))}>
                 Make it a rule
               </button>
               <button type="button" className="min-h-11 px-2 text-danger" onClick={() => setConfirm(m.id)}>
@@ -203,7 +231,7 @@ function LearnedShops({ group }: { group: GroupDetail }) {
                   <button type="button" className="min-h-11 px-2" onClick={() => setConfirm(null)}>
                     Keep
                   </button>
-                  <button type="button" className="min-h-11 px-2 font-semibold text-danger" onClick={() => void run(m.id, () => api("DELETE", `/groups/${group.id}/merchants/${m.id}/`))}>
+                  <button type="button" disabled={running === m.id} className="min-h-11 px-2 font-semibold text-danger disabled:opacity-50" onClick={() => void run(m.id, () => api("DELETE", `/groups/${group.id}/merchants/${m.id}/`))}>
                     Forget it
                   </button>
                 </span>

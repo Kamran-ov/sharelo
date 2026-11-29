@@ -44,6 +44,15 @@ frontend reads must contain the local `make e2e` summary line (CLAUDE.md Definit
   `/api/` fails `test_route_table_covers_every_group_url` or
   `test_route_table_covers_every_non_group_url` until it is added to the matching permission
   table in `test_api_access.py` with its statuses (anonymous, guest session, signed-in).
+  It must also get a row in `tests/test_api_bad_params.py:PARAM_ROUTES` (ticket 038) with
+  the query parameters it reads and one valid request: the sweep then sends blank, garbage
+  and partial values to each parameter and bad ids to each path id, and fails on any status
+  other than 200/400/404. A parameter the view reads (recorded during the valid request) or
+  that drf-spectacular declares but the row does not list fails the table.
+- **Frontend load states (038):** a page that fetches renders through `<QueryState>`
+  (`components/ui.tsx`). `guard/load-states.test.ts` fails any empty check (`length === 0`,
+  `!x.length`, `length < 1`, `total === 0`) in a query page that is not inside `empty=` or
+  guarded by `isError`/`isSuccess`; exempt a line only with `// load-state: <reason>`.
 - **Frontend unit:** `src/lib/<module>.test.ts` next to the module. Keep logic in `lib/` so it
   is testable without a browser.
 - **e2e:** `frontend/e2e/<area>.spec.ts`; import `test`/`expect` from `./fixtures` (never from

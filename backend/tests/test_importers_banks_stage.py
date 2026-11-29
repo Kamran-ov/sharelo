@@ -219,3 +219,11 @@ def test_stage_bank_file_command_unknown_format_exits_1(group, members):
         )
     assert "unknown_bank_format" in str(exc.value)
     assert "Completed Date" in str(exc.value)
+
+
+def test_stage_inserts_rows_in_external_id_order(group, members):
+    """038: a fixed lock order, so two overlapping uploads can never deadlock each other."""
+    batch = stage(group, members[0], "revolut_2026_09.csv").batch
+    by_id = list(batch.bank_rows.order_by("id").values_list("external_id", flat=True))
+    assert by_id == sorted(by_id)
+    assert len(by_id) == 7

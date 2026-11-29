@@ -1,7 +1,10 @@
+import logging
+
+from django.db import DataError, IntegrityError, OperationalError
 from django.http import JsonResponse
 from rest_framework import exceptions
 from rest_framework.response import Response
-from rest_framework.views import exception_handler
+from rest_framework.views import exception_handler, set_rollback
 
 from ledger.errors import LedgerError
 
@@ -16,6 +19,26 @@ STATUS = {
     "throttled": 429,
     "email_send_failed": 502,
     "import_conflict": 409,
+    "conflict": 409,
+    "budget_exists": 409,
+    "duplicate_rule": 409,
+    "member_already_claimed": 409,
+}
+
+log = logging.getLogger("sharelo.api.errors")
+
+# Database errors that mean "two writers raced" (409, try again) or "the caller's value does not
+# fit" (400). Every other IntegrityError/DataError is our bug and stays a loud 500 (ADR 008).
+CONFLICT_SQLSTATES = {
+    "23505",  # unique_violation
+    "23P01",  # exclusion_violation
+    "40P01",  # deadlock_detected
+    "40001",  # serialization_failure
+}
+INPUT_SQLSTATES = {
+    "22003",  # numeric_value_out_of_range
+    "22001",  # string_data_right_truncation
+    "22P02",  # invalid_text_representation
 }
 
 
@@ -27,9 +50,46 @@ def csrf_failure(request, reason: str = "") -> JsonResponse:
     return JsonResponse(error_body("csrf_failed", "CSRF check failed."), status=403)
 
 
+def api_not_found(request, *args, **kwargs) -> JsonResponse:
+    """Any /api/ path no route matches (e.g. a non-numeric id): JSON like every other 404."""
+    return JsonResponse(error_body("not_found", "no such API route"), status=404)
+
+
+def _db_facts(exc: Exception) -> tuple[str | None, str | None]:
+    """(sqlstate, constraint name) from the psycopg error behind a Django DB error; never values."""
+    cause = exc.__cause__
+    sqlstate = getattr(cause, "sqlstate", None)
+    diag = getattr(cause, "diag", None)
+    return sqlstate, getattr(diag, "constraint_name", None)
+
+
+def _database_error(exc: Exception) -> Response | None:
+    if not isinstance(exc, IntegrityError | DataError | OperationalError):
+        return None
+    sqlstate, constraint = _db_facts(exc)
+    kind = type(exc).__name__
+    if sqlstate in CONFLICT_SQLSTATES and isinstance(exc, IntegrityError | OperationalError):
+        log.warning("conflict %s sqlstate=%s constraint=%s", kind, sqlstate, constraint)
+        set_rollback()
+        return Response(
+            error_body("conflict", "Someone changed this at the same time; try again."), status=409
+        )
+    if sqlstate in INPUT_SQLSTATES and isinstance(exc, DataError):
+        log.warning("invalid_parameter %s sqlstate=%s", kind, sqlstate)
+        set_rollback()
+        return Response(error_body("invalid_parameter", "A value is out of range."), status=400)
+    if not isinstance(exc, OperationalError):
+        # A CHECK / NOT NULL / foreign-key violation or another DataError is a bug in our code.
+        log.error("database bug %s sqlstate=%s constraint=%s", kind, sqlstate, constraint)
+    return None
+
+
 def handler(exc, context):
     if isinstance(exc, LedgerError):
         return Response(error_body(exc.code, str(exc)), status=STATUS.get(exc.code, 400))
+    db = _database_error(exc)
+    if db is not None:
+        return db
     response = exception_handler(exc, context)
     if response is None:
         return None

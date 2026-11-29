@@ -427,3 +427,32 @@ test("test_merchant_filter_chip_filters_and_clears", async () => {
   expect(await screen.findByText("Bar Mario")).toBeInTheDocument();
   expect(screen.queryByTestId("chip-merchant")).not.toBeInTheDocument();
 });
+
+test("test_failed_undo_keeps_the_expense_and_offers_undo_again", async () => {
+  const calls = mockApi(
+    baseRoutes([], {
+      "POST /groups/1/expenses/": () => ({ status: 201, json: row({ id: 77 }) }),
+      "DELETE /groups/1/expenses/77/": () => ({ status: 500, json: { code: "server_error", detail: "boom" } }),
+    }),
+  );
+  renderPage();
+  await openAdd();
+  fireEvent.change(screen.getByLabelText(/Amount/), { target: { value: "5" } });
+  fireEvent.change(screen.getByLabelText("Description"), { target: { value: "Tea" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+  expect(await screen.findByText("Could not undo")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Undo" })).toBeInTheDocument();
+  expect(calls.filter((c) => c.method === "DELETE")).toHaveLength(1);
+});
+
+test("test_failed_categories_show_a_notice_with_retry_not_a_dead_button", async () => {
+  let fail = true;
+  mockApi(baseRoutes([], { "GET /categories/": () => (fail ? { status: 500, json: { code: "server_error" } } : { json: tree }) }));
+  renderPage();
+  expect(await screen.findByText("Could not load categories.")).toBeInTheDocument();
+  fail = false;
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  await waitFor(() => expect(screen.queryByText("Could not load categories.")).toBeNull());
+  await waitFor(() => expect(screen.getByLabelText("Add expense")).toBeEnabled());
+});

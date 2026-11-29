@@ -3683,10 +3683,14 @@
                 "type": "object",
                 "properties": {
                     "category": {
-                        "type": "integer"
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": -2147483648
                     },
                     "amount_cents": {
-                        "type": "integer"
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": -2147483648
                     }
                 },
                 "required": [
@@ -3896,7 +3900,9 @@
                         "maxLength": 300
                     },
                     "amount_cents": {
-                        "type": "integer"
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": -2147483648
                     },
                     "date": {
                         "type": "string",
@@ -3906,7 +3912,9 @@
                         "type": "integer"
                     },
                     "payer_member": {
-                        "type": "integer"
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": -2147483648
                     },
                     "preset": {
                         "type": "string"
@@ -3920,7 +3928,9 @@
                         "pattern": "^[A-Z]{3}$"
                     },
                     "original_amount_cents": {
-                        "type": "integer"
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": -2147483648
                     },
                     "rate_used": {
                         "type": "string",
@@ -3930,13 +3940,17 @@
                     "payers": {
                         "type": "object",
                         "additionalProperties": {
-                            "type": "integer"
+                            "type": "integer",
+                            "maximum": 2147483647,
+                            "minimum": -2147483648
                         }
                     },
                     "splits": {
                         "type": "object",
                         "additionalProperties": {
-                            "type": "integer"
+                            "type": "integer",
+                            "maximum": 2147483647,
+                            "minimum": -2147483648
                         }
                     },
                     "split_type": {
@@ -4511,10 +4525,14 @@
                 "type": "object",
                 "properties": {
                     "to_profile": {
-                        "type": "integer"
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": -2147483648
                     },
                     "amount_cents": {
-                        "type": "integer"
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": -2147483648
                     },
                     "date": {
                         "type": "string",
@@ -4578,7 +4596,9 @@
                 "type": "object",
                 "properties": {
                     "amount_cents": {
-                        "type": "integer"
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": -2147483648
                     }
                 }
             },
@@ -4590,7 +4610,9 @@
                         "maxLength": 300
                     },
                     "amount_cents": {
-                        "type": "integer"
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": -2147483648
                     },
                     "date": {
                         "type": "string",
@@ -4600,7 +4622,9 @@
                         "type": "integer"
                     },
                     "payer_member": {
-                        "type": "integer"
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": -2147483648
                     },
                     "preset": {
                         "type": "string"
@@ -4614,7 +4638,9 @@
                         "pattern": "^[A-Z]{3}$"
                     },
                     "original_amount_cents": {
-                        "type": "integer"
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": -2147483648
                     },
                     "rate_used": {
                         "type": "string",
@@ -4624,13 +4650,17 @@
                     "payers": {
                         "type": "object",
                         "additionalProperties": {
-                            "type": "integer"
+                            "type": "integer",
+                            "maximum": 2147483647,
+                            "minimum": -2147483648
                         }
                     },
                     "splits": {
                         "type": "object",
                         "additionalProperties": {
-                            "type": "integer"
+                            "type": "integer",
+                            "maximum": 2147483647,
+                            "minimum": -2147483648
                         }
                     },
                     "split_type": {
@@ -4666,7 +4696,9 @@
                         "maxLength": 300
                     },
                     "amount_cents": {
-                        "type": "integer"
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": -2147483648
                     },
                     "payer": {
                         "type": "integer"
@@ -4714,7 +4746,9 @@
                         "maxLength": 200
                     },
                     "category": {
-                        "type": "integer"
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": 0
                     },
                     "preset": {
                         "type": "string"
@@ -4877,7 +4911,9 @@
                         "$ref": "#/components/schemas/ResolveDecisionEnum"
                     },
                     "category": {
-                        "type": "integer"
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": 0
                     },
                     "preset": {
                         "type": "string"
@@ -5080,7 +5116,9 @@
                         "maxLength": 300
                     },
                     "amount_cents": {
-                        "type": "integer"
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": -2147483648
                     },
                     "payer": {
                         "type": "integer"
@@ -5211,13 +5249,19 @@
                 "type": "object",
                 "properties": {
                     "from_member": {
-                        "type": "integer"
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": -2147483648
                     },
                     "to_member": {
-                        "type": "integer"
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": -2147483648
                     },
                     "amount_cents": {
-                        "type": "integer"
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": -2147483648
                     },
                     "date": {
                         "type": "string",
@@ -5322,7 +5366,9 @@
                         "maxLength": 200
                     },
                     "category": {
-                        "type": "integer"
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": 0
                     },
                     "preset": {
                         "type": "string"

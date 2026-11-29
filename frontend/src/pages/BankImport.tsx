@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { Link, useOutletContext } from "react-router-dom";
 
 import { api, ApiError, type BankUploadResult, type CategoryNode, type GroupDetail, type ReviewList, type ReviewRow } from "../api";
+import { LoadFailure, LoadingBlock } from "../components/ui";
 import { formatCents } from "../lib/money";
 import { decisionButtons, historyHint, resolveBody, resultLine, rowChoice, splitLabel, type Decision, type Params } from "../lib/bankImport";
 
@@ -124,6 +125,15 @@ export default function BankImport() {
         <p role="alert" className="break-words text-sm text-danger">
           {upload.error}
         </p>
+      )}
+      {(list.isPending || tree.isPending) && !list.isError && !tree.isError && <LoadingBlock label="the review list" />}
+      {(list.isError || tree.isError) && (
+        <LoadFailure
+          label="the review list"
+          error={list.error ?? tree.error}
+          retrying={list.isFetching || tree.isFetching}
+          onRetry={() => [list, tree].filter((q) => q.isError).forEach((q) => void q.refetch())}
+        />
       )}
       {list.isSuccess && rows.length === 0 && <p className="text-muted">Nothing to review.</p>}
       <ul className="space-y-3">

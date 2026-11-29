@@ -209,3 +209,25 @@ test("a push shows its title, body and tag", async () => {
   await done;
   expect(showNotification).toHaveBeenCalledWith("Home", expect.objectContaining({ body: "Ann added Pizza 42.10", tag: "expense-9", data: { url: "/g/1/expenses#expense-9" } }));
 });
+
+test("test_failed_forget_keeps_the_browser_subscribed_and_the_toggle_on", async () => {
+  const { unsubscribe } = fakeBrowser(true);
+  mockApi((c) => (c.method === "DELETE" ? { status: 500, body: { code: "server_error", detail: "boom" } } : { status: 200, body: { expenses: true, payments: true, weekly: false, budgets: true } }));
+  renderSection(ME);
+  fireEvent.click(await screen.findByRole("button", { name: "Turn off on this device" }));
+  expect(await screen.findByRole("alert")).toBeInTheDocument();
+  expect(unsubscribe).not.toHaveBeenCalled();
+  expect(screen.getByTestId("device-state")).toHaveTextContent("On for this device.");
+  expect(screen.getByRole("button", { name: "Turn off on this device" })).toBeEnabled();
+});
+
+test("test_failed_preferences_show_retry_and_retry_recovers", async () => {
+  fakeBrowser(true);
+  let fail = true;
+  mockApi(() => (fail ? { status: 500, body: { code: "server_error" } } : { status: 200, body: { expenses: true, payments: true, weekly: false, budgets: true } }));
+  renderSection(ME);
+  expect(await screen.findByText("Could not load your notification choices.")).toBeInTheDocument();
+  fail = false;
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  await waitFor(() => expect(screen.getByTestId("pref-expenses")).toBeChecked());
+});

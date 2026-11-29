@@ -155,11 +155,11 @@ def test_shop_rules_crud(world, api_a, api_b):
     assert ShopRule.all_objects.filter(pk=rule["id"], deleted_at__isnull=False).exists()
 
 
-def test_shop_rule_duplicate_text_is_400(world, api_a):
+def test_shop_rule_duplicate_text_is_409(world, api_a):
     body = {"match_text": "Esselunga", "category": world.groceries.id, "preset": "equal"}
     assert api_a.post(url(world, "shop-rules/"), body, format="json").status_code == 201
     res = api_a.post(url(world, "shop-rules/"), {**body, "match_text": "ESSELUNGA"}, format="json")
-    assert res.status_code == 400
+    assert res.status_code == 409  # 038: a duplicate is a conflict; the code is unchanged
     assert res.json()["code"] == "duplicate_rule"
     assert ShopRule.objects.count() == 1
 

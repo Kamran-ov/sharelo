@@ -41,7 +41,7 @@ function StatusCell({ b }: { b: Balance }) {
 }
 
 function HeldList({ title, rows, testid }: { title: string; rows: Held[]; testid: string }) {
-  if (rows.length === 0) return null;
+  if (rows.length === 0) return null; // load-state: props from a finished preview, not a query
   return (
     <div className="space-y-1" data-testid={testid}>
       <h3 className="font-semibold">{title}</h3>

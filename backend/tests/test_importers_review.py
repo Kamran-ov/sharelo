@@ -767,3 +767,42 @@ def test_memory_write_rolls_back_with_resolve(pair, cats, monkeypatch):
     row.refresh_from_db()
     assert (row.status, row.expense_id) == ("pending", None)
     assert not Expense.all_objects.exists()
+
+
+def test_upsert_conflict_inside_an_outer_transaction_updates_the_live_rule(pair, cats, monkeypatch):
+    """038: the first INSERT has its own savepoint, so its unique violation does not abort the
+    caller's transaction before the re-read (a missed lookup is forced)."""
+    from django.db import transaction
+
+    group, alice, _ = pair
+    first = rule(group, alice, "Esselunga", cats["groceries"])
+    real = shop_rules._live_rule
+    calls = []
+
+    def miss_first(g, text):
+        calls.append(text)
+        return None if len(calls) == 1 else real(g, text)
+
+    monkeypatch.setattr(shop_rules, "_live_rule", miss_first)
+    with transaction.atomic():
+        again = shop_rules.save_rule(
+            group,
+            alice,
+            match_text="ESSELUNGA",
+            category=cats["dining"],
+            preset="equal",
+            upsert=True,
+        )
+        assert ShopRule.objects.count() == 1  # the outer transaction is still usable
+    assert again.pk == first.pk
+    first.refresh_from_db()
+    assert first.category == cats["dining"]
+
+
+def test_plain_create_duplicate_is_refused(pair, cats):
+    group, alice, _ = pair
+    rule(group, alice, "Esselunga", cats["groceries"])
+    with pytest.raises(LedgerError) as err:
+        rule(group, alice, "esselunga", cats["dining"])
+    assert err.value.code == "duplicate_rule"
+    assert ShopRule.objects.get().category == cats["groceries"]

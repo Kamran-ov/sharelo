@@ -52,17 +52,22 @@ def default_range(today: datetime.date) -> tuple[datetime.date, datetime.date]:
     return today.replace(day=1), today.replace(day=last)
 
 
-def _add_years(day: datetime.date, years: int) -> datetime.date:
+def _add_years(day: datetime.date, years: int) -> datetime.date | None:
+    """None when the result is past the calendar (038): no date can reach it."""
+    year = day.year + years
+    if year > datetime.MAXYEAR:
+        return None
     try:
-        return day.replace(year=day.year + years)
+        return day.replace(year=year)
     except ValueError:  # 29 Feb into a non-leap year
-        return day.replace(year=day.year + years, day=28)
+        return day.replace(year=year, day=28)
 
 
 def check_range(date_from: datetime.date, date_to: datetime.date) -> None:
     if date_from > date_to:
         raise LedgerError("invalid_range", f"from {date_from} is after to {date_to}")
-    if date_to >= _add_years(date_from, MAX_YEARS):
+    limit = _add_years(date_from, MAX_YEARS)
+    if limit is not None and date_to >= limit:
         raise LedgerError("range_too_long", f"at most {MAX_YEARS} years")
 
 

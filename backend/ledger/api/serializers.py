@@ -10,15 +10,38 @@ from ledger.models import (
     Settlement,
     SplitType,
 )
+from sharelo.params import DATE_MAX, DATE_MIN, INT_MAX, INT_MIN
 
 
 class StrictInt(serializers.IntegerField):
-    """JSON integers only: DRF's IntegerField would accept 50.0 and "50" for money."""
+    """JSON integers only: DRF's IntegerField would accept 50.0 and "50" for money.
+
+    Bounded to Postgres `integer` by default (038): every id and `*_cents` column is one, and
+    10**20 would otherwise reach the database and come back as a 500.
+    """
+
+    def __init__(self, **kwargs):
+        kwargs.setdefault("max_value", INT_MAX)
+        kwargs.setdefault("min_value", INT_MIN)
+        super().__init__(**kwargs)
 
     def to_internal_value(self, data):
         if isinstance(data, bool) or not isinstance(data, int):
             self.fail("invalid")
         return super().to_internal_value(data)
+
+
+class BoundedDate(serializers.DateField):
+    """A date in years 1900–2999 (038): rate look-ups step back a week and analytics a year, so
+    0001-01-01 or 9999-12-31 would leave Python's calendar and answer 500."""
+
+    def to_internal_value(self, value):
+        day = super().to_internal_value(value)
+        if not DATE_MIN <= day <= DATE_MAX:
+            raise serializers.ValidationError(
+                f"expected a date in {DATE_MIN.year}..{DATE_MAX.year}"
+            )
+        return day
 
 
 class IdMapField(serializers.DictField):
@@ -61,30 +84,34 @@ class CategoryDefaultSerializer(serializers.Serializer):
 
 
 class ExpenseQuerySerializer(serializers.Serializer):
-    date_from = serializers.DateField(required=False)
-    date_to = serializers.DateField(required=False)
-    category = serializers.IntegerField(required=False)
-    member = serializers.IntegerField(required=False)
+    date_from = BoundedDate(required=False)
+    date_to = BoundedDate(required=False)
+    category = serializers.IntegerField(required=False, min_value=INT_MIN, max_value=INT_MAX)
+    member = serializers.IntegerField(required=False, min_value=INT_MIN, max_value=INT_MAX)
     # a `merchant_key` (031); blank is refused by CharField's default allow_blank=False
     merchant = serializers.CharField(required=False, max_length=300)
-    page = serializers.IntegerField(required=False, min_value=1)
+    page = serializers.IntegerField(required=False, min_value=1, max_value=INT_MAX)
     # 032: CharField trims, so a q of only spaces is blank and refused
     q = serializers.CharField(required=False, max_length=100)
-    payer = serializers.IntegerField(required=False)
-    min_amount = serializers.IntegerField(required=False, min_value=0)  # integer cents
-    max_amount = serializers.IntegerField(required=False, min_value=0)  # integer cents
+    payer = serializers.IntegerField(required=False, min_value=INT_MIN, max_value=INT_MAX)
+    min_amount = serializers.IntegerField(
+        required=False, min_value=0, max_value=INT_MAX
+    )  # integer cents
+    max_amount = serializers.IntegerField(
+        required=False, min_value=0, max_value=INT_MAX
+    )  # integer cents
     source = serializers.CharField(required=False)
 
 
 class RateQuerySerializer(serializers.Serializer):
     currency = serializers.RegexField(r"^[A-Z]{3}$")
-    date = serializers.DateField()
+    date = BoundedDate()
 
 
 class ExpenseWriteSerializer(serializers.Serializer):
     description = serializers.CharField(max_length=300)
     amount_cents = StrictInt(required=False)
-    date = serializers.DateField()
+    date = BoundedDate()
     category = serializers.PrimaryKeyRelatedField(queryset=Category.objects.all())
     payer_member = StrictInt(required=False)
     preset = serializers.CharField(required=False)
@@ -118,14 +145,14 @@ class SettlementWriteSerializer(serializers.Serializer):
     from_member = StrictInt()
     to_member = StrictInt()
     amount_cents = StrictInt()
-    date = serializers.DateField()
+    date = BoundedDate()
     notes = serializers.CharField(required=False, allow_blank=True)
 
 
 class MoveToHomeSerializer(serializers.Serializer):
     to_profile = StrictInt()
     amount_cents = StrictInt()
-    date = serializers.DateField()
+    date = BoundedDate()
 
 
 class RuleWriteSerializer(serializers.ModelSerializer):
