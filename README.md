@@ -127,8 +127,9 @@ The dry run prints rows seen / ignored / would create / would skip, a total per 
 types, and writes nothing. The API is `POST /api/groups/<id>/bank-imports/` (see `docs/api.md`).
 
 **Not yet checked against a real export.** The parsers are tested against hand-written fixtures
-only; the column names come from the banks' current exports and may differ. An unknown file is
-refused with `unknown_bank_format` and the list of missing columns.
+only; the column names come from the banks' current exports and may differ. In the app, any
+other file opens the bank-format wizard (below); the command line refuses it with
+`unknown_bank_format` until a format for that bank exists.
 
 In the app: Expenses → **Import bank file** → choose the CSV. Each new row then needs one tap:
 **Shared**, **Personal** or **Skip**, with the category (and its split) already guessed. Tick
