@@ -1,7 +1,7 @@
 ---
 id: 041
 title: Amount parser for any bank format, and a frozen row-id recipe for new banks (ADR)
-status: ready
+status: in-review
 risk: risky
 depends_on: [040]
 pr:
