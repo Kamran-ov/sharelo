@@ -570,6 +570,8 @@ NOT_UPDATES: dict[str, str] = {
     "groups/{g}/bank-imports/": "stages rows from a file",
     "groups/{g}/bank-rows/{w}/resolve": "an action: creates an expense or skips the row",
     "groups/{g}/bank-rows/{w}/undo": "an action: reverts a decision",
+    "groups/{g}/bank-rows/{w}/link": "an action: marks the row as a hand-typed expense",
+    "groups/{g}/bank-rows/resolve-suggested": "an action: decides many rows at once",
     "groups/{g}/shop-rules/": "creates a rule",
     "groups/{g}/merchants/{m}/make-rule": "creates a shop rule from a memory",
     "groups/{g}/splitwise-csv/preview": "read-only preview",

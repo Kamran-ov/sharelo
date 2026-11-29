@@ -2,6 +2,7 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from importers.models import PendingBankRow, ShopRule
+from ledger.api.serializers import StrictInt
 from ledger.models import ImportBatch, MerchantMemory
 from sharelo.params import INT_MAX
 
@@ -62,8 +63,26 @@ class SuggestionSerializer(serializers.Serializer):
     times_used = serializers.IntegerField(help_text="the shop's memory count; 0 when none")
 
 
+class PossiblyRecordedSerializer(serializers.Serializer):
+    expense = serializers.IntegerField(source="id")
+    description = serializers.CharField()
+    date = serializers.DateField()
+    amount_cents = serializers.IntegerField(source="original_amount_cents")
+    currency = serializers.CharField(source="original_currency")
+
+
+class RowResultSerializer(serializers.Serializer):
+    expense = serializers.IntegerField(allow_null=True)
+    description = serializers.CharField(allow_blank=True)
+    category_name = serializers.CharField(allow_blank=True)
+    deleted = serializers.BooleanField(help_text="the expense was deleted since the decision")
+
+
 class ReviewRowSerializer(serializers.ModelSerializer):
     suggestion = serializers.SerializerMethodField()
+    possibly_recorded = serializers.SerializerMethodField()
+    bulk_eligible = serializers.SerializerMethodField()
+    result = serializers.SerializerMethodField()
 
     class Meta:
         model = PendingBankRow
@@ -77,11 +96,44 @@ class ReviewRowSerializer(serializers.ModelSerializer):
             "source",
             "status",
             "suggestion",
+            "possibly_recorded",
+            "bulk_eligible",
+            "result",
         ]
 
-    @extend_schema_field(SuggestionSerializer)
+    def _hint(self, row):
+        return self.context["suggestions"].get(row.id)
+
+    @extend_schema_field(SuggestionSerializer(allow_null=True))
     def get_suggestion(self, row):
-        return SuggestionSerializer(self.context["suggestions"][row.id]).data
+        hint = self._hint(row)
+        return SuggestionSerializer(hint).data if hint is not None else None
+
+    @extend_schema_field(PossiblyRecordedSerializer(allow_null=True))
+    def get_possibly_recorded(self, row):
+        hint = self._hint(row)
+        if hint is None or hint.possibly_recorded is None:
+            return None
+        return PossiblyRecordedSerializer(hint.possibly_recorded).data
+
+    @extend_schema_field(serializers.BooleanField())
+    def get_bulk_eligible(self, row) -> bool:
+        hint = self._hint(row)
+        return hint is not None and hint.bulk_eligible
+
+    @extend_schema_field(RowResultSerializer(allow_null=True))
+    def get_result(self, row):
+        if row.status == "pending":
+            return None
+        expense = row.expense if row.status != "skipped" else None
+        return RowResultSerializer(
+            {
+                "expense": expense.id if expense else None,
+                "description": expense.description if expense else "",
+                "category_name": expense.category.name if expense else "",
+                "deleted": bool(expense and expense.deleted_at is not None),
+            }
+        ).data
 
 
 class CategorySplitSerializer(serializers.Serializer):
@@ -89,8 +141,28 @@ class CategorySplitSerializer(serializers.Serializer):
     params = serializers.DictField()
 
 
+class ReviewCountsSerializer(serializers.Serializer):
+    to_review = serializers.IntegerField()
+    suggested = serializers.IntegerField()
+    possibly_added = serializers.IntegerField()
+    done = serializers.IntegerField()
+    skipped = serializers.IntegerField()
+
+
+class CurrencyTotalSerializer(serializers.Serializer):
+    currency = serializers.CharField()
+    cents = serializers.IntegerField()
+
+
+class BulkSummarySerializer(serializers.Serializer):
+    count = serializers.IntegerField()
+    totals = CurrencyTotalSerializer(many=True)
+
+
 class ReviewListSerializer(serializers.Serializer):
     rows = ReviewRowSerializer(many=True)
+    counts = ReviewCountsSerializer()
+    bulk = BulkSummarySerializer(help_text="the Suggested rows: what bulk accept would add")
     category_splits = serializers.DictField(
         child=CategorySplitSerializer(),
         help_text="the Shared split per leaf category id, used when a row's category changes",
@@ -110,6 +182,42 @@ class ResolvedSerializer(serializers.Serializer):
     row = PendingBankRowSerializer()
     expense = serializers.IntegerField(allow_null=True)
     rule = serializers.IntegerField(allow_null=True)
+
+
+class BankLinkSerializer(serializers.Serializer):
+    expense = serializers.IntegerField(min_value=0, max_value=INT_MAX)
+
+
+class BulkResolveSerializer(serializers.Serializer):
+    row_ids = serializers.ListField(
+        child=StrictInt(min_value=0),
+        required=False,
+        min_length=1,
+        max_length=500,
+    )
+    all = serializers.BooleanField(required=False)
+
+    def validate(self, attrs):
+        if ("row_ids" in attrs) == bool(attrs.get("all")):
+            raise serializers.ValidationError("send either row_ids or all: true")
+        return attrs
+
+
+class BulkCreatedSerializer(serializers.Serializer):
+    row = serializers.IntegerField()
+    expense = serializers.IntegerField()
+
+
+class BulkRefusedSerializer(serializers.Serializer):
+    row = serializers.IntegerField()
+    code = serializers.CharField()
+    detail = serializers.CharField(allow_blank=True)
+
+
+class BulkResultSerializer(serializers.Serializer):
+    created = BulkCreatedSerializer(many=True)
+    refused = BulkRefusedSerializer(many=True)
+    totals = CurrencyTotalSerializer(many=True, help_text="over the created rows only")
 
 
 class ShopRuleSerializer(serializers.ModelSerializer):

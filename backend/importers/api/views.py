@@ -1,5 +1,7 @@
 import json
+from collections import Counter
 
+from django.db.models import Count, F
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
@@ -14,6 +16,7 @@ from ledger.api.presets import to_service_preset
 from ledger.errors import LedgerError
 from ledger.models import Category, ImportBatch, Member, MerchantMemory
 from ledger.services import groups, merchants
+from sharelo import params as params_
 
 
 def _rows(batch: ImportBatch):
@@ -59,17 +62,49 @@ def _category(category_id: int) -> Category:
     return category
 
 
+REVIEW_STATES = ("to_review", "suggested", "possibly_added", "done", "skipped")
+DONE = (BankRowStatus.SHARED, BankRowStatus.PERSONAL, BankRowStatus.LINKED)
+
+
+def _totals(rows) -> list[dict]:
+    cents: Counter[str] = Counter()
+    for r in rows:
+        cents[r.currency] += r.amount_cents
+    return [{"currency": c, "cents": n} for c, n in sorted(cents.items())]
+
+
 class ReviewListView(GroupScopedView):
-    @extend_schema(responses=sz.ReviewListSerializer)
+    @extend_schema(
+        parameters=[OpenApiParameter("state", str, enum=list(REVIEW_STATES))],
+        responses=sz.ReviewListSerializer,
+    )
     def get(self, request, group_id):
-        rows = list(
-            PendingBankRow.objects.filter(
-                group=self.group, uploaded_by=self.me, status=BankRowStatus.PENDING
-            ).order_by("date", "id")
+        state = params_.choice_param(
+            request.query_params, "state", REVIEW_STATES, default="to_review"
         )
-        for r in rows:
+        mine = PendingBankRow.objects.filter(group=self.group, uploaded_by=self.me)
+        pending = list(mine.filter(status=BankRowStatus.PENDING).order_by("date", "id"))
+        for r in pending:
             r.group = self.group
-        suggestions = review.suggest_many(self.group, rows)
+        # One suggestion pass over every pending row: the three pending chips and the bulk
+        # summary all read it, so their counts cannot disagree with the lists.
+        suggestions = review.suggest_many(self.group, pending)
+        suggested = [r for r in pending if suggestions[r.id].bulk_eligible]
+        flagged = [r for r in pending if suggestions[r.id].possibly_recorded is not None]
+        by_status = dict(mine.values_list("status").annotate(n=Count("id")))
+        if state == "to_review":
+            rows = pending
+        elif state == "suggested":
+            rows = suggested
+        elif state == "possibly_added":
+            rows = flagged
+        else:
+            decided = mine.filter(status__in=DONE if state == "done" else [BankRowStatus.SKIPPED])
+            rows = list(
+                decided.select_related("expense__category").order_by(
+                    F("decided_at").desc(nulls_last=True), "-id"
+                )
+            )
         # A solo group (036) never shares, so there is no Shared split to show.
         splits = (
             {}
@@ -81,6 +116,14 @@ class ReviewListView(GroupScopedView):
                 "rows": sz.ReviewRowSerializer(
                     rows, many=True, context={"suggestions": suggestions}
                 ).data,
+                "counts": {
+                    "to_review": len(pending),
+                    "suggested": len(suggested),
+                    "possibly_added": len(flagged),
+                    "done": sum(by_status.get(s, 0) for s in DONE),
+                    "skipped": by_status.get(BankRowStatus.SKIPPED, 0),
+                },
+                "bulk": {"count": len(suggested), "totals": _totals(suggested)},
                 "category_splits": {
                     str(cid): {"preset": p, "params": params} for cid, (p, params) in splits.items()
                 },
@@ -138,6 +181,42 @@ class UndoView(ReviewRowView):
     def post(self, request, group_id, row_id):
         row = review.undo_row(self.row(row_id), self.me)
         return Response(sz.PendingBankRowSerializer(row).data)
+
+
+class LinkView(ReviewRowView):
+    @extend_schema(request=sz.BankLinkSerializer, responses=sz.ResolvedSerializer)
+    def post(self, request, group_id, row_id):
+        row = self.row(row_id)
+        data = sz.BankLinkSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        done = review.link_row(row, self.me, data.validated_data["expense"])
+        return Response(
+            sz.ResolvedSerializer({"row": done.row, "expense": done.expense.id, "rule": None}).data
+        )
+
+
+class ResolveSuggestedView(GroupScopedView):
+    """Bulk accept (040). No transaction here on purpose: each row commits on its own."""
+
+    @extend_schema(request=sz.BulkResolveSerializer, responses=sz.BulkResultSerializer)
+    def post(self, request, group_id):
+        data = sz.BulkResolveSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        row_ids = data.validated_data.get("row_ids")
+        result = review.resolve_many(self.group, self.me, row_ids)
+        created = [d.row for d in result.created]
+        return Response(
+            sz.BulkResultSerializer(
+                {
+                    "created": [{"row": d.row.id, "expense": d.expense.id} for d in result.created],
+                    "refused": [
+                        {"row": r.row_id, "code": r.code, "detail": r.detail}
+                        for r in result.refused
+                    ],
+                    "totals": _totals(created),
+                }
+            ).data
+        )
 
 
 def _rule_values(view: GroupScopedView, data: dict) -> dict:

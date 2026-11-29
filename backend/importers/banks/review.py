@@ -4,11 +4,13 @@ The only writer of a row's decision. Every decision is one transaction: the row,
 and an optional shop rule are written together or not at all.
 """
 
+import datetime
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
 from django.db import transaction
+from django.db.models import Exists, F, OuterRef, Q
 from django.utils import timezone
 
 from importers.banks import shop_rules
@@ -19,9 +21,11 @@ from ledger.models import (
     Category,
     CategoryDefault,
     Expense,
+    ExpensePayer,
     Group,
     Member,
     MerchantMemory,
+    Source,
     SplitType,
 )
 from ledger.services import merchants
@@ -37,6 +41,11 @@ SHARED = "shared"
 PERSONAL = "personal"
 SKIP = "skip"
 DECISIONS = (SHARED, PERSONAL, SKIP)
+# Suggestions confident enough for bulk accept (040): a shop rule or a remembered decision.
+CONFIDENT = ("rule", "history")
+# A hand-typed expense this many days either side of the bank date may be the same purchase.
+MATCH_DAYS = 3
+BULK_MAX_IDS = 500
 
 Split = tuple[str, dict[str, Any]]
 
@@ -51,6 +60,13 @@ class Suggestion:
     rule: ShopRule | None = None
     description: str = ""  # the remembered description, else the bank text
     times_used: int = 0  # the shop's memory count, 0 when nothing is remembered
+    # The hand-typed expense this row may duplicate (040), best match first; computed, never stored.
+    possibly_recorded: Expense | None = None
+
+    @property
+    def bulk_eligible(self) -> bool:
+        """The one rule for "Accept from your rules": confident and not possibly typed by hand."""
+        return self.basis in CONFIDENT and self.possibly_recorded is None
 
 
 @dataclass
@@ -111,10 +127,67 @@ def shared_splits_for_group(
     return out
 
 
+def _row_key(row: PendingBankRow) -> str:
+    return merchants.merchant_key(shop_rules.row_text(row))
+
+
+def recorded_candidates(group: Group, rows: Iterable[PendingBankRow]) -> dict[int, list[Expense]]:
+    """Hand-typed expenses each pending row may duplicate, best match first. One query.
+
+    A candidate is a live `manual` expense of the group, typed with the row's amount and currency
+    (`original_*`, so a group-currency row compares in group currency), paid in full by the row's
+    uploader, dated within MATCH_DAYS, and not already linked to a bank row. Best = closest
+    date, then the same merchant key, then the lowest id.
+    """
+    rows = [r for r in rows if r.status == BankRowStatus.PENDING]
+    if not rows:
+        return {}
+    window = datetime.timedelta(days=MATCH_DAYS)
+    amounts = Q()
+    for currency, cents in {(r.currency, r.amount_cents) for r in rows}:
+        amounts |= Q(expense__original_currency=currency, expense__original_amount_cents=cents)
+    linked = PendingBankRow.objects.filter(
+        status=BankRowStatus.LINKED, expense_id=OuterRef("expense_id")
+    )
+    payers = (
+        ExpensePayer.objects.filter(
+            amounts,
+            member_id__in={r.uploaded_by_id for r in rows},
+            paid_cents=F("expense__amount_cents"),
+            expense__group=group,
+            expense__source=Source.MANUAL,
+            expense__deleted_at__isnull=True,
+            expense__date__gte=min(r.date for r in rows) - window,
+            expense__date__lte=max(r.date for r in rows) + window,
+        )
+        .exclude(Exists(linked))
+        .select_related("expense")
+    )
+    found = list(payers)
+    out: dict[int, list[Expense]] = {}
+    for row in rows:
+        key = _row_key(row)
+        matches = [
+            p.expense
+            for p in found
+            if p.member_id == row.uploaded_by_id
+            and p.expense.original_currency == row.currency
+            and p.expense.original_amount_cents == row.amount_cents
+            and abs((p.expense.date - row.date).days) <= MATCH_DAYS
+        ]
+        matches.sort(
+            key=lambda e: (abs((e.date - row.date).days), not (key and e.merchant_key == key), e.id)
+        )
+        if matches:
+            out[row.id] = matches
+    return out
+
+
 def suggest_many(group: Group, rows: Iterable[PendingBankRow]) -> dict[int, Suggestion]:
     rows = list(rows)
     if not rows:
         return {}
+    recorded = recorded_candidates(group, rows)
     rules = list(ShopRule.objects.filter(group=group).select_related("category"))
     memory = merchants.lookup_many(group, [shop_rules.row_text(r) for r in rows])
     member_ids = sorted(group.members.values_list("id", flat=True))
@@ -151,8 +224,17 @@ def suggest_many(group: Group, rows: Iterable[PendingBankRow]) -> dict[int, Sugg
             preset, params = category_split(category, payer_id)
         else:
             preset, params = decided, dict(params)
+        candidates = recorded.get(row.id)
         out[row.id] = Suggestion(
-            category, decision, preset, params, basis, rule, description[:300], times_used
+            category,
+            decision,
+            preset,
+            params,
+            basis,
+            rule,
+            description[:300],
+            times_used,
+            candidates[0] if candidates else None,
         )
     return out
 
@@ -176,7 +258,7 @@ def _own_row(row: PendingBankRow, member: Member) -> None:
 def resolve_row(
     row: PendingBankRow,
     member: Member,
-    decision: str,
+    decision: str | None,
     *,
     category: Category | None = None,
     preset: str | None = None,
@@ -184,13 +266,19 @@ def resolve_row(
     payer: Member | None = None,
     remember: bool = False,
     description: str | None = None,
+    require_confident: bool = False,
 ) -> Resolved:
+    """Decide one row. `require_confident` (bulk accept, 040) takes the suggested decision and
+    refuses, inside the row lock, a row that is not confident or may be typed by hand already.
+    """
     _own_row(row, member)
+    if decision is None and not require_confident:
+        raise LedgerError("invalid_request", "a decision is required")
     if description is not None:
         description = collapse_spaces(description)
         if not description:
             raise LedgerError("invalid_request", "the description is empty")
-    if decision not in DECISIONS:
+    if decision is not None and decision not in DECISIONS:
         raise LedgerError("invalid_request", f"decision must be one of {', '.join(DECISIONS)}")
     if remember and decision == SKIP:
         raise LedgerError("remember_needs_category", "a skipped row has nothing to remember")
@@ -211,6 +299,14 @@ def resolve_row(
             return Resolved(row, None, None)
 
         hint = suggest(row)
+        if require_confident:
+            if hint.basis not in CONFIDENT:
+                raise LedgerError("no_confident_suggestion", "no shop rule or history for this row")
+            # The only place bulk refuses a flagged row: checked under the row lock, so a manual
+            # expense typed after the page loaded is still caught.
+            if hint.possibly_recorded is not None:
+                raise LedgerError("possibly_recorded", "this may already be added by hand")
+            decision = hint.decision
         category = category or hint.category
         description = (description or hint.description)[:300]
         if decision == PERSONAL:
@@ -240,8 +336,16 @@ def resolve_row(
             "category": category,
             **amount,
         }
-        if row.expense is not None:
-            expense = revive_expense_from_preset(row.expense, **values)
+        # The bank expense of an earlier decision, kept soft-deleted by Undo: it still holds the
+        # row's (source, external_id), so it is revived. A Link's Undo cleared `row.expense`, so
+        # it is found by that id (plan change during the 040 build).
+        previous = row.expense or (
+            Expense.all_objects.filter(
+                group=group, source=row.source, external_id=row.external_id
+            ).first()
+        )
+        if previous is not None:
+            expense = revive_expense_from_preset(previous, **values)
         else:
             expense = create_expense_from_preset(
                 group,
@@ -300,7 +404,12 @@ def undo_row(row: PendingBankRow, member: Member) -> PendingBankRow:
         row = _locked(row)
         if row.status == BankRowStatus.PENDING:
             raise LedgerError("row_not_resolved", f"row {row.pk} has no decision to undo")
-        if row.expense is not None:
+        fields = ["status", "split_preset", "split_params", "merchant_memory", "decided_at"]
+        if row.status == BankRowStatus.LINKED:
+            # The hand-typed expense is someone's own entry: it stays exactly as it was.
+            row.expense = None
+            fields.append("expense")
+        elif row.expense is not None:
             delete_expense(row.expense)
         memory_id = row.merchant_memory_id
         row.status = BankRowStatus.PENDING
@@ -308,7 +417,6 @@ def undo_row(row: PendingBankRow, member: Member) -> PendingBankRow:
         row.split_params = {}
         row.merchant_memory = None
         row.decided_at = None
-        fields = ["status", "split_preset", "split_params", "merchant_memory", "decided_at"]
         row.save(update_fields=fields)
         if memory_id is not None:
             _relearn(memory_id)
@@ -320,6 +428,8 @@ def _relearn(memory_id: int) -> None:
 
     Only rows linked to this very memory count: rows from before a Forget point at the
     forgotten one, so they can never bring it back. A forgotten memory is left alone.
+    The split comes only from a Shared/Personal row: a Link (040) never chose one, so a memory
+    left with linked rows only is forgotten rather than kept bulk-eligible.
     """
     memory = MerchantMemory.objects.select_for_update().filter(pk=memory_id).first()
     if memory is None:
@@ -327,20 +437,110 @@ def _relearn(memory_id: int) -> None:
     rows = list(
         PendingBankRow.objects.filter(
             merchant_memory=memory,
-            status__in=[BankRowStatus.SHARED, BankRowStatus.PERSONAL],
+            status__in=[BankRowStatus.SHARED, BankRowStatus.PERSONAL, BankRowStatus.LINKED],
             expense__deleted_at__isnull=True,
         )
         .select_related("expense")
         .order_by("-decided_at", "-id")
     )
-    if not rows:
+    decided = [r for r in rows if r.status != BankRowStatus.LINKED]
+    if not decided:
         merchants.forget(memory)
         return
     newest = rows[0]
     memory.description = newest.expense.description
     memory.category_id = newest.expense.category_id
-    memory.preset = newest.split_preset
-    memory.params = newest.split_params
+    memory.preset = decided[0].split_preset
+    memory.params = decided[0].split_params
     memory.times_used = len(rows)
     memory.last_used_at = newest.decided_at or timezone.now()
     memory.save()
+
+
+def link_row(row: PendingBankRow, member: Member, expense_id: int) -> Resolved:
+    """Mark a bank row as the expense someone already typed by hand (040). Creates nothing."""
+    _own_row(row, member)
+    with transaction.atomic():
+        row = _locked(row)
+        if row.status != BankRowStatus.PENDING:
+            raise LedgerError("row_already_resolved", f"row {row.pk} is {row.status}")
+        # Lock order: row, then expense. Two rows linking one expense serialise here.
+        expense = (
+            Expense.objects.select_for_update().filter(pk=expense_id, group_id=row.group_id).first()
+        )
+        if expense is None:
+            raise LedgerError("not_found")
+        if PendingBankRow.objects.filter(status=BankRowStatus.LINKED, expense=expense).exists():
+            raise LedgerError("expense_already_linked", "another bank row is linked to it")
+        candidates = recorded_candidates(row.group, [row]).get(row.id, [])
+        if expense.id not in {e.id for e in candidates}:
+            raise LedgerError(
+                "link_mismatch",
+                "only a hand-typed expense you paid, same amount, within 3 days can be linked",
+            )
+        memory = merchants.learn_link(row.group, text=shop_rules.row_text(row), expense=expense)
+        row.status = BankRowStatus.LINKED
+        row.expense = expense
+        # What the memory held, nothing new: a Link chooses no split (plan 040 round 1).
+        row.split_preset = memory.preset if memory is not None else ""
+        row.split_params = dict(memory.params) if memory is not None else {}
+        row.merchant_memory = memory
+        row.decided_at = timezone.now()
+        row.save(
+            update_fields=[
+                "status",
+                "expense",
+                "split_preset",
+                "split_params",
+                "merchant_memory",
+                "decided_at",
+            ]
+        )
+    return Resolved(row, expense, None)
+
+
+@dataclass
+class Refused:
+    row_id: int
+    code: str
+    detail: str
+
+
+@dataclass
+class BulkResult:
+    created: list[Resolved] = field(default_factory=list)
+    refused: list[Refused] = field(default_factory=list)
+
+
+def resolve_many(group: Group, member: Member, row_ids: list[int] | None) -> BulkResult:
+    """Accept the suggestion of many rows (040); `None` = all my pending rows.
+
+    Each row commits on its own: `resolve_row`'s atomic() is the outermost block (no atomic
+    here, none in the view, no ATOMIC_REQUESTS), so a row's lock is released before the next
+    starts and an unexpected error keeps the rows before it. Only LedgerError is a refusal.
+    Eligibility is checked only inside resolve_row's lock, never filtered here first.
+    """
+    if member.group_id != group.id:
+        raise LedgerError("not_found")
+    mine = PendingBankRow.objects.filter(group=group, uploaded_by=member).select_related(
+        "group", "uploaded_by", "import_batch"
+    )
+    if row_ids is None:
+        rows = list(mine.filter(status=BankRowStatus.PENDING).order_by("id"))
+        wanted = [r.id for r in rows]
+    else:
+        wanted = sorted(set(row_ids))
+        rows = list(mine.filter(pk__in=wanted).order_by("id"))
+    by_id = {r.id: r for r in rows}
+    result = BulkResult()
+    for rid in wanted:
+        row = by_id.get(rid)
+        if row is None:
+            result.refused.append(Refused(rid, "not_found", "not one of your bank rows"))
+            continue
+        try:
+            result.created.append(resolve_row(row, member, None, require_confident=True))
+        except LedgerError as exc:
+            code = "not_pending" if exc.code == "row_already_resolved" else exc.code
+            result.refused.append(Refused(rid, code, exc.message))
+    return result

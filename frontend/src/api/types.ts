@@ -296,6 +296,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/groups/{group_id}/bank-rows/{row_id}/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Every `groups/<group_id>/...` view derives from this; it is the only membership check.
+         *
+         *     CSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.
+         *     A missing group and a non-member get the same 404 so existence is not revealed.
+         */
+        post: operations["groups_bank_rows_link_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/groups/{group_id}/bank-rows/{row_id}/resolve": {
         parameters: {
             query?: never;
@@ -334,6 +356,23 @@ export interface paths {
          *     A missing group and a non-member get the same 404 so existence is not revealed.
          */
         post: operations["groups_bank_rows_undo_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{group_id}/bank-rows/resolve-suggested": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Bulk accept (040). No transaction here on purpose: each row commits on its own. */
+        post: operations["groups_bank_rows_resolve_suggested_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1167,14 +1206,18 @@ export interface components {
             batch: components["schemas"]["BankBatch"];
             rows: components["schemas"]["PendingBankRow"][];
         };
+        BankLink: {
+            expense: number;
+        };
         /**
          * @description * `pending` - Pending
          *     * `shared` - Shared
          *     * `personal` - Personal
          *     * `skipped` - Skipped
+         *     * `linked` - Linked
          * @enum {string}
          */
-        BankRowStatusEnum: "pending" | "shared" | "personal" | "skipped";
+        BankRowStatusEnum: "pending" | "shared" | "personal" | "skipped" | "linked";
         /**
          * @description * `revolut` - Revolut
          *     * `wise` - Wise
@@ -1230,6 +1273,29 @@ export interface components {
             category: number;
             amount_cents: number;
         };
+        BulkCreated: {
+            row: number;
+            expense: number;
+        };
+        BulkRefused: {
+            row: number;
+            code: string;
+            detail: string;
+        };
+        BulkResolve: {
+            row_ids?: number[];
+            all?: boolean;
+        };
+        BulkResult: {
+            created: components["schemas"]["BulkCreated"][];
+            refused: components["schemas"]["BulkRefused"][];
+            /** @description over the created rows only */
+            totals: components["schemas"]["CurrencyTotal"][];
+        };
+        BulkSummary: {
+            count: number;
+            totals: components["schemas"]["CurrencyTotal"][];
+        };
         CategorySplit: {
             preset: string;
             params: {
@@ -1243,6 +1309,10 @@ export interface components {
         };
         Claim: {
             member_id: number;
+        };
+        CurrencyTotal: {
+            currency: string;
+            cents: number;
         };
         /**
          * @description * `dmy` - dmy
@@ -1538,6 +1608,14 @@ export interface components {
             external_id: string;
             status?: components["schemas"]["BankRowStatusEnum"];
         };
+        PossiblyRecorded: {
+            expense: number;
+            description: string;
+            /** Format: date */
+            date: string;
+            amount_cents: number;
+            currency: string;
+        };
         PushKeys: {
             p256dh: string;
             auth: string;
@@ -1584,8 +1662,18 @@ export interface components {
             expense: number | null;
             rule: number | null;
         };
+        ReviewCounts: {
+            to_review: number;
+            suggested: number;
+            possibly_added: number;
+            done: number;
+            skipped: number;
+        };
         ReviewList: {
             rows: components["schemas"]["ReviewRow"][];
+            counts: components["schemas"]["ReviewCounts"];
+            /** @description the Suggested rows: what bulk accept would add */
+            bulk: components["schemas"]["BulkSummary"];
             /** @description the Shared split per leaf category id, used when a row's category changes */
             category_splits: {
                 [key: string]: components["schemas"]["CategorySplit"];
@@ -1601,7 +1689,17 @@ export interface components {
             merchant?: string;
             source: components["schemas"]["BankSourceEnum"];
             status?: components["schemas"]["BankRowStatusEnum"];
-            readonly suggestion: components["schemas"]["Suggestion"];
+            readonly suggestion: components["schemas"]["Suggestion"] | null;
+            readonly possibly_recorded: components["schemas"]["PossiblyRecorded"] | null;
+            readonly bulk_eligible: boolean;
+            readonly result: components["schemas"]["RowResult"] | null;
+        };
+        RowResult: {
+            expense: number | null;
+            description: string;
+            category_name: string;
+            /** @description the expense was deleted since the decision */
+            deleted: boolean;
         };
         RuleOut: {
             readonly id: number;
@@ -2319,7 +2417,9 @@ export interface operations {
     };
     groups_bank_rows_retrieve: {
         parameters: {
-            query?: never;
+            query?: {
+                state?: "done" | "possibly_added" | "skipped" | "suggested" | "to_review";
+            };
             header?: never;
             path: {
                 group_id: number;
@@ -2334,6 +2434,34 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReviewList"];
+                };
+            };
+        };
+    };
+    groups_bank_rows_link_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+                row_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BankLink"];
+                "application/x-www-form-urlencoded": components["schemas"]["BankLink"];
+                "multipart/form-data": components["schemas"]["BankLink"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Resolved"];
                 };
             };
         };
@@ -2384,6 +2512,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PendingBankRow"];
+                };
+            };
+        };
+    };
+    groups_bank_rows_resolve_suggested_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["BulkResolve"];
+                "application/x-www-form-urlencoded": components["schemas"]["BulkResolve"];
+                "multipart/form-data": components["schemas"]["BulkResolve"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkResult"];
                 };
             };
         };

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { historyHint, resolveBody, resultLine, rowChoice, splitLabel } from "./bankImport";
+import { bulkConfirmText, bulkLabel, dayMonth, decidedLine, flagLine, historyHint, refusalText, resolveBody, resultLine, REVIEW_CHIPS, reviewState, rowChoice, splitLabel } from "./bankImport";
 
 const ME = 1;
 const MEMBERS = [1, 2];
@@ -91,4 +91,45 @@ test("test_history_hint_text", () => {
 test("test_result_line_includes_description", () => {
   expect(resultLine("shared", "Groceries", "50/50", "Mercado")).toBe("Shared · Mercado · Groceries · 50/50");
   expect(resultLine("personal", "Health", "", "Farmacia")).toBe("Personal · Farmacia · Health");
+});
+
+// ---- 040 ----
+
+test("test_bulk_label_shows_group_currency_bare_and_others_named", () => {
+  const totals = [
+    { currency: "USD", cents: 1100 },
+    { currency: "EUR", cents: 81240 },
+  ];
+  expect(bulkLabel(34, totals, "EUR")).toBe("Accept 34 from your rules (812.40 + 11.00 USD)");
+  expect(bulkLabel(1, [{ currency: "EUR", cents: 5 }], "EUR")).toBe("Accept 1 from your rules (0.05)");
+  expect(bulkConfirmText(1, [{ currency: "EUR", cents: 4210 }], "EUR")).toBe("Add 1 expense, 42.10 in total, each with its suggested category and split.");
+  expect(bulkConfirmText(5, totals, "EUR")).toContain("Add 5 expenses, 812.40 + 11.00 USD in total");
+});
+
+test("test_flag_line_reads_the_day_from_the_text", () => {
+  expect(flagLine({ description: "Esselunga", date: "2026-11-12" })).toBe("Looks like Esselunga · 12 Nov you added by hand");
+  expect(dayMonth("2026-01-01")).toBe("1 Jan");
+  expect(dayMonth("2026-12-31")).toBe("31 Dec");
+});
+
+test("test_every_documented_refusal_code_has_words", () => {
+  for (const code of ["not_pending", "row_already_resolved", "possibly_recorded", "no_confident_suggestion", "not_found", "no_rate", "duplicate_external_id"]) {
+    expect(refusalText(code)).not.toBe(code);
+  }
+  expect(refusalText("something_new")).toBe("something_new");
+});
+
+test("test_chip_state_falls_back_to_to_review", () => {
+  expect(REVIEW_CHIPS.map((c) => c.label)).toEqual(["To review", "Suggested", "Possibly added", "Done", "Skipped"]);
+  expect(reviewState("done")).toBe("done");
+  expect(reviewState(null)).toBe("to_review");
+  expect(reviewState("all")).toBe("to_review");
+});
+
+test("test_decided_line_names_link_and_a_deleted_expense", () => {
+  const result = { description: "Esselunga", category_name: "Groceries", deleted: false };
+  expect(decidedLine("linked", result)).toBe("Linked to Esselunga");
+  expect(decidedLine("shared", result)).toBe("Shared · Esselunga · Groceries");
+  expect(decidedLine("personal", { ...result, deleted: true })).toBe("Personal · Esselunga · Groceries (expense deleted since)");
+  expect(decidedLine("skipped", { ...result, description: "" })).toBe("Skipped");
 });
