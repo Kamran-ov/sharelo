@@ -180,3 +180,6 @@ export function shopLink(mainGroupId: number, row: { merchant?: string; label: s
 }
 
 export const visitsText = (count: number | undefined) => (count === 1 ? "1 visit" : `${count ?? 0} visits`);
+
+/** The Insights subtitle word: a solo Home (036) is one person's spending. */
+export const sharesWord = (homeIsSolo: boolean) => (homeIsSolo ? "my spending" : "our shares");

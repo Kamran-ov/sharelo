@@ -98,6 +98,8 @@ export default function ExpenseSheet({ group, recent, tree, defaults, editing, d
 
   const ids = group.members.map((m) => m.id);
   const two = ids.length === 2;
+  // 036: a solo group is a personal tracker — amount, description, category, date (+ currency).
+  const solo = group.is_solo;
   const nameOf = (id: number) => (id === group.my_member_id ? "Me" : (group.members.find((m) => m.id === id)?.display_name ?? "?"));
   const otherName = nameOf(otherOf(v.payerId, ids));
   const counts = useMemo(() => countsOf(recent), [recent]);
@@ -242,6 +244,7 @@ export default function ExpenseSheet({ group, recent, tree, defaults, editing, d
           <input type="date" className={input} value={v.date} onChange={(e) => set({ date: e.target.value })} />
         </label>
 
+        {!solo && (
         <div>
           <span className="text-sm text-muted">Who paid</span>
           {two ? (
@@ -262,7 +265,9 @@ export default function ExpenseSheet({ group, recent, tree, defaults, editing, d
             </select>
           )}
         </div>
+        )}
 
+        {!solo && (
         <div>
           <span className="text-sm text-muted">Who it&apos;s for</span>
           <div className={SEG_TRACK} role="group" aria-label="Who it's for">
@@ -285,6 +290,7 @@ export default function ExpenseSheet({ group, recent, tree, defaults, editing, d
             </label>
           )}
         </div>
+        )}
 
         <details open={v.mode !== "none"} className="rounded-card border border-line bg-card px-4 py-1">
           <summary className="min-h-11 cursor-pointer font-medium leading-[2.75rem]">Advanced</summary>
@@ -297,6 +303,7 @@ export default function ExpenseSheet({ group, recent, tree, defaults, editing, d
                 ))}
               </select>
             </label>
+            {!solo && (
             <div className={SEG_TRACK_WRAP} role="group" aria-label="Split mode">
               {([["none", "Preset"], ["exact", "Exact amounts"], ["shares", "Shares"], ["subset", "Equal among some"]] as const).map(([mode, label]) => (
                 <button key={mode} type="button" disabled={mode === "exact" && foreign} aria-pressed={v.mode === mode} className={seg(v.mode === mode)} onClick={() => set({ mode })}>
@@ -304,6 +311,7 @@ export default function ExpenseSheet({ group, recent, tree, defaults, editing, d
                 </button>
               ))}
             </div>
+            )}
             {v.mode === "exact" &&
               group.members.map((m) => (
                 <label key={m.id} className="flex items-center gap-2">

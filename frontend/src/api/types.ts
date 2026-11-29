@@ -1330,6 +1330,8 @@ export interface components {
             currency: string;
             is_main: boolean;
             link_active: boolean | null;
+            /** @description exactly one member: a personal tracker (036) */
+            is_solo: boolean;
             share_token: string;
             members: components["schemas"]["Member"][];
             my_member_id: number;
@@ -1340,6 +1342,8 @@ export interface components {
             currency: string;
             is_main: boolean;
             link_active: boolean | null;
+            /** @description exactly one member: a personal tracker (036) */
+            is_solo: boolean;
         };
         GuestRefused: {
             member_id: number;
@@ -1627,8 +1631,8 @@ export interface components {
         RuleWrite: {
             description: string;
             amount_cents: number;
-            payer: number;
-            split_type: components["schemas"]["SplitTypeEnum"];
+            payer?: number;
+            split_type?: components["schemas"]["SplitTypeEnum"];
             split_params?: {
                 [key: string]: unknown;
             };

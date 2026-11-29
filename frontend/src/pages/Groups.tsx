@@ -2,11 +2,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
-import { api, ApiError, type GroupSummary } from "../api";
+import { api, ApiError, type GroupDetail, type GroupSummary } from "../api";
 import { meKey, useMe } from "../auth";
 import { signOut } from "../lib/push";
 import Logo from "../components/Logo";
-import { Button, ErrorText, INPUT } from "../components/ui";
+import { Button, ErrorText, INPUT, SEG_TRACK, segItem } from "../components/ui";
 import GuestSignOutSheet from "./GuestSignOutSheet";
 
 // EUR first (the default for this household), then common ECB-published currencies.
@@ -14,17 +14,31 @@ export const CURRENCIES = ["EUR", "USD", "GBP", "CHF", "SEK", "NOK", "DKK", "PLN
 
 const badge = "rounded-pill bg-sunken px-2 py-0.5 text-xs text-muted";
 
-export function NewGroupSheet({ hasMainGroup, onClose }: { hasMainGroup: boolean; onClose: () => void }) {
+type Kind = "shared" | "solo";
+
+/** `onCreated` gets the new group and the chosen kind (036). The kind is not stored: a group is
+ *  solo while it has one member, so "Just me" only decides where the app opens next. */
+export function NewGroupSheet({
+  hasMainGroup,
+  onClose,
+  onCreated,
+}: {
+  hasMainGroup: boolean;
+  onClose: () => void;
+  onCreated?: (group: GroupDetail, kind: Kind) => void;
+}) {
   const qc = useQueryClient();
+  const [kind, setKind] = useState<Kind>("shared");
   const [name, setName] = useState("");
   const [currency, setCurrency] = useState("EUR");
   const [asMain, setAsMain] = useState(!hasMainGroup);
   const create = useMutation({
     mutationFn: () =>
-      api("POST", "/groups/", hasMainGroup ? { name, currency } : { name, currency, as_main: asMain }),
-    onSuccess: async () => {
+      api<GroupDetail>("POST", "/groups/", hasMainGroup ? { name, currency } : { name, currency, as_main: asMain }),
+    onSuccess: async (group) => {
       await Promise.all([qc.invalidateQueries({ queryKey: ["groups"] }), qc.invalidateQueries({ queryKey: meKey })]);
       onClose();
+      onCreated?.(group, kind);
     },
   });
   const submit = (e: FormEvent) => {
@@ -41,6 +55,14 @@ export function NewGroupSheet({ hasMainGroup, onClose }: { hasMainGroup: boolean
         className="w-full max-w-[480px] space-y-4 rounded-t-sheet bg-ground px-5 pb-7 pt-5 text-ink"
       >
         <h2 className="font-heading text-lg font-semibold">New group</h2>
+        <div className={SEG_TRACK} role="group" aria-label="Who is it for">
+          {([["shared", "Shared"], ["solo", "Just me (personal tracker)"]] as [Kind, string][]).map(([value, label]) => (
+            <button key={value} type="button" aria-pressed={kind === value} className={segItem(kind === value)} onClick={() => setKind(value)}>
+              {label}
+            </button>
+          ))}
+        </div>
+        {kind === "solo" && <p className="text-sm text-muted">Only your own spending: no splits, no balances. Add a person later to share it.</p>}
         <label className="block">
           <span className="text-sm text-muted">Name</span>
           <input className={`${INPUT} mt-1.5`} value={name} onChange={(e) => setName(e.target.value)} required />
@@ -106,6 +128,7 @@ export default function Groups() {
               <span className="min-w-0 break-words font-semibold">{g.name}</span>
               <span className="flex shrink-0 flex-wrap items-center justify-end gap-1">
                 <span className={badge}>{g.currency}</span>
+                {g.is_solo && <span className={badge}>just you</span>}
                 {g.is_main && <span className={badge}>main</span>}
                 {g.link_active === true && <span className={badge}>linked to Home</span>}
               </span>
@@ -119,7 +142,15 @@ export default function Groups() {
         </Button>
       )}
       {guestSignOut && <GuestSignOutSheet onClose={() => setGuestSignOut(false)} />}
-      {sheet && <NewGroupSheet hasMainGroup={me?.profile?.main_group_id != null} onClose={() => setSheet(false)} />}
+      {sheet && (
+        <NewGroupSheet
+          hasMainGroup={me?.profile?.main_group_id != null}
+          onClose={() => setSheet(false)}
+          onCreated={(g, kind) => {
+            if (kind === "solo") navigate(`/g/${g.id}/expenses`);
+          }}
+        />
+      )}
     </main>
   );
 }

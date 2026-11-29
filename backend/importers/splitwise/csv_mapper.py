@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 
 from ledger.errors import LedgerError
+from ledger.models import SplitType
 from ledger.services.rates import convert_with_rate
 from ledger.services.splits import split_equal, split_shares
 
@@ -151,6 +152,17 @@ def mapped_nets(row: CsvRow, member_for: Mapping[str, int]) -> dict[int, int]:
     return {m: c for m, c in out.items() if c}
 
 
+def _sole_person(row: CsvRow, member_for: Mapping[str, int]) -> int | None:
+    """The member of a one-person file's only column, else None. The row key stays the frozen
+    recipe with an empty people part (ADR 006 addendum)."""
+    if len(row.nets) != 1:
+        return None
+    (name,) = row.nets
+    if name not in member_for:
+        raise LedgerError("unmapped_person", name)
+    return member_for[name]
+
+
 def map_row(
     row: CsvRow,
     *,
@@ -168,7 +180,9 @@ def map_row(
     if row.cost_cents == 0:
         return skipped("zero_cost")
     nets = mapped_nets(row, member_for)
-    if not nets:
+    # A one-person export (036): every net is zero, yet each row is that person's spending.
+    owner = _sole_person(row, member_for) if not nets and not is_payment(row) else None
+    if not nets and owner is None:
         # A personal expense: zero effect on balances, and the CSV does not say whose it is.
         return skipped("no_effect")
     key = _row_key(row, nets, group_id)
@@ -184,6 +198,26 @@ def map_row(
         if amount <= 0:
             raise LedgerError("converted_to_zero", f"{format_cents(cost)} {row.currency}")
     foreign_note = "" if rate is None else f"Splitwise: {format_cents(cost)} {row.currency}"
+
+    if owner is not None:
+        category_id, unknown = categories.resolve(row.category)
+        return CsvExpense(
+            line=row.line,
+            date=row.date,
+            description=row.description[:DESCRIPTION_MAX],
+            currency=row.currency,
+            category_id=category_id,
+            category_name=row.category,
+            unknown_category=unknown,
+            split_type=SplitType.PERSONAL,
+            amount_cents=amount,
+            payers={owner: amount},
+            splits={owner: amount},
+            original_amount_cents=cost if rate is not None else None,
+            original_currency=row.currency if rate is not None else None,
+            rate_used=rate,
+            key=key,
+        )
 
     if is_payment(row):
         if (

@@ -2,7 +2,7 @@ import datetime
 from typing import Any
 
 from django.db import transaction
-from django.db.models import Prefetch, Q
+from django.db.models import Count, Prefetch, Q
 from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import ensure_csrf_cookie
@@ -30,6 +30,7 @@ from ledger.models import (
     Member,
     RecurringRule,
     Settlement,
+    SplitType,
 )
 from ledger.services import (
     analytics_report,
@@ -79,6 +80,12 @@ def _member_row(m: Member) -> dict:
     }
 
 
+def _member_count(group: Group) -> int:
+    # The list annotates `member_count` in its one query; the detail counts. Same rule either way.
+    count = getattr(group, "member_count", None)
+    return group.members.count() if count is None else count
+
+
 def _group_summary(profile, group: Group, link_active: bool | None) -> dict:
     return {
         "id": group.id,
@@ -86,6 +93,7 @@ def _group_summary(profile, group: Group, link_active: bool | None) -> dict:
         "currency": group.currency,
         "is_main": profile is not None and profile.main_group_id == group.id,
         "link_active": link_active,
+        "is_solo": _member_count(group) == 1,
     }
 
 
@@ -102,7 +110,11 @@ class GroupListView(CsrfProtectedAPIView):
         ids = request.session.get(GUEST_KEY) or []
         if ids:
             mine |= Q(members__id__in=ids)
-        found = Group.objects.filter(mine).distinct().order_by("-id")
+        found = (
+            Group.objects.filter(pk__in=Group.objects.filter(mine).values("pk"))
+            .annotate(member_count=Count("members", distinct=True))
+            .order_by("-id")
+        )
         # One query for every row; a guest session has no profile and so no links.
         active = (
             dict(
@@ -384,9 +396,10 @@ class ExpenseListView(GroupScopedView):
 
     @extend_schema(request=sz.ExpenseWriteSerializer, responses={201: sz.ExpenseOutSerializer})
     def post(self, request, group_id):
-        data = sz.ExpenseWriteSerializer(data=request.data)
+        solo = groups.check_solo_body(self.group, _keys(request), groups.SOLO_SPLIT_KEYS)
+        data = sz.ExpenseWriteSerializer(data=request.data, context={"solo": solo is not None})
         data.is_valid(raise_exception=True)
-        expense = _create_expense(self.group, data.validated_data)
+        expense = _create_expense(self.group, data.validated_data, solo)
         notifications.notify_expense_added(expense, self.me)
         return Response(_expense_body(expense), status=201)
 
@@ -411,7 +424,11 @@ def _expense_body(expense: Expense) -> dict:
     return sz.ExpenseOutSerializer(fresh).data
 
 
-def _create_expense(group: Group, d: dict[str, Any]) -> Expense:
+def _keys(request) -> list[str]:
+    return list(request.data.keys()) if hasattr(request.data, "keys") else []
+
+
+def _create_expense(group: Group, d: dict[str, Any], solo: Member | None = None) -> Expense:
     common: dict[str, Any] = {
         "description": d["description"],
         "currency": group.currency,
@@ -427,6 +444,16 @@ def _create_expense(group: Group, d: dict[str, Any]) -> Expense:
             payers=d["payers"],
             splits=d["splits"],
             split_type=d["split_type"],
+            **common,
+        )
+    if solo is not None:
+        return expenses.create_expense_from_preset(
+            group,
+            preset=SplitType.PERSONAL,
+            payer_id=solo.pk,
+            member_ids=[solo.pk],
+            params={},
+            amount_cents=d.get("amount_cents"),
             **common,
         )
     member_ids = sorted(group.members.values_list("id", flat=True))
@@ -457,9 +484,10 @@ class ExpenseDetailView(GroupScopedView):
     @extend_schema(request=sz.ExpenseWriteSerializer, responses=sz.ExpenseOutSerializer)
     def patch(self, request, group_id, eid):
         expense = self._get(eid)
+        solo = groups.check_solo_body(self.group, _keys(request), groups.SOLO_SPLIT_KEYS)
         data = sz.ExpenseWriteSerializer(data=request.data, partial=True)
         data.is_valid(raise_exception=True)
-        _update_expense(self.group, expense, data.validated_data)
+        _update_expense(self.group, expense, data.validated_data, solo)
         return Response(_expense_body(expense))
 
     @extend_schema(responses={204: None})
@@ -468,7 +496,9 @@ class ExpenseDetailView(GroupScopedView):
         return Response(status=204)
 
 
-def _update_expense(group: Group, e: Expense, d: dict[str, Any]) -> None:
+def _update_expense(
+    group: Group, e: Expense, d: dict[str, Any], solo: Member | None = None
+) -> None:
     """Merge the body over the stored expense.
 
     An expense keeps its `split_type` but not the preset params, so splits are never guessed
@@ -519,7 +549,9 @@ def _update_expense(group: Group, e: Expense, d: dict[str, Any]) -> None:
         original = {k: None for k in _ORIGINAL_KEYS}
 
     payers, splits, split_type = cur_payers, cur_splits, e.split_type
-    if "payers" in d:
+    if solo is not None:
+        pass  # the service re-derives payer and split on the only member when the amount moves
+    elif "payers" in d:
         payers, splits, split_type = d["payers"], d["splits"], d["split_type"]
     elif "preset" in d or amount != e.amount_cents or "payer_member" in d:
         if len(cur_payers) != 1 and "payer_member" not in d:
@@ -556,6 +588,7 @@ def _update_expense(group: Group, e: Expense, d: dict[str, Any]) -> None:
         splits=splits,
         split_type=split_type,
         notes=d.get("notes", e.notes),
+        solo_member=solo,
         **original,
     )
 
@@ -563,6 +596,10 @@ def _update_expense(group: Group, e: Expense, d: dict[str, Any]) -> None:
 class BalancesView(GroupScopedView):
     @extend_schema(responses=sz.BalancesSerializer)
     def get(self, request, group_id):
+        if groups.is_solo(self.group):
+            return Response(
+                {"currency": self.group.currency, "nets": {}, "transfers": [], "members": []}
+            )
         nets = balances.net_balances(self.group)
         members = {m.id: m for m in self.group.members.select_related("profile")}
         viewer = self.me
@@ -600,12 +637,15 @@ class ShareSummaryView(GroupScopedView):
 
     @extend_schema(responses=sz.ShareSummarySerializer)
     def get(self, request, group_id):
+        groups.require_shared(self.group)
         return Response(sz.ShareSummarySerializer(summary.group_summary(self.group)).data)
 
 
 class SettlementListView(GroupScopedView):
     @extend_schema(responses=sz.SettlementOutSerializer(many=True))
     def get(self, request, group_id):
+        if groups.is_solo(self.group):
+            return Response([])
         rows = (
             Settlement.objects.filter(group=self.group)
             .select_related("twin__group", "from_member__profile", "to_member__profile")
@@ -617,6 +657,7 @@ class SettlementListView(GroupScopedView):
         request=sz.SettlementWriteSerializer, responses={201: sz.SettlementOutSerializer}
     )
     def post(self, request, group_id):
+        groups.require_shared(self.group)
         data = sz.SettlementWriteSerializer(data=request.data)
         data.is_valid(raise_exception=True)
         d = data.validated_data
@@ -635,6 +676,7 @@ class SettlementListView(GroupScopedView):
 class SettlementDetailView(GroupScopedView):
     @extend_schema(responses={204: None})
     def delete(self, request, group_id, sid):
+        groups.require_shared(self.group)
         balances.delete_settlement(self.group, sid)
         return Response(status=204)
 
@@ -645,6 +687,7 @@ class MoveToHomeView(GroupScopedView):
     )
     def post(self, request, group_id):
         profile = require_profile(request)
+        groups.require_shared(self.group)
         data = sz.MoveToHomeSerializer(data=request.data)
         data.is_valid(raise_exception=True)
         d = data.validated_data
@@ -688,9 +731,13 @@ class RuleListView(RecurringScopedView):
 
     @extend_schema(request=sz.RuleWriteSerializer, responses={201: sz.RuleOutSerializer})
     def post(self, request, group_id):
-        data = sz.RuleWriteSerializer(data=request.data)
+        solo = groups.check_solo_body(self.group, _keys(request), groups.SOLO_RULE_SPLIT_KEYS)
+        data = sz.RuleWriteSerializer(data=request.data, context={"solo": solo is not None})
         data.is_valid(raise_exception=True)
-        rule = recurring.create_rule(self.group, **_rule_fields(self.group, data.validated_data))
+        fields = _rule_fields(self.group, data.validated_data)
+        if solo is not None:
+            fields.update(payer=solo, split_type=SplitType.PERSONAL, split_params={})
+        rule = recurring.create_rule(self.group, **fields)
         return Response(sz.RuleOutSerializer(rule).data, status=201)
 
 
@@ -698,6 +745,7 @@ class RuleDetailView(RecurringScopedView):
     @extend_schema(request=sz.RuleWriteSerializer, responses=sz.RuleOutSerializer)
     def patch(self, request, group_id, rid):
         rule = self.rule(rid)
+        groups.check_solo_body(self.group, _keys(request), groups.SOLO_RULE_SPLIT_KEYS)
         data = sz.RuleWriteSerializer(data=request.data, partial=True)
         data.is_valid(raise_exception=True)
         recurring.update_rule(rule, today=today(), **_rule_fields(self.group, data.validated_data))

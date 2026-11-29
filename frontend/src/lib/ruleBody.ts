@@ -77,14 +77,15 @@ export function splitText(rule: Pick<RuleLike, "split_type" | "split_params" | "
   }
 }
 
-export function ruleBody(v: RuleValues, ids: number[]): Record<string, unknown> {
+/** `solo` (036): the server fixes payer and split in a one-member group and refuses either. */
+export function ruleBody(v: RuleValues, ids: number[], solo = false): Record<string, unknown> {
   const sched = scheduleOf(v);
   return {
     description: v.description.trim(),
     amount_cents: parseAmount(v.amountText) ?? 0,
-    payer: v.payerId,
+    ...(solo ? {} : { payer: v.payerId }),
     category: v.category,
-    ...(v.who === null ? {} : ruleSplit(v.who, v.payerId, ids, v.percent)),
+    ...(solo || v.who === null ? {} : ruleSplit(v.who, v.payerId, ids, v.percent)),
     frequency: sched.frequency,
     day_of_month: sched.day_of_month,
     month: sched.month,
@@ -94,9 +95,9 @@ export function ruleBody(v: RuleValues, ids: number[]): Record<string, unknown> 
 }
 
 /** PATCH body: only what changed, so an amount edit cannot reschedule the rule. A payer change restates the split. */
-export function rulePatchBody(v: RuleValues, initial: RuleValues, ids: number[]): Record<string, unknown> {
-  const full = ruleBody(v, ids);
-  const before = ruleBody(initial, ids);
+export function rulePatchBody(v: RuleValues, initial: RuleValues, ids: number[], solo = false): Record<string, unknown> {
+  const full = ruleBody(v, ids, solo);
+  const before = ruleBody(initial, ids, solo);
   const splitTouched = v.who !== initial.who || v.percent !== initial.percent || v.payerId !== initial.payerId;
   const body: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(full)) {

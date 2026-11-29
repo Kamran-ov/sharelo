@@ -5,10 +5,10 @@ import { useMe } from "../auth";
 import BudgetBars from "../components/BudgetBars";
 import { ChartCard, Columns, HBars } from "../components/charts";
 import Icon from "../components/Icon";
-import { compareName, formatMoney, monthColumns, monthSpan, percentOf, periodLabel, periodRange, readPref, PREF_COMPARE, shortDate, type Compare, type Period } from "../lib/insights";
+import { compareName, formatMoney, monthColumns, monthSpan, percentOf, periodLabel, periodRange, readPref, PREF_COMPARE, sharesWord, shortDate, type Compare, type Period } from "../lib/insights";
 import { monthParam } from "../lib/budgets";
 import { categoryListLink } from "../lib/expenseFilters";
-import { useBudgetStatus } from "./budgetQueries";
+import { useBudgetStatus, useHomeIsSolo } from "./budgetQueries";
 import { periodQuery, usePeriod, useReport, type ReportRow } from "./Insights";
 
 const HOME = "/home/analytics/";
@@ -54,6 +54,7 @@ export function TopList({ title, rows }: { title: string; rows: ReportRow[] }) {
 
 export default function InsightsCategory() {
   const group = useOutletContext<GroupDetail>();
+  const homeIsSolo = useHomeIsSolo(group);
   const { cat = "" } = useParams();
   const [params] = useSearchParams();
   const [period, , today] = usePeriod();
@@ -82,7 +83,7 @@ export default function InsightsCategory() {
 
   return (
     <section className="space-y-3.5 px-5 pb-6" aria-label={name}>
-      <DrillHeader title={name} sub={`${periodLabel(period)} · our shares · ${level1.data?.currency ?? group.currency}`} back={back} />
+      <DrillHeader title={name} sub={`${periodLabel(period)} · ${sharesWord(homeIsSolo)} · ${level1.data?.currency ?? group.currency}`} back={back} />
       {level1.isPending && <p className="text-muted">Loading…</p>}
       {level1.data && (
         <div className="space-y-2">

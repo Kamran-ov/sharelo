@@ -30,6 +30,7 @@ from ledger.services.expenses import (
     delete_expense,
     revive_expense_from_preset,
 )
+from ledger.services.groups import is_solo
 from ledger.services.splits import split_for_preset
 
 SHARED = "shared"
@@ -117,6 +118,8 @@ def suggest_many(group: Group, rows: Iterable[PendingBankRow]) -> dict[int, Sugg
     rules = list(ShopRule.objects.filter(group=group).select_related("category"))
     memory = merchants.lookup_many(group, [shop_rules.row_text(r) for r in rows])
     member_ids = sorted(group.members.values_list("id", flat=True))
+    # A solo group (036) has no Shared button: every row is offered as Add (= personal).
+    solo = len(member_ids) == 1
     general = default_category()
     split_cache: dict[tuple[int, int], Split] = {}
 
@@ -143,7 +146,7 @@ def suggest_many(group: Group, rows: Iterable[PendingBankRow]) -> dict[int, Sugg
         else:
             category, basis = general, "none"
             decided, params = category_split(general, payer_id)
-        decision = PERSONAL if decided == SplitType.PERSONAL else SHARED
+        decision = PERSONAL if solo or decided == SplitType.PERSONAL else SHARED
         if decided == SplitType.PERSONAL or not _valid(member_ids, payer_id, decided, params):
             preset, params = category_split(category, payer_id)
         else:
@@ -192,6 +195,8 @@ def resolve_row(
     if remember and decision == SKIP:
         raise LedgerError("remember_needs_category", "a skipped row has nothing to remember")
     group = row.group
+    if decision == SHARED and is_solo(group):
+        raise LedgerError("solo_group_no_split", "a one-person group adds rows as personal only")
     payer = payer or row.uploaded_by
     if payer.group_id != group.id:
         raise LedgerError("member_not_in_group", "the payer must belong to the group")

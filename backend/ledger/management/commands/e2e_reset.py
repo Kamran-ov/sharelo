@@ -255,6 +255,12 @@ def seed_search(home: Group) -> None:
         )
 
 
+def seed_solo() -> Profile:
+    """A profile with no group at all (036): its first group, made as "Just me" in the browser,
+    becomes its main group, so Insights speak of "my spending"."""
+    return _profile("solo@example.com", "Sol")
+
+
 class Command(BaseCommand):
     help = "Wipe user data and seed the fixed browser-test fixture. Only on a *_e2e database."
 
@@ -280,6 +286,11 @@ class Command(BaseCommand):
             type=int,
             default=None,
             help="reset Playwright worker N's database instead of DATABASE_URL's (034)",
+        )
+        parser.add_argument(
+            "--with-solo",
+            action="store_true",
+            help="also seed solo@example.com, a profile with no group yet (036)",
         )
         parser.add_argument(
             "--with-search",
@@ -313,4 +324,6 @@ class Command(BaseCommand):
                 seed_subscriptions(Group.objects.get(name="Home"))
             if options["with_search"]:
                 seed_search(Group.objects.get(name="Home"))
+            if options["with_solo"]:
+                seed_solo()
         self.stdout.write("e2e fixture ready")

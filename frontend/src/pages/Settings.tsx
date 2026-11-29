@@ -20,14 +20,22 @@ const STATUS_LABEL: Record<GroupDetail["members"][number]["status"], string> = {
   unclaimed: "not joined yet",
 };
 
-function AddPerson({ groupId }: { groupId: number }) {
+export const SOLO_ADD_NOTE = "The group becomes shared. Past expenses stay yours.";
+
+function AddPerson({ groupId, solo }: { groupId: number; solo: boolean }) {
   const qc = useQueryClient();
   const [name, setName] = useState("");
   const add = useMutation({
     mutationFn: () => api("POST", `/groups/${groupId}/members/`, { display_name: name }),
     onSuccess: async () => {
       setName("");
-      await qc.invalidateQueries({ queryKey: groupKey(String(groupId)) });
+      // A second member ends solo mode (036): the tabs, hero and groups-list tag all change.
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: groupKey(String(groupId)) }),
+        qc.invalidateQueries({ queryKey: ["groups"] }),
+        qc.invalidateQueries({ queryKey: ["spent", groupId] }),
+        qc.invalidateQueries({ queryKey: ["balances", groupId] }),
+      ]);
     },
   });
   const error = add.error instanceof ApiError ? add.error.detail || add.error.code : null;
@@ -43,6 +51,7 @@ function AddPerson({ groupId }: { groupId: number }) {
         <span className="text-sm text-muted">Add person</span>
         <input className={INPUT} value={name} onChange={(e) => setName(e.target.value)} required />
       </label>
+      {solo && <p className="text-sm text-muted">{SOLO_ADD_NOTE}</p>}
       {error && (
         <p role="alert" className="break-words text-sm text-danger">
           {error}
@@ -131,7 +140,7 @@ export default function Settings() {
             </li>
           ))}
         </ul>
-        <AddPerson groupId={group.id} />
+        <AddPerson groupId={group.id} solo={group.is_solo} />
       </div>
       {me?.profile && (
         <Link to={`/g/${group.id}/splitwise-import`} data-testid="splitwise-import-link" className="flex min-h-11 items-center justify-between gap-2 rounded-card border border-line bg-card px-4 font-medium">

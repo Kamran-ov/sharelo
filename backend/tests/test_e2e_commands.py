@@ -163,3 +163,13 @@ def test_e2e_reset_with_search_seeds_the_2025_esselunga_rows(e2e_on, as_e2e_data
     assert sorted(found.values_list("amount_cents", flat=True)) == [1800, 4000, 6000]
     cafe = search.filter_expenses(Expense.objects.all(), search.ExpenseFilters(q=("cafe",)))
     assert list(cafe.values_list("description", flat=True)) == ["Café Rossi"]
+
+
+def test_e2e_reset_with_solo_seeds_a_profile_without_groups(e2e_on, as_e2e_database):
+    from accounts.models import Profile
+    from ledger.models import Member
+
+    call_command("e2e_reset", "--with-solo")
+    sol = Profile.objects.get(user__email="solo@example.com")
+    assert sol.main_group_id is None
+    assert not Member.objects.filter(profile=sol).exists()

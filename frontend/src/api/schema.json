@@ -4010,6 +4010,10 @@
                         "type": "boolean",
                         "nullable": true
                     },
+                    "is_solo": {
+                        "type": "boolean",
+                        "description": "exactly one member: a personal tracker (036)"
+                    },
                     "share_token": {
                         "type": "string"
                     },
@@ -4027,6 +4031,7 @@
                     "currency",
                     "id",
                     "is_main",
+                    "is_solo",
                     "link_active",
                     "members",
                     "my_member_id",
@@ -4052,12 +4057,17 @@
                     "link_active": {
                         "type": "boolean",
                         "nullable": true
+                    },
+                    "is_solo": {
+                        "type": "boolean",
+                        "description": "exactly one member: a personal tracker (036)"
                     }
                 },
                 "required": [
                     "currency",
                     "id",
                     "is_main",
+                    "is_solo",
                     "link_active",
                     "name"
                 ]
@@ -5115,8 +5125,6 @@
                     "day_of_month",
                     "description",
                     "frequency",
-                    "payer",
-                    "split_type",
                     "start_date"
                 ]
             },

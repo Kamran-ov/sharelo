@@ -19,7 +19,7 @@ All routes are under `/api/`, session-cookie authenticated. Errors are always `{
 
 | Code | Status |
 |---|---|
-| `email_taken`, `invalid_email`, `invalid_display_name`, `weak_password`, `google_conflict`, `invalid_request`, `reset_link_invalid`, `verify_link_invalid`, `already_verified`, `invalid_range`, `invalid_source`, `invalid_member` | 400 |
+| `email_taken`, `invalid_email`, `invalid_display_name`, `weak_password`, `google_conflict`, `invalid_request`, `reset_link_invalid`, `verify_link_invalid`, `already_verified`, `invalid_range`, `invalid_source`, `invalid_member`, `solo_group`, `solo_group_no_split` | 400 |
 | `invalid_credentials`, `google_invalid`, `not_authenticated` | 401 |
 | `csrf_failed`, `forbidden` | 403 |
 | `not_found` | 404 (also what a non-member gets for a group: existence is not revealed) |
@@ -396,6 +396,36 @@ Push payload `{title, body, url, tag}`; `url` is always a same-origin path:
 The e2e backend listens on 8001 and must be reached as `localhost`, never `127.0.0.1`, or Origin and Host differ
 and CSRF fails. `E2E=1` is the browser-test mode (see `docs/e2e.md`); it is refused unless the database name ends
 in `_e2e`.
+
+## Solo groups (ticket 036)
+
+A group with **exactly one member** (placeholders and guests count) is a personal tracker. It is
+computed from the member count, never stored: `is_solo` on every `GET groups/` row and on
+`GET groups/{id}/`. Every new group is solo until a second member joins or is added; members are
+never removed, so a group never goes back. Existing one-member groups became solo on deploy;
+nothing was rewritten.
+
+- `POST expenses/` takes `description`, `amount_cents` (or the foreign fields), `date`,
+  `category` (+ `notes`). The payer is the only member, one split owed = amount,
+  `split_type="personal"`. Any of `payer_member`, `preset`, `params`, `payers`, `splits`,
+  `split_type` → 400 `solo_group_no_split` (refused, not ignored).
+- `PATCH expenses/{eid}/`: the same keys → 400 `solo_group_no_split`. An edit that **changes the
+  amount** (an `amount_cents`, a new original amount, or a date change that re-converts a foreign
+  expense) writes one payer and one split on the only member = the new amount and sets
+  `split_type="personal"`, whatever the stored type (ADR 007). Other edits keep the stored type.
+- `GET balances/` → 200 `{currency, nets: {}, transfers: [], members: []}`; `GET settlements/`
+  → 200 `[]`. `POST settlements/`, `DELETE settlements/{sid}/`, `GET summary/` and
+  `POST move-to-home` → 400 `solo_group`.
+- `POST recurring/`: `payer` and `split_type` are not required (in any other group they still
+  are); `payer`, `split_type` or `split_params` in a solo body → 400 `solo_group_no_split`. The
+  rule is `personal` on the only member and **stays personal** after the group becomes shared.
+  `PATCH recurring/{rid}/` refuses the same keys.
+- Bank review: `resolve` with `decision=shared` → 400 `solo_group_no_split`; `personal` (the
+  page's "Add") and `skip` work. `GET bank-rows/` returns every suggestion with
+  `decision="personal"` and `category_splits: {}`.
+- Splitwise CSV: a file with **one** person column imports every non-payment row with a cost as
+  that person's `personal` expense (any target group; ADR 006 addendum for the ids). The person
+  must be matched (`has_amounts` is true for them).
 
 ## Splitwise CSV import (ticket 035)
 

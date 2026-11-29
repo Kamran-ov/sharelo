@@ -171,10 +171,10 @@ export interface SearchSummary {
   our_share_cents: number;
 }
 
-/** "37 expenses · 1,840.20 · our share 920.10" */
-export function resultLine(s: SearchSummary): string {
+/** "37 expenses · 1,840.20 · our share 920.10"; a solo group (036) says "my spending". */
+export function resultLine(s: SearchSummary, solo = false): string {
   const n = s.count === 1 ? "1 expense" : `${s.count} expenses`;
-  return `${n} · ${formatMoney(s.total_cents)} · our share ${formatMoney(s.our_share_cents)}`;
+  return `${n} · ${formatMoney(s.total_cents)} · ${solo ? "my spending" : "our share"} ${formatMoney(s.our_share_cents)}`;
 }
 
 /** Insights → the main group's list with the same category and period. Trips spread into

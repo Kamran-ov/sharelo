@@ -2,7 +2,7 @@ import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-quer
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useOutletContext, useSearchParams } from "react-router-dom";
 
-import { api, ApiError, type Balances, type CategoryDefaults, type CategoryNode, type ExpensePage, type ExpenseRow, type GroupDetail, type HomeExpenseRow, type ReviewList } from "../api";
+import { api, ApiError, type Balances, type Schemas, type CategoryDefaults, type CategoryNode, type ExpensePage, type ExpenseRow, type GroupDetail, type HomeExpenseRow, type ReviewList } from "../api";
 import { useMe } from "../auth";
 import Icon, { categoryIcon } from "../components/Icon";
 import Toast from "../components/Toast";
@@ -14,6 +14,8 @@ import type { FormValues } from "../lib/expenseBody";
 import { formatCents, parseAmount } from "../lib/money";
 import { shareFor } from "../lib/presets";
 import ExpenseSheet, { type SheetSubmit } from "./ExpenseSheet";
+import { groupKey } from "./GroupShell";
+import { whoFromDefault } from "../lib/presets";
 import FilterSheet from "./FilterSheet";
 
 interface Pending {
@@ -90,6 +92,22 @@ function Hero({ data, me, name }: { data: Balances; me: number; name: (id: numbe
   );
 }
 
+/** A solo group's hero (036): this group's spending in the current Rome month (owed = total). */
+function SpentHero({ cents, currency }: { cents: number; currency: string }) {
+  return (
+    <Card variant="hero" className="mt-1 flex flex-col gap-1 p-5" data-testid="hero">
+      <span className="text-sm" data-testid="hero-label">
+        Spent this month
+      </span>
+      <span className="break-words font-heading text-2xl font-semibold tracking-[-0.5px]" data-testid="hero-total">
+        {formatCents(cents)} {currency}
+      </span>
+    </Card>
+  );
+}
+
+export const SOLO_JOINED = "Someone joined this group — choose how to split.";
+
 export default function Expenses() {
   const group = useOutletContext<GroupDetail>();
   const qc = useQueryClient();
@@ -141,7 +159,15 @@ export default function Expenses() {
     for (const p of tree.data ?? []) for (const k of p.children) names.set(k.id, p.name);
     return names;
   }, [tree.data]);
-  const balances = useQuery({ queryKey: ["balances", group.id], queryFn: () => api<Balances>("GET", `${base}/balances/`), retry: false });
+  const solo = group.is_solo;
+  const balances = useQuery({ queryKey: ["balances", group.id], queryFn: () => api<Balances>("GET", `${base}/balances/`), retry: false, enabled: !solo });
+  // 036: replaces the balances read in a solo group; default range = the current Rome month.
+  const spent = useQuery({
+    queryKey: ["spent", group.id],
+    queryFn: () => api<Schemas["Analytics"]>("GET", `${base}/analytics/?by=member`),
+    retry: false,
+    enabled: solo,
+  });
   const memberName = (id: number) => group.members.find((m) => m.id === id)?.display_name ?? "?";
 
   const pages = list.data?.pages ?? [];
@@ -160,7 +186,24 @@ export default function Expenses() {
     localToday(),
   );
 
-  const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: ["expenses", group.id] }), qc.invalidateQueries({ queryKey: ["balances", group.id] })]);
+  const refresh = () =>
+    Promise.all([
+      qc.invalidateQueries({ queryKey: ["expenses", group.id] }),
+      qc.invalidateQueries({ queryKey: ["balances", group.id] }),
+      qc.invalidateQueries({ queryKey: ["spent", group.id] }),
+    ]);
+
+  /** A sheet opened while solo, after someone joined elsewhere: refetch the group and, if it is
+   *  shared now, reopen the shared form with every typed field and the category's default split. */
+  const afterSoloRefusal = async (values: FormValues, e: unknown): Promise<SheetState> => {
+    if (!(solo && e instanceof ApiError && e.status === 400)) return { kind: "add", draft: values, error: errorText(e) };
+    const fresh = await qc.fetchQuery({ queryKey: groupKey(String(group.id)), queryFn: () => api<GroupDetail>("GET", `${base}/`), staleTime: 0 });
+    if (fresh.is_solo) return { kind: "add", draft: values, error: errorText(e) };
+    const ids = fresh.members.map((m) => m.id);
+    const payerId = fresh.my_member_id ?? ids[0];
+    const { who, percent } = whoFromDefault(defaults.data?.[String(values.category)], ids.length, payerId);
+    return { kind: "add", draft: { ...values, payerId, who, percent, mode: "none", subset: ids }, error: SOLO_JOINED };
+  };
 
   const add = async (s: SheetSubmit) => {
     const tempId = -++counter.current;
@@ -175,7 +218,7 @@ export default function Expenses() {
       setToast({ id: row.id });
       await refresh();
     } catch (e) {
-      setSheet({ kind: "add", draft: values, error: errorText(e) });
+      setSheet(await afterSoloRefusal(values, e));
     } finally {
       setPending((p) => p.filter((x) => x.tempId !== tempId));
     }
@@ -232,7 +275,8 @@ export default function Expenses() {
 
   return (
     <section className="px-5 pb-4">
-      {balances.data && group.my_member_id !== null && <Hero data={balances.data} me={group.my_member_id} name={memberName} />}
+      {solo && spent.data && <SpentHero cents={spent.data.total_cents ?? 0} currency={spent.data.currency} />}
+      {!solo && balances.data && group.my_member_id !== null && <Hero data={balances.data} me={group.my_member_id} name={memberName} />}
       <Link to={`/g/${group.id}/bank-import`} className="mt-3 flex min-h-11 items-center justify-between gap-2 rounded-md border border-line bg-card px-4 text-sm font-medium">
         <span className="flex items-center gap-2">
           <Icon name="upload" size={18} />
@@ -271,7 +315,7 @@ export default function Expenses() {
       )}
       {filtered && summary && (
         <p data-testid="result-bar" aria-live="polite" className="sticky top-0 z-10 -mx-5 mt-3 break-words border-b border-line-subtle bg-ground px-6 py-2.5 text-sm font-semibold">
-          {resultLine(summary)} {group.currency}
+          {resultLine(summary, solo)} {group.currency}
         </p>
       )}
       {list.isPending && <p className="pt-4 text-muted">Loading…</p>}
@@ -352,8 +396,9 @@ export default function Expenses() {
                         title={item.row.description}
                         meta={
                           <>
-                            {categoryName.get(item.row.category) ?? ""} · {item.row.date} ·{" "}
-                            {item.row.payers.length > 1 ? "multiple payers" : item.row.payers[0]?.member === group.my_member_id ? "you paid" : `${memberName(item.row.payers[0]?.member)} paid`}
+                            {categoryName.get(item.row.category) ?? ""} · {item.row.date}
+                            {solo ? "" : " · "}
+                            {solo ? "" : item.row.payers.length > 1 ? "multiple payers" : item.row.payers[0]?.member === group.my_member_id ? "you paid" : `${memberName(item.row.payers[0]?.member)} paid`}
                             {item.row.original_currency && item.row.original_currency !== group.currency && item.row.original_amount_cents != null && (
                               <>
                                 {" · "}
@@ -363,10 +408,14 @@ export default function Expenses() {
                           </>
                         }
                         right={
-                          <>
-                            <span className="text-xs text-muted">{formatCents(item.row.amount_cents)}</span>{" "}
-                            <ShareAmount row={item.row} me={group.my_member_id} />
-                          </>
+                          solo ? (
+                            <span className="text-md font-medium tabular-nums">{formatCents(item.row.amount_cents)}</span>
+                          ) : (
+                            <>
+                              <span className="text-xs text-muted">{formatCents(item.row.amount_cents)}</span>{" "}
+                              <ShareAmount row={item.row} me={group.my_member_id} />
+                            </>
+                          )
                         }
                       />
                     </button>

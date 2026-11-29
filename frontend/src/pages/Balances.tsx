@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
-import { useOutletContext } from "react-router-dom";
+import { Navigate, useOutletContext } from "react-router-dom";
 
 import { api, type Balances as BalancesData, type GroupDetail, type SettlementRow, type Transfer } from "../api";
 import Icon from "../components/Icon";
@@ -14,8 +14,14 @@ import ShareSheet from "./ShareSheet";
 
 const TONE: Record<"owed" | "owe" | "settled", Tone> = { owed: "owed", owe: "owe", settled: "neutral" };
 
+/** A solo group (036) has nothing to settle: an old link or bookmark lands on Expenses. */
 export default function Balances() {
   const group = useOutletContext<GroupDetail>();
+  if (group.is_solo) return <Navigate to={`/g/${group.id}/expenses`} replace />;
+  return <SharedBalances group={group} />;
+}
+
+function SharedBalances({ group }: { group: GroupDetail }) {
   const qc = useQueryClient();
   const base = `/groups/${group.id}`;
   const [settle, setSettle] = useState<SettleDefaults | null>(null);

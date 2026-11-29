@@ -2,7 +2,8 @@ import { useOutletContext, useParams, useSearchParams } from "react-router-dom";
 
 import { type GroupDetail } from "../api";
 import { ChartCard, HBars } from "../components/charts";
-import { formatMoney, periodRange } from "../lib/insights";
+import { formatMoney, periodRange, sharesWord } from "../lib/insights";
+import { useHomeIsSolo } from "./budgetQueries";
 import { DrillHeader, TopList } from "./InsightsCategory";
 import { periodQuery, usePeriod, useReport } from "./Insights";
 
@@ -10,6 +11,7 @@ const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
 export default function InsightsTrip() {
   const group = useOutletContext<GroupDetail>();
+  const homeIsSolo = useHomeIsSolo(group);
   const { trip = "" } = useParams();
   const [params] = useSearchParams();
   const [period] = usePeriod();
@@ -27,7 +29,7 @@ export default function InsightsTrip() {
 
   return (
     <section className="space-y-3.5 px-5 pb-6" aria-label={name}>
-      <DrillHeader title={name} sub={`${span} · our shares · ${cats.data?.currency ?? group.currency}`} back={`/g/${group.id}/insights?${periodQuery(period)}`} />
+      <DrillHeader title={name} sub={`${span} · ${sharesWord(homeIsSolo)} · ${cats.data?.currency ?? group.currency}`} back={`/g/${group.id}/insights?${periodQuery(period)}`} />
       {cats.isPending && <p className="text-muted">Loading…</p>}
       {cats.isError && (
         <p role="alert" className="text-sm">
