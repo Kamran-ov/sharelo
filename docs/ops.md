@@ -381,3 +381,19 @@ fixtures (`backend/tests/fixtures/splitwise_csv/`). Nobody has run it on a real 
 If step 1 shows ✗ or a format error, keep the test group and attach the anonymised file to
 issue #49. `check_splitwise` (026) compares only **API** imports. On a CSV-imported group it
 reports every row as `only ours`, which is expected.
+
+## Production checks after deploying ticket 036 (expected values)
+
+Solo groups are computed from the member count, so the deploy switches every existing
+one-member group to the solo UI with no migration and nothing rewritten (ADR 007).
+
+1. **Before** the deploy, count the groups that will turn solo:
+   ```sh
+   sudo $COMPOSE exec db psql -U sharelo -d sharelo -c "SELECT count(*) FROM ledger_group g WHERE (SELECT count(*) FROM ledger_member m WHERE m.group_id = g.id) = 1"
+   ```
+   Write the number down (Home and the shared trips have 2+ members, so they are not in it).
+2. **After** the deploy, the same query gives the same number, and the groups list of the
+   people concerned shows "just you" on exactly those groups. Home shows no "just you" and keeps
+   its Balances tab.
+3. Nothing was rewritten: `SELECT split_type, count(*) FROM ledger_expense GROUP BY 1` is the same
+   before and after the deploy (only a later amount edit in a solo group turns a row `personal`).

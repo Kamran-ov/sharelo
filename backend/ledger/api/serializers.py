@@ -109,7 +109,7 @@ class ExpenseWriteSerializer(serializers.Serializer):
             raise serializers.ValidationError("description is required")
         if advanced and "amount_cents" not in attrs:
             raise serializers.ValidationError("amount_cents is required with payers+splits")
-        if not advanced and "payer_member" not in attrs:
+        if not advanced and "payer_member" not in attrs and not self.context.get("solo"):
             raise serializers.ValidationError("payer_member is required")
         return attrs
 
@@ -129,12 +129,22 @@ class MoveToHomeSerializer(serializers.Serializer):
 
 
 class RuleWriteSerializer(serializers.ModelSerializer):
-    payer = serializers.IntegerField()
+    # Not required here because a solo group (036) fixes both; `validate` requires them otherwise.
+    payer = serializers.IntegerField(required=False)
     category = serializers.PrimaryKeyRelatedField(queryset=Category.objects.all())
     amount_cents = StrictInt()
     frequency = serializers.ChoiceField(choices=Frequency.choices)
-    split_type = serializers.ChoiceField(choices=SplitType.choices)
+    split_type = serializers.ChoiceField(choices=SplitType.choices, required=False)
     split_params = serializers.DictField(required=False)
+
+    def validate(self, attrs):
+        if not self.partial and not self.context.get("solo"):
+            missing = {
+                k: ["This field is required."] for k in ("payer", "split_type") if k not in attrs
+            }
+            if missing:
+                raise serializers.ValidationError(missing)
+        return attrs
 
     class Meta:
         model = RecurringRule
@@ -171,6 +181,7 @@ class GroupSummarySerializer(serializers.Serializer):
     currency = serializers.CharField()
     is_main = serializers.BooleanField()
     link_active = serializers.BooleanField(allow_null=True)
+    is_solo = serializers.BooleanField(help_text="exactly one member: a personal tracker (036)")
 
 
 class GroupDetailSerializer(GroupSummarySerializer):

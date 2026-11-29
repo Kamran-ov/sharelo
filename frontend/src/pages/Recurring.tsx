@@ -93,9 +93,11 @@ export default function Recurring() {
             <div className="text-sm text-muted">
               <span className="break-words">{describeRule(rule)}</span> · next <span data-testid="next-date">{rule.next_date}</span>
             </div>
-            <div className="break-words text-sm text-muted">
-              {memberName(rule.payer)} paid · {splitText(rule, group.members.length)}
-            </div>
+            {!group.is_solo && (
+              <div className="break-words text-sm text-muted">
+                {memberName(rule.payer)} paid · {splitText(rule, group.members.length)}
+              </div>
+            )}
             <div className="flex flex-wrap gap-2">
               <button type="button" className={small} onClick={() => { setSheetError(null); setSheet({ kind: "edit", rule }); }}>
                 Edit

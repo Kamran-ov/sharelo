@@ -39,9 +39,10 @@ import {
   type Period,
   type PeriodKind,
   type TripsMode,
+  sharesWord,
 } from "../lib/insights";
 import { monthParam } from "../lib/budgets";
-import { useBudgetStatus } from "./budgetQueries";
+import { useBudgetStatus, useHomeIsSolo } from "./budgetQueries";
 
 export type Report = Schemas["Analytics"];
 export type ReportRow = Report["rows"][number];
@@ -112,6 +113,7 @@ function TripsSwitch({ value, onChange }: { value: TripsMode; onChange: (v: Trip
 
 export default function Insights() {
   const group = useOutletContext<GroupDetail>();
+  const homeIsSolo = useHomeIsSolo(group);
   const base = `/g/${group.id}`;
   const [period, setPeriod, today] = usePeriod();
   const { compare: savedCompare, setCompare, trips, setTrips } = usePrefs();
@@ -310,7 +312,7 @@ export default function Insights() {
       <div className="flex items-center justify-between gap-3">
         <div className="flex min-w-0 flex-col">
           <h2 className="font-heading text-xl font-semibold">Insights</h2>
-          <span className="text-xs text-muted">Home + linked trips · our shares · {cats.data?.currency ?? group.currency}</span>
+          <span className="text-xs text-muted">Home + linked trips · {sharesWord(homeIsSolo)} · {cats.data?.currency ?? group.currency}</span>
         </div>
         {kindSwitch}
       </div>

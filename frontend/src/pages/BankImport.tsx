@@ -4,7 +4,7 @@ import { Link, useOutletContext } from "react-router-dom";
 
 import { api, ApiError, type BankUploadResult, type CategoryNode, type GroupDetail, type ReviewList, type ReviewRow } from "../api";
 import { formatCents } from "../lib/money";
-import { historyHint, resolveBody, resultLine, rowChoice, splitLabel, type Decision, type Params } from "../lib/bankImport";
+import { decisionButtons, historyHint, resolveBody, resultLine, rowChoice, splitLabel, type Decision, type Params } from "../lib/bankImport";
 
 interface Done {
   row: ReviewRow;
@@ -20,6 +20,7 @@ export default function BankImport() {
   const qc = useQueryClient();
   const me = group.my_member_id ?? 0;
   const memberIds = group.members.map((m) => m.id);
+  const solo = group.is_solo;
   const tree = useQuery({ queryKey: ["categories"], queryFn: () => api<CategoryNode[]>("GET", "/categories/") });
   const list = useQuery({ queryKey: bankRowsKey(group.id), queryFn: () => api<ReviewList>("GET", `/groups/${group.id}/bank-rows/`) });
   const [upload, setUpload] = useState<{ busy: boolean; line?: string; error?: string }>({ busy: false });
@@ -59,7 +60,7 @@ export default function BankImport() {
   };
 
   const decide = async (row: ReviewRow, decision: Decision) => {
-    const triple = rowChoice(row.suggestion, list.data?.category_splits ?? {}, chosen[row.id]);
+    const triple = rowChoice(row.suggestion, list.data?.category_splits ?? {}, chosen[row.id], solo);
     if (!triple) return;
     const label = splitLabel(triple.preset, triple.params, me, memberIds);
     const description = (texts[row.id] ?? row.suggestion.description).trim();
@@ -71,7 +72,7 @@ export default function BankImport() {
     setErrors((e) => ({ ...e, [row.id]: "" }));
     try {
       await api("POST", `/groups/${group.id}/bank-rows/${row.id}/resolve`, resolveBody(decision, triple, decision !== "skip" && !!remember[row.id], decision === "skip" ? undefined : description));
-      setDone((d) => ({ ...d, [row.id]: { row, line: resultLine(decision, names.get(triple.category) ?? "", label, decision === "skip" ? undefined : description) } }));
+      setDone((d) => ({ ...d, [row.id]: { row, line: resultLine(decision, names.get(triple.category) ?? "", label, decision === "skip" ? undefined : description, solo) } }));
       await Promise.all([
         qc.invalidateQueries({ queryKey: ["expenses", group.id] }),
         qc.invalidateQueries({ queryKey: ["balances", group.id] }),
@@ -129,7 +130,7 @@ export default function BankImport() {
         {rows.map((row) => {
           const finished = done[row.id];
           const s = row.suggestion;
-          const triple = rowChoice(s, list.data?.category_splits ?? {}, chosen[row.id]);
+          const triple = rowChoice(s, list.data?.category_splits ?? {}, chosen[row.id], solo);
           const label = triple ? splitLabel(triple.preset, triple.params as Params, me, memberIds) : "";
           const shop = row.merchant || row.description;
           const text = texts[row.id] ?? s.description;
@@ -193,12 +194,14 @@ export default function BankImport() {
                         </optgroup>
                       ))}
                     </select>
-                    <span data-testid="split-label" className="text-sm text-muted">
-                      {label}
-                    </span>
+                    {!solo && (
+                      <span data-testid="split-label" className="text-sm text-muted">
+                        {label}
+                      </span>
+                    )}
                   </div>
-                  <div className="grid grid-cols-3 gap-2">
-                    {(["shared", "personal", "skip"] as const).map((d) => (
+                  <div className={`grid gap-2 ${solo ? "grid-cols-2" : "grid-cols-3"}`}>
+                    {decisionButtons(solo).map(({ decision: d, label: text }) => (
                       <button
                         key={d}
                         type="button"
@@ -206,7 +209,7 @@ export default function BankImport() {
                         className={`min-h-12 rounded-md border text-md capitalize ${d === s.decision ? "border-highlight bg-highlight-soft font-semibold" : "border-line bg-card"}`}
                         onClick={() => decide(row, d)}
                       >
-                        {d === "skip" ? "Skip" : d === "shared" ? "Shared" : "Personal"}
+                        {text}
                       </button>
                     ))}
                   </div>

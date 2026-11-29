@@ -33,10 +33,17 @@ export function showInsights(me: Me | undefined): boolean {
   return Boolean(me?.authenticated && me.profile?.main_group_id);
 }
 
-function BottomNav({ id, insights }: { id: string | undefined; insights: boolean }) {
-  const tabs = TABS.filter(([path]) => insights || path !== "insights");
+const GRID_COLS: Record<number, string> = { 3: "grid-cols-3", 4: "grid-cols-4", 5: "grid-cols-5" };
+
+/** A solo group (036) is a personal tracker: nothing to settle, so no Balances tab. */
+export function groupTabs(insights: boolean, solo: boolean) {
+  return TABS.filter(([path]) => (insights || path !== "insights") && (!solo || path !== "balances"));
+}
+
+function BottomNav({ id, insights, solo }: { id: string | undefined; insights: boolean; solo: boolean }) {
+  const tabs = groupTabs(insights, solo);
   return (
-    <nav className={`sticky bottom-0 z-10 grid border-t border-line bg-card pb-[env(safe-area-inset-bottom)] ${tabs.length === 5 ? "grid-cols-5" : "grid-cols-4"}`} aria-label="Group">
+    <nav className={`sticky bottom-0 z-10 grid border-t border-line bg-card pb-[env(safe-area-inset-bottom)] ${GRID_COLS[tabs.length]}`} aria-label="Group">
       {tabs.map(([path, label, icon]) => (
         <NavLink
           key={path}
@@ -102,7 +109,7 @@ export default function GroupShell() {
       <div className="flex-1">
         <Outlet context={group.data} />
       </div>
-      <BottomNav id={id} insights={showInsights(me)} />
+      <BottomNav id={id} insights={showInsights(me)} solo={group.data.is_solo} />
     </div>
   );
 }

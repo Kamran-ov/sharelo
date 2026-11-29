@@ -199,9 +199,18 @@ def update_expense(
     original_currency: str | None = None,
     rate_used: Decimal | None = None,
     notes: str = "",
+    solo_member: Member | None = None,
 ) -> Expense:
+    """`solo_member` (036): the only member of a solo group. An edit that changes the amount then
+    writes one payer and one split on that member and makes the expense `personal`, whatever its
+    stored type: a legacy `equal`/`exact` row cannot re-derive its own split without params, and
+    the only member already carried 100 %, so balances and analytics do not move."""
     if expense.deleted_at is not None:
         raise LedgerError("expense_deleted", f"expense {expense.pk}")
+    if solo_member is not None and amount_cents != expense.amount_cents:
+        payers = {solo_member.pk: amount_cents}
+        splits = {solo_member.pk: amount_cents}
+        split_type = SplitType.PERSONAL
     _validate(
         expense.group,
         amount_cents=amount_cents,

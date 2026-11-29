@@ -59,3 +59,12 @@ balance row (the KEY test, `test_import_balances_equal_total_balance_row`).
 **Do not "fix" this back to the ticket's wording.** Ticket 035 says "Settlement from the
 negative person to the positive person". Under the ticket's own sign convention that is
 backwards.
+
+## Addendum (ticket 036): one-person files
+
+A Splitwise export with **one** person column has every net at zero. Since 036 each of its
+non-payment rows with a cost becomes that person's `personal` expense (before, all were skipped
+as `no_effect`). **The recipe above is unchanged**: item 6 lists non-zero nets only, so for these
+rows it is the empty string. Test: `tests/test_importers_solo.py::
+test_one_person_csv_row_ids_follow_frozen_recipe`. A multi-person file's all-zero rows are still
+skipped as `no_effect` (the file does not say whose they are).

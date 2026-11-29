@@ -24,6 +24,8 @@ export interface FormValues {
 export interface GroupLike {
   currency: string;
   members: { id: number }[];
+  /** A one-member group (036): the server fixes payer and split, and refuses a body naming them. */
+  is_solo?: boolean;
 }
 
 export function parseRate(text: string): string | null {
@@ -62,11 +64,11 @@ export function buildCreateBody(v: FormValues, group: GroupLike, rate: string | 
     description: v.description.trim(),
     date: v.date,
     category: v.category,
-    payer_member: v.payerId,
+    ...(group.is_solo ? {} : { payer_member: v.payerId }),
     ...(foreign
       ? { original_currency: v.currency, original_amount_cents: cents, ...(rate ? { rate_used: rate } : {}) }
       : { amount_cents: cents }),
-    ...splitPart(v, group),
+    ...(group.is_solo ? {} : splitPart(v, group)),
   };
 }
 
@@ -84,6 +86,7 @@ export function buildPatchBody(v: FormValues, initial: FormValues, group: GroupL
   if (amountChanged) {
     Object.assign(body, foreign ? { original_currency: v.currency, original_amount_cents: cents } : { amount_cents: cents });
   }
+  if (group.is_solo) return body;
   if (payerChanged) body.payer_member = v.payerId;
   if (amountChanged || payerChanged || splitKey(v) !== splitKey(initial)) {
     Object.assign(body, splitPart(v, group));

@@ -6,6 +6,20 @@
 export type Params = Record<string, unknown>;
 export type Decision = "shared" | "personal" | "skip";
 
+/** The row buttons: a solo group (036) has Add (sent as `personal`) and Skip, no Shared. */
+export function decisionButtons(solo: boolean): { decision: Decision; label: string }[] {
+  if (solo)
+    return [
+      { decision: "personal", label: "Add" },
+      { decision: "skip", label: "Skip" },
+    ];
+  return [
+    { decision: "shared", label: "Shared" },
+    { decision: "personal", label: "Personal" },
+    { decision: "skip", label: "Skip" },
+  ];
+}
+
 export interface Triple {
   category: number;
   preset: string;
@@ -27,7 +41,10 @@ export function rowChoice(
   suggestion: SuggestionLike,
   categorySplits: Record<string, { preset: string; params: Params }>,
   chosen?: number,
+  solo = false,
 ): Triple | null {
+  // A solo group (036) only adds personal expenses, so any category works and no split is shown.
+  if (solo) return { category: chosen ?? suggestion.category, preset: "personal", params: {} };
   if (chosen === undefined || chosen === suggestion.category) {
     return { category: suggestion.category, preset: suggestion.preset, params: suggestion.params };
   }
@@ -64,8 +81,9 @@ export function resolveBody(decision: Decision, triple: Triple, remember: boolea
 }
 
 /** One line once a row is decided; the description leads when there is one. */
-export function resultLine(decision: Decision, categoryName: string, label: string, description?: string): string {
+export function resultLine(decision: Decision, categoryName: string, label: string, description?: string, solo = false): string {
   if (decision === "skip") return "Skipped";
+  if (solo) return [description ? `Added · ${description}` : "Added", categoryName].join(" · ");
   const head = description ? `${decision === "personal" ? "Personal" : "Shared"} · ${description}` : decision === "personal" ? "Personal" : "Shared";
   if (decision === "personal") return `${head} · ${categoryName}`;
   return `${head} · ${categoryName} · ${label}`;

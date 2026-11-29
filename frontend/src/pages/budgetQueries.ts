@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 
-import { api, type Schemas } from "../api";
+import { api, type GroupDetail, type GroupSummary, type Schemas } from "../api";
 import { useMe } from "../auth";
 
 export type BudgetStatus = Schemas["BudgetStatus"];
@@ -21,4 +21,21 @@ export function useBudgetStatus(month: string, enabled = true) {
     queryFn: () => api<BudgetStatus>("GET", `/groups/${homeId}/budgets/status/?month=${month}`),
     enabled: enabled && homeId != null,
   });
+}
+
+/** Whether the caller's Home is a solo group (036). Insights always show Home figures, so the Home
+ *  — not the open group — decides between "my spending" and "our shares". Reads the open group
+ *  when it is the Home, else the (usually cached) groups list. */
+export function useHomeIsSolo(group: Pick<GroupDetail, "id" | "is_solo">): boolean {
+  const homeId = useHomeId();
+  const here = homeId === group.id;
+  const list = useQuery({
+    queryKey: ["groups"],
+    queryFn: () => api<GroupSummary[]>("GET", "/groups/"),
+    enabled: homeId != null && !here,
+  });
+  if (homeId == null) return false;
+  if (here) return group.is_solo;
+  const rows = Array.isArray(list.data) ? list.data : [];
+  return rows.find((g) => g.id === homeId)?.is_solo ?? false;
 }

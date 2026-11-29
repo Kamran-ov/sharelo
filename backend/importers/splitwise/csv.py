@@ -60,6 +60,9 @@ class CsvFile:
         return sorted({r.currency for r in self.rows} | set(self.totals))
 
     def has_amounts(self, name: str) -> bool:
+        # A one-person export (036) has all-zero nets, but every row is that person's spending.
+        if self.people == [name] and any(r.cost_cents for r in self.rows):
+            return True
         if any(r.nets.get(name) for r in self.rows):
             return True
         return any(t.get(name) for t in self.totals.values())

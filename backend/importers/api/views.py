@@ -13,7 +13,7 @@ from ledger.api.access import GroupScopedView, require_profile
 from ledger.api.presets import to_service_preset
 from ledger.errors import LedgerError
 from ledger.models import Category, ImportBatch, Member, MerchantMemory
-from ledger.services import merchants
+from ledger.services import groups, merchants
 
 
 def _rows(batch: ImportBatch):
@@ -70,7 +70,12 @@ class ReviewListView(GroupScopedView):
         for r in rows:
             r.group = self.group
         suggestions = review.suggest_many(self.group, rows)
-        splits = review.shared_splits_for_group(self.group, self.me.id)
+        # A solo group (036) never shares, so there is no Shared split to show.
+        splits = (
+            {}
+            if groups.is_solo(self.group)
+            else review.shared_splits_for_group(self.group, self.me.id)
+        )
         return Response(
             {
                 "rows": sz.ReviewRowSerializer(

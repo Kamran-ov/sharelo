@@ -11,9 +11,14 @@ members, and every claim is one guarded UPDATE so two people can never take the 
 
 `move_debt_to_home` writes the twin settlement pair in one transaction, with the trip group row
 locked so two concurrent calls cannot both spend the same debt.
+
+Solo groups (036): a group with exactly one member (placeholders and guests count) is a personal
+tracker. It is computed from the member count and never stored, so every group is solo from
+creation until a second member exists, and there is no way back (members are never removed).
 """
 
 import datetime
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 
 from django.db import IntegrityError, transaction
@@ -23,6 +28,38 @@ from accounts.models import Profile
 from ledger.errors import LedgerError
 from ledger.models import Group, GroupLink, Member, Settlement
 from ledger.services.balances import net_balances, simplify_debts
+
+SOLO_SPLIT_KEYS = ("payer_member", "preset", "params", "payers", "splits", "split_type")
+SOLO_RULE_SPLIT_KEYS = ("payer", "split_type", "split_params")
+
+
+def is_solo(group: Group) -> bool:
+    return group.members.count() == 1
+
+
+def solo_member(group: Group) -> Member | None:
+    """The only member of a solo group, else None. One query."""
+    members = list(group.members.all()[:2])
+    return members[0] if len(members) == 1 else None
+
+
+def require_shared(group: Group) -> None:
+    """Balances, settle-up, the share summary and move-to-home make no sense for one person."""
+    if is_solo(group):
+        raise LedgerError("solo_group", "this group has one person: nothing to settle or share")
+
+
+def check_solo_body(group: Group, keys: Iterable[str], split_keys: Iterable[str]) -> Member | None:
+    """In a solo group the payer and split are fixed (the only member, `personal`), so a body that
+    names either is refused rather than silently overridden. Returns the solo member, or None for
+    a shared group (whose normal rules then apply)."""
+    member = solo_member(group)
+    if member is None:
+        return None
+    named = sorted(set(keys) & set(split_keys))
+    if named:
+        raise LedgerError("solo_group_no_split", f"a one-person group takes no {', '.join(named)}")
+    return member
 
 
 def _adopt_main(profile: Profile, group: Group) -> None:

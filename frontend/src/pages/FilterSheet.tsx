@@ -88,7 +88,7 @@ export default function FilterSheet({
           </select>
         </label>
 
-        {!f.home && (
+        {!f.home && !group.is_solo && (
           <label className="flex flex-col gap-1 text-sm text-muted">
             Paid by
             <select aria-label="Paid by" className={INPUT} value={f.payer ?? ""} onChange={(e) => set({ payer: e.target.value ? Number(e.target.value) : undefined })}>

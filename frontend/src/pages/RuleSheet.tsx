@@ -66,6 +66,8 @@ export default function RuleSheet({ group, tree, editing, error, busy, onSubmit,
 
   const ids = group.members.map((m) => m.id);
   const two = ids.length === 2;
+  const solo = group.is_solo; // 036: payer and split are fixed by the server
+
   const nameOf = (id: number) => (id === group.my_member_id ? "Me" : (group.members.find((m) => m.id === id)?.display_name ?? "?"));
   const categoryName = tree.flatMap((p) => p.children.map((k) => ({ ...k, parent: p.name }))).find((k) => k.id === v.category);
   const counts = useMemo(() => new Map<number, number>(), []);
@@ -87,7 +89,7 @@ export default function RuleSheet({ group, tree, editing, error, busy, onSubmit,
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!valid || busy) return;
-    onSubmit(editing ? rulePatchBody(v, initial, ids) : ruleBody(v, ids));
+    onSubmit(editing ? rulePatchBody(v, initial, ids, solo) : ruleBody(v, ids, solo));
   };
 
   return (
@@ -126,6 +128,8 @@ export default function RuleSheet({ group, tree, editing, error, busy, onSubmit,
           )}
         </div>
 
+        {!solo && (
+        <>
         <div>
           <span className="text-sm text-muted">Who paid</span>
           {two ? (
@@ -169,6 +173,8 @@ export default function RuleSheet({ group, tree, editing, error, busy, onSubmit,
             </label>
           )}
         </div>
+        </>
+        )}
 
         <div>
           <span className="text-sm text-muted">Frequency</span>
