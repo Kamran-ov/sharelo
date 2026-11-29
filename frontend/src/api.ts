@@ -80,3 +80,5 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
   }
   throw new ApiError(res.status, code, detail);
 }
+export type SplitwiseCsvPreview = Schemas["SplitwiseCsvPreview"];
+export type SplitwiseCsvImportResult = Schemas["SplitwiseCsvImportResult"];

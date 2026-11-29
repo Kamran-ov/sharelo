@@ -157,7 +157,7 @@ def _guard_group(group: Group, file: CsvFile) -> None:
     if group.currency not in file.currencies:
         raise LedgerError(
             "currency_mismatch",
-            f"this file is in {', '.join(file.currencies)}; create a {file.currencies[0]} group "
+            f"This file is in {', '.join(file.currencies)}; create a {file.currencies[0]} group "
             f"for it (this group is in {group.currency})",
         )
 
@@ -176,7 +176,7 @@ def _resolve_people(group: Group, file: CsvFile, people: People, preview: Previe
         raise LedgerError("invalid_request", f"not a person in this file: {', '.join(unknown)}")
     unmapped = [n for n in file.people if file.has_amounts(n) and people.get(n, IGNORE) == IGNORE]
     if unmapped:
-        preview.refuse("unmapped_person", f"match every person with amounts: {', '.join(unmapped)}")
+        preview.refuse("unmapped_person", f"Match every person with amounts: {', '.join(unmapped)}")
         return
     next_id = max(members, default=0) + 1
     chosen: list[int] = []
@@ -352,7 +352,7 @@ def _balances(group: Group, file: CsvFile, preview: Preview) -> None:
         if off:
             preview.refuse(
                 "file_total_mismatch",
-                "the file does not add up to its own Total balance row for "
+                "The file does not add up to its own Total balance row for "
                 + ", ".join(
                     f"{n} (rows {_signed(sums[n])}, total {_signed(file.totals[gc].get(n, 0))})"
                     for n in off

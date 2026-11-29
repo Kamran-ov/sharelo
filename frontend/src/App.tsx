@@ -16,6 +16,7 @@ import Login from "./pages/Login";
 import Recurring from "./pages/Recurring";
 import ResetPassword from "./pages/ResetPassword";
 import Settings from "./pages/Settings";
+import SplitwiseImport from "./pages/SplitwiseImport";
 import VerifyEmail from "./pages/VerifyEmail";
 
 export default function App() {
@@ -40,6 +41,7 @@ export default function App() {
             <Route path="insights/trip/:trip" element={<InsightsTrip />} />
             <Route path="recurring" element={<Recurring />} />
             <Route path="settings" element={<Settings />} />
+            <Route path="splitwise-import" element={<SplitwiseImport />} />
           </Route>
         </Route>
         <Route path="*" element={<Navigate to="/groups" replace />} />

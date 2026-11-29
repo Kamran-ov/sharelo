@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { useOutletContext } from "react-router-dom";
+import { Link, useOutletContext } from "react-router-dom";
 
 import { api, ApiError, type GroupDetail, type Me, type RecurringStatus } from "../api";
 import { useMe } from "../auth";
+import Icon from "../components/Icon";
 import { Button, Card, ErrorText, INPUT } from "../components/ui";
 import { versionText } from "../lib/version";
 import BudgetSettings from "./BudgetSettings";
@@ -132,6 +133,12 @@ export default function Settings() {
         </ul>
         <AddPerson groupId={group.id} />
       </div>
+      {me?.profile && (
+        <Link to={`/g/${group.id}/splitwise-import`} data-testid="splitwise-import-link" className="flex min-h-11 items-center justify-between gap-2 rounded-card border border-line bg-card px-4 font-medium">
+          Import from Splitwise
+          <Icon name="chevronRight" size={18} />
+        </Link>
+      )}
       <DefaultSplits group={group} />
       {homeId === group.id && <BudgetSettings group={group} />}
       <ShopRules group={group} />
