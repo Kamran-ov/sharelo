@@ -1,7 +1,7 @@
 ---
 id: 042
 title: Bank format wizard — map any bank's CSV once, recognise it automatically afterwards
-status: ready
+status: in-review
 risk: risky
 depends_on: [041]
 pr:
