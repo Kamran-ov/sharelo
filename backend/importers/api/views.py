@@ -181,15 +181,15 @@ class ShopRuleDetailView(GroupScopedView):
         changes = dict(data.validated_data)
         if "category" in changes:
             changes["category"] = _category(changes["category"])
-        if "preset" in changes or "params" in changes:
-            member_ids = sorted(self.group.members.values_list("id", flat=True))
-            changes["preset"], changes["params"] = to_service_preset(
-                changes.get("preset", rule.preset),
-                changes.get("params", rule.params),
-                self.me.id,
-                member_ids,
-            )
-        rule = shop_rules.patch_rule(rule, self.me, changes)
+        member_ids = sorted(self.group.members.values_list("id", flat=True))
+        rule = shop_rules.patch_rule(
+            rule,
+            self.me,
+            changes,
+            to_service=lambda preset, params: to_service_preset(
+                preset, params, self.me.id, member_ids
+            ),
+        )
         rule.refresh_from_db()
         return Response(sz.ShopRuleSerializer(rule).data)
 
