@@ -1227,12 +1227,19 @@ export interface components {
         BankUpload: {
             /** Format: uri */
             file: string;
+            /**
+             * Format: date
+             * @description rows dated before it are counted as before_start, not staged
+             */
+            from_date?: string;
         };
         BankUploadResult: {
             batch: components["schemas"]["BankBatch"];
             rows: components["schemas"]["PendingBankRow"][];
             /** @description rows that are not money out (top-ups, declined) */
             ignored: number;
+            /** @description money-out rows dated before from_date: counted, not staged */
+            before_start: number;
         };
         /**
          * @description * `rule` - rule
@@ -1616,6 +1623,20 @@ export interface components {
             amount_cents: number;
             currency: string;
         };
+        PossiblyReimported: {
+            /** @description the earlier bank row */
+            row: number;
+            description: string;
+            /** Format: date */
+            date: string;
+            /** @description what was decided on the earlier row */
+            status: string;
+            /**
+             * Format: date
+             * @description the earlier upload's day (Rome)
+             */
+            readonly uploaded_on: string;
+        };
         PushKeys: {
             p256dh: string;
             auth: string;
@@ -1691,6 +1712,7 @@ export interface components {
             status?: components["schemas"]["BankRowStatusEnum"];
             readonly suggestion: components["schemas"]["Suggestion"] | null;
             readonly possibly_recorded: components["schemas"]["PossiblyRecorded"] | null;
+            readonly possibly_reimported: components["schemas"]["PossiblyReimported"] | null;
             readonly bulk_eligible: boolean;
             readonly result: components["schemas"]["RowResult"] | null;
         };

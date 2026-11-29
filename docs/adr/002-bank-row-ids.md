@@ -28,3 +28,8 @@ second.
 plan, never a quiet edit. Because a wrong first upload cannot be fixed by re-uploading (the
 re-upload is skipped by id), every new export format is checked with
 `stage_bank_file --dry-run` before anything is staged.
+
+**Addendum (041).** Unchanged by 041: the shared amount parser gained separators and signs, but
+Revolut and Wise still call it with the defaults, and the 020 fixtures' ids are pinned literally
+by `test_revolut_and_wise_fixture_ids_are_frozen`. Header names are now matched after
+normalisation (case, spacing, NFC), which never feeds an id. Mapped formats use ADR 010.

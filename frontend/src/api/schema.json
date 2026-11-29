@@ -3709,6 +3709,11 @@
                     "file": {
                         "type": "string",
                         "format": "uri"
+                    },
+                    "from_date": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "rows dated before it are counted as before_start, not staged"
                     }
                 },
                 "required": [
@@ -3730,10 +3735,15 @@
                     "ignored": {
                         "type": "integer",
                         "description": "rows that are not money out (top-ups, declined)"
+                    },
+                    "before_start": {
+                        "type": "integer",
+                        "description": "money-out rows dated before from_date: counted, not staged"
                     }
                 },
                 "required": [
                     "batch",
+                    "before_start",
                     "ignored",
                     "rows"
                 ]
@@ -5122,6 +5132,39 @@
                     "expense"
                 ]
             },
+            "PossiblyReimported": {
+                "type": "object",
+                "properties": {
+                    "row": {
+                        "type": "integer",
+                        "description": "the earlier bank row"
+                    },
+                    "description": {
+                        "type": "string"
+                    },
+                    "date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "status": {
+                        "type": "string",
+                        "description": "what was decided on the earlier row"
+                    },
+                    "uploaded_on": {
+                        "type": "string",
+                        "format": "date",
+                        "readOnly": true,
+                        "description": "the earlier upload's day (Rome)"
+                    }
+                },
+                "required": [
+                    "date",
+                    "description",
+                    "row",
+                    "status",
+                    "uploaded_on"
+                ]
+            },
             "PushKeys": {
                 "type": "object",
                 "properties": {
@@ -5380,6 +5423,15 @@
                         "nullable": true,
                         "readOnly": true
                     },
+                    "possibly_reimported": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/PossiblyReimported"
+                            }
+                        ],
+                        "nullable": true,
+                        "readOnly": true
+                    },
                     "bulk_eligible": {
                         "type": "boolean",
                         "readOnly": true
@@ -5402,6 +5454,7 @@
                     "description",
                     "id",
                     "possibly_recorded",
+                    "possibly_reimported",
                     "result",
                     "source",
                     "suggestion"

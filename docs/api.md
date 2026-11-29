@@ -178,6 +178,15 @@ Codes: 400 `unknown_bank_format` (detail: `revolut missing: …; wise missing: �
 `bad_bank_row` (every unreadable line listed; nothing is staged), 400 `file_too_large` (> 2 MiB),
 400 `invalid_request` (no `file`), 415 for a non-multipart body.
 
+**041:** optional multipart field `from_date` (`YYYY-MM-DD`, 1900–2999): money-out rows dated
+before it are counted in the response's `before_start` and not staged (`rows_seen` counts only
+the rows considered). Header names match after normalisation (case, spacing, NBSP, NFC); two
+columns that normalise to one required name → 400 `unknown_bank_format`. A byte-identical file
+already uploaded to this group (by anyone) → **409** `file_already_uploaded`, detail "This file
+was already uploaded on 3 Nov" (year added when not this year); allowed again only with an
+**earlier** `from_date` than every earlier upload of it. A bad `from_date` → 400
+`invalid_request`.
+
 ## Bank review list and shop rules (ticket 021)
 
 Rows are the uploader's (as above): another member's row is 404. Shop rules are group data: every
@@ -220,7 +229,12 @@ also carries `counts: {to_review, suggested, possibly_added, done, skipped}` (al
 - `possibly_recorded: {expense, description, date, amount_cents, currency} | null` — a live
   `manual` expense of the group typed with this amount and currency, paid in full by the
   uploader, within 3 days, not linked to another row (ADR 009). Computed on every read.
-- `bulk_eligible` — `suggestion.basis` is `rule` or `history` and `possibly_recorded` is null.
+- `possibly_reimported: {row, description, date, status, uploaded_on} | null` (041) — a row of
+  an earlier upload by the same person with the same date, amount and currency; only for
+  content-derived ids (Revolut, mapped formats), never Wise (ADR 010). Computed on every read;
+  these rows are counted in the `possibly_added` chip too.
+- `bulk_eligible` — `suggestion.basis` is `rule` or `history`, and `possibly_recorded` and
+  `possibly_reimported` are null.
 - `result: {expense, description, category_name, deleted} | null` on decided rows (`deleted` =
   the expense was deleted since). Decided rows have `suggestion: null`.
 
@@ -237,7 +251,7 @@ expense of another group / deleted), 400 `link_mismatch` (not a candidate for th
 (`totals` over the created rows). Each row is decided with its suggestion and commits on its own;
 a row is refused, inside its lock, with `not_pending` (already decided — the same fact the single
 route reports as 409 `row_already_resolved`), `possibly_recorded`, `no_confident_suggestion`,
-`not_found` (not my row), or any validation code (`no_rate`, `duplicate_external_id`, …).
+`possibly_reimported` (041), `not_found` (not my row), or any validation code (`no_rate`, `duplicate_external_id`, …).
 400 when both or neither of `row_ids`/`all` are sent.
 
 A second decision on one row (two tabs, two people) is **409** `row_already_resolved` (was 400

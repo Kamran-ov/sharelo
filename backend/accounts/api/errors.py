@@ -19,6 +19,7 @@ STATUS = {
     "throttled": 429,
     "email_send_failed": 502,
     "import_conflict": 409,
+    "file_already_uploaded": 409,
     "conflict": 409,
     "budget_exists": 409,
     "duplicate_rule": 409,

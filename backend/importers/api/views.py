@@ -34,8 +34,16 @@ class BankImportListView(GroupScopedView):
         upload = request.FILES.get("file")
         if upload is None:
             raise LedgerError("invalid_request", "send the CSV as the multipart field 'file'")
-        result = staging.stage_bank_file(self.group, self.me, upload)
-        body = {"batch": result.batch, "rows": _rows(result.batch), "ignored": result.ignored}
+        form = sz.BankUploadSerializer(data=request.data)
+        form.is_valid(raise_exception=True)
+        from_date = form.validated_data.get("from_date")
+        result = staging.stage_bank_file(self.group, self.me, upload, from_date)
+        body = {
+            "batch": result.batch,
+            "rows": _rows(result.batch),
+            "ignored": result.ignored,
+            "before_start": result.before_start,
+        }
         return Response(sz.BankUploadResultSerializer(body).data, status=201)
 
 
@@ -90,7 +98,14 @@ class ReviewListView(GroupScopedView):
         # summary all read it, so their counts cannot disagree with the lists.
         suggestions = review.suggest_many(self.group, pending)
         suggested = [r for r in pending if suggestions[r.id].bulk_eligible]
-        flagged = [r for r in pending if suggestions[r.id].possibly_recorded is not None]
+        # "Possibly added" = anything to check before adding: typed by hand (040) or uploaded
+        # before (041).
+        flagged = [
+            r
+            for r in pending
+            if suggestions[r.id].possibly_recorded is not None
+            or suggestions[r.id].possibly_reimported is not None
+        ]
         by_status = dict(mine.values_list("status").annotate(n=Count("id")))
         if state == "to_review":
             rows = pending

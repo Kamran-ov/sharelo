@@ -599,3 +599,207 @@ def test_status_constraint_accepts_linked(world):
     PendingBankRow.objects.filter(pk=row.pk).update(status="linked")
     with pytest.raises(IntegrityError), transaction.atomic():
         PendingBankRow.objects.filter(pk=row.pk).update(status="merged")
+
+
+# ---- 041: possibly re-imported ----
+
+
+def batch_of(world):
+    return ImportBatch.objects.create(group=world.home, source="revolut")
+
+
+def staged(world, batch, external_id, cents=120, day=None, text="Bar Roma", profile=None):
+    return PendingBankRow.objects.create(
+        group=world.home,
+        uploaded_by=world.member(profile or world.a, world.home),
+        source="revolut",
+        import_batch=batch,
+        date=day or nov(3),
+        amount_cents=cents,
+        currency="EUR",
+        description=text,
+        merchant="",
+        external_id=external_id,
+        raw={},
+    )
+
+
+def reimport_of(row):
+    row.refresh_from_db()
+    return review.suggest(row).possibly_reimported
+
+
+def bar_rule(world):
+    return shop_rules.save_rule(
+        world.home, ann(world), match_text="Bar Roma", category=world.groceries, preset="equal"
+    )
+
+
+def test_revolut_row_with_edited_description_is_flagged_possibly_reimported(world):
+    first = staged(world, batch_of(world), "rv:aaa", text="Bar Roma")
+    review.resolve_row(first, ann(world), "personal")
+    again = staged(world, batch_of(world), "rv:bbb", text="BAR ROMA SRL")
+    assert reimport_of(again) == first
+
+
+def test_same_day_same_amount_within_one_batch_is_not_flagged(world):
+    batch = batch_of(world)
+    one = staged(world, batch, "rv:c1")
+    two = staged(world, batch, "rv:c2")
+    assert reimport_of(one) is None and reimport_of(two) is None
+
+
+def test_other_amount_currency_or_date_is_not_flagged(world):
+    staged(world, batch_of(world), "rv:x0")
+    later = batch_of(world)
+    assert reimport_of(staged(world, later, "rv:x1", cents=121)) is None
+    assert reimport_of(staged(world, later, "rv:x2", day=nov(4))) is None
+    usd = staged(world, later, "rv:x3")
+    PendingBankRow.objects.filter(pk=usd.pk).update(currency="USD")
+    assert reimport_of(usd) is None
+
+
+def test_wise_rows_are_never_flagged_possibly_reimported(world):
+    staged(world, batch_of(world), "wise:CARD-1")
+    assert reimport_of(staged(world, batch_of(world), "wise:CARD-2")) is None
+
+
+def test_partner_upload_does_not_flag_my_rows(world):
+    staged(world, batch_of(world), "rv:p1", profile=world.b)
+    assert reimport_of(staged(world, batch_of(world), "rv:p2")) is None
+
+
+def test_reimport_flag_marks_the_newest_earlier_batch(world):
+    staged(world, batch_of(world), "rv:n1")
+    newer = staged(world, batch_of(world), "rv:n2")
+    assert reimport_of(staged(world, batch_of(world), "rv:n3")) == newer
+
+
+def test_bulk_accept_refuses_possibly_reimported_inside_the_lock(world):
+    bar_rule(world)
+    staged(world, batch_of(world), "rv:first-export")
+    row = staged(world, batch_of(world), "rv:edited-description")
+    assert review.suggest(row).basis == "rule"  # confident, so only the flag keeps it out
+    count, before = live_count(world), net_balances(world.home)
+    result = review.resolve_many(world.home, ann(world), [row.id])
+    assert result.created == []
+    assert [(r.row_id, r.code) for r in result.refused] == [(row.id, "possibly_reimported")]
+    row.refresh_from_db()
+    assert row.status == "pending"
+    assert live_count(world) == count
+    assert net_balances(world.home) == before
+
+
+def test_single_tap_on_a_possibly_reimported_row_still_resolves(world):
+    staged(world, batch_of(world), "rv:s1")
+    row = staged(world, batch_of(world), "rv:s2")
+    assert reimport_of(row) is not None
+    done = review.resolve_row(row, ann(world), "personal")
+    assert done.expense is not None and done.row.status == "personal"
+
+
+def test_bulk_adds_a_rule_row_with_no_earlier_twin(world):
+    bar_rule(world)
+    row = staged(world, batch_of(world), "rv:solo")
+    result = review.resolve_many(world.home, ann(world), [row.id])
+    assert [d.row.id for d in result.created] == [row.id]
+
+
+def test_reimport_flags_need_one_query_for_many_rows(world, django_assert_num_queries):
+    staged(world, batch_of(world), "rv:q0")
+    later = batch_of(world)
+    rows = [staged(world, later, f"rv:q{i}", cents=120 + i) for i in range(1, 6)]
+    rows.append(staged(world, later, "rv:q-same"))
+    with django_assert_num_queries(1):
+        found = review.reimport_candidates(world.home, rows)
+    assert list(found) == [rows[-1].id]
+
+
+def test_recreated_format_rows_are_all_flagged_possibly_reimported(world):
+    """A mapped format deleted and recreated gets a new format_id, so every row of the same file
+    gets a new id — for both recipes. Every re-staged row must be flagged, so bulk adds 0."""
+    from importers.banks import mapped
+    from importers.banks.common import AmountSpec, read_csv
+
+    file = (
+        "Date,Description,Amount,Ref\n"
+        "03/11/2026,Bar Roma,-1.20,R1\n"
+        "03/11/2026,Bar Roma,-1.20,R2\n"
+        "04/11/2026,Bar Roma,-4.50,R3\n"
+    )
+    _, lines = read_csv(file.encode())
+    bar_rule(world)
+    for with_reference in (False, True):
+        PendingBankRow.objects.filter(group=world.home).delete()
+        ids_by_format = {}
+        for format_id in (1, 2):
+            spec = mapped.MappedSpec(
+                format_id=format_id,
+                date_column="Date",
+                date_format="DD/MM/YYYY",
+                default_currency="EUR",
+                description_columns=("Description",),
+                amount=AmountSpec(),
+                amount_column="Amount",
+                reference_column="Ref" if with_reference else None,
+            )
+            batch = batch_of(world)
+            # No mapped source before 042: the parsed rows go in under a bank source; the flag
+            # is keyed on the id prefix (bk: / bkref:), which is what 042 stages.
+            ids_by_format[format_id] = [
+                staged(world, batch, r.external_id, r.amount_cents, r.date, r.description).id
+                for r in mapped.parse(lines, spec).rows
+            ]
+        prefix = "bkref:" if with_reference else "bk:"
+        second = list(PendingBankRow.objects.filter(pk__in=ids_by_format[2]).order_by("id"))
+        assert all(r.external_id.startswith(prefix + "2:") for r in second)
+        assert all(reimport_of(r) is not None for r in second), prefix
+        result = review.resolve_many(world.home, ann(world), ids_by_format[2])
+        assert result.created == [], prefix
+        assert {r.code for r in result.refused} == {"possibly_reimported"}, prefix
+
+
+PREDICT_SQL = """
+SELECT count(DISTINCT r.id)
+FROM importers_pendingbankrow r
+JOIN importers_pendingbankrow e
+  ON e.group_id = r.group_id AND e.uploaded_by_id = r.uploaded_by_id
+ AND e.source = r.source AND e.date = r.date
+ AND e.amount_cents = r.amount_cents AND e.currency = r.currency
+ AND e.import_batch_id < r.import_batch_id AND e.id <> r.id
+WHERE r.status = 'pending' AND r.external_id LIKE 'rv:%%'
+"""
+
+
+def test_production_check_sql_counts_the_same_rows_as_the_flag(world):
+    """docs/ops.md 041 check 0: the SQL that predicts the flag before deploy agrees with it."""
+    from pathlib import Path
+
+    from django.core.files.uploadedfile import SimpleUploadedFile
+    from django.db import connection
+
+    from importers.banks import staging
+
+    fixtures = Path(__file__).parent / "fixtures" / "banks"
+
+    def upload(name, data=None):
+        data = data if data is not None else (fixtures / name).read_bytes()
+        staging.stage_bank_file(world.home, ann(world), SimpleUploadedFile(name, data))
+
+    def predicted():
+        with connection.cursor() as cur:
+            cur.execute(PREDICT_SQL)
+            return cur.fetchone()[0]
+
+    def flagged():
+        pending = list(PendingBankRow.objects.filter(group=world.home, status="pending"))
+        return len(review.reimport_candidates(world.home, pending))
+
+    # Monthly exports with an overlap: identical ids are skipped, nothing is flagged.
+    upload("revolut_2026_09.csv")
+    upload("revolut_2026_10.csv")
+    assert (predicted(), flagged()) == (0, 0)
+    # The bank renames one shop in a re-export: one new id, flagged by both.
+    edited = (fixtures / "revolut_2026_10.csv").read_text().replace("Coop", "COOP ITALIA")
+    upload("edited.csv", edited.encode())
+    assert (predicted(), flagged()) == (1, 1)

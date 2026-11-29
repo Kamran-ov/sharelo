@@ -1,3 +1,4 @@
+import datetime
 from pathlib import Path
 
 from django.core.files import File
@@ -25,6 +26,12 @@ class Command(BaseCommand):
         parser.add_argument("--group", type=int, required=True, help="our group id")
         parser.add_argument("--member", type=int, required=True, help="uploader's member id")
         parser.add_argument("--dry-run", action="store_true")
+        parser.add_argument(
+            "--from-date",
+            type=datetime.date.fromisoformat,
+            default=None,
+            help="YYYY-MM-DD: rows before it are counted, not staged",
+        )
 
     def handle(self, *args, **options):
         group = Group.objects.filter(pk=options["group"]).first()
@@ -41,17 +48,20 @@ class Command(BaseCommand):
             with path.open("rb") as fh:
                 upload = File(fh, name=path.name)
                 if options["dry_run"]:
-                    r = staging.dry_run(group, member, upload)
+                    r = staging.dry_run(group, member, upload, options["from_date"])
                 else:
-                    result = staging.stage_bank_file(group, member, upload)
+                    result = staging.stage_bank_file(group, member, upload, options["from_date"])
         except LedgerError as exc:
             raise CommandError(str(exc)) from exc
 
         if options["dry_run"]:
             out(
                 f"DRY RUN {r.source}  seen {r.rows_seen}  ignored {r.ignored}  "
-                f"would create {r.would_create}  would skip {r.would_skip}"
+                f"would create {r.would_create}  would skip {r.would_skip}  "
+                f"before start {r.before_start}"
             )
+            if r.already_uploaded_on is not None:
+                out(f"  this exact file was already uploaded on {r.already_uploaded_on}")
             for currency in sorted(r.cents_by_currency):
                 out(
                     f"  {currency}  total {_money(r.cents_by_currency[currency])}"
@@ -64,5 +74,6 @@ class Command(BaseCommand):
         b = result.batch
         out(
             f"{b.source} batch {b.pk}  seen {b.rows_seen}  created {b.rows_created}  "
-            f"skipped {b.rows_skipped}  ignored {result.ignored}"
+            f"skipped {b.rows_skipped}  ignored {result.ignored}  "
+            f"before start {result.before_start}"
         )

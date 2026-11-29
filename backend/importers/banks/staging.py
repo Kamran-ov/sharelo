@@ -1,5 +1,7 @@
 """Stage an uploaded bank file as pending rows. The only writer of PendingBankRow."""
 
+import datetime
+import hashlib
 from collections import Counter
 from dataclasses import dataclass, field
 from typing import Protocol
@@ -8,8 +10,8 @@ from django.db import transaction
 from django.utils import timezone
 
 from importers.banks import revolut, wise
-from importers.banks.common import REVOLUT, WISE, BankRow, detect, read_csv
-from importers.models import PendingBankRow
+from importers.banks.common import REVOLUT, WISE, BankRow, canonical_lines, detect, read_csv
+from importers.models import BankSource, PendingBankRow
 from ledger.errors import LedgerError
 from ledger.models import Group, ImportBatch, Member
 
@@ -29,12 +31,15 @@ class Parsed:
     source: str
     rows: list[BankRow]
     ignored: int
+    file_sha256: str = ""
+    before_start: int = 0
 
 
 @dataclass
 class StageResult:
     batch: ImportBatch
     ignored: int
+    before_start: int = 0
 
 
 @dataclass
@@ -47,16 +52,50 @@ class DryRun:
     cents_by_currency: dict[str, int] = field(default_factory=dict)
     rows_by_currency: dict[str, int] = field(default_factory=dict)
     kind_counts: dict[str, int] = field(default_factory=dict)
+    before_start: int = 0
+    already_uploaded_on: datetime.date | None = None
 
 
-def parse_file(file: UploadedFile) -> Parsed:
-    """Read, detect, parse. Every refusal happens here, before anything is written."""
+def parse_file(file: UploadedFile, from_date: datetime.date | None = None) -> Parsed:
+    """Read, detect, parse. Every refusal happens here, before anything is written.
+
+    Ids are computed over the whole file before `from_date` drops older rows, so the start date
+    can never shift an id.
+    """
     if file.size > MAX_BYTES:
         raise LedgerError("file_too_large", f"{file.size} bytes; the limit is {MAX_BYTES}")
-    header, lines = read_csv(file.read())
+    data = file.read()
+    header, lines = read_csv(data)
     source = detect(header)
-    rows = PARSERS[source](lines)
-    return Parsed(source, rows, ignored=len(lines) - len(rows))
+    rows = PARSERS[source](canonical_lines(source, header, lines))
+    ignored = len(lines) - len(rows)
+    kept = [r for r in rows if from_date is None or r.date >= from_date]
+    return Parsed(
+        source,
+        kept,
+        ignored=ignored,
+        file_sha256=hashlib.sha256(data).hexdigest(),
+        before_start=len(rows) - len(kept),
+    )
+
+
+def _earlier_uploads(group: Group, parsed: Parsed) -> list[ImportBatch]:
+    return list(
+        ImportBatch.objects.filter(
+            group=group, source__in=BankSource.values, file_sha256=parsed.file_sha256
+        ).order_by("started_at", "id")
+    )
+
+
+def _covers(earlier: ImportBatch, from_date: datetime.date | None) -> bool:
+    """True when the earlier upload of these bytes already staged everything this one could."""
+    return earlier.from_date is None or (from_date is not None and from_date >= earlier.from_date)
+
+
+def _day_text(moment: datetime.datetime) -> str:
+    day = timezone.localtime(moment).date()
+    text = f"{day.day} {day.strftime('%b')}"
+    return text if day.year == timezone.localdate().year else f"{text} {day.year}"
 
 
 def _check_member(group: Group, member: Member) -> None:
@@ -64,9 +103,13 @@ def _check_member(group: Group, member: Member) -> None:
         raise LedgerError("member_not_in_group", "the uploader must belong to the group")
 
 
-def dry_run(group: Group, member: Member, file: UploadedFile) -> DryRun:
+def dry_run(
+    group: Group, member: Member, file: UploadedFile, from_date: datetime.date | None = None
+) -> DryRun:
+    """Never refuses on the file hash: a production check dry-runs files already uploaded."""
     _check_member(group, member)
-    parsed = parse_file(file)
+    parsed = parse_file(file, from_date)
+    earlier = next(iter(_earlier_uploads(group, parsed)), None)
     ids = {r.external_id for r in parsed.rows}
     existing = set(
         PendingBankRow.objects.filter(
@@ -90,15 +133,31 @@ def dry_run(group: Group, member: Member, file: UploadedFile) -> DryRun:
         cents_by_currency=dict(cents),
         rows_by_currency=dict(count),
         kind_counts=dict(Counter(r.kind or "-" for r in parsed.rows)),
+        before_start=parsed.before_start,
+        already_uploaded_on=timezone.localtime(earlier.started_at).date() if earlier else None,
     )
 
 
-def stage_bank_file(group: Group, member: Member, file: UploadedFile) -> StageResult:
+def stage_bank_file(
+    group: Group, member: Member, file: UploadedFile, from_date: datetime.date | None = None
+) -> StageResult:
     _check_member(group, member)
-    parsed = parse_file(file)
+    parsed = parse_file(file, from_date)
+    # UX only, no lock: two identical uploads racing both pass, and the unique constraint then
+    # skips every row of the second one.
+    earlier = next((b for b in _earlier_uploads(group, parsed) if _covers(b, from_date)), None)
+    if earlier is not None:
+        raise LedgerError(
+            "file_already_uploaded",
+            f"This file was already uploaded on {_day_text(earlier.started_at)}",
+        )
     with transaction.atomic():
         batch = ImportBatch.objects.create(
-            group=group, source=parsed.source, label=(file.name or "")[:200]
+            group=group,
+            source=parsed.source,
+            label=(file.name or "")[:200],
+            file_sha256=parsed.file_sha256,
+            from_date=from_date,
         )
         # No lookup first: the unique constraint is the only duplicate guard, so a concurrent
         # upload of the same file and in-file repeats are both absorbed by ON CONFLICT.
@@ -129,4 +188,4 @@ def stage_bank_file(group: Group, member: Member, file: UploadedFile) -> StageRe
         batch.rows_skipped = batch.rows_seen - created
         batch.finished_at = timezone.now()
         batch.save()
-    return StageResult(batch, parsed.ignored)
+    return StageResult(batch, parsed.ignored, parsed.before_start)

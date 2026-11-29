@@ -422,3 +422,29 @@ partial unique index; no row is rewritten. "Possibly added by hand" is computed 
    **Suggested** chip. After Add, the Expenses list has exactly "N added" new rows and every
    member's balance moved by the split each row's rule or history shows; refused rows are still
    on **To review**.
+
+## Production checks after deploying ticket 041 (expected values)
+
+Migration `ledger 0013` adds two nullable/blank columns and an index to `ImportBatch`; no row is
+rewritten and no bank row is re-keyed. Mapped formats arrive with 042, so these checks use
+Revolut/Wise only.
+
+0. **Before** the deploy, note the number of pending Revolut rows the new "maybe imported
+   before" flag will mark (N):
+   ```sh
+   sudo $COMPOSE exec db psql -U sharelo -d sharelo -c "SELECT count(DISTINCT r.id) FROM importers_pendingbankrow r JOIN importers_pendingbankrow e ON e.group_id = r.group_id AND e.uploaded_by_id = r.uploaded_by_id AND e.source = r.source AND e.date = r.date AND e.amount_cents = r.amount_cents AND e.currency = r.currency AND e.import_batch_id < r.import_batch_id AND e.id <> r.id WHERE r.status = 'pending' AND r.external_id LIKE 'rv:%'"
+   ```
+   and the id fingerprint (F):
+   ```sh
+   sudo $COMPOSE exec db psql -U sharelo -d sharelo -c "SELECT count(*), md5(string_agg(external_id, ',' ORDER BY id)) FROM importers_pendingbankrow"
+   ```
+1. **After** the deploy, F is identical (no row was re-keyed).
+2. The **Possibly added** chip grows by exactly N minus the rows that were already flagged
+   "added by hand" (040). Any other difference is a bug.
+3. Re-upload last month's Revolut CSV that is already imported → the page says "This file was
+   already uploaded on <day of the first upload>"; `ImportBatch` count unchanged.
+4. Upload the same file with one line removed in a text editor → "0 new, … already imported".
+5. `python manage.py stage_bank_file <file> --group <g> --member <m> --dry-run` on that file →
+   `would create 0` and "this exact file was already uploaded on <date>".
+6. Upload a fresh export with **Import from** set to the 1st of the month → the line ends with
+   "N before the start date" where N = the export's money-out rows dated before it.

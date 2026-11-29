@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { bulkConfirmText, bulkLabel, dayMonth, decidedLine, flagLine, historyHint, refusalText, resolveBody, resultLine, REVIEW_CHIPS, reviewState, rowChoice, splitLabel } from "./bankImport";
+import { bulkConfirmText, bulkLabel, dayMonth, decidedLine, flagLine, historyHint, refusalText, reimportLine, resolveBody, resultLine, REVIEW_CHIPS, reviewState, rowChoice, serverMessage, splitLabel, uploadLine } from "./bankImport";
 
 const ME = 1;
 const MEMBERS = [1, 2];
@@ -132,4 +132,28 @@ test("test_decided_line_names_link_and_a_deleted_expense", () => {
   expect(decidedLine("shared", result)).toBe("Shared · Esselunga · Groceries");
   expect(decidedLine("personal", { ...result, deleted: true })).toBe("Personal · Esselunga · Groceries (expense deleted since)");
   expect(decidedLine("skipped", { ...result, description: "" })).toBe("Skipped");
+});
+
+// ---- 041 ----
+
+test("upload line names rows before the start date only when there are some", () => {
+  expect(uploadLine(4, 0, 3, 0)).toBe("4 new, 0 already imported, 3 not money out");
+  expect(uploadLine(4, 0, 3, 3)).toBe("4 new, 0 already imported, 3 not money out, 3 before the start date");
+});
+
+test("a re-uploaded file shows the server message without its code", () => {
+  expect(serverMessage("file_already_uploaded", "file_already_uploaded: This file was already uploaded on 3 Nov")).toBe(
+    "This file was already uploaded on 3 Nov",
+  );
+  expect(serverMessage("file_already_uploaded", "Plain text")).toBe("Plain text");
+});
+
+test("an imported-before row names the earlier row and its upload day", () => {
+  expect(reimportLine({ description: "Esselunga", date: "2026-10-02", uploaded_on: "2026-11-03" })).toBe(
+    "Maybe imported before: Esselunga · 2 Oct from your 3 Nov upload",
+  );
+});
+
+test("bulk refusal for a possibly re-imported row is in words", () => {
+  expect(refusalText("possibly_reimported")).toBe("may repeat a row you uploaded before");
 });

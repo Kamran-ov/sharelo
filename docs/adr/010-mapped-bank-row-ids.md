@@ -1,0 +1,59 @@
+# ADR 010 — Row ids for mapped (user-defined) bank formats
+
+Status: accepted (ticket 041). Ticket 041's text and ticket 042's Scope/Acceptance call this
+"ADR-003"; 003 was already the server-deploy ADR, so **042's "ADR-003" is this ADR**.
+
+## Context
+
+Revolut and Wise have frozen ids (ADR 002). A bank mapped by a user (042's `BankFormat`) has no
+balance column and often no transaction id, so two identical €1.20 coffees on one day would
+collide on any recipe built from the row alone. A recipe freezes the moment a real file is
+staged: changing it re-stages every row of that bank.
+
+## Decision
+
+Implemented in `backend/importers/banks/mapped.py`, pure:
+
+- **With a reference column** (a bank transaction id): `bkref:<format_id>:<reference stripped>`.
+  A reference longer than 150 characters, or blank on a money-out line, is a bad row. A
+  reference repeated anywhere in the file (money in too) refuses the whole file with
+  `reference_not_unique`, naming every line — never merged into one id.
+- **Without**: `bk:<format_id>:` + `sha256` over the `\x1f`-joined
+  `[format_id, ISO date, positive money-out cents, normalised description, occurrence]`.
+  Normalised description = the 1–3 mapped description columns joined with `" · "` (blanks
+  dropped), NFC, whitespace collapsed, casefolded. `occurrence` = how many earlier money-out
+  lines **of the same file** have the same (date, cents, normalised description), from 0 in file
+  order. Two identical coffees → 0 and 1 → two ids; the same file again → the same two ids →
+  0 new through the unique `(source, external_id, group)`.
+- `format_id` = `BankFormat.pk`. 042 must never reuse or renumber it and soft-deletes formats.
+- Ids are computed over the whole file **before** an upload's `from_date` drops older rows.
+- Revolut (`rv:`) and Wise (`wise:`) recipes and date readers are unchanged; the 020 fixtures'
+  ids are pinned literally by `test_revolut_and_wise_fixture_ids_are_frozen`.
+
+## Safety net: `possibly_reimported`
+
+Deleting and recreating a format gives a new `format_id`, so every row of a re-uploaded file
+gets a new id under **both** recipes. A pending row whose id starts with `rv:`, `bk:` or
+`bkref:` is flagged `possibly_reimported` when a row of an **earlier batch** (same group, source
+and uploader, any status) has the same date, amount and currency. It is computed on every read,
+like ADR 009, kept out of bulk accept (re-checked inside the row lock), and still decidable with
+a single tap. Wise ids are the bank's transfer id alone and are never flagged.
+
+The reference stays scoped by `format_id` instead of group + reference: two banks in one group
+can issue the same reference string, and a group-wide key would silently skip the second bank's
+row. The format-scoped key plus the flag can only over-warn.
+
+## Trade-offs recorded
+
+- Currency is not in the recipe (as the ticket specified): two same-amount rows in two
+  currencies on one day get occurrences 0 and 1.
+- Occurrence depends on file order only among identical lines, so a bank that reorders
+  identical lines still yields the same id set.
+- A bank editing a description between exports creates a new id; the flag catches it.
+
+## Hand-over to 042
+
+041 proves the id half of "re-upload → 0 new" (`test_same_mapped_file_parsed_twice_gives_identical_ids`).
+The staging half — a mapped file uploaded twice through `POST bank-imports/` gives 0 new, and a
+recreated format's re-upload is all flagged — is owned by ticket 042 (Acceptance "Re-upload →
+no duplicates"), which must test it end to end.

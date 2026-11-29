@@ -14,13 +14,16 @@ import {
   flagLine,
   historyHint,
   refusalText,
+  reimportLine,
   resolveBody,
   resultLine,
   REVIEW_CHIPS,
   reviewState,
   rowChoice,
+  serverMessage,
   splitLabel,
   totalsText,
+  uploadLine,
   type Decision,
   type Params,
 } from "../lib/bankImport";
@@ -35,6 +38,7 @@ export const ALREADY_DECIDED = "Already decided elsewhere";
 
 const errorText = (e: unknown) => {
   if (e instanceof ApiError && e.code === "row_already_resolved") return ALREADY_DECIDED;
+  if (e instanceof ApiError && e.code === "file_already_uploaded") return serverMessage(e.code, e.detail);
   return e instanceof ApiError ? e.detail || e.code : "Something went wrong";
 };
 
@@ -63,6 +67,7 @@ export default function BankImport() {
     queryFn: () => api<ReviewList>("GET", `/groups/${group.id}/bank-rows/${state === "to_review" ? "" : `?state=${state}`}`),
   });
   const [upload, setUpload] = useState<{ busy: boolean; line?: string; error?: string }>({ busy: false });
+  const [fromDate, setFromDate] = useState("");
   const [chosen, setChosen] = useState<Record<number, number>>({});
   const [remember, setRemember] = useState<Record<number, boolean>>({});
   const [texts, setTexts] = useState<Record<number, string>>({});
@@ -106,11 +111,12 @@ export default function BankImport() {
     if (!file) return;
     const form = new FormData();
     form.append("file", file);
+    if (fromDate) form.append("from_date", fromDate);
     setUpload({ busy: true });
     try {
       const res = await api<BankUploadResult>("POST", `/groups/${group.id}/bank-imports/`, form);
       const b = res.batch;
-      setUpload({ busy: false, line: `${b.rows_created} new, ${b.rows_skipped} already imported, ${res.ignored} not money out` });
+      setUpload({ busy: false, line: uploadLine(b.rows_created ?? 0, b.rows_skipped ?? 0, res.ignored, res.before_start) });
       await qc.invalidateQueries({ queryKey: bankRowsKey(group.id) });
     } catch (e) {
       setUpload({ busy: false, error: errorText(e) });
@@ -208,6 +214,17 @@ export default function BankImport() {
         <span className="text-sm text-muted">Revolut or Wise statement (CSV)</span>
         <input type="file" accept=".csv,text/csv" disabled={upload.busy} className="block w-full text-sm" onChange={(e) => onFile(e.target.files?.[0])} />
       </label>
+      <label className="block space-y-1">
+        <span className="text-sm text-muted">Import from (optional): older rows are left out</span>
+        <input
+          type="date"
+          data-testid="from-date"
+          value={fromDate}
+          disabled={upload.busy}
+          className="min-h-11 rounded-md border border-line bg-card px-3 text-sm"
+          onChange={(e) => setFromDate(e.target.value)}
+        />
+      </label>
       {upload.line && <p data-testid="upload-result" className="text-sm text-muted">{upload.line}</p>}
       {upload.error && (
         <p role="alert" className="break-words text-sm text-danger">
@@ -277,10 +294,13 @@ export default function BankImport() {
           const text = texts[row.id] ?? s.description;
           const hint = historyHint(s);
           const flagged = row.possibly_recorded && !addAnyway[row.id] ? row.possibly_recorded : null;
+          // The "added by hand" card wins: it offers Link. Both keep the row out of bulk.
+          const reimported = !flagged && row.possibly_reimported && !addAnyway[row.id] ? row.possibly_reimported : null;
+          const quiet = flagged !== null || reimported !== null;
           return (
             <li key={row.id} data-testid="bank-row" className="rounded-card border border-line bg-card p-3">
               <div className="flex items-start justify-between gap-2">
-                {flagged ? (
+                {quiet ? (
                   <span className="break-words font-medium">{shop}</span>
                 ) : (
                   <input
@@ -293,14 +313,14 @@ export default function BankImport() {
                 )}
                 {amount}
               </div>
-              {!flagged && (
+              {!quiet && (
                 <div data-testid="bank-text" className="break-words text-xs text-muted">
                   {shop}
                 </div>
               )}
               <div className="text-sm text-muted">
                 {row.date}
-                {!flagged && hint && (
+                {!quiet && hint && (
                   <span data-testid="history-hint" className="ml-2">
                     · {hint}
                   </span>
@@ -318,6 +338,18 @@ export default function BankImport() {
                     </Button>
                     <Button disabled={busy !== null} onClick={() => decide(row, "skip")}>
                       Skip
+                    </Button>
+                  </div>
+                </div>
+              ) : reimported ? (
+                <div data-testid="possibly-reimported" className="mt-2 space-y-2 rounded-md bg-highlight-soft p-3">
+                  <p className="break-words text-sm">{reimportLine(reimported)}</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Button variant="primary" disabled={busy !== null} onClick={() => decide(row, "skip")}>
+                      Skip
+                    </Button>
+                    <Button disabled={busy !== null} onClick={() => setAddAnyway((a) => ({ ...a, [row.id]: true }))}>
+                      Add anyway
                     </Button>
                   </div>
                 </div>

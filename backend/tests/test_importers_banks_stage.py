@@ -1,3 +1,4 @@
+import datetime
 import io
 from pathlib import Path
 
@@ -5,6 +6,7 @@ import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import CommandError, call_command
 from django.db import IntegrityError, transaction
+from django.utils import timezone
 
 from importers.banks import staging
 from importers.models import PendingBankRow
@@ -16,20 +18,23 @@ FIXTURES = Path(__file__).parent / "fixtures" / "banks"
 pytestmark = pytest.mark.django_db
 
 
-def upload(name: str) -> SimpleUploadedFile:
-    return SimpleUploadedFile(name, (FIXTURES / name).read_bytes(), content_type="text/csv")
+def upload(name: str, extra: bytes = b"") -> SimpleUploadedFile:
+    # `extra` = a trailing blank line: the same rows in a file that is not byte-identical (a
+    # byte-identical re-upload is refused since 041).
+    data = (FIXTURES / name).read_bytes() + extra
+    return SimpleUploadedFile(name, data, content_type="text/csv")
 
 
-def stage(group, member, name):
-    return staging.stage_bank_file(group, member, upload(name))
+def stage(group, member, name, extra: bytes = b"", from_date=None):
+    return staging.stage_bank_file(group, member, upload(name, extra), from_date)
 
 
-def test_same_file_twice_second_batch_creates_nothing_and_skips_every_row(group, members):
+def test_same_rows_twice_second_batch_creates_nothing_and_skips_every_row(group, members):
     ann = members[0]
     first = stage(group, ann, "revolut_2026_09.csv").batch
     assert (first.rows_seen, first.rows_created, first.rows_skipped) == (7, 7, 0)
 
-    second = stage(group, ann, "revolut_2026_09.csv").batch
+    second = stage(group, ann, "revolut_2026_09.csv", extra=b"\n").batch
     assert (second.rows_seen, second.rows_created, second.rows_skipped) == (7, 0, 7)
     assert PendingBankRow.objects.count() == 7
     assert not PendingBankRow.objects.filter(import_batch=second).exists()
@@ -227,3 +232,113 @@ def test_stage_inserts_rows_in_external_id_order(group, members):
     by_id = list(batch.bank_rows.order_by("id").values_list("external_id", flat=True))
     assert by_id == sorted(by_id)
     assert len(by_id) == 7
+
+
+# ---- 041: byte-identical re-upload, from_date ----
+
+
+def _first_upload_on_nov_3(batch):
+    year = timezone.localdate().year
+    moment = datetime.datetime(year, 11, 3, 10, 0, tzinfo=datetime.UTC)
+    ImportBatch.objects.filter(pk=batch.pk).update(started_at=moment)
+
+
+def test_byte_identical_reupload_refuses_naming_the_first_upload_date(group, members):
+    ann = members[0]
+    first = stage(group, ann, "revolut_2026_09.csv").batch
+    _first_upload_on_nov_3(first)
+    assert len(first.file_sha256) == 64
+    with pytest.raises(LedgerError) as exc:
+        stage(group, ann, "revolut_2026_09.csv")
+    assert exc.value.code == "file_already_uploaded"
+    assert exc.value.message == "This file was already uploaded on 3 Nov"
+    assert ImportBatch.objects.count() == 1
+
+
+def test_byte_identical_reupload_by_the_partner_is_refused_too(group, members):
+    stage(group, members[0], "revolut_2026_09.csv")
+    with pytest.raises(LedgerError) as exc:
+        stage(group, members[1], "revolut_2026_09.csv")
+    assert exc.value.code == "file_already_uploaded"
+
+
+def test_refusal_names_the_year_of_an_older_upload(group, members):
+    first = stage(group, members[0], "revolut_2026_09.csv").batch
+    year = timezone.localdate().year - 1
+    ImportBatch.objects.filter(pk=first.pk).update(
+        started_at=datetime.datetime(year, 11, 3, 10, 0, tzinfo=datetime.UTC)
+    )
+    with pytest.raises(LedgerError) as exc:
+        stage(group, members[0], "revolut_2026_09.csv")
+    assert exc.value.message == f"This file was already uploaded on 3 Nov {year}"
+
+
+def test_same_rows_in_a_different_file_still_stage_as_zero_new(group, members):
+    ann = members[0]
+    stage(group, ann, "revolut_2026_09.csv")
+    second = stage(group, ann, "revolut_2026_09.csv", extra=b"\n").batch
+    assert (second.rows_created, second.rows_skipped) == (0, 7)
+
+
+def test_same_file_in_another_group_is_not_refused(group, members):
+    stage(group, members[0], "revolut_2026_09.csv")
+    other = Group.objects.create(name="Trip", currency="EUR")
+    zed = Member.objects.create(group=other, display_name="Zed")
+    assert stage(other, zed, "revolut_2026_09.csv").batch.rows_created == 7
+
+
+def test_rows_before_from_date_are_counted_not_staged(group, members):
+    result = stage(group, members[0], "revolut_2026_09.csv", from_date=datetime.date(2026, 9, 29))
+    b = result.batch
+    assert result.before_start == 3
+    assert (b.rows_seen, b.rows_created, b.rows_skipped) == (4, 4, 0)
+    assert b.from_date == datetime.date(2026, 9, 29)
+    assert min(b.bank_rows.values_list("date", flat=True)) == datetime.date(2026, 9, 29)
+    assert result.ignored == 3  # not money out: unchanged by the start date
+
+
+def test_from_date_does_not_change_any_id(group, members):
+    whole = staging.parse_file(upload("revolut_2026_09.csv"))
+    late = staging.parse_file(upload("revolut_2026_09.csv"), datetime.date(2026, 9, 29))
+    assert {r.external_id for r in late.rows} <= {r.external_id for r in whole.rows}
+    assert [r.external_id for r in whole.rows if r.date >= datetime.date(2026, 9, 29)] == [
+        r.external_id for r in late.rows
+    ]
+
+
+def test_reupload_with_earlier_from_date_is_allowed_and_stages_the_older_rows(group, members):
+    ann = members[0]
+    stage(group, ann, "revolut_2026_09.csv", from_date=datetime.date(2026, 9, 29))
+    with pytest.raises(LedgerError):
+        stage(group, ann, "revolut_2026_09.csv", from_date=datetime.date(2026, 9, 30))
+    again = stage(group, ann, "revolut_2026_09.csv", from_date=datetime.date(2026, 9, 1)).batch
+    assert (again.rows_seen, again.rows_created, again.rows_skipped) == (7, 3, 4)
+    # Now an upload without a start date covers everything: any later identical upload refuses.
+    stage(group, ann, "revolut_2026_09.csv")
+    with pytest.raises(LedgerError) as exc:
+        stage(group, ann, "revolut_2026_09.csv", from_date=datetime.date(2026, 1, 1))
+    assert exc.value.code == "file_already_uploaded"
+
+
+def test_dry_run_reports_previous_upload_without_refusing(group, members):
+    ann = members[0]
+    fresh = staging.dry_run(group, ann, upload("revolut_2026_09.csv"))
+    assert fresh.already_uploaded_on is None
+    first = stage(group, ann, "revolut_2026_09.csv").batch
+    _first_upload_on_nov_3(first)
+    dry = staging.dry_run(group, ann, upload("revolut_2026_09.csv"), datetime.date(2026, 9, 29))
+    assert dry.already_uploaded_on == datetime.date(timezone.localdate().year, 11, 3)
+    assert (dry.would_create, dry.before_start) == (0, 3)
+
+
+def test_stage_bank_file_command_takes_from_date(group, members):
+    out = io.StringIO()
+    call_command(
+        "stage_bank_file",
+        str(FIXTURES / "revolut_2026_09.csv"),
+        group=group.id,
+        member=members[0].id,
+        from_date=datetime.date(2026, 9, 29),
+        stdout=out,
+    )
+    assert "created 4" in out.getvalue() and "before start 3" in out.getvalue()
