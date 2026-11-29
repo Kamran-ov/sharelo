@@ -29,3 +29,20 @@ export function errorText(e: unknown): string {
   if (e instanceof ApiError) return e.detail || e.code;
   return e instanceof Error ? e.message : "Something went wrong.";
 }
+
+// A one-shot message for the sign-in page. In memory, not router state: setting the signed-out
+// /api/me body makes RequireAccess redirect to /login on its own, which drops any state.
+let pendingNotice: string | null = null;
+
+export function setLoginNotice(text: string): void {
+  pendingNotice = text;
+}
+
+/** Read during render (StrictMode may run it twice); cleared by `clearLoginNotice` on mount. */
+export function peekLoginNotice(): string | null {
+  return pendingNotice;
+}
+
+export function clearLoginNotice(): void {
+  pendingNotice = null;
+}

@@ -8,7 +8,7 @@ import GoogleButton from "../components/GoogleButton";
 import Icon from "../components/Icon";
 import Sheet from "../components/Sheet";
 import { Button, Card, ErrorText, Field, LoadingBlock, QueryState } from "../components/ui";
-import { confirmWordTyped, deleteSummary, errorText, passwordMismatch, type DeletePreview } from "../lib/account";
+import { confirmWordTyped, deleteSummary, errorText, passwordMismatch, setLoginNotice, type DeletePreview } from "../lib/account";
 import { currentSubscription } from "../lib/push";
 
 type Profile = NonNullable<Me["profile"]>;
@@ -178,8 +178,9 @@ function DeleteAccountSheet({ profile, googleEnabled, onClose }: { profile: Prof
       } catch {
         // no worker / already gone
       }
+      setLoginNotice("Your account was deleted.");
       qc.setQueryData(meKey, next);
-      navigate("/login", { replace: true, state: { notice: "Your account was deleted." } });
+      navigate("/login", { replace: true });
       // After this page has unmounted: clearing first would refetch the preview it still shows.
       setTimeout(() => qc.removeQueries({ predicate: (q) => q.queryKey[0] !== meKey[0] }), 0);
     },

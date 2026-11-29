@@ -1,17 +1,20 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Navigate, useNavigate } from "react-router-dom";
 
 import { hasAccess, meKey, useMe } from "../auth";
 import AuthForm from "../components/AuthForm";
 import Logo from "../components/Logo";
 import { Card, LoadFailure } from "../components/ui";
+import { clearLoginNotice, peekLoginNotice } from "../lib/account";
 
 export default function Login() {
   const meQuery = useMe();
   const me = meQuery.data;
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const notice = (useLocation().state as { notice?: string } | null)?.notice;
+  const [notice] = useState(peekLoginNotice);
+  useEffect(clearLoginNotice, []);
   if (me && hasAccess(me)) return <Navigate to="/groups" replace />;
   return (
     <main className="space-y-8 px-5 pb-8 pt-10">
