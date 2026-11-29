@@ -4,7 +4,7 @@ title: Test safety and CI speed — run guard, pinned deps, checks that can fail
 status: in-review
 risk: normal
 depends_on: [034]
-pr:
+pr: 51
 ---
 
 ## Goal
