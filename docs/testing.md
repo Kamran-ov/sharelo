@@ -10,10 +10,14 @@ least test time. All targets finish on their own (no watch modes) and print `mak
 | `make test-all` | `make test`, then `make e2e` | locally |
 | `make test-changed` | pytest `--testmon` + `vitest run --changed` | locally, quick loop |
 | `make e2e-one T=<file.spec.ts or title grep>` | one spec (no rebuild unless `frontend/dist` is missing) | locally |
-| `make test-backend` / `make test-frontend` | one layer | both |
+| `make test-backend` / `make test-frontend` | one layer (`PYTEST_ARGS=` / `VITEST_ARGS=` narrow it) | both |
+| `make test-frontend-one T=<file> [G=<title grep>]` | one vitest file; **exits 1 when 0 tests ran** | locally |
+| `make lint-backend` / `make lint-frontend` | one half of `make lint` | both |
+| `make test-docs` | only the `reads_docs` tests | CI docs job |
+| `make selftest` | proves every check can fail (planted errors in a temp copy) | CI selftest job, locally |
 
-GitHub CI runs `make test` with `PYTEST_DB=--create-db COVERAGE=1` (job `test`) and builds the
-images (job `images`). It does **not** run Playwright (decision of 2026-11-29). That moves a
+GitHub CI runs the same targets split over parallel jobs (see "CI jobs" below, ticket 037). It
+does **not** run Playwright (decision of 2026-11-29). That moves a
 guard from CI to the process: the REPORT of every ticket that touches `frontend/` or an API the
 frontend reads must contain the local `make e2e` summary line (CLAUDE.md Definition of Done,
 `tickets/README.md`).
@@ -89,3 +93,131 @@ the serial pass, so `serial` tests count) followed by `coverage report --skip-co
 - **vitest and time zones:** the threads pool cannot change a thread's time zone, so the npm
   scripts set `TZ=Europe/Rome`, and a file that switches `process.env.TZ` mid-test runs in a
   fork (`poolMatchGlobs` in `vite.config.ts`).
+
+## Concurrent runs (ticket 037)
+
+Two `make test` runs on one Postgres (builder and reviewer routines, a cloud session, the
+laptop) share `test_sharelo` and `test_sharelo_gw<N>`; with `--create-db` the second run drops
+the first run's databases and the first sees random reds. So `backend/conftest.py`
+`pytest_sessionstart` (controller only; xdist workers skip it) opens a raw psycopg connection to
+the `postgres` database and refuses to start, exit 4, when `pg_stat_activity` shows any session
+on `test_<db>` or `test_<db>_gw<N>` (`sharelo/run_guard.py`):
+
+```
+Another pytest run is using its databases: test_sharelo held by 1 session(s):
+  pid 13440 on test_sharelo — user sharelo, application other-make-test, client 127.0.0.1, since …
+Starting now would drop or reset them under the other run and turn its tests red. Wait for it to
+finish (or stop it), or set SHARELO_ALLOW_CONCURRENT_TESTS=1 if you know these sessions are stale.
+```
+
+It fails closed: if Postgres cannot be reached the run is refused too ("run guard could not
+reach Postgres"). `e2e_prepare` (the first step of `make e2e` / `make e2e-one`, before
+Playwright starts any server) runs the same check on `sharelo_e2e` and `sharelo_w<N>_e2e`, so
+a second `make e2e` stops instead of `DROP … WITH (FORCE)`-ing the first run's databases.
+`SHARELO_ALLOW_CONCURRENT_TESTS=1` skips both checks. Two runs that must overlap use different
+names: `TEST_DATABASE_NAME=test_other make test-backend` (what `make selftest` does).
+
+## Test settings (ticket 037)
+
+`sharelo/settings_test.py` removes `BREVO_API_KEY`, `EMAIL_FROM`, `VAPID_*`, `HC_*_URL` and
+`GOOGLE_CLIENT_ID` from the environment **before** importing `settings.py` (which derives the
+email backend, `PUSH_ENABLED` and its boot refusals from them at import), so a developer's shell
+or a compose `env_file` can never switch on Brevo, push or healthchecks inside tests. Removed,
+not set to `""`: subprocesses inherit the environment, and `docker compose config` lets an empty
+shell variable override the `.env` file a test wrote. A test that needs a value sets it
+explicitly (`override_settings`, or the subprocess `env`). `CONN_MAX_AGE = 0` is set inside
+`DATABASES["default"]`.
+
+## Cloud session setup
+
+`scripts/cloud-setup.sh` starts Postgres. In the cloud image, `make install` then fails twice
+on Debian's system Python, a property of the image and not of the pins (a clean
+`python3.12 -m venv` installs them with `--no-deps` and `pip check` is clean):
+
+- `http-ece` (pulled in by `pywebpush`) fails to build with `AttributeError: install_layout`
+  from Debian's patched setuptools: set `SETUPTOOLS_USE_DISTUTILS=stdlib`;
+- `Cannot uninstall cryptography … installed by debian`: add `--ignore-installed cryptography`.
+
+```
+SETUPTOOLS_USE_DISTUTILS=stdlib python3 -m pip install -q --ignore-installed cryptography -r backend/requirements-dev.txt
+cd frontend && npm ci
+```
+
+## Updating a dependency (ticket 037)
+
+Backend requirements are exact pins only, direct dependencies first and every transitive one
+under `# transitive` (`tests/test_requirements.py` refuses `>=`, `~=`, bare names, URLs, `-e`).
+CI installs with `pip install --no-deps` and then `pip check`, so a transitive package missing
+from the pins fails CI instead of resolving quietly. Freeze with **Python 3.12**, the version of
+the `Dockerfile` and CI:
+
+```
+python3.12 -m venv /tmp/pins && /tmp/pins/bin/pip install -r backend/requirements.txt   # after editing the direct pin
+/tmp/pins/bin/pip freeze      # -> the runtime file's transitive section
+/tmp/pins/bin/pip install -r backend/requirements-dev.txt && /tmp/pins/bin/pip freeze   # -> dev extras
+```
+
+Keep packages that are in `requirements.txt` out of `requirements-dev.txt` (it includes the
+runtime file with `-r`). The frontend is pinned by `frontend/package-lock.json`; every install
+is `npm ci` (Makefile, both Dockerfiles, CI), never `npm install`, also tested.
+
+## Single-file vitest (ticket 037)
+
+`vitest run <file> -t "<no match>"` exits 0 and looks green. Use
+`make test-frontend-one T=src/lib/budgets.test.ts [G="title grep"]`
+(`frontend/scripts/vitest-one.mjs`): it fails with "vitest ran 0 tests" when no test passed or
+failed (skipped tests do not count). pytest needs no wrapper: 0 collected exits 5.
+
+## Proving checks can fail (ticket 037)
+
+`make selftest` (`scripts/selftest-checks.sh`) copies the tree to a temp directory and, on the
+copy only, first runs every target once on the clean copy (must be green), then plants one error
+per check, each with a unique `SELFTEST_SENTINEL_*`: a type error (`make lint`), a failing vitest
+(`make test-frontend-one`, `make test-frontend`), a filter that matches nothing
+(`make test-frontend-one G=`), a failing pytest (`make test-backend`), an unused import
+(`make lint-backend`) and a `>=` requirement (`tests/test_requirements.py`). Each step checks
+the exit code, the sentinel and the runner's own failure count, so a red for another reason
+fails the self-test. It prints one `selftest: <step> ok` line per step (about 35 s).
+
+## CI jobs (ticket 037)
+
+| Job | Runs when | What |
+|---|---|---|
+| `detect` | always | `scripts/ci_paths.py` classifies the changed paths (PR: base…head; push: before…sha; `workflow_dispatch`: the `paths` input) into `docs_only`, `images`, `selftest`; fails if git fails or an output is missing |
+| `backend` | not docs-only | `make install-backend PIP_FLAGS=--no-deps`, `make lint-backend`, `make test-backend` (coverage) |
+| `frontend` | not docs-only | `make install-frontend`, `make lint-frontend`, `make test-frontend` (coverage), `make frontend-build` |
+| `docs` | docs-only PR | `make test-docs` (`pytest -m reads_docs`) |
+| `selftest` | Makefile, `scripts/`, workflows, test settings/plugins, requirements, `package*.json`, `tsconfig*`, `vite.config.ts`; every push to develop/main | `make selftest` |
+| `images` | `Dockerfile*`, `deploy/`, `compose*.yml`, requirements, `package*.json`, `vite.config.ts`, workflows; always on `main` | multi-arch `docker buildx` |
+
+A push to a ticket branch cancels that branch's previous run (`concurrency`); `develop` and
+`main` always finish, and a push there never counts as docs-only.
+
+**Docs-only** = every changed path is a root `*.md` (`README.md`, `CLAUDE.md`), under `docs/`
+except `docs/design/` (the frontend design guard, `make icons` and `test_emails.py` read it), or
+under `tickets/`. A `.md` anywhere else is code. On such a PR only tests marked `reads_docs` run.
+
+**The `reads_docs` audit** (`sharelo/pytest_docs_audit.py`, loaded by `backend/conftest.py`):
+an audit hook records every `open` of a docs-only path in the pytest process (same rule:
+`ci_paths.is_docs_path`). An open inside a test fails that test unless it is marked; an open in
+a module/session fixture needs the fixture's module marked
+(`pytestmark = pytest.mark.reads_docs`); an open outside any test (module import, a conftest, a
+plugin) is traced on the stack to its test module, which must be marked; a conftest or an
+unattributed open always fails. Its cost is within noise (42.4 s vs 43.0 s, 41.4 s vs 41.7 s).
+Limits: opens in a subprocess a test starts are not seen, and the frontend is not audited at run
+time; instead `test_docs_audit.py::test_frontend_never_references_a_docs_only_path` scans
+`frontend/src`, `guard`, `scripts` and the configs for any reference to a docs-only path.
+
+## vitest pool (ticket 037)
+
+Measured, not assumed (tabloto found threads slower). Full `npx vitest run`, `TZ=Europe/Rome`,
+wall seconds, 3 runs each, `poolMatchGlobs` unchanged:
+
+| Machine | `--pool=threads` | `--pool=forks` (default) | Kept |
+|---|---|---|---|
+| builder cloud session, 4 cores, 2026-11-29 | 9.5, 9.4, 10.2 (median 9.5) | 9.2, 9.6, 9.9 (median 9.6) | threads (a tie; no change) |
+| laptop | — | — | not measured yet |
+
+To fill the laptop row: `cd frontend && time TZ=Europe/Rome npx vitest run --pool=threads`, then
+`--pool=forks`, three times each.
+

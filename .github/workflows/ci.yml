@@ -2,9 +2,56 @@ name: ci
 on:
   pull_request:
   push:
-    branches: [develop]
+    branches: [develop, main]
+  # 037: re-measure the docs-only path (or any path set) without a pull request.
+  workflow_dispatch:
+    inputs:
+      paths:
+        description: "Changed paths to classify, one per line (instead of a git diff)"
+        required: true
+        default: docs/specs/037.md
+
+# A new push to a ticket branch cancels the run it supersedes; develop and main always finish.
+concurrency:
+  group: ci-${{ github.head_ref || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/main' }}
+
 jobs:
-  test:
+  # Which jobs this change needs. The rules live in scripts/ci_paths.py only (037).
+  detect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      docs_only: ${{ steps.paths.outputs.docs_only }}
+      images: ${{ steps.paths.outputs.images }}
+      selftest: ${{ steps.paths.outputs.selftest }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: paths
+        # ci_paths.py runs git itself: a failing diff exits non-zero and writes nothing.
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          DISPATCH_PATHS: ${{ github.event.inputs.paths }}
+        run: |
+          set -euo pipefail
+          case "$EVENT" in
+            pull_request) python3 scripts/ci_paths.py --event pull_request --ref "$REF" --diff-base "$PR_BASE" --diff-head "$GITHUB_SHA" ;;
+            push) python3 scripts/ci_paths.py --event push --ref "$REF" --diff-base "$PUSH_BEFORE" --diff-head "$GITHUB_SHA" ;;
+            workflow_dispatch) python3 scripts/ci_paths.py --event workflow_dispatch --ref "$REF" --paths "$DISPATCH_PATHS" ;;
+            *) echo "unexpected event $EVENT"; exit 1 ;;
+          esac
+          # Every output present with true/false, or the job fails: a missing one would skip a job.
+          test "$(grep -cE '^(docs_only|images|selftest)=(true|false)$' "$GITHUB_OUTPUT")" -eq 3
+
+  backend:
+    needs: detect
+    if: needs.detect.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
@@ -25,17 +72,103 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-      - run: make install
-      # lint + pytest (xdist) + vitest in one target; coverage reported, no threshold (034).
-      # Browser e2e is NOT run here: it runs locally (`make e2e`), docs/testing.md.
-      - run: make test
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      # --no-deps + pip check: a transitive package missing from the pins fails here (037).
+      - run: make install-backend PIP_FLAGS=--no-deps
+      - run: make lint-backend
+      - run: make test-backend
         env:
           PYTEST_DB: --create-db
           COVERAGE: "1"
+
+  frontend:
+    needs: detect
+    if: needs.detect.outputs.docs_only != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: make install-frontend
+      - run: make lint-frontend
+      - run: make test-frontend
+        env:
+          COVERAGE: "1"
+      # The SPA still builds (tsc + vite build) on runs where `images` is skipped.
+      - run: make frontend-build
+      # Browser e2e is NOT run in CI: it runs locally (`make e2e`), docs/testing.md.
+
+  # A docs-only pull request: only the tests that open docs (marker reads_docs, audited).
+  docs:
+    needs: detect
+    if: needs.detect.outputs.docs_only == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: sharelo
+          POSTGRES_PASSWORD: sharelo
+          POSTGRES_DB: sharelo
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U sharelo -d sharelo"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      DATABASE_URL: postgres://sharelo:sharelo@localhost:5432/sharelo
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - run: make install-backend PIP_FLAGS=--no-deps
+      - run: make test-docs
+
+  # Every check can still fail (037): only when the check machinery changed, and after merges.
+  selftest:
+    needs: detect
+    if: needs.detect.outputs.selftest == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: sharelo
+          POSTGRES_PASSWORD: sharelo
+          POSTGRES_DB: sharelo
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U sharelo -d sharelo"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      DATABASE_URL: postgres://sharelo:sharelo@localhost:5432/sharelo
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: make install PIP_FLAGS=--no-deps
+      - run: make selftest
+
   images:
+    needs: detect
+    if: needs.detect.outputs.images == 'true'
     # Both server architectures (Oracle Arm, x86 VPS); arm64 builds under QEMU, nothing is pushed.
     runs-on: ubuntu-24.04
     timeout-minutes: 60

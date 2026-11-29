@@ -196,3 +196,27 @@ def test_e2e_prepare_workers_refuses_a_non_e2e_base(e2e_on, monkeypatch):
             conn.execute(
                 sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(survivor))
             )
+
+
+def test_e2e_prepare_refuses_while_a_worker_database_has_sessions(prepared):
+    """037: a second `make e2e` must not DROP … WITH (FORCE) the first run's databases."""
+    cfg, base, workers = prepared
+    with psycopg.connect(_url(cfg, workers[0]), autocommit=True) as held:
+        held.execute("CREATE TABLE still_here (v int)")
+        done = _manage(cfg, base, "e2e_prepare", "--workers", "2")
+        assert done.returncode != 0
+        assert "held by" in done.stderr
+        assert workers[0] in done.stderr
+        assert "SHARELO_ALLOW_CONCURRENT_TESTS=1" in done.stderr
+    # Not dropped and not recreated: the table made on the held connection survives.
+    assert _scalar(cfg, workers[0], "SELECT count(*) FROM still_here") == 0
+
+
+def test_e2e_prepare_recreates_worker_databases_when_free(prepared):
+    cfg, base, workers = prepared
+    with psycopg.connect(_url(cfg, workers[1]), autocommit=True) as conn:
+        conn.execute("CREATE TABLE gone_after_prepare (v int)")
+    done = _manage(cfg, base, "e2e_prepare", "--workers", "2")
+    assert done.returncode == 0, done.stderr
+    gone = "SELECT count(*) FROM pg_tables WHERE tablename = 'gone_after_prepare'"
+    assert _scalar(cfg, workers[1], gone) == 0

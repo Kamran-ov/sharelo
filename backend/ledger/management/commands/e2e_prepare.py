@@ -6,6 +6,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import connection
 from psycopg import sql
 
+from sharelo import run_guard
 from sharelo.e2e import is_e2e_database, worker_database_name
 
 
@@ -39,6 +40,12 @@ class Command(BaseCommand):
             raise CommandError(str(exc)) from exc
         if not all(is_e2e_database(w) for w in workers):
             raise CommandError(f"refusing worker databases {workers!r}")
+        # 037: another `make e2e` holding these databases would be cut off by the DROP … WITH
+        # (FORCE) below. Checked before Django connects, so no session here is our own.
+        exact, pattern = run_guard.e2e_names(name)
+        message = run_guard.check(cfg, exact, pattern, "e2e run")
+        if message:
+            raise CommandError(message)
 
         def admin() -> psycopg.Connection:
             return psycopg.connect(

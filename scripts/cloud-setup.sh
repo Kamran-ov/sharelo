@@ -11,6 +11,7 @@ if ! command -v pg_ctlcluster >/dev/null 2>&1; then
   apt-get install -y -qq postgresql postgresql-client
 fi
 
+# shellcheck disable=SC2012  # directory names are plain version numbers
 VERSION="$(ls /usr/lib/postgresql | sort -n | tail -n 1)"
 if ! pg_lsclusters -h | grep -q "^${VERSION} main .* online"; then
   pg_ctlcluster "$VERSION" main start
