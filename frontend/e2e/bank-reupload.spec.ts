@@ -41,7 +41,7 @@ test("test_same_file_again_is_refused_and_edited_export_is_flagged", async ({ pa
   await expect(edited.getByTestId("possibly-reimported")).toContainText("Maybe imported before: Esselunga · 2 Oct from your");
   await expect(page.getByTestId("chip-possibly_added")).toContainText("1");
   await expectNoHorizontalScroll(page);
-  await edited.scrollIntoViewIfNeeded();
+  await edited.evaluate((el) => el.scrollIntoView({ block: "center" }));
   await snap(page, testInfo, "-flagged");
 
   await edited.getByRole("button", { name: "Skip" }).click();
@@ -49,7 +49,9 @@ test("test_same_file_again_is_refused_and_edited_export_is_flagged", async ({ pa
 
   // The very same bytes again: refused in words, nothing staged.
   await fileInput(page).setInputFiles(fixture("revolut_review.csv"));
-  await expect(page.getByRole("alert").filter({ hasText: "already uploaded" })).toHaveText(/^This file was already uploaded on \d{1,2} [A-Z][a-z]{2}( \d{4})?$/);
+  const refused = page.getByRole("alert").filter({ hasText: "already uploaded" });
+  await expect(refused).toHaveText(/^This file was already uploaded on \d{1,2} [A-Z][a-z]{2}( \d{4})?$/);
+  await page.evaluate(() => window.scrollTo(0, 0));
   await snap(page, testInfo, "-refused");
 });
 
