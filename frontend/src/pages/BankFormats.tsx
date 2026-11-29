@@ -3,7 +3,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { api, ApiError, type BankFormat, type GroupDetail } from "../api";
+import { useServerZone } from "../auth";
 import { INPUT, LoadFailure, LoadingBlock } from "../components/ui";
+import { dateInZone } from "../lib/dates";
 import BankFormatWizard from "./BankFormatWizard";
 
 const errorText = (e: unknown, fallback: string) => (e instanceof ApiError ? e.detail || e.code : fallback);
@@ -58,6 +60,7 @@ function Rename({ group, format, onClose }: { group: GroupDetail; format: BankFo
 
 export default function BankFormats({ group }: { group: GroupDetail }) {
   const qc = useQueryClient();
+  const zone = useServerZone();
   const list = useQuery({ queryKey: ["bank-formats", group.id], queryFn: () => api<BankFormat[]>("GET", `/groups/${group.id}/bank-formats/`) });
   const [renaming, setRenaming] = useState<number | null>(null);
   const [confirm, setConfirm] = useState<number | null>(null);
@@ -96,7 +99,7 @@ export default function BankFormats({ group }: { group: GroupDetail }) {
                 <span className="font-medium">{f.name}</span>
                 <span className="block text-xs text-muted">
                   {f.columns.join(" · ")}
-                  {f.last_used_at ? ` · last used ${f.last_used_at.slice(0, 10)}` : ""}
+                  {f.last_used_at ? ` · last used ${dateInZone(f.last_used_at, zone)}` : ""}
                 </span>
               </span>
               <button type="button" className="min-h-11 px-2 text-primary" onClick={() => setRenaming(f.id)}>

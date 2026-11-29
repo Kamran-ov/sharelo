@@ -1,6 +1,6 @@
 // Insights display helpers. Every money figure comes from the API in cents; this file only
 // formats them, builds date ranges, and computes display ratios (bar lengths, percentages).
-import { formatCents } from "./money";
+import { formatMoney } from "./money";
 
 export type PeriodKind = "month" | "year";
 export type Period = { kind: PeriodKind; year: number; month: number }; // month 1–12; ignored for a year
@@ -58,13 +58,6 @@ export function compareName(p: Period, mode: Compare): string {
   if (mode === "last_year") return `${monthName(p.month)} ${p.year - 1}`;
   const prev = shiftPeriod(p, -1);
   return prev.year === p.year ? monthName(prev.month) : `${monthName(prev.month)} ${prev.year}`;
-}
-
-/** "1842.30" → "1,842.30"; negatives with a minus sign. */
-export function formatMoney(cents: number): string {
-  const [whole, frac] = formatCents(Math.abs(cents)).split(".");
-  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-  return `${cents < 0 ? "−" : ""}${grouped}.${frac}`;
 }
 
 export const signedMoney = (cents: number) => (cents > 0 ? `+${formatMoney(cents)}` : formatMoney(cents));

@@ -4,7 +4,7 @@ import { useLocation, useOutletContext } from "react-router-dom";
 
 import { api, ApiError, type CategoryNode, type GroupDetail, type RuleOut } from "../api";
 import { Button, ErrorText, Fab, IconTile, LoadFailure } from "../components/ui";
-import { formatCents } from "../lib/money";
+import { formatMoney } from "../lib/money";
 import { describeRule } from "../lib/recurrence";
 import { splitText, toRuleLike, type RuleLike } from "../lib/ruleBody";
 import RuleSheet from "./RuleSheet";
@@ -87,7 +87,7 @@ export default function Recurring() {
                 {rule.paused && <span className="ml-2 rounded-pill bg-sunken px-2 py-0.5 text-xs font-medium text-muted">Paused</span>}
               </span>
               <span className="shrink-0 font-heading font-semibold" data-testid="rule-amount">
-                {formatCents(rule.amount_cents)}
+                {formatMoney(rule.amount_cents)}
               </span>
             </div>
             <div className="text-sm text-muted">

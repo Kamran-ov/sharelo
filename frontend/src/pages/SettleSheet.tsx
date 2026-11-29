@@ -4,7 +4,7 @@ import { useState } from "react";
 import { api, ApiError, type GroupDetail, type SettlementRow } from "../api";
 import Sheet from "../components/Sheet";
 import { localToday } from "../lib/dates";
-import { formatCents, parseAmountForSubmit } from "../lib/money";
+import { centsToInput, parseAmountForSubmit } from "../lib/money";
 
 export interface SettleDefaults {
   from: number;
@@ -26,7 +26,7 @@ export default function SettleSheet({
   const qc = useQueryClient();
   const [from, setFrom] = useState(defaults.from);
   const [to, setTo] = useState(defaults.to);
-  const [amount, setAmount] = useState(formatCents(defaults.cents));
+  const [amount, setAmount] = useState(centsToInput(defaults.cents));
   const [date, setDate] = useState(localToday());
   const [notes, setNotes] = useState("");
   const [error, setError] = useState<string | null>(null);

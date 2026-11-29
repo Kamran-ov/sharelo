@@ -7,7 +7,7 @@ import Icon from "../components/Icon";
 import Toast from "../components/Toast";
 import { Amount, Button, List, LoadFailure, SectionTitle, type Tone } from "../components/ui";
 import { moveBadge, topCardText } from "../lib/balances";
-import { formatCents } from "../lib/money";
+import { formatMoney } from "../lib/money";
 import MoveToHomeSheet from "./MoveToHomeSheet";
 import SettleSheet, { type SettleDefaults } from "./SettleSheet";
 import ShareSheet from "./ShareSheet";
@@ -76,7 +76,7 @@ function SharedBalances({ group }: { group: GroupDetail }) {
             <Amount
               tone={m.net > 0 ? "owed" : m.net < 0 ? "owe" : "neutral"}
               label={m.net > 0 ? "is owed" : m.net < 0 ? "owes" : "settled"}
-              figure={m.net !== 0 ? formatCents(Math.abs(m.net)) : undefined}
+              figure={m.net !== 0 ? formatMoney(Math.abs(m.net)) : undefined}
               className="shrink-0 text-sm"
             />
           </li>
@@ -90,7 +90,7 @@ function SharedBalances({ group }: { group: GroupDetail }) {
           {bal.data.transfers.map((t) => (
             <li key={`${t.from_member}-${t.to_member}`} className="space-y-2 px-4 py-3" data-testid="transfer">
               <p className="break-words">
-                {name(t.from_member)} pays {name(t.to_member)} <span className="font-heading font-semibold">{formatCents(t.amount_cents)}</span> {bal.data.currency}
+                {name(t.from_member)} pays {name(t.to_member)} <span className="font-heading font-semibold">{formatMoney(t.amount_cents)}</span> {bal.data.currency}
               </p>
               <div className="flex flex-wrap gap-2">
                 <Button variant="primary" className="min-h-11" onClick={() => setSettle({ from: t.from_member, to: t.to_member, cents: t.amount_cents })}>
@@ -121,7 +121,7 @@ function SharedBalances({ group }: { group: GroupDetail }) {
                   <span className="break-words">
                     {s.date} · {name(s.from_member)} → {name(s.to_member)}
                   </span>
-                  <span className="shrink-0">{formatCents(s.amount_cents)}</span>
+                  <span className="shrink-0">{formatMoney(s.amount_cents)}</span>
                 </div>
                 {s.notes && !badge && <p className="break-words text-sm text-muted">{s.notes}</p>}
                 {badge && (

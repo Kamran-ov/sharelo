@@ -1879,6 +1879,8 @@ export interface components {
             can_register: boolean;
             email_enabled: boolean;
             push_public_key: string | null;
+            /** @description IANA zone timestamps' dates are shown in (044) */
+            time_zone: string;
             version: components["schemas"]["Version"];
         };
         MeProfile: {

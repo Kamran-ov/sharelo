@@ -504,3 +504,61 @@ test("test_edit_preview_converts_at_the_stored_rate_like_the_server", async () =
   await waitFor(() => expect(within(dialog).getByTestId("converted")).toHaveTextContent("≈ 5.51 EUR"));
   expect(calls.some((c) => c.path === "/groups/1/rate/?currency=USD&date=2026-10-02")).toBe(true);
 });
+
+// ---- 044 ----
+
+test("test_settings_last_run_is_the_server_zone_date_not_utc", async () => {
+  // 23:30 UTC on the 15th is 00:30 on the 16th in Rome (/api/me time_zone).
+  mockApi(
+    baseRoutes([], {
+      "GET /me": () => ({ json: { time_zone: "Europe/Rome" } }),
+      "GET /groups/1/recurring/status/": () => ({ json: { last_run_at: "2026-01-15T23:30:00Z" } }),
+    }),
+  );
+  renderPage("settings");
+  expect(await screen.findByText(/last run: 2026-01-16/)).toBeInTheDocument();
+});
+
+test("test_big_amounts_are_grouped_on_expense_rows", async () => {
+  mockApi(baseRoutes([row({ id: 9, description: "Car", amount_cents: 1234567, payers: [{ member: 1, paid_cents: 1234567 }], splits: [{ member: 1, owed_cents: 617284 }, { member: 2, owed_cents: 617283 }] })]));
+  renderPage();
+  const r = await screen.findByTestId("expense-row");
+  expect(r).toHaveTextContent("12,345.67");
+  expect(r).not.toHaveTextContent("12345.67");
+});
+
+test("test_one_rate_request_per_foreign_amount_and_one_more_per_date_change", async () => {
+  const calls = mockApi(baseRoutes([], { "GET /groups/1/rate/": () => ({ json: { currency: "USD", date: "2026-10-01", rate: "0.90000000" } }) }));
+  renderPage();
+  const dialog = await openAdd();
+  fireEvent.change(within(dialog).getByLabelText(/Amount/), { target: { value: "10" } });
+  fireEvent.change(within(dialog).getByRole("combobox", { name: "Currency" }), { target: { value: "USD" } });
+  await waitFor(() => expect(within(dialog).getByTestId("converted")).toHaveTextContent("≈ 9.00 EUR"));
+  // Typing (re-renders) must not refetch the same (currency, date).
+  fireEvent.change(within(dialog).getByLabelText(/Amount/), { target: { value: "20" } });
+  fireEvent.change(within(dialog).getByLabelText("Description"), { target: { value: "Cab" } });
+  await act(async () => {});
+  const rate = () => calls.filter((c) => c.path.startsWith("/groups/1/rate/"));
+  expect(rate()).toHaveLength(1);
+  fireEvent.change(within(dialog).getByLabelText("Date"), { target: { value: "2026-10-02" } });
+  await waitFor(() => expect(rate()).toHaveLength(2));
+  await act(async () => {});
+  expect(rate()).toHaveLength(2);
+});
+
+test("test_filter_sheet_fetches_nothing_on_open_and_once_on_apply", async () => {
+  const calls = mockApi(baseRoutes());
+  renderPage();
+  const filters = await screen.findByRole("button", { name: "Filters" });
+  await waitFor(() => expect(filters).toBeEnabled());
+  const before = calls.length;
+  fireEvent.click(filters);
+  const sheet = await screen.findByRole("dialog", { name: "Filters" });
+  fireEvent.change(within(sheet).getByLabelText("Lowest amount"), { target: { value: "5" } });
+  await act(async () => {});
+  expect(calls.length).toBe(before);
+  fireEvent.click(within(sheet).getByRole("button", { name: "Show results" }));
+  await waitFor(() => expect(calls.filter((c) => c.path.includes("min_amount=500"))).toHaveLength(1));
+  await act(async () => {});
+  expect(calls.length).toBe(before + 1);
+});

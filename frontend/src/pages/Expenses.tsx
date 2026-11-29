@@ -11,7 +11,7 @@ import { topCardParts } from "../lib/balances";
 import { localToday, monthKey, monthLabel } from "../lib/dates";
 import { apiParams, chips, fromSearch, hasFilters, resultLine, toSearch, withoutChip, type Filters } from "../lib/expenseFilters";
 import type { FormValues } from "../lib/expenseBody";
-import { formatCents, parseAmount } from "../lib/money";
+import { formatMoney, parseAmount } from "../lib/money";
 import { shareFor } from "../lib/presets";
 import ExpenseSheet, { type SheetSubmit } from "./ExpenseSheet";
 import { groupKey } from "./GroupShell";
@@ -40,9 +40,9 @@ export function shareText(row: ExpenseRow, me: number | null): string {
   const share = shareFor(me, row.payers, row.splits, row.split_type);
   switch (share.kind) {
     case "owe":
-      return `you owe ${formatCents(share.cents)}`;
+      return `you owe ${formatMoney(share.cents)}`;
     case "lent":
-      return `you lent ${formatCents(share.cents)}`;
+      return `you lent ${formatMoney(share.cents)}`;
     case "personal":
       return "personal";
     case "settled":
@@ -59,7 +59,7 @@ function ShareAmount({ row, me }: { row: ExpenseRow; me: number | null }) {
   if (me === null) return null;
   const share = shareFor(me, row.payers, row.splits, row.split_type);
   if (share.kind === "owe" || share.kind === "lent")
-    return <Amount tone={SHARE_TONE[share.kind]} label={share.kind === "owe" ? "you owe" : "you lent"} figure={formatCents(share.cents)} className="text-md" />;
+    return <Amount tone={SHARE_TONE[share.kind]} label={share.kind === "owe" ? "you owe" : "you lent"} figure={formatMoney(share.cents)} className="text-md" />;
   return <Amount tone="neutral" label={shareText(row, me)} className="text-sm font-medium" />;
 }
 
@@ -71,7 +71,7 @@ function Hero({ data, me, name }: { data: Balances; me: number; name: (id: numbe
   const card = topCardParts(mine?.net ?? 0);
   const lines = data.transfers
     .filter((t) => t.from_member === me || t.to_member === me)
-    .map((t) => (t.to_member === me ? `${name(t.from_member)} owes you ${formatCents(t.amount_cents)}` : `you owe ${name(t.to_member)} ${formatCents(t.amount_cents)}`));
+    .map((t) => (t.to_member === me ? `${name(t.from_member)} owes you ${formatMoney(t.amount_cents)}` : `you owe ${name(t.to_member)} ${formatMoney(t.amount_cents)}`));
   return (
     <Card variant="hero" className="mt-1 flex flex-col gap-1 p-5" data-testid="hero">
       <span className="text-sm" data-testid="hero-label">
@@ -100,7 +100,7 @@ function SpentHero({ cents, currency }: { cents: number; currency: string }) {
         Spent this month
       </span>
       <span className="break-words font-heading text-2xl font-semibold tracking-[-0.5px]" data-testid="hero-total">
-        {formatCents(cents)} {currency}
+        {formatMoney(cents)} {currency}
       </span>
     </Card>
   );
@@ -353,7 +353,7 @@ export default function Expenses() {
           <h2 className="flex items-baseline justify-between gap-2 px-1 pb-2 pt-5" data-testid={`month-${m}`}>
             <span className="font-heading text-md font-semibold">{monthLabel(m)}</span>
             <span className="text-sm font-normal text-muted" data-testid={`month-total-${m}`}>
-              {m in totals ? `${formatCents(totals[m])} ${group.currency}` : ""}
+              {m in totals ? `${formatMoney(totals[m])} ${group.currency}` : ""}
             </span>
           </h2>
           <List>
@@ -369,8 +369,8 @@ export default function Expenses() {
                       right={
                         <span className="text-sm">
                           {item.pending.preview !== null
-                            ? `≈ ${formatCents(item.pending.preview)} ${group.currency}`
-                            : `${formatCents(item.pending.cents ?? 0)} ${item.pending.currency}`}
+                            ? `≈ ${formatMoney(item.pending.preview)} ${group.currency}`
+                            : `${formatMoney(item.pending.cents ?? 0)} ${item.pending.currency}`}
                         </span>
                       }
                     />
@@ -386,12 +386,12 @@ export default function Expenses() {
                           {item.row.currency !== group.currency && (
                             <>
                               {" · "}
-                              {formatCents(item.row.amount_cents)} {item.row.currency}
+                              {formatMoney(item.row.amount_cents)} {item.row.currency}
                             </>
                           )}
                         </>
                       }
-                      right={<span className="text-sm font-semibold">{formatCents(item.row.home_amount_cents ?? item.row.amount_cents)} {group.currency}</span>}
+                      right={<span className="text-sm font-semibold">{formatMoney(item.row.home_amount_cents ?? item.row.amount_cents)} {group.currency}</span>}
                     />
                   </li>
                 ) : (
@@ -423,17 +423,17 @@ export default function Expenses() {
                             {item.row.original_currency && item.row.original_currency !== group.currency && item.row.original_amount_cents != null && (
                               <>
                                 {" · "}
-                                {formatCents(item.row.original_amount_cents)} {item.row.original_currency}
+                                {formatMoney(item.row.original_amount_cents)} {item.row.original_currency}
                               </>
                             )}
                           </>
                         }
                         right={
                           solo ? (
-                            <span className="text-md font-medium tabular-nums">{formatCents(item.row.amount_cents)}</span>
+                            <span className="text-md font-medium tabular-nums">{formatMoney(item.row.amount_cents)}</span>
                           ) : (
                             <>
-                              <span className="text-xs text-muted">{formatCents(item.row.amount_cents)}</span>{" "}
+                              <span className="text-xs text-muted">{formatMoney(item.row.amount_cents)}</span>{" "}
                               <ShareAmount row={item.row} me={group.my_member_id} />
                             </>
                           )

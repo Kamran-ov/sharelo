@@ -20,7 +20,7 @@ import {
   THOUSANDS,
   type MappingState,
 } from "../lib/bankFormats";
-import { formatCents } from "../lib/money";
+import { formatMoney } from "../lib/money";
 
 export type WizardMode = { kind: "create" } | { kind: "edit"; format: BankFormat };
 
@@ -67,7 +67,7 @@ function PreviewTable({ preview }: { preview: BankPreview }) {
             </span>
             {r.kind === "out" && r.amount_cents !== null && (
               <span className="shrink-0">
-                {formatCents(r.amount_cents)} {r.currency}
+                {formatMoney(r.amount_cents)} {r.currency}
               </span>
             )}
           </div>
@@ -353,7 +353,7 @@ export default function BankFormatWizard({ group, file, mode, stage, fromDate, o
             {preview.data && !preview.isFetching && (
               <>
                 <p data-testid="preview-summary" className="text-sm">
-                  {previewCountsLine(preview.data, formatCents)}
+                  {previewCountsLine(preview.data, formatMoney)}
                 </p>
                 {preview.data.file_errors.map((f) => (
                   <p key={f.code} role="alert" className="break-words text-sm text-danger">

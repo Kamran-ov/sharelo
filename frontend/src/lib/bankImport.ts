@@ -3,7 +3,7 @@
  * both come from the server; this file only picks between them and formats.
  */
 
-import { formatCents } from "./money";
+import { formatMoney } from "./money";
 
 export type Params = Record<string, unknown>;
 export type Decision = "shared" | "personal" | "skip";
@@ -123,7 +123,7 @@ export interface CurrencyTotal {
 /** "812.40" for the group currency, "11.00 USD" for any other, group currency first. Totals come from the server. */
 export function totalsText(totals: CurrencyTotal[], groupCurrency: string): string {
   const ordered = [...totals].sort((a, b) => Number(b.currency === groupCurrency) - Number(a.currency === groupCurrency));
-  return ordered.map((t) => (t.currency === groupCurrency ? formatCents(t.cents) : `${formatCents(t.cents)} ${t.currency}`)).join(" + ");
+  return ordered.map((t) => (t.currency === groupCurrency ? formatMoney(t.cents) : `${formatMoney(t.cents)} ${t.currency}`)).join(" + ");
 }
 
 export function bulkLabel(count: number, totals: CurrencyTotal[], groupCurrency: string): string {

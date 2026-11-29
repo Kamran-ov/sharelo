@@ -5,7 +5,7 @@ import CategoryPicker from "../components/CategoryPicker";
 import Sheet from "../components/Sheet";
 import { Button, ErrorText, INPUT, SEG_TRACK, SEG_TRACK_WRAP, segItem } from "../components/ui";
 import { localToday } from "../lib/dates";
-import { formatCents, parseAmount } from "../lib/money";
+import { centsToInput, parseAmount } from "../lib/money";
 import { otherOf, type Who } from "../lib/presets";
 import { MONTH_NAMES, nextOccurrences } from "../lib/recurrence";
 import { ruleBody, rulePatchBody, scheduleOf, whoOfRule, type RuleLike, type RuleValues } from "../lib/ruleBody";
@@ -18,7 +18,7 @@ export function initialRuleValues(group: GroupDetail, tree: CategoryNode[], edit
   if (editing) {
     const split = whoOfRule(editing, ids.length);
     return {
-      amountText: formatCents(editing.amount_cents),
+      amountText: centsToInput(editing.amount_cents),
       description: editing.description,
       category: editing.category,
       payerId: editing.payer,

@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 
 import { ApiError, type BankFormat, type BankPreview, type BankSniff } from "../api";
 import { canSave, cellErrorText, changedText, editableFormat, mappingBody, mappingFromFormat, mappingFromSniff, missingFields, previewCountsLine } from "./bankFormats";
-import { formatCents } from "./money";
+import { formatMoney } from "./money";
 
 const INTESA_SNIFF: BankSniff = {
   encoding: "utf-8",
@@ -155,8 +155,8 @@ test("test_cell_error_codes_read_as_words", () => {
 });
 
 test("test_preview_counts_line", () => {
-  expect(previewCountsLine(preview(), formatCents)).toBe("5 payments out · 2132.26 EUR · 2 other lines skipped");
-  expect(previewCountsLine(preview({ counts: { out: 1, in_or_ignored: 0, errors: 1 }, totals: [{ currency: "EUR", cents: 120 }] }), formatCents)).toBe(
+  expect(previewCountsLine(preview(), formatMoney)).toBe("5 payments out · 2,132.26 EUR · 2 other lines skipped");
+  expect(previewCountsLine(preview({ counts: { out: 1, in_or_ignored: 0, errors: 1 }, totals: [{ currency: "EUR", cents: 120 }] }), formatMoney)).toBe(
     "1 payment out · 1.20 EUR · 1 line with errors",
   );
 });

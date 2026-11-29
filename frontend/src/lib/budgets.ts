@@ -1,7 +1,7 @@
 // Ticket 029: budget rows as text. Every money figure is an API field (spent, limit, over_by,
 // projected); the only arithmetic here is a display ratio for the bar width.
 import type { Schemas } from "../api";
-import { formatMoney } from "./insights";
+import { formatMoney } from "./money";
 
 export type BudgetStatusRow = Schemas["BudgetStatusRow"];
 export type BudgetState = BudgetStatusRow["state"];

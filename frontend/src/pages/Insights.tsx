@@ -14,7 +14,6 @@ import {
   compareName,
   compareOptions,
   currentPeriod,
-  formatMoney,
   heroSubtitle,
   isCurrent,
   isCurrentOrLater,
@@ -42,6 +41,7 @@ import {
   sharesWord,
 } from "../lib/insights";
 import { monthParam } from "../lib/budgets";
+import { formatMoney } from "../lib/money";
 import { useBudgetStatus, useHomeIsSolo } from "./budgetQueries";
 
 export type Report = Schemas["Analytics"];

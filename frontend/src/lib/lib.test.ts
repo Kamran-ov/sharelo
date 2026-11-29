@@ -1,6 +1,6 @@
 import { buildPatchBody, buildCreateBody, type FormValues } from "./expenseBody";
-import { localToday, monthKey } from "./dates";
-import { convertWithRate, formatCents, parseAmount } from "./money";
+import { dateInZone, localToday, monthKey } from "./dates";
+import { centsToInput, convertWithRate, formatMoney, parseAmount } from "./money";
 import { descriptionSuggestions, detectPreset, orderByUse, shareFor, toApiPreset, whoFromDefault, type Who } from "./presets";
 
 test("test_parse_amount_accepts_comma_dot_and_integer", () => {
@@ -19,10 +19,31 @@ test("test_parse_amount_rejects_three_decimals_and_junk", () => {
   }
 });
 
+test("test_shown_money_is_grouped_with_commas_like_the_push_text", () => {
+  // 044 class 13: the backend's notifications.format_cents gives the same strings.
+  const cases: [number, string][] = [
+    [0, "0.00"],
+    [5, "0.05"],
+    [100, "1.00"],
+    [99999, "999.99"],
+    [100000, "1,000.00"],
+    [1234567, "12,345.67"],
+    [123456789, "1,234,567.89"],
+    [2147483647, "21,474,836.47"],
+    [-1234567, "−12,345.67"],
+    [-5, "−0.05"],
+  ];
+  for (const [cents, text] of cases) expect(formatMoney(cents), String(cents)).toBe(text);
+});
+
+test("test_input_text_reads_back_through_parse_amount", () => {
+  for (const cents of [1, 99, 100, 4210, 100000, 1234567, 99999999999]) expect(parseAmount(centsToInput(cents))).toBe(cents);
+});
+
 test("test_format_cents_is_locale_free_two_decimals", () => {
-  expect(formatCents(4210)).toBe("42.10");
-  expect(formatCents(5)).toBe("0.05");
-  expect(formatCents(123456)).toBe("1234.56");
+  expect(centsToInput(4210)).toBe("42.10");
+  expect(centsToInput(5)).toBe("0.05");
+  expect(centsToInput(123456)).toBe("1234.56");
 });
 
 const IDS = [1, 2];
@@ -194,4 +215,18 @@ test("convertWithRate refuses a malformed rate instead of guessing", () => {
   expect(convertWithRate(100, "1,5")).toBeNull();
   expect(convertWithRate(100, "-1")).toBeNull();
   expect(convertWithRate(100, "1e3")).toBeNull();
+});
+
+test("test_timestamp_date_is_the_server_zone_wherever_the_phone_is", () => {
+  // 044 class 18: a phone in New York (and the UTC slice) would both say the 15th.
+  const saved = process.env.TZ;
+  process.env.TZ = "America/New_York";
+  try {
+    expect(new Date("2026-01-15T23:30:00Z").getDate()).toBe(15);
+    expect(dateInZone("2026-01-15T23:30:00Z", "Europe/Rome")).toBe("2026-01-16");
+    expect(dateInZone("2026-07-31T21:59:59Z", "Europe/Rome")).toBe("2026-07-31");
+    expect(dateInZone("2026-07-31T22:00:00Z", "Europe/Rome")).toBe("2026-08-01");
+  } finally {
+    process.env.TZ = saved;
+  }
 });

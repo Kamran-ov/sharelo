@@ -3,7 +3,8 @@
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 
-import { barWidth, compactMoney, formatMoney, percentOf } from "../lib/insights";
+import { barWidth, compactMoney, percentOf } from "../lib/insights";
+import { formatMoney } from "../lib/money";
 
 export type TableRow = { key: string; label: string; cents: number };
 

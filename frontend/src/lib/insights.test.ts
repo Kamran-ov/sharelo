@@ -8,7 +8,6 @@ import {
   compactMoney,
   compareName,
   compareOptions,
-  formatMoney,
   heroSubtitle,
   isCurrentOrLater,
   monthColumns,
@@ -22,6 +21,7 @@ import {
   writePref,
   type Period,
 } from "./insights";
+import { formatMoney } from "./money";
 
 const nov: Period = { kind: "month", year: 2026, month: 11 };
 const y2026: Period = { kind: "year", year: 2026, month: 11 };

@@ -5,12 +5,19 @@ import Icon from "./Icon";
 /** Bottom sheet over the overlay scrim; the body scrolls inside it so nothing forces horizontal scroll. */
 export default function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
+  // Callers pass an inline `onClose`, a new function on every parent render. Keeping it in a ref
+  // lets the effect run once per opening: re-running it re-focused the dialog and took focus
+  // from the field being typed in (044 class 23).
+  const closeRef = useRef(onClose);
+  useEffect(() => {
+    closeRef.current = onClose;
+  }, [onClose]);
   useEffect(() => {
     ref.current?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && closeRef.current();
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, []);
   return (
     <div className="fixed inset-0 z-20 flex items-end justify-center bg-overlay/60" onClick={onClose}>
       <div

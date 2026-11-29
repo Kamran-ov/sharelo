@@ -6,13 +6,13 @@ import { api, ApiError, type GroupDetail, type SplitwiseCsvImportResult, type Sp
 import { useMe } from "../auth";
 import Icon from "../components/Icon";
 import { Button, Card, ErrorText } from "../components/ui";
-import { formatCents } from "../lib/money";
+import { formatMoney } from "../lib/money";
 import { groupKey } from "./GroupShell";
 import { canGoToPreview, choiceFromSelect, csvForm, importLine, initialMatches, peoplePayload, type Matches } from "../lib/splitwiseImport";
 
 const errorText = (e: unknown) => (e instanceof ApiError ? e.detail || e.code : "Something went wrong");
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
-const signed = (cents: number) => (cents > 0 ? "+" : "") + formatCents(cents);
+const signed = (cents: number) => (cents > 0 ? "+" : "") + formatMoney(cents);
 
 type Step = "upload" | "match" | "preview" | "done";
 type Balance = SplitwiseCsvPreview["balances"][number];
@@ -48,7 +48,7 @@ function HeldList({ title, rows, testid }: { title: string; rows: Held[]; testid
       <ul className="space-y-1 text-sm">
         {rows.map((h, i) => (
           <li key={i} className="break-words">
-            {h.date} · {h.description || (h.kind === "payment" ? "Payment" : "Expense")} · {formatCents(h.amount_cents)} · {h.members.join(", ")}
+            {h.date} · {h.description || (h.kind === "payment" ? "Payment" : "Expense")} · {formatMoney(h.amount_cents)} · {h.members.join(", ")}
           </li>
         ))}
       </ul>
@@ -299,7 +299,7 @@ export default function SplitwiseImport() {
                   <span className="break-words">
                     {r.date} · {r.description}
                   </span>
-                  <span className="tabular-nums">{r.kind === "skipped" ? "" : formatCents(r.amount_cents)}</span>
+                  <span className="tabular-nums">{r.kind === "skipped" ? "" : formatMoney(r.amount_cents)}</span>
                 </div>
                 <div className="text-muted">
                   {r.kind === "skipped"

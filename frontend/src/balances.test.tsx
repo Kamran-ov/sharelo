@@ -351,3 +351,25 @@ test("test_failed_balances_show_retry_and_retry_recovers", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Retry" }));
   expect(await screen.findByTestId("top-card")).toBeInTheDocument();
 });
+
+// ---- 044 ----
+
+test("test_one_summary_request_per_share_opening", async () => {
+  const calls = mockApi(routes(false, { "GET /groups/7/summary/": () => ({ json: summary(4000) }) }));
+  renderPage();
+  const summaries = () => calls.filter((c) => c.path === "/groups/7/summary/");
+  const sheet = await openShare();
+  await act(async () => {});
+  expect(summaries()).toHaveLength(1);
+  fireEvent.click(within(sheet).getByRole("button", { name: "Close" }));
+  await openShare();
+  await act(async () => {});
+  expect(summaries()).toHaveLength(2);
+});
+
+test("test_big_nets_and_transfers_are_grouped", async () => {
+  mockApi(routes(false, { "GET /groups/7/balances/": () => ({ json: { ...balances(false), nets: { "1": 1234567, "2": -1234567 }, transfers: [{ from_member: 2, to_member: 1, amount_cents: 1234567, can_move_to_home: false, to_profile: 1 }], members: [{ member_id: 1, paid: 0, owed_share: 0, net: 1234567 }, { member_id: 2, paid: 0, owed_share: 0, net: -1234567 }] } }) }));
+  renderPage();
+  expect((await screen.findAllByText(/12,345\.67/)).length).toBeGreaterThan(0);
+  expect(screen.queryByText(/12345\.67/)).toBeNull();
+});

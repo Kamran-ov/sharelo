@@ -23,7 +23,7 @@ const fixture: ShareSummary = {
 test("test_summary_text_for_three_members_equals_expected_string", () => {
   expect(summaryText(fixture)).toBe(
     [
-      "Rome trip — total 1240.00 EUR",
+      "Rome trip — total 1,240.00 EUR",
       "",
       "Bea pays Alice 82.50",
       "Carl pays Alice 10.00",
@@ -37,7 +37,7 @@ test("test_summary_text_for_three_members_equals_expected_string", () => {
 
 test("test_summary_text_says_all_settled_when_no_transfers", () => {
   const text = summaryText({ ...fixture, transfers: [] });
-  expect(text.split("\n").slice(0, 3)).toEqual(["Rome trip — total 1240.00 EUR", "", "All settled up."]);
+  expect(text.split("\n").slice(0, 3)).toEqual(["Rome trip — total 1,240.00 EUR", "", "All settled up."]);
 });
 
 test("test_summary_text_omits_last_expenses_when_none", () => {
@@ -63,7 +63,7 @@ test("test_summary_text_formats_cent_boundaries", () => {
   });
   expect(text).toBe(
     [
-      "Rome trip — total 1000.00 EUR",
+      "Rome trip — total 1,000.00 EUR",
       "",
       "Bea pays Alice 0.05",
       "Carl pays Alice 1.00",
@@ -76,5 +76,5 @@ test("test_summary_text_formats_cent_boundaries", () => {
 
 test("test_summary_text_uses_the_group_currency", () => {
   const text = summaryText({ ...fixture, currency: "USD", transfers: [], recent_expenses: [] });
-  expect(text).toBe("Rome trip — total 1240.00 USD\n\nAll settled up.");
+  expect(text).toBe("Rome trip — total 1,240.00 USD\n\nAll settled up.");
 });
