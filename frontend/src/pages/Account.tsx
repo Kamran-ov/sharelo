@@ -19,7 +19,10 @@ export default function Account() {
   const [sheet, setSheet] = useState<"email" | "password" | "delete" | null>(null);
   // load-state: the shell's me query; RequireAccess already shows its failure.
   if (!me) return <LoadingBlock label="your account" className="m-5" />;
-  if (!me.profile) return <Navigate to="/groups" replace />;
+  // To /login, not /groups: right after a delete this page re-renders signed out while its own
+  // navigate("/login") is pending, and two redirects to different places race (seen in CI).
+  // A guest session is sent on to /groups by the sign-in page itself.
+  if (!me.profile) return <Navigate to="/login" replace />;
   const profile = me.profile;
   const close = () => setSheet(null);
   return (

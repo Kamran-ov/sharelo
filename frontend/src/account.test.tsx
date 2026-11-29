@@ -3,7 +3,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
-import { CHANGE_INVALID_TEXT, deleteSummary, passwordMismatch } from "./lib/account";
+import { CHANGE_INVALID_TEXT, deleteSummary, passwordMismatch, setLoginNotice } from "./lib/account";
 import { ROUTER_FUTURE } from "./lib/router";
 import Account from "./pages/Account";
 import ConfirmEmail from "./pages/ConfirmEmail";
@@ -216,5 +216,15 @@ test("a_me_fetch_in_flight_during_delete_does_not_sign_the_page_back_in", async 
   fireEvent.click(screen.getByTestId("delete-confirm"));
   expect(await screen.findByTestId("login-notice", {}, { timeout: 3000 })).toHaveTextContent("Your account was deleted.");
   await new Promise((r) => setTimeout(r, 300));
+  expect(screen.queryByText("groups page")).not.toBeInTheDocument();
+});
+
+test("account_page_without_a_profile_goes_to_sign_in_not_groups", async () => {
+  // The state the page is in right after a delete: if it redirected to /groups it would race the
+  // sheet's own navigation to /login.
+  setLoginNotice("Your account was deleted.");
+  mockApi({}, SIGNED_OUT);
+  renderAt("/account", accountRoute);
+  expect(await screen.findByTestId("login-notice")).toHaveTextContent("Your account was deleted.");
   expect(screen.queryByText("groups page")).not.toBeInTheDocument();
 });
