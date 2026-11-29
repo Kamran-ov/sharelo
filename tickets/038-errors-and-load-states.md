@@ -1,7 +1,7 @@
 ---
 id: 038
 title: No 500s for known cases, and "could not load" never shown as "nothing here"
-status: in-review
+status: done
 risk: normal
 depends_on: [036]
 pr: 52
