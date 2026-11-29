@@ -633,3 +633,18 @@ One entry per review verdict, newest last. The Reviewer reads this first on ever
 - Verdict: ACCEPT — merge (all round-1 items evidenced with red proofs)
 - Worth remembering: 'no 500s' needs a route-table guard that fails when a new route or parameter is added unlisted, plus overflow cases that reach the database (currency conversion into large-unit currencies).
 - Done at merge (038 housekeeping): REPORT/plan "Plan changes" item 1 now says rule bodies are bounded too (result review 1, point 3).
+
+- Ticket 039: plan review, head ef21e4b. Verdict: REVISE (round 1). Three items: (1) the census's writable-field list per route must be checked against the request serializer or schema; (2) the shape guard must recurse into nested and array items; (3) the ExpenseSheet preview must show the same rate the service now keeps. Q1–Q3 accepted (Q3 subject to item 3).
+- Worth remembering: a route registry is not a field registry. When a census sends "each field alone", the field list needs its own completeness guard, or the next new field is never sent alone and the census stays green.
+
+- Ticket 039: plan review round 2, head 8dcf9c0. Verdict: ACCEPT PLAN. Round 1 is closed: the field registry comes from the request serializers, the shape guard recurses into nested items and refuses empty arrays, and the edit preview uses the stored `rate_used` with integer half-even `convertWithRate`.
+- Worth remembering: when a frontend number must mirror a backend rounding rule, the test's expected values must come from running the backend function, ties included. A table typed by hand only checks that the two sides agree with each other's mistakes.
+
+- Ticket 039: result review round 1, head bada0b0. Verdict: REVISE. KEY, D1-on-base, parity-from-Python and e2e evidence are good. Open items: (1) shop-rule `preset` alone is described as a 200 that keeps the stored params (plan change 5), yet the census runs it only as a refusal; (2) red proofs 2–4 have no command or per-proof restore; (3) the case counts in the REPORT don't match the pasted listing.
+- Worth remembering: when a build-time plan change adds a success path, check the census has a 200 row for it. A field that appears only as a refusal leaves its documented success path untested.
+
+- Ticket 039: result review round 2, head 6901c07. Verdict: REVISE. Round-1 items are closed (shop-rule kept-params 200 row + proof 7, full transcripts for proofs 2–4, counts match). Open: proof 7 plants its defect in `importers/api/views.py` (`changes.get("params", rule.params)`), which shows the shop-rule merge is still in the view. That contradicts "merge moved to `shop_rules.patch_rule`" (D3, rule 8).
+- Worth remembering: read where a red proof plants its defect. The file it edits shows where the logic really lives, and that can contradict the REPORT's own summary.
+
+- Ticket 039: result review round 3, head 586ccad. Verdict: ACCEPT — merge. The shop-rule merge is now in `shop_rules.patch_rule`. The view only adapts types (grep shows no stored-field fallback), and proof 7 is red when the service's `params` merge line is changed. CI on the final head is still owed at preflight.
+- Worth remembering: once a red proof shows where logic really lives, the fix is to move the logic and plant the proof again in its new home. A rewritten summary is not enough.

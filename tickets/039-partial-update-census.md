@@ -1,7 +1,7 @@
 ---
 id: 039
 title: Partial updates never blank other fields; responses always carry what was saved
-status: in-review
+status: done
 risk: normal
 depends_on: [038]
 pr: 53
