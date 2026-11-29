@@ -4,7 +4,7 @@ title: Fast, complete test suite — parallel pytest, vitest, Playwright e2e run
 status: in-review
 risk: normal
 depends_on: [033]
-pr:
+pr: 47
 ---
 
 ## Goal
