@@ -4,7 +4,7 @@ title: Bank review — "already added by hand?" with Link, filter chips, bulk ac
 status: in-review
 risk: risky
 depends_on: [036]
-pr:
+pr: 54
 ---
 
 ## Goal
