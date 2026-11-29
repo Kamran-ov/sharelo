@@ -2367,3 +2367,37 @@ tests/test_ledger_recurring.py::test_recurring_module_has_no_float_or_decimal[20
   ✓  118 [desktop] › e2e/desktop.spec.ts:21:1 › test_desktop_added_expense_appears_in_the_list
   118 passed (3.8m)
 make e2e: 238 s
+
+## Round 1 additions (result review 6105314793)
+
+tests/test_bug_classes.py::test_one_guests_conflict_does_not_stop_the_others_adoption PASSED
+tests/test_ledger_recurring.py::test_bad_rule_fails_alone[2026-01-01] PASSED
+tests/test_ledger_recurring.py::test_bad_rule_fails_alone[2026-02-28] PASSED
+tests/test_ledger_recurring.py::test_bad_rule_fails_alone[2028-02-29] PASSED
+tests/test_ledger_recurring.py::test_bad_rule_fails_alone[2026-03-01] PASSED
+tests/test_ledger_recurring.py::test_bad_rule_fails_alone[2026-03-31] PASSED
+tests/test_ledger_recurring.py::test_bad_rule_fails_alone[2026-12-31] PASSED
+tests/test_ledger_recurring.py::test_bad_rule_fails_alone[2026-11-29] PASSED
+tests/test_ledger_recurring.py::test_run_daily_records_last_run_even_when_a_rule_fails[2026-01-01] PASSED
+tests/test_ledger_recurring.py::test_run_daily_records_last_run_even_when_a_rule_fails[2026-02-28] PASSED
+tests/test_ledger_recurring.py::test_run_daily_records_last_run_even_when_a_rule_fails[2028-02-29] PASSED
+tests/test_ledger_recurring.py::test_run_daily_records_last_run_even_when_a_rule_fails[2026-03-01] PASSED
+tests/test_ledger_recurring.py::test_run_daily_records_last_run_even_when_a_rule_fails[2026-03-31] PASSED
+tests/test_ledger_recurring.py::test_run_daily_records_last_run_even_when_a_rule_fails[2026-12-31] PASSED
+tests/test_ledger_recurring.py::test_run_daily_records_last_run_even_when_a_rule_fails[2026-11-29] PASSED
+tests/test_ledger_recurring.py::test_run_daily_exits_nonzero_when_a_rule_fails[2026-01-01] PASSED
+tests/test_ledger_recurring.py::test_run_daily_exits_nonzero_when_a_rule_fails[2026-02-28] PASSED
+tests/test_ledger_recurring.py::test_run_daily_exits_nonzero_when_a_rule_fails[2028-02-29] PASSED
+tests/test_ledger_recurring.py::test_run_daily_exits_nonzero_when_a_rule_fails[2026-03-01] PASSED
+tests/test_ledger_recurring.py::test_run_daily_exits_nonzero_when_a_rule_fails[2026-03-31] PASSED
+tests/test_ledger_recurring.py::test_run_daily_exits_nonzero_when_a_rule_fails[2026-12-31] PASSED
+tests/test_ledger_recurring.py::test_run_daily_exits_nonzero_when_a_rule_fails[2026-11-29] PASSED
+
+ ✓ src/lib/budgets.test.ts > test_ok_row_text_has_no_state_words
+ ✓ src/lib/budgets.test.ts > test_warning_row_says_almost_used
+ ✓ src/lib/budgets.test.ts > test_over_by_uses_the_api_figure_not_a_subtraction
+ ✓ src/lib/budgets.test.ts > test_projected_over_shows_on_track_to
+ ✓ src/lib/budgets.test.ts > test_bar_width_is_capped_at_100
+ ✓ src/lib/budgets.test.ts > test_percent_text_from_tenths
+ ✓ src/lib/budgets.test.ts > test_budget_percent_text_at_the_warning_edges
+      Tests  7 passed (7)

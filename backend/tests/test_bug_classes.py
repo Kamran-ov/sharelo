@@ -351,3 +351,21 @@ def test_auth_throttle_is_raised_only_under_e2e(tmp_path):
     e2e = {"E2E": "1", "DATABASE_URL": f"{url}/sharelo_e2e", "E2E_MAIL_DIR": str(tmp_path)}
     assert throttle_rates(e2e) == {"auth": "100000/min"}
     assert throttle_rates({}) == {"auth": "10/min"}
+
+
+# ---- class 10: guest adoption isolates each member ----
+
+
+def test_one_guests_conflict_does_not_stop_the_others_adoption(world, monkeypatch):
+    """A race (the profile joined the trip after the pre-check) makes one member's UPDATE hit
+    the one-member-per-profile constraint; its savepoint catches it and the next guest is still
+    adopted, in the same sign-in."""
+    flat = groups.create_group(world.c, "Flat", "EUR")
+    gil = groups.join_group_by_token(flat.share_token, "Gil", None)
+    assert world.gus.id < gil.id  # the conflicting guest comes first
+    monkeypatch.setattr(groups, "_profile_in_group", lambda profile, group: False)
+    result = groups.adopt_guest_members(world.a, [world.gus.id, gil.id])
+    assert result.attached == [gil.id]
+    assert result.kept == [world.gus.id]
+    assert Member.objects.get(pk=gil.id).profile_id == world.a.id
+    assert Member.objects.get(pk=world.gus.id).profile_id is None
