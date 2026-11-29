@@ -2515,6 +2515,100 @@
                 }
             }
         },
+        "/api/groups/{group_id}/splitwise-csv/import": {
+            "post": {
+                "operationId": "groups_splitwise_csv_import_create",
+                "description": "Every `groups/<group_id>/...` view derives from this; it is the only membership check.\n\nCSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.\nA missing group and a non-member get the same 404 so existence is not revealed.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "requestBody": {
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SplitwiseCsvRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SplitwiseCsvImportResult"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/groups/{group_id}/splitwise-csv/preview": {
+            "post": {
+                "operationId": "groups_splitwise_csv_preview_create",
+                "description": "Every `groups/<group_id>/...` view derives from this; it is the only membership check.\n\nCSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.\nA missing group and a non-member get the same 404 so existence is not revealed.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "requestBody": {
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SplitwiseCsvRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SplitwiseCsvPreview"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/groups/{group_id}/summary/": {
             "get": {
                 "operationId": "groups_summary_retrieve",
@@ -3664,6 +3758,14 @@
                 "required": [
                     "member_id"
                 ]
+            },
+            "DateOrderEnum": {
+                "enum": [
+                    "dmy",
+                    "mdy"
+                ],
+                "type": "string",
+                "description": "* `dmy` - dmy\n* `mdy` - mdy"
             },
             "ExpenseOut": {
                 "type": "object",
@@ -5267,6 +5369,475 @@
                 ],
                 "type": "string",
                 "description": "* `equal` - Equal\n* `personal` - Personal\n* `full_for_other` - Full For Other\n* `percentage` - Percentage\n* `exact` - Exact\n* `shares` - Shares"
+            },
+            "SplitwiseCsvBalance": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string"
+                    },
+                    "member_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "null for a new person"
+                    },
+                    "currency": {
+                        "type": "string"
+                    },
+                    "file_cents": {
+                        "type": "integer"
+                    },
+                    "ours_cents": {
+                        "type": "integer"
+                    },
+                    "deleted_cents": {
+                        "type": "integer"
+                    },
+                    "whole_group_cents": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "status": {
+                        "$ref": "#/components/schemas/SplitwiseCsvBalanceStatusEnum"
+                    }
+                },
+                "required": [
+                    "currency",
+                    "deleted_cents",
+                    "file_cents",
+                    "member_id",
+                    "name",
+                    "ours_cents",
+                    "status",
+                    "whole_group_cents"
+                ]
+            },
+            "SplitwiseCsvBalanceStatusEnum": {
+                "enum": [
+                    "ok",
+                    "ok_adjusted",
+                    "deleted_here",
+                    "diff",
+                    "not_compared"
+                ],
+                "type": "string",
+                "description": "* `ok` - ok\n* `ok_adjusted` - ok_adjusted\n* `deleted_here` - deleted_here\n* `diff` - diff\n* `not_compared` - not_compared"
+            },
+            "SplitwiseCsvCounts": {
+                "type": "object",
+                "properties": {
+                    "expenses": {
+                        "type": "integer",
+                        "description": "expenses to create"
+                    },
+                    "payments": {
+                        "type": "integer",
+                        "description": "payments to create"
+                    },
+                    "skipped": {
+                        "$ref": "#/components/schemas/SplitwiseCsvSkipped"
+                    },
+                    "adjusted": {
+                        "type": "integer"
+                    },
+                    "foreign": {
+                        "type": "integer"
+                    },
+                    "unknown_categories": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "adjusted",
+                    "expenses",
+                    "foreign",
+                    "payments",
+                    "skipped",
+                    "unknown_categories"
+                ]
+            },
+            "SplitwiseCsvError": {
+                "type": "object",
+                "properties": {
+                    "line": {
+                        "type": "integer"
+                    },
+                    "code": {
+                        "type": "string"
+                    },
+                    "detail": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "code",
+                    "detail",
+                    "line"
+                ]
+            },
+            "SplitwiseCsvFile": {
+                "type": "object",
+                "properties": {
+                    "rows": {
+                        "type": "integer"
+                    },
+                    "date_from": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "date_to": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "currencies": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "decimal": {
+                        "type": "string"
+                    },
+                    "date_format": {
+                        "type": "string"
+                    },
+                    "date_ambiguous": {
+                        "type": "boolean"
+                    },
+                    "people": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SplitwiseCsvPerson"
+                        }
+                    }
+                },
+                "required": [
+                    "currencies",
+                    "date_ambiguous",
+                    "date_format",
+                    "date_from",
+                    "date_to",
+                    "decimal",
+                    "people",
+                    "rows"
+                ]
+            },
+            "SplitwiseCsvHeldRow": {
+                "type": "object",
+                "properties": {
+                    "kind": {
+                        "$ref": "#/components/schemas/SplitwiseCsvHeldRowKindEnum"
+                    },
+                    "date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "description": {
+                        "type": "string"
+                    },
+                    "amount_cents": {
+                        "type": "integer"
+                    },
+                    "members": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "required": [
+                    "amount_cents",
+                    "date",
+                    "description",
+                    "kind",
+                    "members"
+                ]
+            },
+            "SplitwiseCsvHeldRowKindEnum": {
+                "enum": [
+                    "expense",
+                    "payment"
+                ],
+                "type": "string",
+                "description": "* `expense` - expense\n* `payment` - payment"
+            },
+            "SplitwiseCsvImportResult": {
+                "type": "object",
+                "properties": {
+                    "batch_id": {
+                        "type": "integer"
+                    },
+                    "created_expenses": {
+                        "type": "integer"
+                    },
+                    "created_payments": {
+                        "type": "integer"
+                    },
+                    "skipped": {
+                        "type": "integer"
+                    },
+                    "adjusted": {
+                        "type": "integer"
+                    },
+                    "members_created": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SplitwiseCsvMember"
+                        }
+                    }
+                },
+                "required": [
+                    "adjusted",
+                    "batch_id",
+                    "created_expenses",
+                    "created_payments",
+                    "members_created",
+                    "skipped"
+                ]
+            },
+            "SplitwiseCsvMember": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "display_name": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "display_name",
+                    "id"
+                ]
+            },
+            "SplitwiseCsvPerson": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string"
+                    },
+                    "has_amounts": {
+                        "type": "boolean"
+                    },
+                    "suggested_member_id": {
+                        "type": "integer",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "has_amounts",
+                    "name",
+                    "suggested_member_id"
+                ]
+            },
+            "SplitwiseCsvPreview": {
+                "type": "object",
+                "properties": {
+                    "file": {
+                        "$ref": "#/components/schemas/SplitwiseCsvFile"
+                    },
+                    "mapped": {
+                        "type": "boolean"
+                    },
+                    "counts": {
+                        "$ref": "#/components/schemas/SplitwiseCsvCounts"
+                    },
+                    "rows": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SplitwiseCsvRow"
+                        },
+                        "description": "the first 20 rows of the file"
+                    },
+                    "balances": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SplitwiseCsvBalance"
+                        }
+                    },
+                    "only_ours": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SplitwiseCsvHeldRow"
+                        }
+                    },
+                    "deleted_here": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SplitwiseCsvHeldRow"
+                        }
+                    },
+                    "errors": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SplitwiseCsvError"
+                        }
+                    },
+                    "can_import": {
+                        "type": "boolean"
+                    },
+                    "refusal_code": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "refusal": {
+                        "type": "string",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "balances",
+                    "can_import",
+                    "counts",
+                    "deleted_here",
+                    "errors",
+                    "file",
+                    "mapped",
+                    "only_ours",
+                    "refusal",
+                    "refusal_code",
+                    "rows"
+                ]
+            },
+            "SplitwiseCsvRequest": {
+                "type": "object",
+                "properties": {
+                    "file": {
+                        "type": "string",
+                        "format": "uri"
+                    },
+                    "people": {
+                        "type": "string",
+                        "description": "JSON object {\"<Splitwise name>\": <member id> | \"new\" | \"ignore\"}; omit it to get the file summary and suggested matches only"
+                    },
+                    "date_order": {
+                        "$ref": "#/components/schemas/DateOrderEnum"
+                    },
+                    "accept_deleted": {
+                        "type": "boolean",
+                        "default": false
+                    }
+                },
+                "required": [
+                    "file"
+                ]
+            },
+            "SplitwiseCsvRow": {
+                "type": "object",
+                "properties": {
+                    "line": {
+                        "type": "integer"
+                    },
+                    "kind": {
+                        "$ref": "#/components/schemas/SplitwiseCsvRowKindEnum"
+                    },
+                    "status": {
+                        "type": "string",
+                        "description": "new | existing | zero_cost | no_effect"
+                    },
+                    "date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "description": {
+                        "type": "string"
+                    },
+                    "category": {
+                        "type": "string"
+                    },
+                    "amount_cents": {
+                        "type": "integer"
+                    },
+                    "currency": {
+                        "type": "string"
+                    },
+                    "original_amount_cents": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "original_currency": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "payers": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SplitwiseCsvShare"
+                        }
+                    },
+                    "splits": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SplitwiseCsvShare"
+                        }
+                    },
+                    "flags": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "required": [
+                    "amount_cents",
+                    "category",
+                    "currency",
+                    "date",
+                    "description",
+                    "flags",
+                    "kind",
+                    "line",
+                    "original_amount_cents",
+                    "original_currency",
+                    "payers",
+                    "splits",
+                    "status"
+                ]
+            },
+            "SplitwiseCsvRowKindEnum": {
+                "enum": [
+                    "expense",
+                    "payment",
+                    "skipped"
+                ],
+                "type": "string",
+                "description": "* `expense` - expense\n* `payment` - payment\n* `skipped` - skipped"
+            },
+            "SplitwiseCsvShare": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string"
+                    },
+                    "cents": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "cents",
+                    "name"
+                ]
+            },
+            "SplitwiseCsvSkipped": {
+                "type": "object",
+                "properties": {
+                    "existing": {
+                        "type": "integer"
+                    },
+                    "zero_cost": {
+                        "type": "integer"
+                    },
+                    "no_effect": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "existing",
+                    "no_effect",
+                    "zero_cost"
+                ]
             },
             "StateEnum": {
                 "enum": [

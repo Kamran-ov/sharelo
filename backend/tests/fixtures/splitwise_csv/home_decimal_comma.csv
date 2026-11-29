@@ -1,0 +1,10 @@
+Date,Description,Category,Cost,Currency,Alex,Sam
+
+03/01/2026,Groceries,Groceries,"50,00",EUR,"25,00","-25,00"
+05/01/2026,Rent,Rent,"1.200,00",EUR,"-480,00","480,00"
+07/01/2026,Cinema tickets,Movies,"24,00",EUR,"-24,00","24,00"
+10/01/2026,Alex paid Sam,Payment,"100,00",EUR,"100,00","-100,00"
+12/01/2026,Dinner,Dining out,"45,50",EUR,"22,75","-22,75"
+15/01/2026,Haircut,Other,"30,00",EUR,"0,00","0,00"
+
+31/01/2026,Total balance, , ,EUR,"-356,25","356,25"

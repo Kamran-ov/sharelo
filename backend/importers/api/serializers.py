@@ -155,3 +155,125 @@ class MerchantMemorySerializer(serializers.ModelSerializer):
 
 class MerchantQuerySerializer(serializers.Serializer):
     text = serializers.CharField(required=False, max_length=300)
+
+
+# ---- Splitwise CSV import (035) ----
+
+
+class SplitwiseCsvRequestSerializer(serializers.Serializer):
+    file = serializers.FileField()
+    people = serializers.CharField(
+        required=False,
+        help_text='JSON object {"<Splitwise name>": <member id> | "new" | "ignore"}; '
+        "omit it to get the file summary and suggested matches only",
+    )
+    date_order = serializers.ChoiceField(choices=["dmy", "mdy"], required=False)
+    accept_deleted = serializers.BooleanField(required=False, default=False)
+
+
+class SplitwiseCsvPersonSerializer(serializers.Serializer):
+    name = serializers.CharField()
+    has_amounts = serializers.BooleanField()
+    suggested_member_id = serializers.IntegerField(allow_null=True)
+
+
+class SplitwiseCsvFileSerializer(serializers.Serializer):
+    rows = serializers.IntegerField()
+    date_from = serializers.DateField(allow_null=True)
+    date_to = serializers.DateField(allow_null=True)
+    currencies = serializers.ListField(child=serializers.CharField())
+    decimal = serializers.CharField()
+    date_format = serializers.CharField()
+    date_ambiguous = serializers.BooleanField()
+    people = SplitwiseCsvPersonSerializer(many=True)
+
+
+class SplitwiseCsvSkippedSerializer(serializers.Serializer):
+    existing = serializers.IntegerField()
+    zero_cost = serializers.IntegerField()
+    no_effect = serializers.IntegerField()
+
+
+class SplitwiseCsvCountsSerializer(serializers.Serializer):
+    expenses = serializers.IntegerField(help_text="expenses to create")
+    payments = serializers.IntegerField(help_text="payments to create")
+    skipped = SplitwiseCsvSkippedSerializer()
+    adjusted = serializers.IntegerField()
+    foreign = serializers.IntegerField()
+    unknown_categories = serializers.IntegerField()
+
+
+class SplitwiseCsvShareSerializer(serializers.Serializer):
+    name = serializers.CharField()
+    cents = serializers.IntegerField()
+
+
+class SplitwiseCsvRowSerializer(serializers.Serializer):
+    line = serializers.IntegerField()
+    kind = serializers.ChoiceField(choices=["expense", "payment", "skipped"])
+    status = serializers.CharField(help_text="new | existing | zero_cost | no_effect")
+    date = serializers.DateField()
+    description = serializers.CharField(allow_blank=True)
+    category = serializers.CharField(allow_blank=True)
+    amount_cents = serializers.IntegerField()
+    currency = serializers.CharField()
+    original_amount_cents = serializers.IntegerField(allow_null=True)
+    original_currency = serializers.CharField(allow_null=True)
+    payers = SplitwiseCsvShareSerializer(many=True)
+    splits = SplitwiseCsvShareSerializer(many=True)
+    flags = serializers.ListField(child=serializers.CharField())
+
+
+class SplitwiseCsvBalanceSerializer(serializers.Serializer):
+    name = serializers.CharField()
+    member_id = serializers.IntegerField(allow_null=True, help_text="null for a new person")
+    currency = serializers.CharField()
+    file_cents = serializers.IntegerField()
+    ours_cents = serializers.IntegerField()
+    deleted_cents = serializers.IntegerField()
+    whole_group_cents = serializers.IntegerField(allow_null=True)
+    status = serializers.ChoiceField(
+        choices=["ok", "ok_adjusted", "deleted_here", "diff", "not_compared"]
+    )
+
+
+class SplitwiseCsvHeldRowSerializer(serializers.Serializer):
+    kind = serializers.ChoiceField(choices=["expense", "payment"])
+    date = serializers.DateField()
+    description = serializers.CharField(allow_blank=True)
+    amount_cents = serializers.IntegerField()
+    members = serializers.ListField(child=serializers.CharField())
+
+
+class SplitwiseCsvErrorSerializer(serializers.Serializer):
+    line = serializers.IntegerField()
+    code = serializers.CharField()
+    detail = serializers.CharField(allow_blank=True)
+
+
+class SplitwiseCsvPreviewSerializer(serializers.Serializer):
+    file = SplitwiseCsvFileSerializer()
+    mapped = serializers.BooleanField()
+    counts = SplitwiseCsvCountsSerializer()
+    rows = SplitwiseCsvRowSerializer(many=True, help_text="the first 20 rows of the file")
+    balances = SplitwiseCsvBalanceSerializer(many=True)
+    only_ours = SplitwiseCsvHeldRowSerializer(many=True)
+    deleted_here = SplitwiseCsvHeldRowSerializer(many=True)
+    errors = SplitwiseCsvErrorSerializer(many=True)
+    can_import = serializers.BooleanField()
+    refusal_code = serializers.CharField(allow_null=True)
+    refusal = serializers.CharField(allow_null=True)
+
+
+class SplitwiseCsvMemberSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    display_name = serializers.CharField()
+
+
+class SplitwiseCsvImportResultSerializer(serializers.Serializer):
+    batch_id = serializers.IntegerField()
+    created_expenses = serializers.IntegerField()
+    created_payments = serializers.IntegerField()
+    skipped = serializers.IntegerField()
+    adjusted = serializers.IntegerField()
+    members_created = SplitwiseCsvMemberSerializer(many=True)
