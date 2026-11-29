@@ -42,11 +42,10 @@ export async function enableOnThisDevice(publicKey: string): Promise<EnableResul
 export async function forgetDevice(): Promise<void> {
   const sub = await currentSubscription();
   if (!sub) return;
-  try {
-    await api("DELETE", "/push/subscriptions", { endpoint: sub.endpoint });
-  } finally {
-    await sub.unsubscribe();
-  }
+  // 038: only after the server agreed. A refused DELETE keeps the browser subscribed, so the
+  // toggle and the server still tell the same story and the user can retry.
+  await api("DELETE", "/push/subscriptions", { endpoint: sub.endpoint });
+  await sub.unsubscribe();
 }
 
 /** Sign-out never fails because of push: offline, no worker or a refused DELETE still signs out. */
@@ -54,7 +53,13 @@ export async function signOut(): Promise<void> {
   try {
     await forgetDevice();
   } catch {
-    // The subscribe upsert moves the endpoint to whoever registers it next.
+    // The subscribe upsert moves the endpoint to whoever registers it next; leaving the device
+    // still drops the browser's own subscription.
+    try {
+      await (await currentSubscription())?.unsubscribe();
+    } catch {
+      // no worker / already gone
+    }
   }
   await api("POST", "/auth/logout");
 }

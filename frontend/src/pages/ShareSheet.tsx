@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
 
 import { api, type GroupDetail, type ShareSummary } from "../api";
+import { LoadFailure } from "../components/ui";
 import Sheet from "../components/Sheet";
 import Toast from "../components/Toast";
 import { shareImage, shareText, type ImageOutcome, type TextOutcome } from "../lib/share";
@@ -69,7 +70,7 @@ export default function ShareSheet({ group, onClose }: { group: GroupDetail; onC
 
   return (
     <Sheet title="Share summary" onClose={onClose}>
-      {summary.isError && <p role="alert">Could not load the summary.</p>}
+      {summary.isError && <LoadFailure label="the summary" error={summary.error} retrying={summary.isFetching} onRetry={() => void summary.refetch()} />}
       <div className="flex flex-col gap-3">
         <button type="button" disabled={!fresh} onClick={onText} className="min-h-11 rounded-md bg-primary px-3 font-semibold text-on-primary disabled:opacity-50">
           Share as text

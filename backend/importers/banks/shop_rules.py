@@ -80,23 +80,42 @@ def save_rule(
     _check_category(category)
     check_split(group, member.id, preset, params)
     if rule is None and upsert:
-        rule = (
-            ShopRule.objects.filter(group=group)
-            .annotate(key=Lower("match_text"))
-            .filter(key=text.lower())
-            .first()
-        )
+        rule = _live_rule(group, text)
     if rule is None:
         rule = ShopRule(group=group, created_by=member)
+    try:
+        return _write(rule, text, category, preset, params)
+    except IntegrityError as exc:
+        # A concurrent first "remember" for the same shop won the one-live-rule constraint
+        # (038): an upsert applies itself to the winner's rule, once; anything else is refused.
+        winner = _live_rule(group, text) if upsert and rule.pk is None else None
+        if winner is None:
+            raise LedgerError("duplicate_rule", f"a rule for {text!r} already exists") from exc
+    try:
+        return _write(winner, text, category, preset, params)
+    except IntegrityError as exc:
+        raise LedgerError("duplicate_rule", f"a rule for {text!r} already exists") from exc
+
+
+def _live_rule(group: Group, text: str) -> ShopRule | None:
+    return (
+        ShopRule.objects.filter(group=group)
+        .annotate(key=Lower("match_text"))
+        .filter(key=text.lower())
+        .first()
+    )
+
+
+def _write(
+    rule: ShopRule, text: str, category: Category, preset: str, params: dict[str, Any]
+) -> ShopRule:
+    """One savepoint per write, so a unique violation never poisons the caller's transaction."""
     rule.match_text = text
     rule.category = category
     rule.preset = preset
     rule.params = params
-    try:
-        with transaction.atomic():
-            rule.save()
-    except IntegrityError as exc:
-        raise LedgerError("duplicate_rule", f"a rule for {text!r} already exists") from exc
+    with transaction.atomic():
+        rule.save()
     return rule
 
 

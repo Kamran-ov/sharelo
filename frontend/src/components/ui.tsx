@@ -2,6 +2,8 @@
 // (bg-primary, rounded-card, …); pages compose these components.
 import type { ButtonHTMLAttributes, HTMLAttributes, InputHTMLAttributes, ReactNode } from "react";
 
+import { ApiError } from "../api";
+
 import Icon, { type IconName } from "./Icon";
 
 const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(" ");
@@ -175,4 +177,90 @@ export function SectionTitle({ children, right }: { children: ReactNode; right?:
       {right}
     </div>
   );
+}
+
+/** The part of a TanStack query QueryState reads; any useQuery/useInfiniteQuery result fits. */
+export type LoadableQuery<T> = {
+  data: T | undefined;
+  isPending: boolean;
+  isError: boolean;
+  isFetching: boolean;
+  error: unknown;
+  refetch: () => unknown;
+};
+
+/** A 4xx from our API says why; anything else (5xx, network) gets the plain sentence only. */
+export function failureDetail(error: unknown): string | null {
+  return error instanceof ApiError && error.status >= 400 && error.status < 500 && error.detail ? error.detail : null;
+}
+
+/** "Could not load …" with Retry. Never an empty state: a failed fetch is not "nothing here" (038). */
+export function LoadFailure({ label, error, onRetry, retrying, className }: { label: string; error?: unknown; onRetry: () => void; retrying?: boolean; className?: string }) {
+  const detail = failureDetail(error);
+  return (
+    <div role="status" aria-live="polite" className={cx("flex flex-col items-start gap-2 rounded-card border border-danger bg-card p-4", className)}>
+      <p className="break-words text-md text-danger">Could not load {label}.</p>
+      {detail && <p className="break-words text-sm text-muted">{detail}</p>}
+      <Button variant="secondary" onClick={onRetry} disabled={retrying}>
+        {retrying ? "Retrying…" : "Retry"}
+      </Button>
+    </div>
+  );
+}
+
+export function LoadingBlock({ label, className }: { label: string; className?: string }) {
+  return (
+    <div aria-busy="true" aria-label={`Loading ${label}`} className={cx("flex flex-col gap-2 rounded-card border border-line-subtle bg-card p-4", className)}>
+      <span className="h-4 w-2/3 animate-pulse rounded-sm bg-sunken" />
+      <span className="h-4 w-1/2 animate-pulse rounded-sm bg-sunken" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  );
+}
+
+/**
+ * Loading, failure (Retry), empty or the children: four states, never mixed. `also` lists more
+ * queries the block needs: pending while any is pending, failed while any failed, and Retry
+ * refetches only the failed ones. `retryAlso` are queries nested inside the children: they do not
+ * gate this block, but its Retry refetches those that failed too, so one tap recovers the page.
+ * Children get the main query's data.
+ */
+export function QueryState<T>({
+  query,
+  also = [],
+  retryAlso = [],
+  label,
+  empty,
+  emptyText,
+  loading,
+  className,
+  children,
+}: {
+  query: LoadableQuery<T>;
+  also?: LoadableQuery<unknown>[];
+  retryAlso?: LoadableQuery<unknown>[];
+  label: string;
+  empty?: (data: T) => boolean;
+  emptyText?: ReactNode;
+  loading?: ReactNode;
+  className?: string;
+  children: (data: T) => ReactNode;
+}) {
+  const list = [query as LoadableQuery<unknown>, ...also];
+  const failed = list.filter((q) => q.isError);
+  if (failed.length > 0) {
+    return (
+      <LoadFailure
+        label={label}
+        error={failed[0].error}
+        retrying={failed.some((q) => q.isFetching)}
+        onRetry={() => [...failed, ...retryAlso.filter((q) => q.isError)].forEach((q) => void q.refetch())}
+        className={className}
+      />
+    );
+  }
+  if (list.some((q) => q.data === undefined)) return <>{loading ?? <LoadingBlock label={label} className={className} />}</>;
+  const data = query.data as T;
+  if (empty?.(data)) return <>{emptyText ?? null}</>;
+  return <>{children(data)}</>;
 }

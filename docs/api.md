@@ -19,13 +19,23 @@ All routes are under `/api/`, session-cookie authenticated. Errors are always `{
 
 | Code | Status |
 |---|---|
-| `email_taken`, `invalid_email`, `invalid_display_name`, `weak_password`, `google_conflict`, `invalid_request`, `reset_link_invalid`, `verify_link_invalid`, `already_verified`, `invalid_range`, `invalid_source`, `invalid_member`, `solo_group`, `solo_group_no_split` | 400 |
+| `email_taken`, `invalid_email`, `invalid_display_name`, `weak_password`, `google_conflict`, `invalid_request`, `reset_link_invalid`, `verify_link_invalid`, `already_verified`, `invalid_range`, `invalid_source`, `invalid_member`, `solo_group`, `solo_group_no_split`, `invalid_parameter` | 400 |
 | `invalid_credentials`, `google_invalid`, `not_authenticated` | 401 |
 | `csrf_failed`, `forbidden` | 403 |
 | `not_found` | 404 (also what a non-member gets for a group: existence is not revealed) |
+| `conflict`, `budget_exists`, `duplicate_rule`, `member_already_claimed`, `import_conflict` | 409 (`conflict`: two writers raced; try again) |
 | `throttled` | 429 |
 | `email_send_failed` | 502 |
 | `google_disabled` | 503 |
+
+### Bad parameters (ticket 038)
+
+Every query value is parsed by `sharelo/params.py` and refused with 400 and a detail that
+names the parameter (`category='²': expected an integer`). Integers are ASCII digits in the
+Postgres `integer` range (also for JSON integers in bodies), dates are `YYYY-MM-DD` in years
+1900–2999, months `YYYY-MM`. An `/api/` path no route matches (a non-numeric id) is a JSON
+404 `not_found`. A unique-constraint race is 409 `conflict`; a value the database cannot store
+is 400 `invalid_parameter`; every other database error stays a 500 (ADR 008).
 
 ## CSRF
 

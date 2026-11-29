@@ -4,10 +4,11 @@ import { Navigate, useNavigate } from "react-router-dom";
 import { hasAccess, meKey, useMe } from "../auth";
 import AuthForm from "../components/AuthForm";
 import Logo from "../components/Logo";
-import { Card } from "../components/ui";
+import { Card, LoadFailure } from "../components/ui";
 
 export default function Login() {
-  const { data: me } = useMe();
+  const meQuery = useMe();
+  const me = meQuery.data;
   const qc = useQueryClient();
   const navigate = useNavigate();
   if (me && hasAccess(me)) return <Navigate to="/groups" replace />;
@@ -16,6 +17,7 @@ export default function Login() {
       <div className="flex justify-center">
         <Logo size={48} wordmark />
       </div>
+      {meQuery.isError && <LoadFailure label="the sign-in options" error={meQuery.error} retrying={meQuery.isFetching} onRetry={() => void meQuery.refetch()} />}
       <Card className="p-5">
         <AuthForm
           googleEnabled={me?.google_enabled ?? false}

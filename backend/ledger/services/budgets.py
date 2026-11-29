@@ -10,7 +10,6 @@ and `timezone.localtime()`), so earlier months keep showing the budget as it was
 
 import calendar
 import datetime
-import re
 from dataclasses import dataclass
 from typing import Literal
 
@@ -22,10 +21,10 @@ from accounts.models import Profile
 from ledger.errors import LedgerError
 from ledger.models import Budget, BudgetLimit, Category, Group
 from ledger.services import home, insights
+from sharelo import params
 
 State = Literal["ok", "warning", "over"]
 WARNING_PERCENT = 80
-_MONTH = re.compile(r"^(\d{4})-(\d{2})$")
 
 
 def month_start(day: datetime.date) -> datetime.date:
@@ -37,10 +36,7 @@ def month_end(month: datetime.date) -> datetime.date:
 
 
 def parse_month(text: str) -> datetime.date:
-    match = _MONTH.match(text)
-    if match is None or not 1 <= int(match.group(2)) <= 12:
-        raise LedgerError("invalid_month", f"month={text!r}; expected YYYY-MM")
-    return datetime.date(int(match.group(1)), int(match.group(2)), 1)
+    return params.parse_month(text)
 
 
 def state_for(spent_cents: int, limit_cents: int) -> State:

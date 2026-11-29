@@ -52,7 +52,8 @@ def test_claiming_a_claimed_member_is_refused_and_changes_nothing(flat):
 
     res = claim(b, group, janet.id)
 
-    assert res.status_code == 400
+    # 038: the refusal is a conflict with someone else's claim → 409, same code
+    assert res.status_code == 409
     assert res.json()["code"] == "member_already_claimed"
     assert Member.objects.values().get(pk=janet.id) == before
     assert session_ids(b) == []

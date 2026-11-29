@@ -5,7 +5,7 @@ import { Navigate, useOutletContext } from "react-router-dom";
 import { api, type Balances as BalancesData, type GroupDetail, type SettlementRow, type Transfer } from "../api";
 import Icon from "../components/Icon";
 import Toast from "../components/Toast";
-import { Amount, Button, List, SectionTitle, type Tone } from "../components/ui";
+import { Amount, Button, List, LoadFailure, SectionTitle, type Tone } from "../components/ui";
 import { moveBadge, topCardText } from "../lib/balances";
 import { formatCents } from "../lib/money";
 import MoveToHomeSheet from "./MoveToHomeSheet";
@@ -26,7 +26,7 @@ function SharedBalances({ group }: { group: GroupDetail }) {
   const base = `/groups/${group.id}`;
   const [settle, setSettle] = useState<SettleDefaults | null>(null);
   const [move, setMove] = useState<Transfer | null>(null);
-  const [toast, setToast] = useState<{ id: number } | null>(null);
+  const [toast, setToast] = useState<{ id: number; message: string } | null>(null);
   const [sharing, setSharing] = useState(false);
 
   const bal = useQuery({ queryKey: ["balances", group.id], queryFn: () => api<BalancesData>("GET", `${base}/balances/`) });
@@ -37,14 +37,20 @@ function SharedBalances({ group }: { group: GroupDetail }) {
     if (!toast) return;
     const { id } = toast;
     setToast(null);
-    await api("DELETE", `${base}/settlements/${id}/`);
+    try {
+      await api("DELETE", `${base}/settlements/${id}/`);
+    } catch {
+      // The payment still stands: say so and offer Undo again.
+      setToast({ id, message: "Could not undo" });
+      return;
+    }
     await Promise.all([qc.invalidateQueries({ queryKey: ["balances", group.id] }), qc.invalidateQueries({ queryKey: ["settlements", group.id] })]);
   };
   const closeToast = useCallback(() => setToast(null), []);
   const closeShare = useCallback(() => setSharing(false), []);
 
   if (bal.isPending) return <p className="p-5 text-muted">Loading…</p>;
-  if (bal.isError) return <p role="alert" className="p-5">Could not load balances.</p>;
+  if (bal.isError) return <LoadFailure className="m-5" label="balances" error={bal.error} retrying={bal.isFetching} onRetry={() => void bal.refetch()} />;
   const mine = bal.data.members.find((m) => m.member_id === group.my_member_id);
   const card = topCardText(mine?.net ?? 0);
 
@@ -78,7 +84,7 @@ function SharedBalances({ group }: { group: GroupDetail }) {
       </List>
 
       <SectionTitle>Suggested payments</SectionTitle>
-      {bal.data.transfers.length === 0 && <p className="px-1 text-muted">Nothing to pay.</p>}
+      {bal.isSuccess && bal.data.transfers.length === 0 && <p className="px-1 text-muted">Nothing to pay.</p>}
       {bal.data.transfers.length > 0 && (
         <List>
           {bal.data.transfers.map((t) => (
@@ -104,6 +110,7 @@ function SharedBalances({ group }: { group: GroupDetail }) {
 
       <details className="pt-4">
         <summary className="min-h-11 cursor-pointer px-1 font-heading font-semibold leading-[2.75rem]">History</summary>
+        {hist.isError && <LoadFailure label="the history" error={hist.error} retrying={hist.isFetching} onRetry={() => void hist.refetch()} />}
         {hist.isSuccess && hist.data.length === 0 && <p className="px-1 text-muted">No settlements yet.</p>}
         <ul className="overflow-hidden rounded-card border border-line bg-card empty:hidden [&>li+li]:border-t [&>li+li]:border-line-subtle">
           {hist.data?.map((s) => {
@@ -135,7 +142,7 @@ function SharedBalances({ group }: { group: GroupDetail }) {
           onClose={() => setSettle(null)}
           onSaved={(row) => {
             setSettle(null);
-            setToast({ id: row.id });
+            setToast({ id: row.id, message: "Settled" });
           }}
         />
       )}
@@ -148,7 +155,7 @@ function SharedBalances({ group }: { group: GroupDetail }) {
         />
       )}
       {sharing && <ShareSheet group={group} onClose={closeShare} />}
-      {toast && <Toast message="Settled" onUndo={undo} onDone={closeToast} />}
+      {toast && <Toast message={toast.message} onUndo={undo} onDone={closeToast} />}
     </section>
   );
 }

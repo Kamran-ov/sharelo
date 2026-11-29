@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { api, ApiError, type CategoryNode, type GroupDetail } from "../api";
-import { INPUT } from "../components/ui";
+import { INPUT, LoadFailure, LoadingBlock } from "../components/ui";
 import { formatCents, parseAmountForSubmit } from "../lib/money";
 import { formatMoney } from "../lib/insights";
 import { budgetsKey, type BudgetOut } from "./budgetQueries";
@@ -18,6 +18,7 @@ const message = (e: unknown) => (e instanceof ApiError ? (ERRORS[e.code] ?? (e.d
 function AmountForm({ initial, label, submit, onCancel }: { initial: string; label: string; submit: (cents: number) => Promise<void>; onCancel?: () => void }) {
   const [text, setText] = useState(initial);
   const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   return (
     <form
       className="flex flex-wrap items-end gap-2"
@@ -26,11 +27,14 @@ function AmountForm({ initial, label, submit, onCancel }: { initial: string; lab
         e.preventDefault();
         const cents = parseAmountForSubmit(text);
         if (cents === null) return setError("Enter an amount like 400 or 400.00.");
+        setSaving(true);
         try {
           setError(null);
           await submit(cents);
         } catch (err) {
           setError(message(err));
+        } finally {
+          setSaving(false);
         }
       }}
     >
@@ -38,7 +42,7 @@ function AmountForm({ initial, label, submit, onCancel }: { initial: string; lab
         <span className="text-sm text-muted">Monthly limit</span>
         <input className={INPUT} inputMode="decimal" value={text} onChange={(e) => setText(e.target.value)} aria-label="Monthly limit" required />
       </label>
-      <button type="submit" className="min-h-11 rounded-md bg-primary px-4 font-semibold text-on-primary">
+      <button type="submit" disabled={saving} className="min-h-11 rounded-md bg-primary px-4 font-semibold text-on-primary disabled:opacity-50">
         Save
       </button>
       {onCancel && (
@@ -93,18 +97,32 @@ export default function BudgetSettings({ group }: { group: GroupDetail }) {
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<number | null>(null);
   const [confirm, setConfirm] = useState<number | null>(null);
-  if (!list.data || !tree.data) return null;
+  const [removeError, setRemoveError] = useState<{ id: number; text: string } | null>(null);
+  const [removing, setRemoving] = useState(false);
+  if (list.isError || tree.isError) {
+    const failed = [list, tree].filter((q) => q.isError);
+    return <LoadFailure label="budgets" error={failed[0].error} retrying={failed.some((q) => q.isFetching)} onRetry={() => failed.forEach((q) => void q.refetch())} />;
+  }
+  if (!list.data || !tree.data) return <LoadingBlock label="budgets" />;
   const refresh = () => qc.invalidateQueries({ queryKey: budgetsKey(group.id) });
   const remove = async (id: number) => {
-    await api("DELETE", `/groups/${group.id}/budgets/${id}/`);
-    setConfirm(null);
-    await refresh();
+    setRemoving(true);
+    setRemoveError(null);
+    try {
+      await api("DELETE", `/groups/${group.id}/budgets/${id}/`);
+      setConfirm(null);
+      await refresh();
+    } catch (e) {
+      setRemoveError({ id, text: e instanceof ApiError ? e.detail || e.code : "Could not delete" });
+    } finally {
+      setRemoving(false);
+    }
   };
   return (
     <div className="space-y-2 rounded-card border border-line bg-card p-4" aria-label="Budgets" role="region">
       <h2 className="font-heading text-lg font-semibold">Budgets</h2>
       <p className="text-sm text-muted">A monthly limit per category: our shares, Home and linked trips. A change applies from this month on.</p>
-      {list.data.length === 0 && !adding && <p className="text-sm text-muted">No budgets yet.</p>}
+      {list.isSuccess && list.data.length === 0 && !adding && <p className="text-sm text-muted">No budgets yet.</p>}
       <ul className="space-y-2">
         {list.data.map((b) => (
           <li key={b.id} data-testid="budget" className="space-y-2">
@@ -126,11 +144,16 @@ export default function BudgetSettings({ group }: { group: GroupDetail }) {
                   <button type="button" className="min-h-11 px-2" onClick={() => setConfirm(null)}>
                     Keep
                   </button>
-                  <button type="button" className="min-h-11 px-2 font-semibold text-danger" onClick={() => void remove(b.id)}>
+                  <button type="button" disabled={removing} className="min-h-11 px-2 font-semibold text-danger disabled:opacity-50" onClick={() => void remove(b.id)}>
                     Delete it
                   </button>
                 </span>
               </div>
+            )}
+            {removeError?.id === b.id && (
+              <p role="alert" className="break-words text-sm text-danger">
+                Could not delete: {removeError.text}
+              </p>
             )}
             {editing === b.id && (
               <AmountForm

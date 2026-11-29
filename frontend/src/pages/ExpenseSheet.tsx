@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api, ApiError, type CategoryDefaults, type CategoryNode, type ExpenseRow, type GroupDetail, type MerchantMemory, type RateOut } from "../api";
 import CategoryPicker from "../components/CategoryPicker";
 import Sheet from "../components/Sheet";
-import { Button, Chip, ErrorText, INPUT, SEG_TRACK, SEG_TRACK_WRAP, segItem } from "../components/ui";
+import { Button, Chip, ErrorText, INPUT, LoadFailure, SEG_TRACK, SEG_TRACK_WRAP, segItem } from "../components/ui";
 import { buildCreateBody, buildPatchBody, exactSum, parseRate, type FormValues } from "../lib/expenseBody";
 import { localToday } from "../lib/dates";
 import { formatCents, parseAmount } from "../lib/money";
@@ -196,6 +196,7 @@ export default function ExpenseSheet({ group, recent, tree, defaults, editing, d
             {preview !== null ? `≈ ${formatCents(preview)} ${group.currency}` : rateQuery.isPending && !editing ? "Looking up the rate…" : ""}
           </p>
         )}
+        {foreign && rateQuery.isError && !noRate && !editing && <LoadFailure label="the exchange rate" error={rateQuery.error} retrying={rateQuery.isFetching} onRetry={() => void rateQuery.refetch()} />}
         {foreign && noRate && !editing && (
           <label className="block">
             <p role="alert" className="break-words text-sm text-danger">

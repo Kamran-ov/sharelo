@@ -5,6 +5,7 @@ import { api, type GroupDetail, type Me } from "../api";
 import { meKey } from "../auth";
 import AuthForm from "../components/AuthForm";
 import Sheet from "../components/Sheet";
+import { LoadFailure } from "../components/ui";
 
 /** Guest → account without leaving the group; the server attaches the claimed member. */
 export default function AccountSheet({
@@ -54,6 +55,9 @@ function RefusedNotice({ refused }: { refused: Me["guest_refused"] }) {
           You already belong to {groups[i]?.data?.name ?? "this group"} with this account; the guest name stays on this device only.
         </p>
       ))}
+      {groups.some((g) => g.isError) && (
+        <LoadFailure label="the group names" retrying={groups.some((g) => g.isFetching)} onRetry={() => groups.filter((g) => g.isError).forEach((g) => void g.refetch())} />
+      )}
     </>
   );
 }

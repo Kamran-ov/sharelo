@@ -6,7 +6,7 @@ import { api, ApiError, type Balances, type Schemas, type CategoryDefaults, type
 import { useMe } from "../auth";
 import Icon, { categoryIcon } from "../components/Icon";
 import Toast from "../components/Toast";
-import { Amount, Button, Card, Fab, List, ListRow, type Tone } from "../components/ui";
+import { Amount, Button, Card, Fab, List, ListRow, LoadFailure, type Tone } from "../components/ui";
 import { topCardParts } from "../lib/balances";
 import { localToday, monthKey, monthLabel } from "../lib/dates";
 import { apiParams, chips, fromSearch, hasFilters, resultLine, toSearch, withoutChip, type Filters } from "../lib/expenseFilters";
@@ -113,7 +113,7 @@ export default function Expenses() {
   const qc = useQueryClient();
   const [sheet, setSheet] = useState<SheetState>(null);
   const [pending, setPending] = useState<Pending[]>([]);
-  const [toast, setToast] = useState<{ id: number } | null>(null);
+  const [toast, setToast] = useState<{ id: number; message: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
   const counter = useRef(0);
@@ -215,10 +215,16 @@ export default function Expenses() {
     setSheet(null);
     try {
       const row = await api<ExpenseRow>("POST", `${base}/expenses/`, s.body);
-      setToast({ id: row.id });
+      setToast({ id: row.id, message: "Saved" });
       await refresh();
     } catch (e) {
-      setSheet(await afterSoloRefusal(values, e));
+      let next: SheetState = { kind: "add", draft: values, error: errorText(e) };
+      try {
+        next = await afterSoloRefusal(values, e);
+      } catch {
+        // The group re-read failed too: still reopen with the draft and the first error.
+      }
+      setSheet(next);
     } finally {
       setPending((p) => p.filter((x) => x.tempId !== tempId));
     }
@@ -255,7 +261,13 @@ export default function Expenses() {
     if (!toast) return;
     const { id } = toast;
     setToast(null);
-    await api("DELETE", `${base}/expenses/${id}/`);
+    try {
+      await api("DELETE", `${base}/expenses/${id}/`);
+    } catch {
+      // The expense still stands: say so and offer Undo again.
+      setToast({ id, message: "Could not undo" });
+      return;
+    }
     await refresh();
   };
   const closeToast = useCallback(() => setToast(null), []);
@@ -319,7 +331,16 @@ export default function Expenses() {
         </p>
       )}
       {list.isPending && <p className="pt-4 text-muted">Loading…</p>}
-      {list.isError && <p role="alert" className="pt-4">{list.error instanceof ApiError && list.error.status === 400 ? errorText(list.error) : "Could not load expenses."}</p>}
+      {list.isError && <LoadFailure className="mt-4" label="expenses" error={list.error} retrying={list.isFetching} onRetry={() => void list.refetch()} />}
+      {(tree.isError || defaults.isError) && (
+        <LoadFailure
+          className="mt-4"
+          label="categories"
+          error={tree.error ?? defaults.error}
+          retrying={tree.isFetching || defaults.isFetching}
+          onRetry={() => [tree, defaults].filter((q) => q.isError).forEach((q) => void q.refetch())}
+        />
+      )}
       {list.isSuccess && items.length === 0 && <p className="pt-4 text-muted">{filtered ? "No expenses match these filters." : "No expenses yet."}</p>}
       {list.isSuccess && items.length === 0 && !filtered && me.data?.profile && (
         <Link to={`/g/${group.id}/splitwise-import`} data-testid="empty-splitwise-import" className="mt-2 inline-flex min-h-11 items-center gap-2 font-medium text-primary">
@@ -470,7 +491,7 @@ export default function Expenses() {
           onClose={() => setFilterSheet(false)}
         />
       )}
-      {toast && <Toast message="Saved" onUndo={undo} onDone={closeToast} />}
+      {toast && <Toast message={toast.message} onUndo={undo} onDone={closeToast} />}
     </section>
   );
 }

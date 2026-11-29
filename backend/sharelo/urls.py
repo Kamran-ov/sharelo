@@ -2,6 +2,8 @@ from django.contrib import admin
 from django.urls import include, path, re_path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
+from accounts.api.errors import api_not_found
+
 from .spa import SpaIndexView
 
 urlpatterns = [
@@ -11,6 +13,8 @@ urlpatterns = [
     path("api/", include("accounts.api.urls")),
     path("api/", include("ledger.api.urls")),
     path("api/", include("importers.api.urls")),
+    # After every API include: an unmatched /api/ path (a non-numeric id) is a JSON 404 (038).
+    re_path(r"^api/", api_not_found),
     # Last, so every real route wins. The exclusion keeps unknown /api/ and /admin/ paths from
     # answering with the shell; the regex sees paths without the leading slash.
     re_path(r"^(?!api(/|$)|admin(/|$)|static/).*$", SpaIndexView.as_view()),

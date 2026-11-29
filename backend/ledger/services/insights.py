@@ -62,11 +62,15 @@ def compare_range(
     kind = period_kind(date_from, date_to)
     if kind == "range":
         raise LedgerError("invalid_compare", "compare needs a whole calendar month or year")
+    if date_from.year == datetime.MINYEAR and (kind == "year" or mode == "last_year"):
+        raise LedgerError("invalid_compare", "no earlier period")
     if kind == "year" or mode == "last_year":
         year = date_from.year - 1
         if kind == "year":
             return datetime.date(year, 1, 1), datetime.date(year, 12, 31)
         return datetime.date(year, date_from.month, 1), _month_end(year, date_from.month)
+    if date_from == datetime.date.min:
+        raise LedgerError("invalid_compare", "no earlier period")
     prev_last = date_from - datetime.timedelta(days=1)
     return prev_last.replace(day=1), prev_last
 

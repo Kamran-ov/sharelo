@@ -6,7 +6,7 @@ import { api, ApiError, type GroupDetail, type GroupSummary } from "../api";
 import { meKey, useMe } from "../auth";
 import { signOut } from "../lib/push";
 import Logo from "../components/Logo";
-import { Button, ErrorText, INPUT, SEG_TRACK, segItem } from "../components/ui";
+import { Button, ErrorText, INPUT, LoadFailure, SEG_TRACK, segItem } from "../components/ui";
 import GuestSignOutSheet from "./GuestSignOutSheet";
 
 // EUR first (the default for this household), then common ECB-published currencies.
@@ -116,11 +116,17 @@ export default function Groups() {
           <Logo size={32} />
           <h1 className="font-heading text-xl font-semibold">Groups</h1>
         </span>
-        <button className="min-h-11 shrink-0 px-2 text-sm text-muted underline" onClick={() => (me && !me.authenticated ? setGuestSignOut(true) : logout.mutate())}>
-          Sign out
+        <button
+          className="min-h-11 shrink-0 px-2 text-sm text-muted underline disabled:opacity-50"
+          disabled={logout.isPending}
+          onClick={() => (me && !me.authenticated ? setGuestSignOut(true) : logout.mutate())}
+        >
+          {logout.isPending ? "Signing out…" : "Sign out"}
         </button>
       </header>
+      {logout.isError && <ErrorText className="text-right">Could not sign out: {logout.error instanceof Error ? logout.error.message : "try again"}.</ErrorText>}
       {groups.isPending && <p className="text-muted">Loading…</p>}
+      {groups.isError && <LoadFailure label="your groups" error={groups.error} retrying={groups.isFetching} onRetry={() => void groups.refetch()} />}
       <ul className="overflow-hidden rounded-card border border-line bg-card empty:hidden [&>li+li]:border-t [&>li+li]:border-line-subtle">
         {groups.data?.map((g) => (
           <li key={g.id}>

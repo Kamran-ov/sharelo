@@ -117,7 +117,9 @@ def stage_bank_file(group: Group, member: Member, file: UploadedFile) -> StageRe
                     external_id=r.external_id,
                     raw=r.raw,
                 )
-                for r in parsed.rows
+                # Sorted, so two overlapping uploads lock conflicting rows in the same order and
+                # can never deadlock each other (038).
+                for r in sorted(parsed.rows, key=lambda r: r.external_id)
             ],
             ignore_conflicts=True,
         )

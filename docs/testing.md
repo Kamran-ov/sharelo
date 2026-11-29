@@ -44,6 +44,15 @@ frontend reads must contain the local `make e2e` summary line (CLAUDE.md Definit
   `/api/` fails `test_route_table_covers_every_group_url` or
   `test_route_table_covers_every_non_group_url` until it is added to the matching permission
   table in `test_api_access.py` with its statuses (anonymous, guest session, signed-in).
+  It must also get a row in `tests/test_api_bad_params.py:PARAM_ROUTES` (ticket 038) with
+  the query parameters it reads and one valid request: the sweep then sends blank, garbage
+  and partial values to each parameter and bad ids to each path id, and fails on any status
+  other than 200/400/404. A parameter the view reads (recorded during the valid request) or
+  that drf-spectacular declares but the row does not list fails the table.
+- **Frontend load states (038):** a page that fetches renders through `<QueryState>`
+  (`components/ui.tsx`). `guard/load-states.test.ts` fails any empty check (`length === 0`,
+  `!x.length`, `length < 1`, `total === 0`) in a query page that is not inside `empty=` or
+  guarded by `isError`/`isSuccess`; exempt a line only with `// load-state: <reason>`.
 - **Frontend unit:** `src/lib/<module>.test.ts` next to the module. Keep logic in `lib/` so it
   is testable without a browser.
 - **e2e:** `frontend/e2e/<area>.spec.ts`; import `test`/`expect` from `./fixtures` (never from
@@ -87,7 +96,10 @@ the serial pass, so `serial` tests count) followed by `coverage report --skip-co
 - **Port in use (`81NN`/`41NN`):** a previous Playwright run was killed; stop its
   `runserver`/`vite preview` processes.
 - **Chromium not found:** set `CHROMIUM_PATH` to a local Chromium (the cloud image has one
-  under `/opt/pw-browsers/`).
+  under `/opt/pw-browsers/`). The symptom in the cloud image is `browserType.launch:
+  Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1194/…`: the image
+  ships a newer headless shell than the pinned Playwright expects, so run
+  `CHROMIUM_PATH=/opt/pw-browsers/chromium make e2e` (ticket 038: 104 passed that way).
 - **Fewer cores / debugging one spec:** `E2E_WORKERS=1 make e2e-one T=…`. The `isolation`
   spec skips itself with one worker.
 - **vitest and time zones:** the threads pool cannot change a thread's time zone, so the npm
@@ -142,6 +154,19 @@ on Debian's system Python, a property of the image and not of the pins (a clean
 SETUPTOOLS_USE_DISTUTILS=stdlib python3 -m pip install -q --ignore-installed cryptography -r backend/requirements-dev.txt
 cd frontend && npm ci
 ```
+
+Alternative that sidesteps both (used for ticket 038): a venv with a fresh setuptools, then
+point the Makefile at it. Put the venv's `bin` first on `PATH` so `shellcheck` (from
+`shellcheck-py`) is found by `test_deploy_scripts.py`:
+
+```
+python3 -m venv /tmp/venv && /tmp/venv/bin/pip install -q -U pip setuptools wheel
+make install-backend PYTHON=/tmp/venv/bin/python
+PATH=/tmp/venv/bin:$PATH make test PYTHON=/tmp/venv/bin/python
+```
+
+The image's default `python3` is 3.11; CI runs 3.12. Treat a local green as provisional until
+CI's `backend` job is green on the same head.
 
 ## Updating a dependency (ticket 037)
 

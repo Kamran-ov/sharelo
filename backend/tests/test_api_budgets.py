@@ -94,7 +94,7 @@ def test_refusals_carry_their_codes(w):
     assert text.status_code == 400
     assert create(ann, w, w.groceries, 100).status_code == 201
     again = create(ann, w, w.groceries, 200)
-    assert (again.status_code, again.json()["code"]) == (400, "budget_exists")
+    assert (again.status_code, again.json()["code"]) == (409, "budget_exists")  # 038
 
 
 def test_patch_or_delete_of_deleted_budget_is_404(w):

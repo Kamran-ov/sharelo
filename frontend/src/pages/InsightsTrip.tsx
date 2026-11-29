@@ -2,6 +2,7 @@ import { useOutletContext, useParams, useSearchParams } from "react-router-dom";
 
 import { type GroupDetail } from "../api";
 import { ChartCard, HBars } from "../components/charts";
+import { QueryState } from "../components/ui";
 import { formatMoney, periodRange, sharesWord } from "../lib/insights";
 import { useHomeIsSolo } from "./budgetQueries";
 import { DrillHeader, TopList } from "./InsightsCategory";
@@ -30,24 +31,33 @@ export default function InsightsTrip() {
   return (
     <section className="space-y-3.5 px-5 pb-6" aria-label={name}>
       <DrillHeader title={name} sub={`${span} · ${sharesWord(homeIsSolo)} · ${cats.data?.currency ?? group.currency}`} back={`/g/${group.id}/insights?${periodQuery(period)}`} />
-      {cats.isPending && <p className="text-muted">Loading…</p>}
-      {cats.isError && (
-        <p role="alert" className="text-sm">
-          Could not load this trip.
-        </p>
-      )}
-      {cats.data && (
-        <p className="font-heading text-[40px] font-semibold leading-none tracking-[-1px] tabular-nums" data-testid="hero-total">
-          {formatMoney(total)}
-        </p>
-      )}
-      {cats.data && total === 0 && <p className="rounded-card border border-line bg-card p-4 text-md">Nothing spent on this trip in {span} yet.</p>}
-      {cats.data && total > 0 && (
-        <ChartCard title="Categories" table={cats.data.rows}>
-          <HBars bars={cats.data.rows.map((r) => ({ key: r.key, label: r.label, cents: r.cents }))} total={total} />
-        </ChartCard>
-      )}
-      {total > 0 && top.data && <TopList title="Biggest on this trip" rows={top.data.rows} />}
+      <QueryState
+        query={cats}
+        label="this trip"
+        empty={() => total === 0}
+        emptyText={
+          <>
+            <p className="font-heading text-[40px] font-semibold leading-none tracking-[-1px] tabular-nums" data-testid="hero-total">
+              {formatMoney(total)}
+            </p>
+            <p className="rounded-card border border-line bg-card p-4 text-md">Nothing spent on this trip in {span} yet.</p>
+          </>
+        }
+      >
+        {(data) => (
+          <>
+            <p className="font-heading text-[40px] font-semibold leading-none tracking-[-1px] tabular-nums" data-testid="hero-total">
+              {formatMoney(total)}
+            </p>
+            <ChartCard title="Categories" table={data.rows}>
+              <HBars bars={data.rows.map((r) => ({ key: r.key, label: r.label, cents: r.cents }))} total={total} />
+            </ChartCard>
+            <QueryState query={top} label="biggest expenses">
+              {(d) => <TopList title="Biggest on this trip" rows={d.rows} />}
+            </QueryState>
+          </>
+        )}
+      </QueryState>
     </section>
   );
 }

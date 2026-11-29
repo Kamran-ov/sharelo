@@ -1,10 +1,10 @@
 ---
 id: 038
 title: No 500s for known cases, and "could not load" never shown as "nothing here"
-status: ready
+status: done
 risk: normal
 depends_on: [036]
-pr:
+pr: 52
 ---
 
 ## Goal

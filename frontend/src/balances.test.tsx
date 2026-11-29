@@ -324,3 +324,30 @@ test("test_share_image_downloads_when_file_sharing_unsupported", async () => {
   expect(clicked).toEqual(["rome-trip-summary.png"]);
   click.mockRestore();
 });
+
+test("test_failed_undo_keeps_the_payment_and_offers_undo_again", async () => {
+  const calls = mockApi(
+    routes(false, {
+      "POST /groups/7/settlements/": () => ({ status: 201, json: { id: 40 } }),
+      "DELETE /groups/7/settlements/40/": () => ({ status: 500, json: { code: "server_error", detail: "boom" } }),
+    }),
+  );
+  renderPage();
+  fireEvent.click(await screen.findByRole("button", { name: "Settle" }));
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Settle up" })).getByRole("button", { name: "Settle" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+  expect(await screen.findByText("Could not undo")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Undo" })).toBeInTheDocument();
+  expect(calls.filter((c) => c.method === "DELETE")).toHaveLength(1);
+});
+
+test("test_failed_balances_show_retry_and_retry_recovers", async () => {
+  let fail = true;
+  mockApi({ ...routes(false), "GET /groups/7/balances/": () => (fail ? { status: 500, json: { code: "server_error" } } : { json: balances(false) }) });
+  renderPage();
+  expect(await screen.findByText("Could not load balances.")).toBeInTheDocument();
+  expect(screen.queryByText("Nothing to pay.")).toBeNull();
+  fail = false;
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  expect(await screen.findByTestId("top-card")).toBeInTheDocument();
+});

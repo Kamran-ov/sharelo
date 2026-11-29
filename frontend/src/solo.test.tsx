@@ -304,3 +304,35 @@ test("solo_balances_link_redirects_to_expenses", async () => {
   expect(await screen.findByTestId("hero-label")).toHaveTextContent("Spent this month");
   expect(calls.some((c) => c.path.includes("/balances/") || c.path.includes("/settlements/"))).toBe(false);
 });
+
+test("test_solo_refusal_reopens_the_sheet_with_the_draft_when_the_group_reread_fails", async () => {
+  let groupReads = 0;
+  mockApi(
+    soloRoutes([], () => solo, [
+      ["POST /groups/1/expenses/", () => ({ status: 400, json: { code: "invalid_request", detail: "payer_member is required" } })],
+      [
+        "GET /groups/1/",
+        (call) => {
+          if (call.path !== "/groups/1/") {
+            const hit = soloRoutes([]).find(([k]) => k !== "GET /groups/1/" && `GET ${call.path}`.startsWith(k));
+            return hit ? hit[1](call) : { status: 404, json: { code: "not_found" } };
+          }
+          groupReads += 1;
+          // The shell's first read works; the re-read after the refusal fails (038).
+          return groupReads === 1 ? { json: solo } : { status: 500, json: { code: "server_error", detail: "boom" } };
+        },
+      ],
+    ]),
+  );
+  renderGroup("expenses");
+  const plus = await screen.findByLabelText("Add expense");
+  await waitFor(() => expect(plus).toBeEnabled());
+  fireEvent.click(plus);
+  const sheet = await screen.findByRole("dialog", { name: "New expense" });
+  fireEvent.change(within(sheet).getByLabelText(/Amount/), { target: { value: "12,50" } });
+  fireEvent.change(within(sheet).getByLabelText("Description"), { target: { value: "Book" } });
+  fireEvent.click(within(sheet).getByRole("button", { name: "Save" }));
+  expect(await screen.findByText("payer_member is required")).toBeInTheDocument();
+  const again = screen.getByRole("dialog", { name: "New expense" });
+  expect((within(again).getByLabelText("Description") as HTMLInputElement).value).toBe("Book");
+});

@@ -619,3 +619,17 @@ One entry per review verdict, newest last. The Reviewer reads this first on ever
 - Worth remembering: a "could not verify / property of the image" note in a REPORT is still a trap for the next session if it lives only in the PR body. Ask for environment workarounds to land in `docs/` before merge.
 - Done at merge (037 housekeeping): the cloud-image `make install` workaround (`SETUPTOOLS_USE_DISTUTILS=stdlib`, `--ignore-installed cryptography`) is documented in `docs/testing.md` "Cloud session setup".
 - Open (from ticket 037, Q3): laptop vitest pool timings (row empty in `docs/testing.md` with the command) and `USE_DOCKER=1 make test` are not measured.
+
+- Ticket 038: plan review, head c7019f4. Verdict: REVISE (round 1), posted as a COMMENT because GitHub refuses request-changes on your own PR. One item: the `IntegrityError` → 409 backstop must cover only unique/exclusion violations (`23505`/`23P01`). CHECK, NOT NULL and FK violations are bugs and stay 500, logged at ERROR. The blanket `DataError` → 400 needs the same lens. Q1–Q5 accepted; Q2 (racing bank upload stays 201) must be listed in the REPORT as a deviation from the ticket's "rest 409".
+- Worth remembering: an error-handler backstop that maps a whole exception class to a 4xx needs the same silent-failure lens as a blanket `ValueError`. Split the class by sqlstate into "a race with another writer" and "our bug", and only map the first one.
+
+- Ticket 038: plan review, head ea30acc. Verdict: ACCEPT PLAN (round 2). Round 1 is closed: only `23505`/`23P01`/deadlock → 409 and only `22003`/`22001`/`22P02` → 400. Everything else stays a 500 at ERROR, with paired tests.
+- Worth remembering: a narrowed backstop needs its "stays 500" side proven red too, and a value that overflows after conversion must be shown to reach SQL. If it fails in Python first, refuse it in the service.
+
+- Ticket 038: result review, head b979480. Verdict: REVISE (round 1), posted as a COMMENT because GitHub refuses request-changes on your own PR. Three items: (1) the KEY red shown is the parser fix, not the route-table completeness guard the ticket names as KEY. It must be shown red with a route or param missing from the table. (2) The EUR→IDR post-conversion overflow test is green, but the layer that turns it into a 400 is not shown (`22003` vs Python). (3) Rule bodies are left without `BoundedDate`, so `recurring/` with a year-9999 date is a known 500 candidate.
+- Worth remembering: when a ticket names its KEY as a *completeness* guard ("fails when a new route is added unlisted"), a red on one of the rows it sweeps is not the proof. Ask for the guard itself to go red with a row removed.
+
+- Ticket 038: result review round 2
+- Verdict: ACCEPT — merge (all round-1 items evidenced with red proofs)
+- Worth remembering: 'no 500s' needs a route-table guard that fails when a new route or parameter is added unlisted, plus overflow cases that reach the database (currency conversion into large-unit currencies).
+- Done at merge (038 housekeeping): REPORT/plan "Plan changes" item 1 now says rule bodies are bounded too (result review 1, point 3).

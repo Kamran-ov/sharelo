@@ -3,6 +3,7 @@ from rest_framework import serializers
 
 from importers.models import PendingBankRow, ShopRule
 from ledger.models import ImportBatch, MerchantMemory
+from sharelo.params import INT_MAX
 
 
 class BankBatchSerializer(serializers.ModelSerializer):
@@ -98,7 +99,7 @@ class ReviewListSerializer(serializers.Serializer):
 
 class ResolveSerializer(serializers.Serializer):
     decision = serializers.ChoiceField(choices=["shared", "personal", "skip"])
-    category = serializers.IntegerField(required=False)
+    category = serializers.IntegerField(required=False, min_value=0, max_value=INT_MAX)
     preset = serializers.CharField(required=False)
     params = serializers.DictField(required=False)
     remember = serializers.BooleanField(required=False, default=False)
@@ -130,7 +131,7 @@ class ShopRuleSerializer(serializers.ModelSerializer):
 
 class ShopRuleWriteSerializer(serializers.Serializer):
     match_text = serializers.CharField(max_length=200)
-    category = serializers.IntegerField()
+    category = serializers.IntegerField(min_value=0, max_value=INT_MAX)
     preset = serializers.CharField()
     params = serializers.DictField(required=False)
 

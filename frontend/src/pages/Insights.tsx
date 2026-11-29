@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Link, useOutletContext, useSearchParams } from "react-router-dom";
 
 import { api, type GroupDetail, type Schemas } from "../api";
@@ -7,7 +7,7 @@ import { useMe } from "../auth";
 import BudgetBars from "../components/BudgetBars";
 import { ChartCard, Columns, HBars, type Bar } from "../components/charts";
 import Icon from "../components/Icon";
-import { segItem, SEG_TRACK } from "../components/ui";
+import { LoadFailure, QueryState, segItem, SEG_TRACK, type LoadableQuery } from "../components/ui";
 import { localToday } from "../lib/dates";
 import {
   changePercent,
@@ -187,7 +187,7 @@ export default function Insights() {
   const changesCard = (
     <section key="changes" aria-label="Biggest changes" className="rounded-card border border-line bg-card">
       <h2 className="px-4 pb-1.5 pt-3.5 font-heading text-md font-semibold">Biggest changes vs {period.kind === "year" ? "last year" : compareName(period, compare)}</h2>
-      {changes.length === 0 && <p className="border-t border-line-subtle px-4 py-2.5 text-sm text-muted">No changes.</p>}
+      {cats.isSuccess && changes.length === 0 && <p className="border-t border-line-subtle px-4 py-2.5 text-sm text-muted">No changes.</p>}
       <ul>
         {changes.map((c) => (
           <li key={c.key} className="flex items-center gap-2.5 border-t border-line-subtle px-4 py-2.5 text-md" data-testid="change-row">
@@ -218,7 +218,7 @@ export default function Insights() {
   const tripCard = (
     <section key="trips" aria-label="Trips this year" className="rounded-card border border-line bg-card">
       <h2 className="px-4 pb-1.5 pt-3.5 font-heading text-md font-semibold">Trips this year</h2>
-      {(tripRows.data?.rows.length ?? 0) === 0 && <p className="border-t border-line-subtle px-4 py-2.5 text-sm text-muted">No trips in {period.year}.</p>}
+      {tripRows.isSuccess && tripRows.data.rows.length === 0 && <p className="border-t border-line-subtle px-4 py-2.5 text-sm text-muted">No trips in {period.year}.</p>}
       <ul>
         {tripRows.data?.rows.map((t) => (
           <li key={t.key} className="border-t border-line-subtle">
@@ -244,7 +244,7 @@ export default function Insights() {
       <p className="px-4 pb-1.5 text-sm text-muted" data-testid="subscriptions-total">
         <b className="text-ink tabular-nums">{formatMoney(subs.data?.total_cents ?? 0)}</b> / year · {formatMoney(subs.data?.per_month_cents ?? 0)} / month
       </p>
-      {subs.data && subRows.length === 0 && <p className="border-t border-line-subtle px-4 py-2.5 text-sm text-muted">No active recurring rules.</p>}
+      {subs.isSuccess && subRows.length === 0 && <p className="border-t border-line-subtle px-4 py-2.5 text-sm text-muted">No active recurring rules.</p>}
       <ul>
         {subRows.map((r) => (
           <li key={r.key} className="border-t border-line-subtle" data-testid="subscription-row">
@@ -267,7 +267,7 @@ export default function Insights() {
   const shopsCard = (
     <section key="shops" aria-label="Top shops" className="rounded-card border border-line bg-card">
       <h2 className="px-4 pb-1.5 pt-3.5 font-heading text-md font-semibold">Top shops</h2>
-      {shops.data && shopRows.length === 0 && <p className="border-t border-line-subtle px-4 py-2.5 text-sm text-muted">No shop expenses in {periodLabel(period)}.</p>}
+      {shops.isSuccess && shopRows.length === 0 && <p className="border-t border-line-subtle px-4 py-2.5 text-sm text-muted">No shop expenses in {periodLabel(period)}.</p>}
       <ul>
         {shopRows.map((r) => (
           <li key={r.key} className="border-t border-line-subtle" data-testid="shop-row">
@@ -301,10 +301,24 @@ export default function Insights() {
   const budgetRows = period.kind === "month" ? (budgetStatus.data?.rows ?? []) : [];
   const budgetCard = budgetRows.length > 0 && <BudgetBars key="budgets" rows={budgetRows} />;
 
+  // Each card shows its own failure with Retry: zeros or "No trips" are never what a failed fetch looks like.
+  const loaded = (key: string, q: LoadableQuery<unknown>, what: string, node: ReactNode) => (
+    <QueryState key={key} query={q} label={what}>
+      {() => node}
+    </QueryState>
+  );
+  const guarded = {
+    months: loaded("months", months, "months", monthCard),
+    fixed: loaded("fixed", fixed, "fixed vs flexible", fixedCard),
+    subs: loaded("subscriptions", subs, "subscriptions", subscriptionsCard),
+    shops: loaded("shops", shops, "top shops", shopsCard),
+    years: loaded("years", years, "year over year", yearCard),
+    trips: loaded("trips", tripRows, "trips", tripCard),
+  };
   const cards =
     period.kind === "month"
-      ? [onTrack, whereCard, fixedCard, subscriptionsCard, shopsCard, changesCard, monthCard, yearCard, tripCard]
-      : [onTrack, monthCard, whereCard, fixedCard, subscriptionsCard, shopsCard, changesCard, yearCard, tripCard];
+      ? [onTrack, whereCard, guarded.fixed, guarded.subs, guarded.shops, changesCard, guarded.months, guarded.years, guarded.trips]
+      : [onTrack, guarded.months, whereCard, guarded.fixed, guarded.subs, guarded.shops, changesCard, guarded.years, guarded.trips];
   const next = shiftPeriod(period, 1);
 
   return (
@@ -334,11 +348,7 @@ export default function Insights() {
         </button>
       </div>
       {cats.isPending && <p className="text-muted">Loading…</p>}
-      {cats.isError && (
-        <p role="alert" className="text-sm">
-          Could not load insights.
-        </p>
-      )}
+      {cats.isError && <LoadFailure label="insights" error={cats.error} retrying={cats.isFetching} onRetry={() => void cats.refetch()} />}
       {cats.data && (
         <div className="space-y-2">
           <p className="font-heading text-[40px] font-semibold leading-none tracking-[-1px] tabular-nums" data-testid="hero-total">
@@ -363,7 +373,7 @@ export default function Insights() {
         </div>
       )}
       {cats.data && budgetCard}
-      {cats.data && total === 0 && <p className="rounded-card border border-line bg-card p-4 text-md">Nothing spent in {label} yet.</p>}
+      {cats.isSuccess && total === 0 && <p className="rounded-card border border-line bg-card p-4 text-md">Nothing spent in {label} yet.</p>}
       {cats.data && total > 0 && cards}
     </section>
   );

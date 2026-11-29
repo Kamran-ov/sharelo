@@ -16,6 +16,9 @@ count only through `E2E_WORKERS`: `--workers` would start workers that have no s
 `make e2e-one T=<file.spec.ts | title grep>` runs one spec (no rebuild unless `dist` is
 missing, `--no-deps`).
 
+In a cloud session, run `CHROMIUM_PATH=/opt/pw-browsers/chromium make e2e`: the image lacks the
+headless shell the pinned Playwright looks for (`docs/testing.md` "Troubleshooting").
+
 - **Projects (Chromium only):** `isolation` (runs first and alone: the KEY test that two
   workers on the same fixture do not interfere), `phone` (390×844, touch — every other spec),
   `served` (`pwa.spec.ts` against the worker's Django), `desktop` (1280×800 smoke,

@@ -46,6 +46,7 @@ from ledger.services import (
 )
 from ledger.services.rates import resolve_foreign_amount
 from ledger.services.splits import default_split_for, split_for_preset
+from sharelo import params as params_
 
 PAGE_SIZE = 50
 _ORIGINAL_KEYS = ("original_amount_cents", "original_currency", "rate_used")
@@ -799,25 +800,14 @@ _ANALYTICS_PARAMS = [
 
 def _analytics_dates(params) -> tuple[datetime.date, datetime.date]:
     default_from, default_to = analytics_report.default_range(today())
-    out = []
-    for name, default in (("from", default_from), ("to", default_to)):
-        if name not in params:
-            out.append(default)
-            continue
-        try:
-            out.append(datetime.date.fromisoformat(params[name]))
-        except ValueError:
-            raise LedgerError("invalid_date", f"{name}={params[name]!r}") from None
-    return out[0], out[1]
+    return (
+        params_.date_param(params, "from", default=default_from),
+        params_.date_param(params, "to", default=default_to),
+    )
 
 
 def _analytics_category(params) -> int | None:
-    raw = params.get("category")
-    if raw is None:
-        return None
-    if not raw.isdigit():
-        raise LedgerError("invalid_category", f"category={raw!r}")
-    return int(raw)
+    return params_.int_param(params, "category", min_value=0, code="invalid_category")
 
 
 _INSIGHT_PARAMS = [
@@ -832,9 +822,7 @@ _INSIGHT_PARAMS = [
 
 
 def _analytics_level(params) -> int:
-    level = params.get("level", "1")
-    if level not in ("1", "2"):
-        raise LedgerError("invalid_level", f"level={level!r}")
+    level = params_.choice_param(params, "level", ("1", "2"), default="1", code="invalid_level")
     return int(level)
 
 
@@ -952,7 +940,9 @@ class HomeExpenseListView(CsrfProtectedAPIView):
             filters.payer is not None
             and not Member.objects.filter(group=main_group, profile_id=filters.payer).exists()
         ):
-            raise LedgerError("invalid_member", f"profile {filters.payer} is not in this Home")
+            raise LedgerError(
+                "invalid_member", f"payer={filters.payer}: not a profile of this Home"
+            )
         found = search.home_search(main_group, filters, page, PAGE_SIZE, _with_rows)
         context = {"group_names": found.group_names, "home_cents": found.home_cents}
         return Response(
@@ -1042,8 +1032,7 @@ class BudgetStatusView(BudgetScopedView):
         responses=sz.BudgetStatusSerializer,
     )
     def get(self, request, group_id):
-        text = request.query_params.get("month")
-        month = budgets.parse_month(text) if text is not None else today().replace(day=1)
+        month = params_.month_param(request.query_params, default=today().replace(day=1))
         rows = budgets.budget_status(self.group, month, today())
         body = {
             "currency": self.group.currency,

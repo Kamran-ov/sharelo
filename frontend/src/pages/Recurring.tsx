@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useLocation, useOutletContext } from "react-router-dom";
 
 import { api, ApiError, type CategoryNode, type GroupDetail, type RuleOut } from "../api";
-import { Button, ErrorText, Fab, IconTile } from "../components/ui";
+import { Button, ErrorText, Fab, IconTile, LoadFailure } from "../components/ui";
 import { formatCents } from "../lib/money";
 import { describeRule } from "../lib/recurrence";
 import { splitText, toRuleLike, type RuleLike } from "../lib/ruleBody";
@@ -69,7 +69,7 @@ export default function Recurring() {
   return (
     <section className="px-5 pb-4">
       {rulesQuery.isPending && <p className="pt-2 text-muted">Loading…</p>}
-      {rulesQuery.isError && <p role="alert" className="pt-2">Could not load recurring expenses.</p>}
+      {rulesQuery.isError && <LoadFailure className="mt-2" label="recurring expenses" error={rulesQuery.error} retrying={rulesQuery.isFetching} onRetry={() => void rulesQuery.refetch()} />}
       {rulesQuery.isSuccess && rules.length === 0 && <p className="pt-2 text-muted">No recurring expenses yet.</p>}
       <ul className="overflow-hidden rounded-card border border-line bg-card empty:hidden [&>li+li]:border-t [&>li+li]:border-line-subtle">
         {rules.map((rule) => (

@@ -5,6 +5,7 @@ import { useMe } from "../auth";
 import BudgetBars from "../components/BudgetBars";
 import { ChartCard, Columns, HBars } from "../components/charts";
 import Icon from "../components/Icon";
+import { QueryState } from "../components/ui";
 import { compareName, formatMoney, monthColumns, monthSpan, percentOf, periodLabel, periodRange, readPref, PREF_COMPARE, sharesWord, shortDate, type Compare, type Period } from "../lib/insights";
 import { monthParam } from "../lib/budgets";
 import { categoryListLink } from "../lib/expenseFilters";
@@ -81,38 +82,62 @@ export default function InsightsCategory() {
   const diffText = diff === 0 ? `same as ${compareName(period, compare)}` : `${formatMoney(Math.abs(diff))} ${diff > 0 ? "more" : "less"} than ${compareName(period, compare)}`;
   const cols = monthColumns(period).map((c) => ({ ...c, cents: months.data?.rows.find((r) => r.key === c.key)?.cents ?? 0, current: period.kind === "month" ? c.key === range.from.slice(0, 7) : c.key === today.slice(0, 7), name: c.key }));
 
+  const hero = (all: number) => (
+    <div className="space-y-2">
+      <p className="font-heading text-[40px] font-semibold leading-none tracking-[-1px] tabular-nums" data-testid="hero-total">
+        {formatMoney(total)}
+      </p>
+      <p className="text-sm text-muted" data-testid="hero-subtitle">
+        {percentOf(total, all)} of {monthName(period)} · {diffText}
+      </p>
+      {total > 0 && (
+        <Link to={listLink(cat)} className="inline-flex min-h-11 items-center text-sm font-semibold text-primary">
+          See expenses
+        </Link>
+      )}
+    </div>
+  );
+
   return (
     <section className="space-y-3.5 px-5 pb-6" aria-label={name}>
       <DrillHeader title={name} sub={`${periodLabel(period)} · ${sharesWord(homeIsSolo)} · ${level1.data?.currency ?? group.currency}`} back={back} />
-      {level1.isPending && <p className="text-muted">Loading…</p>}
-      {level1.data && (
-        <div className="space-y-2">
-          <p className="font-heading text-[40px] font-semibold leading-none tracking-[-1px] tabular-nums" data-testid="hero-total">
-            {formatMoney(total)}
-          </p>
-          <p className="text-sm text-muted" data-testid="hero-subtitle">
-            {percentOf(total, level1.data.total_cents ?? 0)} of {monthName(period)} · {diffText}
-          </p>
-          {total > 0 && (
-            <Link to={listLink(cat)} className="inline-flex min-h-11 items-center text-sm font-semibold text-primary">
-              See expenses
-            </Link>
-          )}
-        </div>
-      )}
-      {level1.data && budget && budget.length > 0 && <BudgetBars title="Budget" rows={budget} showName={false} />}
-      {level1.data && total === 0 && <p className="rounded-card border border-line bg-card p-4 text-md">Nothing spent in {periodLabel(period)} yet.</p>}
-      {total > 0 && subs.data && (
-        <ChartCard title="Sub-categories" table={subs.data.rows}>
-          <HBars bars={subs.data.rows.map((r) => ({ key: r.key, label: r.label, cents: r.cents, to: /^\d+$/.test(r.key) ? listLink(r.key) : undefined }))} total={subs.data.total_cents ?? 0} />
-        </ChartCard>
-      )}
-      {total > 0 && (
-        <ChartCard title={period.kind === "month" ? "Last 6 months" : "Month by month"} table={cols.map((c) => ({ key: c.key, label: c.key, cents: c.cents }))}>
-          <Columns cols={cols} height={100} />
-        </ChartCard>
-      )}
-      {total > 0 && top.data && <TopList title={`Biggest this ${period.kind}`} rows={top.data.rows} />}
+      <QueryState
+        query={level1}
+        retryAlso={[subs, months, top]}
+        label="this category"
+        empty={() => total === 0}
+        emptyText={
+          <>
+            {hero(level1.data?.total_cents ?? 0)}
+            {budget && budget.length > 0 && <BudgetBars title="Budget" rows={budget} showName={false} />}
+            <p className="rounded-card border border-line bg-card p-4 text-md">Nothing spent in {periodLabel(period)} yet.</p>
+          </>
+        }
+      >
+        {(data) => (
+          <>
+            {hero(data.total_cents ?? 0)}
+            {budget && budget.length > 0 && <BudgetBars title="Budget" rows={budget} showName={false} />}
+            <QueryState query={subs} label="sub-categories">
+              {(d) => (
+                <ChartCard title="Sub-categories" table={d.rows}>
+                  <HBars bars={d.rows.map((r) => ({ key: r.key, label: r.label, cents: r.cents, to: /^\d+$/.test(r.key) ? listLink(r.key) : undefined }))} total={d.total_cents ?? 0} />
+                </ChartCard>
+              )}
+            </QueryState>
+            <QueryState query={months} label="months">
+              {() => (
+                <ChartCard title={period.kind === "month" ? "Last 6 months" : "Month by month"} table={cols.map((c) => ({ key: c.key, label: c.key, cents: c.cents }))}>
+                  <Columns cols={cols} height={100} />
+                </ChartCard>
+              )}
+            </QueryState>
+            <QueryState query={top} label="biggest expenses">
+              {(d) => <TopList title={`Biggest this ${period.kind}`} rows={d.rows} />}
+            </QueryState>
+          </>
+        )}
+      </QueryState>
     </section>
   );
 }

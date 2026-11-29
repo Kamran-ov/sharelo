@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
 import { api, ApiError, type Me, type Schemas } from "../api";
-import { Button, ErrorText } from "../components/ui";
+import { Button, ErrorText, LoadFailure } from "../components/ui";
 import { currentSubscription, enableOnThisDevice, forgetDevice, pushSupported } from "../lib/push";
 
 type Prefs = Required<Schemas["NotificationPrefs"]>;
@@ -89,7 +89,8 @@ function Section({ publicKey }: { publicKey: string }) {
           {deviceError && <ErrorText>{deviceError}</ErrorText>}
         </div>
       )}
-      <fieldset className="space-y-1" disabled={!prefs.data}>
+      {prefs.isError && <LoadFailure label="your notification choices" error={prefs.error} retrying={prefs.isFetching} onRetry={() => void prefs.refetch()} />}
+      <fieldset className="space-y-1" disabled={!prefs.data || patch.isPending}>
         <legend className="pb-1 text-sm text-muted">Tell me when</legend>
         {PREF_LABELS.map(([key, label]) => (
           <label key={key} className="flex min-h-11 items-center gap-3">
