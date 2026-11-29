@@ -50,8 +50,10 @@ frontend reads must contain the local `make e2e` summary line (CLAUDE.md Definit
 ## Parallel databases
 
 - **pytest:** `pytest -n auto` (pytest-xdist); pytest-django gives worker `gwN` its own
-  database `test_sharelo_gwN`. Locally `--reuse-db` keeps them between runs (Django still
-  applies new migrations); CI uses `--create-db`.
+  database `test_sharelo_gwN`, created fresh every run (`PYTEST_DB=--create-db`, locally and
+  in CI). `--reuse-db` is not the default: a worker whose last test was `transaction=True`
+  leaves its database flushed (the seeded categories are gone) and the next run fails, and
+  measured it saved nothing (38 s fresh vs 41 s reused on 4 cores).
 - **`serial` marker:** a test that cannot share the machine with other workers gets
   `@pytest.mark.serial` with the reason on the line above. `make test-backend` runs
   `-m "not serial"` in parallel, then `-m serial` alone (exit 5, "none collected", counts as
@@ -71,10 +73,10 @@ the serial pass, so `serial` tests count) followed by `coverage report --skip-co
 
 ## Troubleshooting
 
-- **Setup errors such as duplicate `django_content_type` keys, or a red proof that edits a
-  migration:** the kept test databases are stale. Run `make test PYTEST_DB=--create-db` once.
-  `--reuse-db` keeps an already-migrated schema, so a migration-editing red proof needs
-  `--create-db` (lesson from 032).
+- **Trying `PYTEST_DB=--reuse-db`:** it keeps an already-migrated schema and whatever the last
+  test left behind. Errors such as `Category matching query does not exist` or duplicate
+  `django_content_type` keys mean a stale database; a red proof that edits a migration needs a
+  fresh one (lesson from 032). Go back to the default `--create-db`.
 - **A `transaction=True` test:** give it `serialized_rollback=True` like the others, or do not
   use it; a transactional flush without serialized rollback breaks the `serialized_rollback`
   tests that run after it on the same worker.

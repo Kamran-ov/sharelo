@@ -6,9 +6,10 @@ PYTHON ?= python3
 # invoked as `python -m` so the interpreter that holds the installed packages is the one used
 export DATABASE_URL ?= postgres://sharelo:sharelo@localhost:5432/sharelo
 export SECRET_KEY ?= test-only-not-a-secret
-# Locally the per-worker test databases are kept between runs (Django still applies new
-# migrations); CI passes --create-db. A red proof that EDITS a migration needs --create-db too.
-PYTEST_DB ?= --reuse-db
+# Fresh test databases every run, locally and in CI. Not --reuse-db: a worker whose last test
+# was transaction=True leaves its database flushed (seeded categories gone), and the next run
+# fails; measured, keeping them saved nothing (38 s fresh vs 41 s reused, 034 REPORT).
+PYTEST_DB ?= --create-db
 # Playwright workers: half the cores, at least 1 (frontend/playwright.config.ts reads the same var).
 export E2E_WORKERS ?= $(shell $(PYTHON) -c "import os; print(max(1, (os.cpu_count() or 2) // 2))")
 
