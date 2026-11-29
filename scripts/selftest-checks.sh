@@ -18,6 +18,8 @@ ln -s "$ROOT/frontend/node_modules" "$COPY/frontend/node_modules"
 # Its own test database names: the run guard must not see an outer run's databases.
 export TEST_DATABASE_NAME=test_selftest
 unset COVERAGE VITEST_ARGS PYTEST_ARGS
+# CI runners make vitest colour its summary; matches must see plain text.
+export NO_COLOR=1
 
 OUT=""
 STEP=""
@@ -35,6 +37,8 @@ run() {
   shift
   OUT="$(cd "$COPY" && "$@" 2>&1)"
   rc=$?
+  # shellcheck disable=SC2001  # a regex over escape codes; ${var//} has no character classes
+  OUT="$(sed 's/\x1b\[[0-9;]*[A-Za-z]//g' <<<"$OUT")"
   if [ "$expect" = 0 ] && [ "$rc" -ne 0 ]; then fail "expected exit 0, got $rc from: $*"; fi
   if [ "$expect" = nonzero ] && [ "$rc" -eq 0 ]; then fail "expected a non-zero exit from: $*"; fi
 }
