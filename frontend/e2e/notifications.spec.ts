@@ -1,7 +1,8 @@
 import path from "node:path";
 
-import { expect, test, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 
+import { expect, test } from "./fixtures";
 import { HOME, loginAsFixtureUser, resetFixture, seedExpense } from "./helpers";
 
 // Ticket 033. Push is stubbed at the service-worker boundary: headless Chromium has no push

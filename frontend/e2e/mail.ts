@@ -3,17 +3,21 @@ import path from "node:path";
 
 import { expect } from "@playwright/test";
 
-import { BACKEND_ENV } from "../playwright.config";
+import { mailDir } from "../playwright.config";
+import { worker } from "./helpers";
 
-const DIR = BACKEND_ENV.E2E_MAIL_DIR;
+// The current worker's backend writes here (playwright.config.ts webServer env).
+const dir = () => mailDir(worker());
 
 /** Empties the directory Django's file email backend writes to (E2E mode only). */
 export function clearMail() {
+  const DIR = dir();
   fs.rmSync(DIR, { recursive: true, force: true });
   fs.mkdirSync(DIR, { recursive: true });
 }
 
 function mailsTo(email: string): string[] {
+  const DIR = dir();
   if (!fs.existsSync(DIR)) return [];
   return fs
     .readdirSync(DIR)

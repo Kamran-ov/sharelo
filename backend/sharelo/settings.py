@@ -157,8 +157,14 @@ if HTTPS:
     SECURE_HSTS_PRELOAD = True
 
 if E2E:
-    from .e2e import check_e2e_settings
+    from .e2e import check_e2e_settings, parse_worker, worker_database_name
 
+    # Playwright worker N runs its own backend on its own database (ticket 034, docs/testing.md).
+    # Empty means unset, as for every env var here.
+    if os.environ.get("E2E_WORKER"):
+        DATABASES["default"]["NAME"] = worker_database_name(
+            DATABASES["default"]["NAME"], parse_worker(os.environ["E2E_WORKER"])
+        )
     check_e2e_settings(DATABASES["default"]["NAME"], os.environ.get("ALLOWED_HOSTS"))
     DEBUG = False
     ALLOWED_HOSTS = ["localhost", "127.0.0.1"]

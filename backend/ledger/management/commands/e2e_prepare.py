@@ -1,15 +1,27 @@
 import psycopg
 from django.conf import settings
+from django.core.exceptions import ImproperlyConfigured
 from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
 from django.db import connection
 from psycopg import sql
 
-from sharelo.e2e import is_e2e_database
+from sharelo.e2e import is_e2e_database, worker_database_name
 
 
 class Command(BaseCommand):
-    help = "Create the *_e2e database if it is missing, then migrate it."
+    help = (
+        "Create the *_e2e database if it is missing, then migrate it; with --workers N, "
+        "also (re)create one clone per Playwright worker from it."
+    )
+
+    def add_arguments(self, parser):
+        parser.add_argument(
+            "--workers",
+            type=int,
+            default=0,
+            help="clone the migrated database into N worker databases (ticket 034)",
+        )
 
     def handle(self, *args, **options):
         if not settings.E2E:
@@ -18,15 +30,28 @@ class Command(BaseCommand):
         name = cfg["NAME"]
         if not is_e2e_database(name):
             raise CommandError(f"database {name!r} does not end in '_e2e'")
+        if options["workers"] < 0:
+            raise CommandError("--workers must be 0 or more")
+        # Every name is checked before the first statement: a refusal never follows a DROP.
         try:
-            with psycopg.connect(
+            workers = [worker_database_name(name, n) for n in range(options["workers"])]
+        except ImproperlyConfigured as exc:
+            raise CommandError(str(exc)) from exc
+        if not all(is_e2e_database(w) for w in workers):
+            raise CommandError(f"refusing worker databases {workers!r}")
+
+        def admin() -> psycopg.Connection:
+            return psycopg.connect(
                 dbname="postgres",
                 user=cfg["USER"],
                 password=cfg["PASSWORD"],
                 host=cfg["HOST"],
                 port=cfg["PORT"],
                 autocommit=True,
-            ) as conn:
+            )
+
+        try:
+            with admin() as conn:
                 exists = conn.execute("SELECT 1 FROM pg_database WHERE datname = %s", (name,))
                 if exists.fetchone() is None:
                     conn.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
@@ -36,3 +61,15 @@ class Command(BaseCommand):
             ) from exc
         call_command("migrate", interactive=False, verbosity=0)
         self.stdout.write(f"{name} ready")
+        if not workers:
+            return
+        # A template must have no other session; ours is the only one, so close it first.
+        connection.close()
+        with admin() as conn:
+            for worker in workers:
+                ident = sql.Identifier(worker)
+                conn.execute(sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(ident))
+                conn.execute(
+                    sql.SQL("CREATE DATABASE {} TEMPLATE {}").format(ident, sql.Identifier(name))
+                )
+                self.stdout.write(f"{worker} ready")

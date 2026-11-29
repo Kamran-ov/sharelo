@@ -1,7 +1,8 @@
 import path from "node:path";
 
-import { expect, test, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 
+import { expect, test } from "./fixtures";
 import { expectNoHorizontalScroll, HOME, loginAsFixtureUser, resetFixture } from "./helpers";
 
 // Ticket 032. `e2e_reset --with-search`: Esselunga in four spellings, 2024-12-31 (2500) and in

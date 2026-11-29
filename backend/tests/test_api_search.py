@@ -9,7 +9,7 @@ from django.test import Client
 from django.test.utils import CaptureQueriesContext
 
 from accounts.services.access import GUEST_KEY
-from ledger.models import Category, ExchangeRate, Expense, Member
+from ledger.models import Category, ExchangeRate, Expense, Group, Member
 from ledger.services import analytics_report
 from ledger.services.expenses import create_expense_from_preset
 from ledger.services.groups import create_group, join_group_by_token
@@ -281,8 +281,34 @@ def _plan(qs) -> str:
         return "\n".join(r[0] for r in cur.fetchall())
 
 
+def _bulk_unrelated_expenses(category, n: int = 2000) -> None:
+    """Realistic volume in another group: on the 4-row fixture a pkey scan + filter is cheaper
+    than any index once the table has statistics (034; repro in docs/REVIEW-LOG.md, 033)."""
+    other = Group.objects.create(name="Bulk", currency="EUR")
+    Expense.objects.bulk_create(
+        Expense(
+            group=other,
+            description=f"Shop {i}",
+            amount_cents=100,
+            currency="EUR",
+            original_amount_cents=100,
+            original_currency="EUR",
+            date=datetime.date(2025, 1, 1),
+            category=category,
+            split_type="equal",
+            merchant_key=f"shop{i}",
+        )
+        for i in range(n)
+    )
+
+
 def test_search_uses_the_trigram_index(sw):
     from ledger.services import search
+
+    # The plan must hold WITH statistics; autovacuum's auto-analyze may run at any moment.
+    _bulk_unrelated_expenses(sw.groceries)
+    with connection.cursor() as cur:
+        cur.execute("ANALYZE")
 
     qs = search.filter_expenses(Expense.objects.all(), search.ExpenseFilters(q=("esselunga",)))
     assert "expense_search_trgm" in _plan(qs.values("id"))

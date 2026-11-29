@@ -6,6 +6,11 @@ SENTINEL = "SENTINEL-015"
 SHELL = f'<!doctype html><div id="root">{SENTINEL}</div>'
 MANIFEST = '{"name": "Sharelo"}'
 
+# The full WSGI stack runs close_old_connections on request start and finish, which reads the
+# DB connection whenever an earlier test in the same process left it open (always the case on
+# an xdist worker). Ticket 034: declare it instead of depending on test order.
+pytestmark = pytest.mark.django_db
+
 
 @pytest.fixture
 def dist(tmp_path):

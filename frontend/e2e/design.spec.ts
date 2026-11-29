@@ -3,8 +3,9 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
-import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import type { Page, TestInfo } from "@playwright/test";
 
+import { expect, test } from "./fixtures";
 import { expectNoHorizontalScroll, HOME, loginAs, loginAsFixtureUser, resetFixture, ROME_TOKEN, seedExpense, shot } from "./helpers";
 
 test.beforeEach(() => resetFixture());
