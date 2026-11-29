@@ -4,7 +4,7 @@ title: Amount parser for any bank format, and a frozen row-id recipe for new ban
 status: in-review
 risk: risky
 depends_on: [040]
-pr:
+pr: 55
 ---
 
 ## Goal
