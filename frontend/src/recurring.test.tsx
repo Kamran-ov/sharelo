@@ -189,3 +189,23 @@ test("test_pause_and_resume_call_the_matching_endpoints", async () => {
   fireEvent.click(await screen.findByRole("button", { name: "Pause" }));
   await waitFor(() => expect(calls.some((c) => c.path.endsWith("/pause"))).toBe(true));
 });
+
+test("test_edit_of_description_sends_only_it_and_end_date_survives_the_refetch", async () => {
+  // 039: a yearly rule with an end date; only the description is edited.
+  let stored = rule({ frequency: "yearly", month: 11, day_of_month: 3, end_date: "2028-01-01" });
+  const calls = renderPage({
+    "GET /groups/7/recurring/": () => ({ json: [stored] }),
+    "PATCH /groups/7/recurring/3/": (c) => {
+      stored = { ...stored, ...(c.body as object) };
+      return { json: stored };
+    },
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+  fireEvent.change(await screen.findByLabelText("Description"), { target: { value: "Rent 2" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(calls.some((c) => c.method === "PATCH")).toBe(true));
+  expect(calls.find((c) => c.method === "PATCH")!.body).toEqual({ description: "Rent 2" });
+  await screen.findByText("Rent 2");
+  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+  expect(await screen.findByLabelText("End date (optional)")).toHaveValue("2028-01-01");
+});

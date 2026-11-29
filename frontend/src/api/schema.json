@@ -1082,7 +1082,7 @@
         },
         "/api/groups/{group_id}/category-defaults/": {
             "get": {
-                "operationId": "groups_category_defaults_list",
+                "operationId": "groups_category_defaults_retrieve",
                 "description": "Every `groups/<group_id>/...` view derives from this; it is the only membership check.\n\nCSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.\nA missing group and a non-member get the same 404 so existence is not revealed.",
                 "parameters": [
                     {
@@ -1108,9 +1108,22 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "type": "array",
-                                    "items": {
-                                        "$ref": "#/components/schemas/CategoryDefaultOut"
+                                    "type": "object",
+                                    "additionalProperties": {
+                                        "type": "object",
+                                        "properties": {
+                                            "preset": {
+                                                "type": "string"
+                                            },
+                                            "params": {
+                                                "type": "object",
+                                                "additionalProperties": {}
+                                            }
+                                        },
+                                        "required": [
+                                            "preset",
+                                            "params"
+                                        ]
                                     }
                                 }
                             }
@@ -1168,9 +1181,22 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "type": "array",
-                                    "items": {
-                                        "$ref": "#/components/schemas/CategoryDefaultOut"
+                                    "type": "object",
+                                    "additionalProperties": {
+                                        "type": "object",
+                                        "properties": {
+                                            "preset": {
+                                                "type": "string"
+                                            },
+                                            "params": {
+                                                "type": "object",
+                                                "additionalProperties": {}
+                                            }
+                                        },
+                                        "required": [
+                                            "preset",
+                                            "params"
+                                        ]
                                     }
                                 }
                             }
@@ -3696,22 +3722,6 @@
                 "required": [
                     "amount_cents",
                     "category"
-                ]
-            },
-            "CategoryDefaultOut": {
-                "type": "object",
-                "properties": {
-                    "preset": {
-                        "type": "string"
-                    },
-                    "params": {
-                        "type": "object",
-                        "additionalProperties": {}
-                    }
-                },
-                "required": [
-                    "params",
-                    "preset"
                 ]
             },
             "CategorySplit": {

@@ -130,6 +130,9 @@ class ExpenseWriteSerializer(serializers.Serializer):
             raise serializers.ValidationError("payers, splits and split_type go together")
         if advanced and ("preset" in attrs or "params" in attrs or "payer_member" in attrs):
             raise serializers.ValidationError("use either preset or payers+splits")
+        if "params" in attrs and "preset" not in attrs:
+            # An expense stores no params: alone they would be dropped and the save look done.
+            raise serializers.ValidationError("params go with preset")
         if self.partial:
             return attrs
         if "description" not in attrs:
@@ -250,9 +253,19 @@ class CategoryTreeSerializer(SubCategorySerializer):
     children = SubCategorySerializer(many=True)
 
 
-class CategoryDefaultOutSerializer(serializers.Serializer):
-    preset = serializers.CharField()
-    params = serializers.DictField()
+# `{"<category id>": {preset, params}}`, as a raw OpenAPI schema: drf-spectacular cannot
+# resolve a DictField of serializers.
+CATEGORY_DEFAULTS_MAP = {
+    "type": "object",
+    "additionalProperties": {
+        "type": "object",
+        "properties": {
+            "preset": {"type": "string"},
+            "params": {"type": "object", "additionalProperties": {}},
+        },
+        "required": ["preset", "params"],
+    },
+}
 
 
 class PayerOutSerializer(serializers.ModelSerializer):

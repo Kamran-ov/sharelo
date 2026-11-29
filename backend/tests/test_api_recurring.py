@@ -146,3 +146,18 @@ def test_recurring_status_returns_last_run_or_null(world, api_a):
 def test_recurring_status_requires_membership(world, api_a, api_c):
     assert api_a.get(url(world, "status/")).status_code == 200
     assert api_c.get(url(world, "status/")).status_code == 404
+
+
+def test_rule_patch_response_reports_the_stored_next_date(world, api_a, monkeypatch):
+    rid = api_a.post(url(world), base(world), format="json").json()["id"]
+    real = recurring.update_rule
+
+    def racing_update(rule, **kwargs):
+        # generate_due moves the cursor after this request loaded the rule (039, D4)
+        RecurringRule.objects.filter(pk=rule.pk).update(next_date=datetime.date(2027, 3, 1))
+        return real(rule, **kwargs)
+
+    monkeypatch.setattr(recurring, "update_rule", racing_update)
+    body = api_a.patch(url(world, f"{rid}/"), {"description": "Rent 2"}, format="json").json()
+    assert body["description"] == "Rent 2"
+    assert body["next_date"] == "2027-03-01" == str(RecurringRule.objects.get(pk=rid).next_date)

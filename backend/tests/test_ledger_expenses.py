@@ -11,6 +11,14 @@ from ledger.services.expenses import create_expense, delete_expense, update_expe
 
 pytestmark = pytest.mark.django_db
 
+# update_expense takes every column (039): these say "no notes, home currency".
+NO_ORIGINAL = {
+    "notes": "",
+    "original_amount_cents": None,
+    "original_currency": None,
+    "rate_used": None,
+}
+
 
 def refused(group, expense_kwargs, code, **override):
     with pytest.raises(LedgerError) as exc:
@@ -187,7 +195,7 @@ def test_update_replaces_payers_and_splits(group, members, expense_kwargs):
     kwargs.update(
         amount_cents=900, payers={ben.id: 900}, splits={ann.id: 300, ben.id: 300, cy.id: 300}
     )
-    update_expense(expense, **kwargs)
+    update_expense(expense, **kwargs, **NO_ORIGINAL)
     expense.refresh_from_db()
     assert expense.amount_cents == 900
     assert {p.member_id: p.paid_cents for p in expense.payers.all()} == {ben.id: 900}
@@ -198,12 +206,12 @@ def test_update_refuses_invalid_and_deleted(group, members, expense_kwargs):
     expense = create_expense(group, **expense_kwargs)
     bad = {**expense_kwargs, "splits": {members[0].id: 1}}
     with pytest.raises(LedgerError) as exc:
-        update_expense(expense, **bad)
+        update_expense(expense, **bad, **NO_ORIGINAL)
     assert exc.value.code == "splits_sum_mismatch"
     assert expense.splits.count() == 3
     delete_expense(expense)
     with pytest.raises(LedgerError) as exc:
-        update_expense(expense, **expense_kwargs)
+        update_expense(expense, **expense_kwargs, **NO_ORIGINAL)
     assert exc.value.code == "expense_deleted"
 
 
@@ -213,7 +221,11 @@ def test_update_replaces_payers_and_splits_atomically(group, members, expense_kw
     expense = create_expense(group, **expense_kwargs)
     monkeypatch.setattr(expenses, "_validate", lambda *a, **k: None)
     with pytest.raises(IntegrityError):
-        update_expense(expense, **{**expense_kwargs, "splits": {ann.id: 1100, ben.id: -100}})
+        update_expense(
+            expense,
+            **{**expense_kwargs, "splits": {ann.id: 1100, ben.id: -100}},
+            **NO_ORIGINAL,
+        )
     assert {p.member_id: p.paid_cents for p in expense.payers.all()} == {ann.id: 1000}
     assert sorted(s.owed_cents for s in expense.splits.all()) == [333, 333, 334]
     assert Expense.all_objects.get(pk=expense.pk).amount_cents == 1000

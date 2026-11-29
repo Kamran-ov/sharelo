@@ -1,6 +1,6 @@
 """Shop rules: merchant text → category and split, for the bank review list (021)."""
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
 from django.db import IntegrityError, transaction
@@ -95,6 +95,31 @@ def save_rule(
         return _write(winner, text, category, preset, params)
     except IntegrityError as exc:
         raise LedgerError("duplicate_rule", f"a rule for {text!r} already exists") from exc
+
+
+def patch_rule(
+    rule: ShopRule,
+    member: Member,
+    changes: Mapping[str, Any],
+    to_service: Callable[[str, Mapping[str, Any] | None], tuple[str, dict[str, Any]]] | None = None,
+) -> ShopRule:
+    """A partial edit: every key absent from `changes` keeps the stored value (039).
+
+    `params` without `preset` applies to the stored preset; `preset` without `params` keeps the
+    stored params. `to_service` translates the merged (preset, params) from API vocabulary when
+    either was given (the API passes `to_service_preset`); the stored pair is already in service
+    vocabulary.
+    """
+    merged: dict[str, Any] = {
+        "match_text": rule.match_text,
+        "category": rule.category,
+        "preset": rule.preset,
+        "params": rule.params,
+        **changes,
+    }
+    if to_service is not None and ("preset" in changes or "params" in changes):
+        merged["preset"], merged["params"] = to_service(merged["preset"], merged["params"])
+    return save_rule(rule.group, member, rule=rule, **merged)
 
 
 def _live_rule(group: Group, text: str) -> ShopRule | None:

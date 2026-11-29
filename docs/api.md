@@ -98,7 +98,7 @@ need the CSRF token (see above), guests included.
 | `join/{token}/` | GET, POST | GET is public, sets the CSRF cookie and records the group in the session as an invite to register (`invite_group_ids`, last 20), returns `group_name, currency, member_names, unclaimed_members: [{id, display_name}]`; POST `{display_name}` ("I'm new"); a guest who joins again gets the same member |
 | `join/{token}/claim` | POST | `{member_id}` → `{group_id, member_id}`; takes an unclaimed member: with a profile the member gets it (and the 006 link rule), otherwise the session holds it as a guest. 400 `member_already_claimed`, `profile_already_in_group`, `already_in_group` (the session already holds a member of this group); 404 unknown token or member of another group |
 | `categories/` | GET | two-level tree |
-| `groups/{id}/category-defaults/` | GET, PUT | PUT replaces the whole set: `{"<category id>": {preset, params}}`; `half` is stored and returned as `equal` |
+| `groups/{id}/category-defaults/` | GET, PUT | PUT replaces the whole set: `{"<category id>": {preset, params}}`; `half` is stored and returned as `equal`; the OpenAPI schema declares this object (it said "array" before 039) |
 | `groups/{id}/expenses/` | GET, POST | list: `from`, `to`, `category` (id or parent id), `member`, `merchant` (031, see Analytics › Subscriptions and top shops), `page`; 50 per page, newest first; a page past the end is 404; the page carries `month_totals` (`"YYYY-MM"` → cents, `amount_cents` summed over the whole filtered set for the months on the page, `personal` rows included, computed by `services.expenses.month_totals`); every expense row carries `recurring_rule` (the rule id for an expense a recurring rule created, else `null`) |
 | `groups/{id}/rate/` | GET | `?currency=USD&date=YYYY-MM-DD` → `{currency, date, rate}` (group units per 1 foreign unit, string); 400 `no_rate` when there is none within 7 days; 400 `invalid_request` for the group's own currency; preview only, the POST stays the authority |
 | `groups/{id}/expenses/{eid}/` | PATCH, DELETE | DELETE is soft and idempotent (204) |
@@ -141,6 +141,19 @@ An expense keeps its `split_type` but not the preset params, so splits are never
 - A `date` change on a foreign expense converts the original amount again at the new date's rate;
   for `percentage`, `exact`, `shares` and advanced expenses that changes the amount, so it is the same
   400 `invalid_request` unless the body carries the splits.
+- Original-amount keys not in the body come from the stored expense (039). The stored `rate_used`
+  is kept while the original currency and the date are unchanged (it may be an override), so
+  `{original_amount_cents}` alone converts at the stored rate; a new `original_currency` or `date`
+  looks the rate up again unless `rate_used` is given; `{rate_used}` alone reconverts the stored
+  original amount. `rate_used` alone on a home-currency expense → 400 `incomplete_original`.
+  `amount_cents` with original keys must agree with them (`rate_mismatch`).
+- `params` without `preset` → 400 `invalid_request` (an expense stores no params; alone they
+  would be dropped).
+- The merge lives in `services/expenses.py:patch_expense`; the view only translates presets.
+
+Every PATCH (and the PUT and POST updates listed in `tests/test_partial_update_census.py`)
+writes only the keys given, plus the fields derived from them, and answers with the stored object
+exactly as the matching GET returns it (039).
 
 New codes: `not_a_sub_group`, `unknown_profile`, `invalid_params` (bad preset params).
 

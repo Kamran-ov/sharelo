@@ -431,7 +431,7 @@ export interface paths {
          *     CSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.
          *     A missing group and a non-member get the same 404 so existence is not revealed.
          */
-        get: operations["groups_category_defaults_list"];
+        get: operations["groups_category_defaults_retrieve"];
         /**
          * @description Every `groups/<group_id>/...` view derives from this; it is the only membership check.
          *
@@ -1229,12 +1229,6 @@ export interface components {
         BudgetWrite: {
             category: number;
             amount_cents: number;
-        };
-        CategoryDefaultOut: {
-            preset: string;
-            params: {
-                [key: string]: unknown;
-            };
         };
         CategorySplit: {
             preset: string;
@@ -2515,7 +2509,7 @@ export interface operations {
             };
         };
     };
-    groups_category_defaults_list: {
+    groups_category_defaults_retrieve: {
         parameters: {
             query?: never;
             header?: never;
@@ -2531,7 +2525,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CategoryDefaultOut"][];
+                    "application/json": {
+                        [key: string]: {
+                            preset: string;
+                            params: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
                 };
             };
         };
@@ -2564,7 +2565,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CategoryDefaultOut"][];
+                    "application/json": {
+                        [key: string]: {
+                            preset: string;
+                            params: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
                 };
             };
         };

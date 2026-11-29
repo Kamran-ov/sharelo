@@ -327,6 +327,10 @@ def test_expense_stores_its_merchant_key(db, monkeypatch):
         payers={sw.ann.id: e.amount_cents},
         splits={sw.ann.id: e.amount_cents},
         split_type="personal",
+        notes="",
+        original_amount_cents=None,
+        original_currency=None,
+        rate_used=None,
     )
     e.refresh_from_db()
     assert e.merchant_key == "bar rossi"

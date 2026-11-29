@@ -1,6 +1,6 @@
 import { buildPatchBody, buildCreateBody, type FormValues } from "./expenseBody";
 import { localToday, monthKey } from "./dates";
-import { formatCents, parseAmount } from "./money";
+import { convertWithRate, formatCents, parseAmount } from "./money";
 import { descriptionSuggestions, detectPreset, orderByUse, shareFor, toApiPreset, whoFromDefault, type Who } from "./presets";
 
 test("test_parse_amount_accepts_comma_dot_and_integer", () => {
@@ -160,4 +160,38 @@ test("test_description_suggestions_are_distinct_latest_with_their_category", () 
 test("test_order_by_use_then_seed_order", () => {
   const kids = [{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }];
   expect(orderByUse(kids, new Map([[3, 5], [2, 1]])).map((k) => k.id)).toEqual([3, 2, 1, 4]);
+});
+
+// 039: every expected value below was printed by ledger.services.rates.convert_with_rate
+// (the one-liner and its output are in the 039 REPORT); none is typed by hand.
+const CONVERT_WITH_RATE: [number, string, number][] = [
+  [1100, "0.9", 990],
+  [1, "0.5", 0], // tie: half-even 0, half-up 1
+  [3, "0.5", 2], // tie: half-even 2, half-up 2
+  [5, "0.5", 2], // tie: half-even 2, half-up 3
+  [250, "0.01", 2], // tie 2.5
+  [1350, "0.01", 14], // tie 13.5
+  [1450, "0.01", 14], // tie 14.5: half-up gives 15
+  [2200, "0.91234567", 2007],
+  [1550, "0.91234567", 1414],
+  [1999, "1.08350000", 2166],
+  [123456, "7.45810000", 920747],
+  [7, "1", 7],
+  [1225, "0.50000000", 612],
+  [1225, "0.95", 1164],
+  [1225, "0.45", 551],
+  [100000000, "0.123456785", 12345678], // rate tie at the 9th place: 8 is even, stays
+  [100000000, "0.123456775", 12345678], // rate tie: 7 is odd, rounds up
+  [100000000, "0.1234567850001", 12345679], // just above the tie
+];
+
+test.each(CONVERT_WITH_RATE)("convertWithRate(%i, %s) equals convert_with_rate = %i", (cents, rate, expected) => {
+  expect(convertWithRate(cents, rate)).toBe(expected);
+});
+
+test("convertWithRate refuses a malformed rate instead of guessing", () => {
+  expect(convertWithRate(100, "")).toBeNull();
+  expect(convertWithRate(100, "1,5")).toBeNull();
+  expect(convertWithRate(100, "-1")).toBeNull();
+  expect(convertWithRate(100, "1e3")).toBeNull();
 });

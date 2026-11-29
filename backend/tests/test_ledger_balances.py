@@ -157,6 +157,10 @@ def test_edit_and_delete_change_nets(group, members, category, day):
         payers={ann.id: 2000},
         splits={ann.id: 1000, ben.id: 1000},
         split_type="equal",
+        notes="",
+        original_amount_cents=None,
+        original_currency=None,
+        rate_used=None,
     )
     assert net_balances(group)[ben.id] == -1000
     delete_expense(expense)

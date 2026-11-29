@@ -7,7 +7,7 @@ import Sheet from "../components/Sheet";
 import { Button, Chip, ErrorText, INPUT, LoadFailure, SEG_TRACK, SEG_TRACK_WRAP, segItem } from "../components/ui";
 import { buildCreateBody, buildPatchBody, exactSum, parseRate, type FormValues } from "../lib/expenseBody";
 import { localToday } from "../lib/dates";
-import { formatCents, parseAmount } from "../lib/money";
+import { convertWithRate, formatCents, parseAmount } from "../lib/money";
 import { descriptionSuggestions, detectPreset, otherOf, whoFromDefault, type Who } from "../lib/presets";
 import { CURRENCIES } from "./Groups";
 
@@ -108,16 +108,20 @@ export default function ExpenseSheet({ group, recent, tree, defaults, editing, d
 
   const foreign = v.currency !== group.currency;
   const cents = parseAmount(v.amountText);
+  // 039: an edit keeps the stored rate while currency and date are unchanged (the service does
+  // the same), so the preview uses it; a changed date converts at that day's rate.
+  const storedRate = editing && foreign && v.date === initial.date && v.currency === initial.currency ? (editing.rate_used ?? null) : null;
+  const lookup = foreign && storedRate === null;
   const rateQuery = useQuery({
     queryKey: ["rate", group.id, v.currency, v.date],
     queryFn: () => api<RateOut>("GET", `/groups/${group.id}/rate/?currency=${v.currency}&date=${v.date}`),
-    enabled: foreign && !editing,
+    enabled: lookup,
     retry: false,
   });
   const noRate = rateQuery.error instanceof ApiError && rateQuery.error.code === "no_rate";
   const manual = parseRate(v.manualRate);
-  const rate = rateQuery.data ? rateQuery.data.rate : noRate ? manual : null;
-  const preview = foreign && cents !== null && rate ? Math.round(cents * Number(rate)) : null;
+  const rate = storedRate ?? (lookup && rateQuery.data ? rateQuery.data.rate : noRate && !editing ? manual : null);
+  const preview = foreign && cents !== null && rate ? convertWithRate(cents, rate) : null;
 
   const applyCategory = (category: number) => {
     const next = whoFromDefault(defaults[String(category)], ids.length, v.payerId);
@@ -193,7 +197,7 @@ export default function ExpenseSheet({ group, recent, tree, defaults, editing, d
         </label>
         {foreign && cents !== null && (
           <p className="text-sm text-muted" data-testid="converted">
-            {preview !== null ? `≈ ${formatCents(preview)} ${group.currency}` : rateQuery.isPending && !editing ? "Looking up the rate…" : ""}
+            {preview !== null ? `≈ ${formatCents(preview)} ${group.currency}` : lookup && rateQuery.isPending ? "Looking up the rate…" : ""}
           </p>
         )}
         {foreign && rateQuery.isError && !noRate && !editing && <LoadFailure label="the exchange rate" error={rateQuery.error} retrying={rateQuery.isFetching} onRetry={() => void rateQuery.refetch()} />}
