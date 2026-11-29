@@ -27,8 +27,8 @@ from rest_framework import serializers as drf
 
 from accounts.api import serializers as account_sz
 from importers.api import serializers as importer_sz
-from importers.banks import shop_rules
-from importers.models import ShopRule
+from importers.banks import formats, shop_rules
+from importers.models import BankFormat, ShopRule
 from ledger.api import serializers as sz
 from ledger.models import (
     Budget,
@@ -136,6 +136,12 @@ class Ctx:
             params={"basis_points": {self.a.id: 6000, self.b.id: 4000}},
         )
         self.budget = budgets.create_budget(world.home, world.groceries, 40000, world.a, TODAY)
+        from tests.test_api_bank_formats import read
+        from tests.test_importers_bank_formats import INTESA
+
+        self.bank_format = formats.create_format(
+            rome, self.a, "Intesa", read("intesa_dare_avere.csv"), INTESA
+        )
         profile = world.a
         profile.notify_expenses = False
         profile.notify_payments = False
@@ -534,6 +540,29 @@ LINK = Entry(
     exclude=(),
 )
 
+BANK_FORMAT = Entry(
+    "groups/{g}/bank-formats/{f}/",
+    "PATCH",
+    importer_sz.BankFormatRenameSerializer,
+    lambda c, t: f"/api/groups/{c.w.rome.id}/bank-formats/{c.bank_format.id}/",
+    lambda c, t: _row_snapshot(BankFormat, c.bank_format.pk),
+    lambda client, c, t: _list_row(
+        client, f"/api/groups/{c.w.rome.id}/bank-formats/", c.bank_format.id
+    ),
+    [
+        Row(("name",), lambda c: {"name": "Intesa Sanpaolo"}),
+        Row(
+            ("name",),
+            lambda c: {"name": " "},
+            status=400,
+            code="invalid_name",
+            companion=lambda c: {"name": "Fineco"},
+            note="blank",
+        ),
+    ],
+    echoed=("name",),
+)
+
 CENSUS: list[Entry] = [
     EXPENSE,
     RULE,
@@ -542,6 +571,7 @@ CENSUS: list[Entry] = [
     _rule_action("skip", "", SCHEDULE),
     BUDGET,
     SHOP_RULE,
+    BANK_FORMAT,
     NOTIFICATIONS,
     DEFAULTS,
     LINK,
@@ -568,6 +598,12 @@ NOT_UPDATES: dict[str, str] = {
     "groups/{g}/move-to-home": "creates a twin settlement pair",
     "groups/{g}/recurring/": "creates a rule",
     "groups/{g}/bank-imports/": "stages rows from a file",
+    "groups/{g}/bank-formats/": "creates a format from a file",
+    "groups/{g}/bank-formats/sniff": "read-only guesses from a file",
+    "groups/{g}/bank-formats/preview": "read-only preview of a mapping over a file",
+    # Multipart: the whole mapping is re-validated against a file and replaced together with
+    # the header set; `name` alone is the PATCH above (tested in test_api_bank_formats).
+    "groups/{g}/bank-formats/{f}/remap": "replaces the whole mapping from a file",
     "groups/{g}/bank-rows/{w}/resolve": "an action: creates an expense or skips the row",
     "groups/{g}/bank-rows/{w}/undo": "an action: reverts a decision",
     "groups/{g}/bank-rows/{w}/link": "an action: marks the row as a hand-typed expense",
@@ -589,6 +625,7 @@ ID_LETTERS = (
     ("<int:rule_id>", "{h}"),
     ("<int:bid>", "{u}"),
     ("<int:merchant_id>", "{m}"),
+    ("<int:format_id>", "{f}"),
 )
 
 
@@ -760,7 +797,14 @@ def test_body_less_actions_take_no_fields():
 
 # ---- response shapes -------------------------------------------------------------------------
 
-SCHEMA_PATHS = {"g": "{group_id}", "e": "{eid}", "r": "{rid}", "u": "{bid}", "h": "{rule_id}"}
+SCHEMA_PATHS = {
+    "g": "{group_id}",
+    "e": "{eid}",
+    "r": "{rid}",
+    "u": "{bid}",
+    "h": "{rule_id}",
+    "f": "{format_id}",
+}
 
 
 @pytest.fixture(scope="module")

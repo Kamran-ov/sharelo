@@ -139,6 +139,8 @@ class Source(models.TextChoices):
     SPLITWISE = "splitwise"
     REVOLUT = "revolut"
     WISE = "wise"
+    # Any bank read through a user-mapped BankFormat (042); the format is in the external id.
+    BANK = "bank"
     RECURRING = "recurring"
 
 

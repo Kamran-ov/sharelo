@@ -145,6 +145,13 @@ PARAM_ROUTES: list[tuple[str, str, tuple[str, ...], str, dict, Body, int]] = [
     ("groups/{g}/recurring/{r}/skip", "POST", (), "rome", {}, None, 200),
     ("groups/{g}/bank-imports/", "POST", (), "rome", {}, lambda w: {}, 415),
     ("groups/{g}/bank-imports/{b}/", "GET", (), "rome", {}, None, 200),
+    ("groups/{g}/bank-formats/", "GET", (), "rome", {}, None, 200),
+    ("groups/{g}/bank-formats/", "POST", (), "rome", {}, lambda w: {}, 415),
+    ("groups/{g}/bank-formats/sniff", "POST", (), "rome", {}, lambda w: {}, 415),
+    ("groups/{g}/bank-formats/preview", "POST", (), "rome", {}, lambda w: {}, 415),
+    ("groups/{g}/bank-formats/{f}/", "PATCH", (), "rome", {}, lambda w: {"name": "Bank"}, 200),
+    ("groups/{g}/bank-formats/{f}/", "DELETE", (), "rome", {}, None, 204),
+    ("groups/{g}/bank-formats/{f}/remap", "POST", (), "rome", {}, lambda w: {}, 415),
     ("groups/{g}/bank-rows/", "GET", ("state",), "rome", {"state": "done"}, None, 200),
     (
         "groups/{g}/bank-rows/resolve-suggested",
@@ -185,7 +192,7 @@ QUERY_IDS = [f"{m} {t} {p}" for t, m, p, *_ in QUERY_CASES]
 # Read by DRF itself on every request (URL_FORMAT_OVERRIDE), not by any view.
 FRAMEWORK_PARAMS = {"format"}
 
-ID_LETTERS = ("g", "e", "r", "s", "b", "w", "h", "u", "m")
+ID_LETTERS = ("g", "e", "r", "s", "b", "w", "h", "u", "m", "f")
 ID_CASES = [
     (t, m, letter, g, body)
     for t, m, _, g, _, body, _ in PARAM_ROUTES
@@ -354,6 +361,7 @@ def _templates() -> set[tuple[str, str]]:
             ("<int:rule_id>", "{h}"),
             ("<int:bid>", "{u}"),
             ("<int:merchant_id>", "{m}"),
+            ("<int:format_id>", "{f}"),
         ):
             template = template.replace(name, letter)
         for method in ("get", "post", "put", "patch", "delete"):
@@ -383,6 +391,7 @@ def test_param_table_lists_every_schema_query_parameter():
         "{rule_id}": "{h}",
         "{bid}": "{u}",
         "{merchant_id}": "{m}",
+        "{format_id}": "{f}",
     }
     declared = {(t, m): set(p) for t, m, p, *_ in PARAM_ROUTES}
     missing = {}

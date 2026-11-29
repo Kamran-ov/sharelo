@@ -298,8 +298,8 @@ def test_rows_before_from_date_are_counted_not_staged(group, members):
 
 
 def test_from_date_does_not_change_any_id(group, members):
-    whole = staging.parse_file(upload("revolut_2026_09.csv"))
-    late = staging.parse_file(upload("revolut_2026_09.csv"), datetime.date(2026, 9, 29))
+    whole = staging.parse_file(group, upload("revolut_2026_09.csv"))
+    late = staging.parse_file(group, upload("revolut_2026_09.csv"), datetime.date(2026, 9, 29))
     assert {r.external_id for r in late.rows} <= {r.external_id for r in whole.rows}
     assert [r.external_id for r in whole.rows if r.date >= datetime.date(2026, 9, 29)] == [
         r.external_id for r in late.rows

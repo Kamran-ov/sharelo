@@ -401,3 +401,11 @@ def test_top_shops_query_count_is_constant():
     for i in range(3):
         s.spend(f"More {chr(65 + i)}", 100, D(2026, 11, 22))
     assert count() == first == 2  # expenses, memories of the found keys
+
+
+def test_top_shops_count_a_mapped_bank_expense():
+    """042: a row from a user-mapped bank (source `bank`) is a shop visit like Revolut's."""
+    s = ShopsWorld()
+    s.spend("Bar Mario 1", 700, D(2026, 11, 14), source="bank", external_id="bk:1:abc")
+    rows = {m.key: (m.cents, m.count) for m in _shops(s)}
+    assert rows["bar mario"] == (2200, 2)

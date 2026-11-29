@@ -26,6 +26,10 @@ export type BulkResult = Schemas["BulkResult"];
 export type ShopRule = Schemas["ShopRule"];
 export type MerchantMemory = Schemas["MerchantMemory"];
 export type BankUploadResult = Schemas["BankUploadResult"];
+export type BankFormat = Schemas["BankFormat"];
+export type BankMapping = Schemas["BankMapping"];
+export type BankSniff = Schemas["BankSniff"];
+export type BankPreview = Schemas["BankPreview"];
 export type CategoryDefaults = Record<string, { preset: string; params: Record<string, unknown> }>;
 
 export class ApiError extends Error {
@@ -33,6 +37,8 @@ export class ApiError extends Error {
     readonly status: number,
     readonly code: string,
     readonly detail: string,
+    /** Structured detail some errors carry (042: `{format: {id, name}, ...}`). */
+    readonly data?: Record<string, unknown>,
   ) {
     super(detail || code);
   }
@@ -72,14 +78,16 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
   if (res.ok) return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
   let code = "network";
   let detail = res.statusText;
+  let data: Record<string, unknown> | undefined;
   try {
-    const err = (await res.json()) as { code?: string; detail?: string };
+    const err = (await res.json()) as { code?: string; detail?: string; data?: Record<string, unknown> };
     code = err.code ?? code;
     detail = err.detail ?? detail;
+    data = err.data;
   } catch {
     // non-JSON error body (proxy error page): keep the generic network code
   }
-  throw new ApiError(res.status, code, detail);
+  throw new ApiError(res.status, code, detail, data);
 }
 export type SplitwiseCsvPreview = Schemas["SplitwiseCsvPreview"];
 export type SplitwiseCsvImportResult = Schemas["SplitwiseCsvImportResult"];

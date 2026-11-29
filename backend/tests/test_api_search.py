@@ -457,3 +457,12 @@ def test_home_search_query_count_steps_per_foreign_currency(db):
     assert _home_queries(ann) == base  # a second USD trip: no new rates read
     trip("London", "GBP")
     assert _home_queries(ann) == base + 1
+
+
+def test_source_bank_includes_mapped_bank_rows(sw):
+    """042: `source=bank` also means a user-mapped bank (source value `bank`)."""
+    mapped = sw.spend(
+        "Intesa row", 1000, D(2025, 9, 12), sw.pair, source="bank", external_id="bk:1:x"
+    )
+    assert mapped.id in ids(listing(sw, source="bank"))
+    assert mapped.id not in ids(listing(sw, source="manual"))

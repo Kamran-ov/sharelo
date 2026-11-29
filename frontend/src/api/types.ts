@@ -230,6 +230,128 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/groups/{group_id}/bank-formats/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Every `groups/<group_id>/...` view derives from this; it is the only membership check.
+         *
+         *     CSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.
+         *     A missing group and a non-member get the same 404 so existence is not revealed.
+         */
+        get: operations["groups_bank_formats_list"];
+        put?: never;
+        /**
+         * @description Every `groups/<group_id>/...` view derives from this; it is the only membership check.
+         *
+         *     CSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.
+         *     A missing group and a non-member get the same 404 so existence is not revealed.
+         */
+        post: operations["groups_bank_formats_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{group_id}/bank-formats/{format_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * @description Every `groups/<group_id>/...` view derives from this; it is the only membership check.
+         *
+         *     CSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.
+         *     A missing group and a non-member get the same 404 so existence is not revealed.
+         */
+        delete: operations["groups_bank_formats_destroy"];
+        options?: never;
+        head?: never;
+        /**
+         * @description Every `groups/<group_id>/...` view derives from this; it is the only membership check.
+         *
+         *     CSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.
+         *     A missing group and a non-member get the same 404 so existence is not revealed.
+         */
+        patch: operations["groups_bank_formats_partial_update"];
+        trace?: never;
+    };
+    "/api/groups/{group_id}/bank-formats/{format_id}/remap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Every `groups/<group_id>/...` view derives from this; it is the only membership check.
+         *
+         *     CSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.
+         *     A missing group and a non-member get the same 404 so existence is not revealed.
+         */
+        post: operations["groups_bank_formats_remap_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{group_id}/bank-formats/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Every `groups/<group_id>/...` view derives from this; it is the only membership check.
+         *
+         *     CSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.
+         *     A missing group and a non-member get the same 404 so existence is not revealed.
+         */
+        post: operations["groups_bank_formats_preview_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{group_id}/bank-formats/sniff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Every `groups/<group_id>/...` view derives from this; it is the only membership check.
+         *
+         *     CSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.
+         *     A missing group and a non-member get the same 404 so existence is not revealed.
+         */
+        post: operations["groups_bank_formats_sniff_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/groups/{group_id}/bank-imports/": {
         parameters: {
             query?: never;
@@ -1190,6 +1312,13 @@ export interface components {
             transfers: components["schemas"]["Transfer"][];
             members: components["schemas"]["MemberBalance"][];
         };
+        BankAmount: {
+            mode: components["schemas"]["ModeEnum"];
+            column?: string;
+            money_out?: components["schemas"]["MoneyOutEnum"];
+            debit?: string;
+            credit?: string;
+        };
         BankBatch: {
             readonly id: number;
             source: string;
@@ -1202,12 +1331,107 @@ export interface components {
             /** Format: date-time */
             finished_at?: string | null;
         };
+        BankCellError: {
+            column: string;
+            value: string;
+            code: string;
+        };
+        BankFileError: {
+            code: string;
+            message: string;
+        };
+        BankFormat: {
+            readonly id: number;
+            name: string;
+            readonly columns: string[];
+            readonly mapping: components["schemas"]["BankMapping"];
+            created_by_name: string;
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly updated_at: string;
+            /** Format: date-time */
+            last_used_at?: string | null;
+        };
+        BankGuesses: {
+            date_column: string | null;
+            date_format: string | null;
+            amount_mode: string | null;
+            amount_column: string | null;
+            debit_column: string | null;
+            credit_column: string | null;
+            money_out: string;
+            decimal: string | null;
+            thousands: string | null;
+            description_columns: string[];
+            merchant_column: string | null;
+            reference_column: string | null;
+            currency_column: string | null;
+        };
         BankImport: {
             batch: components["schemas"]["BankBatch"];
             rows: components["schemas"]["PendingBankRow"][];
         };
         BankLink: {
             expense: number;
+        };
+        /** @description Shape only, for the schema: `formats.clean_mapping` is the one validator. */
+        BankMapping: {
+            date_column: string;
+            date_format: components["schemas"]["DateFormatEnum"];
+            amount: components["schemas"]["BankAmount"];
+            decimal: components["schemas"]["DecimalEnum"];
+            thousands: string | null;
+            description_columns: string[];
+            merchant_column: string | null;
+            reference_column: string | null;
+            currency_column: string | null;
+            encoding: string | null;
+            delimiter: string;
+        };
+        BankPreview: {
+            header_row: number;
+            columns: string[];
+            clean: boolean;
+            counts: components["schemas"]["BankPreviewCounts"];
+            totals: components["schemas"]["CurrencyTotal"][];
+            file_errors: components["schemas"]["BankFileError"][];
+            rows: components["schemas"]["BankPreviewRow"][];
+        };
+        BankPreviewCounts: {
+            out: number;
+            in_or_ignored: number;
+            errors: number;
+        };
+        BankPreviewRequest: {
+            /** Format: uri */
+            file: string;
+            /** @description the mapping as a JSON string */
+            mapping: string;
+            header_row?: number;
+        };
+        BankPreviewRow: {
+            line: number;
+            kind: components["schemas"]["BankPreviewRowKindEnum"];
+            /** Format: date */
+            date: string | null;
+            amount_cents: number | null;
+            currency: string | null;
+            description: string | null;
+            merchant: string | null;
+            errors: components["schemas"]["BankCellError"][];
+        };
+        /**
+         * @description * `out` - out
+         *     * `in` - in
+         *     * `ignored` - ignored
+         *     * `error` - error
+         * @enum {string}
+         */
+        BankPreviewRowKindEnum: "out" | "in" | "ignored" | "error";
+        BankRawLine: {
+            line: number;
+            cells: string[];
         };
         /**
          * @description * `pending` - Pending
@@ -1218,12 +1442,28 @@ export interface components {
          * @enum {string}
          */
         BankRowStatusEnum: "pending" | "shared" | "personal" | "skipped" | "linked";
+        BankSniff: {
+            encoding: string;
+            delimiter: string;
+            header_row: number | null;
+            columns: string[];
+            guesses: components["schemas"]["BankGuesses"];
+            lines: components["schemas"]["BankRawLine"][];
+        };
+        BankSniffRequest: {
+            /** Format: uri */
+            file: string;
+            encoding?: components["schemas"]["EncodingEnum"];
+            delimiter?: components["schemas"]["DelimiterEnum"];
+            header_row?: number;
+        };
         /**
          * @description * `revolut` - Revolut
          *     * `wise` - Wise
+         *     * `bank` - Bank
          * @enum {string}
          */
-        BankSourceEnum: "revolut" | "wise";
+        BankSourceEnum: "revolut" | "wise" | "bank";
         BankUpload: {
             /** Format: uri */
             file: string;
@@ -1236,6 +1476,8 @@ export interface components {
         BankUploadResult: {
             batch: components["schemas"]["BankBatch"];
             rows: components["schemas"]["PendingBankRow"][];
+            /** @description the user-mapped bank format that read the file (042), or null */
+            format: components["schemas"]["FormatRef"] | null;
             /** @description rows that are not money out (top-ups, declined) */
             ignored: number;
             /** @description money-out rows dated before from_date: counted, not staged */
@@ -1322,11 +1564,40 @@ export interface components {
             cents: number;
         };
         /**
+         * @description * `DD.MM.YYYY` - DD.MM.YYYY
+         *     * `DD/MM/YYYY` - DD/MM/YYYY
+         *     * `YYYY-MM-DD` - YYYY-MM-DD
+         *     * `DD.MM.YY` - DD.MM.YY
+         * @enum {string}
+         */
+        DateFormatEnum: "DD.MM.YYYY" | "DD/MM/YYYY" | "YYYY-MM-DD" | "DD.MM.YY";
+        /**
          * @description * `dmy` - dmy
          *     * `mdy` - mdy
          * @enum {string}
          */
         DateOrderEnum: "dmy" | "mdy";
+        /**
+         * @description * `.` - .
+         *     * `,` - ,
+         * @enum {string}
+         */
+        DecimalEnum: "." | ",";
+        /**
+         * @description * `,` - ,
+         *     * `;` - ;
+         *     * `	` -
+         *     * `|` - |
+         * @enum {string}
+         */
+        DelimiterEnum: "," | ";" | "\t" | "|";
+        /**
+         * @description * `utf-8` - utf-8
+         *     * `cp1252` - cp1252
+         *     * `latin-1` - latin-1
+         * @enum {string}
+         */
+        EncodingEnum: "utf-8" | "cp1252" | "latin-1";
         ExpenseOut: {
             readonly id: number;
             description: string;
@@ -1380,6 +1651,26 @@ export interface components {
             };
             split_type?: components["schemas"]["SplitTypeEnum"];
             notes?: string;
+        };
+        FormatRef: {
+            id: number;
+            name: string;
+        };
+        FormatRemapRequest: {
+            /** Format: uri */
+            file: string;
+            /** @description the mapping as a JSON string */
+            mapping: string;
+            header_row?: number;
+            name?: string;
+        };
+        FormatSaveRequest: {
+            /** Format: uri */
+            file: string;
+            /** @description the mapping as a JSON string */
+            mapping: string;
+            header_row?: number;
+            name: string;
         };
         /**
          * @description * `monthly` - Monthly
@@ -1522,6 +1813,18 @@ export interface components {
             /** Format: date-time */
             last_used_at: string;
         };
+        /**
+         * @description * `signed` - signed
+         *     * `debit_credit` - debit_credit
+         * @enum {string}
+         */
+        ModeEnum: "signed" | "debit_credit";
+        /**
+         * @description * `negative` - negative
+         *     * `positive` - positive
+         * @enum {string}
+         */
+        MoneyOutEnum: "negative" | "positive";
         MoveToHome: {
             to_profile: number;
             amount_cents: number;
@@ -1541,6 +1844,9 @@ export interface components {
             uid: string;
             token: string;
             new_password: string;
+        };
+        PatchedBankFormatRename: {
+            name?: string;
         };
         PatchedBudgetUpdate: {
             amount_cents?: number;
@@ -1819,10 +2125,11 @@ export interface components {
          *     * `splitwise` - Splitwise
          *     * `revolut` - Revolut
          *     * `wise` - Wise
+         *     * `bank` - Bank
          *     * `recurring` - Recurring
          * @enum {string}
          */
-        SourceEnum: "manual" | "splitwise" | "revolut" | "wise" | "recurring";
+        SourceEnum: "manual" | "splitwise" | "revolut" | "wise" | "bank" | "recurring";
         SplitOut: {
             member: number;
             owed_cents: number;
@@ -2386,6 +2693,177 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Balances"];
+                };
+            };
+        };
+    };
+    groups_bank_formats_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankFormat"][];
+                };
+            };
+        };
+    };
+    groups_bank_formats_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["FormatSaveRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankFormat"];
+                };
+            };
+        };
+    };
+    groups_bank_formats_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                format_id: number;
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    groups_bank_formats_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                format_id: number;
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedBankFormatRename"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedBankFormatRename"];
+                "multipart/form-data": components["schemas"]["PatchedBankFormatRename"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankFormat"];
+                };
+            };
+        };
+    };
+    groups_bank_formats_remap_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                format_id: number;
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["FormatRemapRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankFormat"];
+                };
+            };
+        };
+    };
+    groups_bank_formats_preview_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["BankPreviewRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankPreview"];
+                };
+            };
+        };
+    };
+    groups_bank_formats_sniff_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["BankSniffRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankSniff"];
                 };
             };
         };

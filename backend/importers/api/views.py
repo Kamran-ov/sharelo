@@ -7,8 +7,8 @@ from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
 
 from importers.api import serializers as sz
-from importers.banks import review, shop_rules, staging
-from importers.models import BankRowStatus, BankSource, PendingBankRow, ShopRule
+from importers.banks import formats, review, shop_rules, sniff, staging
+from importers.models import BankFormat, BankRowStatus, BankSource, PendingBankRow, ShopRule
 from importers.splitwise import csv_import
 from importers.splitwise.csv_mapper import CsvExpense, CsvPayment, CsvSkipped
 from ledger.api.access import GroupScopedView, require_profile
@@ -41,6 +41,7 @@ class BankImportListView(GroupScopedView):
         body = {
             "batch": result.batch,
             "rows": _rows(result.batch),
+            "format": formats.format_ref(result.format) if result.format else None,
             "ignored": result.ignored,
             "before_start": result.before_start,
         }
@@ -509,3 +510,190 @@ class SplitwiseCsvImportView(GroupScopedView):
             ],
         }
         return Response(sz.SplitwiseCsvImportResultSerializer(body).data, status=201)
+
+
+# --- Bank formats (042) ---
+
+
+def _upload_bytes(request) -> bytes:
+    upload = request.FILES.get("file")
+    if upload is None:
+        raise LedgerError("invalid_request", "send the CSV as the multipart field 'file'")
+    return staging.read_upload(upload)
+
+
+def _mapping(text: str):
+    try:
+        return json.loads(text)
+    except ValueError as exc:
+        raise LedgerError("mapping_invalid", "mapping must be JSON") from exc
+
+
+def _format_preview_body(result: formats.PreviewResult) -> dict:
+    columns = result.file.columns
+    rows = []
+    for r in result.shown():
+        row = r.row
+        rows.append(
+            {
+                "line": r.line.number,
+                "kind": r.kind,
+                "date": row.date if row else None,
+                "amount_cents": row.amount_cents if row else None,
+                "currency": row.currency if row else None,
+                "description": row.description if row else None,
+                "merchant": row.merchant if row else None,
+                "errors": [
+                    {
+                        "column": formats.display_column(p.column, columns),
+                        "value": p.value,
+                        "code": p.code,
+                    }
+                    for p in r.problems
+                ],
+            }
+        )
+    return {
+        "header_row": result.file.header_row,
+        "columns": columns,
+        "clean": result.clean,
+        "counts": result.counts(),
+        "totals": [{"currency": c, "cents": n} for c, n in result.cents_by_currency().items()],
+        "file_errors": [{"code": c, "message": m} for c, m in result.preview.file_errors],
+        "rows": rows,
+    }
+
+
+class BankFormatSniffView(GroupScopedView):
+    parser_classes = [MultiPartParser]
+
+    @extend_schema(
+        request={"multipart/form-data": sz.BankSniffRequestSerializer},
+        responses=sz.BankSniffSerializer,
+    )
+    def post(self, request, group_id):
+        data = _upload_bytes(request)
+        form = sz.BankSniffRequestSerializer(data=request.data)
+        form.is_valid(raise_exception=True)
+        opts = form.validated_data
+        found = sniff.sniff(
+            data, opts.get("encoding"), opts.get("delimiter"), opts.get("header_row")
+        )
+        g = found.guesses
+        cols = found.columns
+
+        def show(name):
+            return formats.display_column(name, cols)
+
+        guesses = {
+            "date_column": show(g.date_column),
+            "date_format": g.date_format,
+            "amount_mode": g.amount_mode,
+            "amount_column": show(g.amount_column),
+            "debit_column": show(g.debit_column),
+            "credit_column": show(g.credit_column),
+            "money_out": g.money_out,
+            "decimal": g.decimal,
+            "thousands": g.thousands,
+            "description_columns": [show(c) for c in g.description_columns],
+            "merchant_column": show(g.merchant_column),
+            "reference_column": show(g.reference_column),
+            "currency_column": show(g.currency_column),
+        }
+        body = {
+            "encoding": found.encoding,
+            "delimiter": found.delimiter,
+            "header_row": found.header_row,
+            "columns": cols,
+            "guesses": guesses,
+            "lines": [{"line": r.number, "cells": r.cells} for r in found.lines],
+        }
+        return Response(sz.BankSniffSerializer(body).data)
+
+
+class BankFormatPreviewView(GroupScopedView):
+    parser_classes = [MultiPartParser]
+
+    @extend_schema(
+        request={"multipart/form-data": sz.BankPreviewRequestSerializer},
+        responses=sz.BankPreviewSerializer,
+    )
+    def post(self, request, group_id):
+        data = _upload_bytes(request)
+        form = sz.BankPreviewRequestSerializer(data=request.data)
+        form.is_valid(raise_exception=True)
+        opts = form.validated_data
+        result = formats.preview_file(
+            self.group, data, _mapping(opts["mapping"]), opts.get("header_row")
+        )
+        return Response(sz.BankPreviewSerializer(_format_preview_body(result)).data)
+
+
+class BankFormatListView(GroupScopedView):
+    parser_classes = [MultiPartParser]
+
+    @extend_schema(responses=sz.BankFormatSerializer(many=True))
+    def get(self, request, group_id):
+        rows = BankFormat.objects.filter(group=self.group).select_related("created_by")
+        return Response(sz.BankFormatSerializer(rows.order_by("name", "id"), many=True).data)
+
+    @extend_schema(
+        request={"multipart/form-data": sz.FormatSaveRequestSerializer},
+        responses={201: sz.BankFormatSerializer},
+    )
+    def post(self, request, group_id):
+        data = _upload_bytes(request)
+        form = sz.FormatSaveRequestSerializer(data=request.data)
+        form.is_valid(raise_exception=True)
+        opts = form.validated_data
+        fmt = formats.create_format(
+            self.group,
+            self.me,
+            opts["name"],
+            data,
+            _mapping(opts["mapping"]),
+            opts.get("header_row"),
+        )
+        return Response(sz.BankFormatSerializer(fmt).data, status=201)
+
+
+class _BankFormatView(GroupScopedView):
+    def fmt(self, fid: int) -> BankFormat:
+        fmt = BankFormat.objects.filter(pk=fid, group=self.group).first()
+        if fmt is None:
+            raise LedgerError("not_found")
+        return fmt
+
+
+class BankFormatDetailView(_BankFormatView):
+    @extend_schema(request=sz.BankFormatRenameSerializer, responses=sz.BankFormatSerializer)
+    def patch(self, request, group_id, format_id):
+        fmt = self.fmt(format_id)
+        form = sz.BankFormatRenameSerializer(data=request.data)
+        form.is_valid(raise_exception=True)
+        formats.rename_format(fmt, form.validated_data["name"])
+        return Response(sz.BankFormatSerializer(self.fmt(format_id)).data)
+
+    @extend_schema(responses={204: None})
+    def delete(self, request, group_id, format_id):
+        formats.delete_format(self.fmt(format_id))
+        return Response(status=204)
+
+
+class BankFormatRemapView(_BankFormatView):
+    parser_classes = [MultiPartParser]
+
+    @extend_schema(
+        request={"multipart/form-data": sz.FormatRemapRequestSerializer},
+        responses=sz.BankFormatSerializer,
+    )
+    def post(self, request, group_id, format_id):
+        fmt = self.fmt(format_id)
+        data = _upload_bytes(request)
+        form = sz.FormatRemapRequestSerializer(data=request.data)
+        form.is_valid(raise_exception=True)
+        opts = form.validated_data
+        formats.remap_format(
+            fmt, data, _mapping(opts["mapping"]), opts.get("name"), opts.get("header_row")
+        )
+        return Response(sz.BankFormatSerializer(self.fmt(format_id)).data)

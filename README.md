@@ -127,13 +127,25 @@ The dry run prints rows seen / ignored / would create / would skip, a total per 
 types, and writes nothing. The API is `POST /api/groups/<id>/bank-imports/` (see `docs/api.md`).
 
 **Not yet checked against a real export.** The parsers are tested against hand-written fixtures
-only; the column names come from the banks' current exports and may differ. An unknown file is
-refused with `unknown_bank_format` and the list of missing columns.
+only; the column names come from the banks' current exports and may differ. In the app, any
+other file opens the bank-format wizard (below); the command line refuses it with
+`unknown_bank_format` until a format for that bank exists.
 
 In the app: Expenses → **Import bank file** → choose the CSV. Each new row then needs one tap:
 **Shared**, **Personal** or **Skip**, with the category (and its split) already guessed. Tick
 "Remember for this shop" to make a shop rule, so next month's rows come pre-filled; rules are
 listed, edited and deleted in Settings → Shop rules. Undo works per row while the page is open.
+
+### Any other bank (ticket 042)
+
+A CSV from a bank the app does not know opens a short wizard instead of an error: name the bank,
+check the guessed columns (date and its format, one signed amount column or money out / money in
+columns, decimal and thousands separators, 1–3 description columns, optional shop, reference and
+currency), and look at the preview. **Save** stays off until every line of the file reads. After
+that, every file from the same bank (same column names, any order) is read automatically and the
+upload line says "Read as <bank> · change". If the bank renames a column, the upload names it
+and offers **Edit format**. Formats are listed, renamed, edited and deleted in Settings → Bank
+formats. Dry-run works the same once a format exists (`stage_bank_file --dry-run`).
 
 ## Run it for real on your laptop
 

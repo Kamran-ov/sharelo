@@ -6,9 +6,10 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import URLPattern, URLResolver, get_resolver
 from rest_framework.test import APIClient
 
-from importers.banks import shop_rules, staging
+from importers.banks import formats, shop_rules, staging
 from ledger.models import Expense, ImportBatch, RecurringRule
 from ledger.services import balances, budgets, expenses, merchants, recurring
+from tests.test_importers_bank_formats import INTESA
 
 pytestmark = pytest.mark.django_db
 
@@ -18,7 +19,7 @@ OK_STATUSES = {200, 201, 204}
 
 # (path template, method) -> body factory, and the status a guest of Rome gets by design.
 # Templates use {g} group, {e} expense, {r} rule, {s} settlement, {b} bank import batch,
-# {w} pending bank row, {h} shop rule, {u} budget, {m} merchant memory.
+# {w} pending bank row, {h} shop rule, {u} budget, {m} merchant memory, {f} bank format.
 ROUTES = [
     ("groups/{g}/", "GET", None, 200),
     ("groups/{g}/link", "POST", lambda w: {"active": False}, 401),
@@ -59,6 +60,15 @@ ROUTES = [
     ("groups/{g}/shop-rules/", "POST", lambda w: {}, 400),
     ("groups/{g}/shop-rules/{h}/", "PATCH", lambda w: {"match_text": "Coop"}, 200),
     ("groups/{g}/shop-rules/{h}/", "DELETE", None, 204),
+    # Bank formats (042): header names only, any member (plan Q5). The multipart routes refuse
+    # a JSON body in the parser, past the membership check. {f} is a format of Rome.
+    ("groups/{g}/bank-formats/", "GET", None, 200),
+    ("groups/{g}/bank-formats/", "POST", lambda w: {}, 415),
+    ("groups/{g}/bank-formats/sniff", "POST", lambda w: {}, 415),
+    ("groups/{g}/bank-formats/preview", "POST", lambda w: {}, 415),
+    ("groups/{g}/bank-formats/{f}/", "PATCH", lambda w: {"name": "Bank"}, 200),
+    ("groups/{g}/bank-formats/{f}/", "DELETE", None, 204),
+    ("groups/{g}/bank-formats/{f}/remap", "POST", lambda w: {}, 415),
     # Merchant memory (030) is group data like shop rules: any member. {m} is a Rome memory.
     ("groups/{g}/merchants/", "GET", None, 200),
     ("groups/{g}/merchants/{m}/", "DELETE", None, 204),
@@ -123,7 +133,15 @@ def rome_ids(world):
         preset="equal",
         params={},
     )
+    bank_format = formats.create_format(
+        rome,
+        world.gus,
+        "Intesa",
+        (FIXTURES / "intesa_dare_avere.csv").read_bytes(),
+        INTESA,
+    )
     return {
+        "f": bank_format.id,
         "m": memory.id,
         "u": budget.id,
         "g": rome.id,
@@ -187,6 +205,7 @@ def test_route_table_covers_every_group_url():
             .replace("<int:rule_id>", "{h}")
             .replace("<int:bid>", "{u}")
             .replace("<int:merchant_id>", "{m}")
+            .replace("<int:format_id>", "{f}")
         )
         for method in ("get", "post", "put", "patch", "delete"):
             if hasattr(callback.cls, method):

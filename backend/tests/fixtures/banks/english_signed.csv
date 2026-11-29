@@ -1,0 +1,6 @@
+Date,Description,Merchant,Amount,Currency,Reference
+2026-10-01,Card payment,Tesco,-12.50,GBP,TX1001
+2026-10-02,Salary,,2500.00,GBP,TX1002
+2026-10-03,Card payment,Pret A Manger,-4.50,GBP,TX1003
+2026-10-05,Direct debit,British Gas,-85.20,GBP,TX1004
+2026-10-06,Card payment,Tesco,-12.50,EUR,TX1005
