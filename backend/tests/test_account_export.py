@@ -156,3 +156,35 @@ def test_export_queries_are_bounded_per_group(w, django_assert_max_num_queries):
             split_type="equal",
         )
     assert count(w.a) == before
+
+
+def _rule(w, payer, split_type, params):
+    from ledger.services import recurring
+
+    return recurring.create_rule(
+        w.rome,
+        description=f"{split_type} rule",
+        amount_cents=900,
+        payer=payer,
+        split_type=split_type,
+        split_params=params,
+        category=w.groceries,
+        frequency="monthly",
+        day_of_month=1,
+        start_date=DAY,
+    )
+
+
+def test_export_includes_an_equal_rule_i_do_not_pay(w):
+    _rule(w, DeleteWorld.m(w.rome, w.b), "equal", {})
+    _, _, data = download(w.a)
+    rome = next(g for g in data["groups"] if g["name"] == "Rome")
+    assert "equal rule" in [r["description"] for r in rome["recurring_rules"]]
+
+
+def test_export_leaves_out_a_shares_rule_that_excludes_me(w):
+    bea, cyd = DeleteWorld.m(w.rome, w.b), DeleteWorld.m(w.rome, w.c)
+    _rule(w, bea, "shares", {"shares": {str(bea.id): 1, str(cyd.id): 2}})
+    _, _, data = download(w.a)
+    rome = next(g for g in data["groups"] if g["name"] == "Rome")
+    assert "shares rule" not in [r["description"] for r in rome["recurring_rules"]]

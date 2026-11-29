@@ -1,7 +1,7 @@
 ---
 id: 043
 title: Account — change email, change password, export my data, delete my account
-status: in-review
+status: done
 risk: risky
 depends_on: [036]
 pr: 57
