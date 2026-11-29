@@ -64,6 +64,33 @@ frontend reads must contain the local `make e2e` summary line (CLAUDE.md Definit
   (`components/ui.tsx`). `guard/load-states.test.ts` fails any empty check (`length === 0`,
   `!x.length`, `length < 1`, `total === 0`) in a query page that is not inside `empty=` or
   guarded by `isError`/`isSuccess`; exempt a line only with `// load-state: <reason>`.
+- **Guards that read the source (044):** `backend/tests/test_bug_class_guards.py` (parsed with
+  `tests/source_scan.py`, non-test backend code) fails on: any `.get_or_create(`/
+  `.update_or_create(` whose receiver is not exactly `<Model>.<plain manager>` (a chained
+  queryset, a related manager or a soft-delete manager like `Budget.objects` hides rows from the
+  upsert; allow a safe one in `ALLOWED_UPSERTS` with a reason); a `Category` row written outside
+  `*/migrations/`; a module reading `paid_cents`/`owed_cents` that is not in
+  `ALLOWED_MONEY_READERS` (every "net" goes through `balances.py`); a date-range lookup
+  (`__date`, `__lte`, `__range`, `Trunc*`, …) on a `DateTimeField` that is not in
+  `ALLOWED_DATETIME_RANGES`. Frontend: `guard/dates.test.ts` bans `toISOString(` in `src/`
+  (dates come from `lib/dates.ts`), `guard/money.test.ts` allows the ungrouped `centsToInput`
+  only where it fills an input (`useState(`, `initial=`, `value=`, `amountText:` or a
+  `// money-input: <reason>` comment); every shown amount uses `formatMoney` ("12,345.67").
+- **Seeds (044):** the category tree is seeded only by `ledger/migrations/0002`, which runs once
+  per database and uses `get_or_create`, so editing it never reaches an existing database. A
+  seed change is a **new** data migration that uses `update_or_create`; e2e fixtures are plain
+  creates after a TRUNCATE (rows that survive the wipe, like `ExchangeRate`, use
+  `update_or_create`), so a changed fixture reaches an old e2e database on the next reset.
+- **Calendar matrix (044):** a module that reads "today" through the code carries
+  `pytest.mark.calendar_matrix`; `tests/conftest.py` then runs each of its tests at seven frozen
+  days (`CALENDAR_DAYS`: 1 Jan, 28 Feb, leap day 2028-02-29, 1 Mar, 31 Mar, 31 Dec and a Sunday),
+  each at 12:00 Rome with `TIME_ZONE=Europe/Rome` and the clock stopped (`time-machine`,
+  `tick=False`), so a test that hard-codes the real calendar fails on at least one of them and
+  none can cross midnight by running slowly. A test about crossing midnight moves the clock
+  itself (`traveller.move_to`, `test_weekly_pass_across_sunday_midnight`). time-machine does not
+  freeze Postgres: a marked module must not compare `Now()`/`CURRENT_DATE` with a date. Outside
+  the matrix, tests run with `TIME_ZONE=UTC` (`settings_test`). Use `calendar_today` (the
+  frozen date) in a marked test instead of reading the clock again.
 - **Frontend unit:** `src/lib/<module>.test.ts` next to the module. Keep logic in `lib/` so it
   is testable without a browser.
 - **e2e:** `frontend/e2e/<area>.spec.ts`; import `test`/`expect` from `./fixtures` (never from

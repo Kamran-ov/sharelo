@@ -15,6 +15,16 @@ All routes are under `/api/`, session-cookie authenticated. Errors are always `{
 | `POST /api/auth/verify-email/confirm` | `{token}` | no sign-in needed (the link may open on another device): `{email_verified: true}`; idempotent (a second confirm keeps the first time); 400 `verify_link_invalid` when tampered, older than 3 days, or the account's email changed. Google sign-in also marks the email verified (only the address Google vouched for) |
 | `POST /api/auth/logout` | — | releases every guest member the session holds (their names become claimable from the link again), then clears the session |
 
+## Health and `/api/me` additions (ticket 044)
+
+- `GET /api/health` → `{"ok": true}`; touches nothing. `GET /api/health?db=1` → `{"ok": true,
+  "db": true}`, or **503** `{"ok": false, "db": false}` when Postgres cannot be queried. Both are
+  answered before host validation, the https redirect and sessions; other methods → 405. Not in
+  the OpenAPI schema (middleware, `sharelo/health.py`).
+- `/api/me` gains `time_zone` (IANA name, the server's `TIME_ZONE`, `Europe/Rome` in
+  production): the frontend shows the date of every server timestamp (`last_run_at`,
+  `last_used_at`) in this zone (`lib/dates.ts:dateInZone`), never the phone's and never UTC.
+
 ## Account (ticket 043)
 
 The signed-in person's own account. Profile only: anonymous and guest sessions get 401
