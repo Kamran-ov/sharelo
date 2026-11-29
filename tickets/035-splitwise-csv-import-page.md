@@ -4,7 +4,7 @@ title: Splitwise CSV import page — upload export, match people, preview, impor
 status: in-review
 risk: risky
 depends_on: [034]
-pr:
+pr: 48
 ---
 
 ## Goal
