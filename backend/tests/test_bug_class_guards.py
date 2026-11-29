@@ -1,0 +1,254 @@
+"""Ticket 044: guards that read the backend source for tabloto's bug classes 5, 6, 7 and 19.
+
+Each guard is a pure scan returning offenders plus a self-test that plants the bug, so a guard
+that silently matches nothing is itself red.
+"""
+
+import ast
+
+import pytest
+from django.apps import apps
+from django.db import models
+
+from tests.source_scan import Source, backend_sources, calls
+
+# ---- class 5: get_or_create / update_or_create through a filtering manager ----
+
+UPSERTS = {"get_or_create", "update_or_create"}
+
+# (path, stripped source line) -> why this upsert is safe although the guard cannot resolve it.
+ALLOWED_UPSERTS: dict[tuple[str, str], str] = {}
+
+
+def _models_by_name() -> dict[str, list[type[models.Model]]]:
+    out: dict[str, list[type[models.Model]]] = {}
+    for model in apps.get_models():
+        out.setdefault(model.__name__, []).append(model)
+    return out
+
+
+def _plain_manager(model: type[models.Model], manager: str) -> bool | None:
+    """True: the manager returns every row; False: it filters; None: no such manager."""
+    found = getattr(model, manager, None)
+    if not isinstance(found, models.Manager):
+        return None
+    return not found.get_queryset().query.where
+
+
+def upsert_offenders(source: Source) -> list[str]:
+    by_name = _models_by_name()
+    out = []
+    for call in calls(source.tree):
+        func = call.func
+        if not (isinstance(func, ast.Attribute) and func.attr in UPSERTS):
+            continue
+        line = source.line(call.lineno)
+        if (source.path, line) in ALLOWED_UPSERTS:
+            continue
+        receiver = func.value
+        verdict = "unresolvable receiver (chained queryset, related manager or a variable)"
+        if isinstance(receiver, ast.Attribute) and isinstance(receiver.value, ast.Name):
+            candidates = by_name.get(receiver.value.id, [])
+            plain = [_plain_manager(m, receiver.attr) for m in candidates]
+            if candidates and all(p is True for p in plain):
+                continue
+            if any(p is False for p in plain):
+                verdict = f"{receiver.value.id}.{receiver.attr} filters rows"
+        out.append(f"{source.path}:{call.lineno}: {line} — {verdict}")
+    return out
+
+
+def test_no_upsert_goes_through_a_filtering_or_unknown_manager():
+    offenders = [o for s in backend_sources() for o in upsert_offenders(s)]
+    assert offenders == []
+
+
+@pytest.mark.parametrize(
+    ("code", "flagged"),
+    [
+        ("Budget.objects.get_or_create(group=g, category=c)", True),
+        ("Budget.objects.filter(group=g).get_or_create(category=c)", True),
+        ("group.budget_set.update_or_create(category=c)", True),
+        ("MerchantMemory.objects.update_or_create(group=g, key=k)", True),
+        ("Nope.objects.get_or_create(x=1)", True),
+        ("BudgetLimit.objects.update_or_create(budget=b, valid_from=d)", False),
+        ("Budget.all_objects.get_or_create(group=g, category=c)", False),
+        ("GroupLink.objects.get_or_create(profile=p, sub_group=g)", False),
+    ],
+)
+def test_upsert_guard_catches_planted_calls(code, flagged):
+    assert bool(upsert_offenders(Source("planted.py", code + "\n"))) is flagged
+
+
+def test_upsert_guard_respects_its_allowlist(monkeypatch):
+    code = "Budget.objects.get_or_create(group=g)"
+    monkeypatch.setitem(ALLOWED_UPSERTS, ("planted.py", code), "reason")
+    assert upsert_offenders(Source("planted.py", code + "\n")) == []
+
+
+def test_upsert_guard_sees_todays_calls():
+    """The scan is not vacuous: it reaches the six upserts that exist today."""
+    hits = [
+        (s.path, c.func.attr)
+        for s in backend_sources()
+        for c in calls(s.tree)
+        if isinstance(c.func, ast.Attribute) and c.func.attr in UPSERTS
+    ]
+    paths = {p for p, _ in hits}
+    assert {
+        "ledger/services/groups.py",
+        "ledger/services/budgets.py",
+        "ledger/services/recurring.py",
+        "accounts/services/push.py",
+        "ledger/management/commands/e2e_reset.py",
+        "ledger/migrations/0002_seed_categories.py",
+    } <= paths
+
+
+# ---- class 6: the category seed lives in migrations only ----
+
+ROW_WRITERS = {"create", "get_or_create", "update_or_create", "bulk_create"}
+
+
+def category_seed_offenders(source: Source) -> list[str]:
+    if source.is_migration:
+        return []
+    out = []
+    for call in calls(source.tree):
+        func = call.func
+        if not (isinstance(func, ast.Attribute) and func.attr in ROW_WRITERS):
+            continue
+        receiver = func.value
+        if (
+            isinstance(receiver, ast.Attribute)
+            and isinstance(receiver.value, ast.Name)
+            and receiver.value.id == "Category"
+        ):
+            out.append(f"{source.path}:{call.lineno}: {source.line(call.lineno)}")
+    return out
+
+
+def test_categories_are_created_only_by_migrations():
+    """A seed change must be a new data migration (update_or_create), never an edit of 0002 or
+    a create in app code that old databases never run (docs/testing.md "Seeds")."""
+    assert [o for s in backend_sources() for o in category_seed_offenders(s)] == []
+
+
+def test_category_seed_guard_catches_a_planted_create():
+    planted = "Category.objects.get_or_create(name='Pets', defaults={'is_default': True})\n"
+    assert category_seed_offenders(Source("ledger/services/x.py", planted))
+    assert category_seed_offenders(Source("ledger/migrations/0099_x.py", planted)) == []
+
+
+# ---- class 7: who may sum paid/owed cents ----
+
+# Modules that read paid_cents/owed_cents by name, and why each is not a second "net".
+ALLOWED_MONEY_READERS = {
+    "ledger/services/balances.py": "the one net: paid − owed ± settlements",
+    "ledger/services/analytics.py": "owed-share spending (FACTS: spending = OWED share)",
+    "ledger/services/home.py": "Home spending cells, owed share only",
+    "ledger/services/search.py": "our-share total of a filtered list, owed share only",
+    "importers/splitwise/importer.py": "import check: nets of its own source only",
+    "importers/splitwise/csv_import.py": "import check: nets of its own source only",
+    "ledger/api/serializers.py": "field lists of the payer/split rows",
+    "accounts/services/export.py": "export dump of the rows, no arithmetic",
+}
+MONEY_FIELDS = ("paid_cents", "owed_cents")
+
+
+def money_readers(source: Source) -> set[str]:
+    if source.is_migration:
+        return set()
+    for node in ast.walk(source.tree):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            if node.value.split("__")[-1] in MONEY_FIELDS:
+                return {source.path}
+    return set()
+
+
+def test_only_listed_modules_read_paid_or_owed_cents():
+    readers = set().union(*(money_readers(s) for s in backend_sources()))
+    assert readers - set(ALLOWED_MONEY_READERS) == set()
+    # A listed module that stopped reading is a stale reason: remove it from the list.
+    assert set(ALLOWED_MONEY_READERS) - readers == set()
+
+
+def test_money_reader_guard_catches_a_planted_sum():
+    planted = 'Expense.objects.aggregate(t=Sum("splits__owed_cents"))\n'
+    assert money_readers(Source("ledger/services/new.py", planted)) == {"ledger/services/new.py"}
+
+
+# ---- class 19: date ranges on DateTimeField columns ----
+
+RANGE_LOOKUPS = {"date", "range", "lte", "lt", "gte", "gt", "year", "month", "day"}
+TRUNCS = {"TruncDate", "TruncDay", "TruncMonth", "TruncYear", "TruncWeek", "ExtractYear"}
+# (path, stripped line) -> why this datetime comparison is not a date-range filter.
+ALLOWED_DATETIME_RANGES = {
+    (
+        "accounts/services/email_limits.py",
+        "EmailRequest.objects.filter(created_at__lt=now - WINDOW).delete()",
+    ): "a datetime vs a datetime window (now − 1 h), no date involved",
+    (
+        "accounts/services/email_limits.py",
+        "recent = EmailRequest.objects.filter(kind=kind, created_at__gte=now - WINDOW)",
+    ): "a datetime vs a datetime window (now − 1 h), no date involved",
+    (
+        "accounts/services/account.py",
+        "for s in Session.objects.filter(expire_date__gt=timezone.now()).iterator()",
+    ): "a datetime vs now()",
+}
+
+
+def _datetime_fields() -> set[str]:
+    return {
+        f.name
+        for m in apps.get_models()
+        for f in m._meta.get_fields()
+        if isinstance(f, models.DateTimeField)
+    }
+
+
+def datetime_range_offenders(source: Source, names: set[str]) -> list[str]:
+    if source.is_migration:
+        return []
+    out = []
+    for call in calls(source.tree):
+        hit = False
+        for kw in call.keywords:
+            parts = (kw.arg or "").split("__")
+            if any(
+                p in names and n in RANGE_LOOKUPS for p, n in zip(parts, parts[1:], strict=False)
+            ):
+                hit = True
+        func = call.func
+        name = func.id if isinstance(func, ast.Name) else getattr(func, "attr", "")
+        if name in TRUNCS and call.args and isinstance(call.args[0], ast.Constant):
+            if str(call.args[0].value).split("__")[-1] in names:
+                hit = True
+        line = source.line(call.lineno)
+        if hit and (source.path, line) not in ALLOWED_DATETIME_RANGES:
+            out.append(f"{source.path}:{call.lineno}: {line}")
+    return out
+
+
+def test_no_date_range_filter_on_a_datetime_column():
+    """A [from, to] DATE range on a DateTimeField drops the last day (to = 00:00) and is
+    evaluated in UTC; every date filter must be on a DateField (`Expense.date`, …)."""
+    names = _datetime_fields()
+    assert {"created_at", "decided_at", "deleted_at"} <= names
+    assert [o for s in backend_sources() for o in datetime_range_offenders(s, names)] == []
+
+
+@pytest.mark.parametrize(
+    ("code", "flagged"),
+    [
+        ("PendingBankRow.objects.filter(decided_at__lte=to_date)", True),
+        ("Expense.objects.filter(created_at__date__range=(a, b))", True),
+        ("Expense.objects.filter(group=g).annotate(m=TruncMonth('created_at'))", True),
+        ("Expense.objects.filter(date__lte=to_date)", False),
+        ("Expense.objects.filter(deleted_at__isnull=True)", False),
+    ],
+)
+def test_datetime_range_guard_catches_planted_filters(code, flagged):
+    found = datetime_range_offenders(Source("planted.py", code + "\n"), _datetime_fields())
+    assert bool(found) is flagged
