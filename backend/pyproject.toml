@@ -5,7 +5,11 @@ testpaths = ["tests"]
 # whitenoise warns when STATIC_ROOT is not collected yet; only the container build collects it.
 filterwarnings = ["ignore:No directory at:UserWarning"]
 # `make test-backend` runs `-n auto -m "not serial"`, then `-m serial` alone (docs/testing.md).
-markers = ["serial: cannot share the machine with other xdist workers; say why at the mark"]
+markers = [
+  "serial: cannot share the machine with other xdist workers; say why at the mark",
+  # 037: audited by sharelo/pytest_docs_audit.py; CI's docs job runs only these.
+  "reads_docs: opens a docs-only path (docs/** except docs/design, tickets/**, root *.md)",
+]
 
 [tool.ruff]
 line-length = 100

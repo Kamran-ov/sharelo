@@ -14,6 +14,8 @@ from rest_framework.test import APIClient
 from accounts.models import Profile
 from tests.test_deploy_scripts import calls, clean_env, run_script, stub_bin, with_stubs
 
+pytestmark = pytest.mark.reads_docs  # 037: checks the commands documented in docs/ops.md
+
 ROOT = Path(__file__).resolve().parents[2]
 OPS = ROOT / "docs" / "ops.md"
 User = get_user_model()
@@ -210,14 +212,29 @@ def _ci_jobs() -> dict:
     return yaml.safe_load(CI.read_text())["jobs"]
 
 
-def test_ci_has_no_e2e_job_and_runs_make_test():
+def _runs(job: dict) -> list[str]:
+    return [step.get("run", "") for step in job["steps"]]
+
+
+def test_ci_has_no_e2e_job_and_runs_lint_and_both_suites():
+    # 037 split `make test` into parallel jobs; the property is unchanged: no browser e2e in CI,
+    # and every code run lints and runs pytest (fresh databases) and vitest.
     jobs = _ci_jobs()
     assert "e2e" not in jobs
     assert "playwright" not in CI.read_text().lower()
-    runs = [step.get("run", "") for step in jobs["test"]["steps"]]
-    assert "make test" in runs
-    make_test = next(s for s in jobs["test"]["steps"] if s.get("run") == "make test")
-    assert make_test["env"]["PYTEST_DB"] == "--create-db"
+    backend, frontend = _runs(jobs["backend"]), _runs(jobs["frontend"])
+    assert {"make lint-backend", "make test-backend"} <= set(backend)
+    assert {"make lint-frontend", "make test-frontend"} <= set(frontend)
+    pytest_step = next(s for s in jobs["backend"]["steps"] if s.get("run") == "make test-backend")
+    assert pytest_step["env"]["PYTEST_DB"] == "--create-db"
+    # Both jobs run on exactly the same condition: every run that is not docs-only.
+    assert jobs["backend"]["if"] == jobs["frontend"]["if"]
+    assert jobs["backend"]["if"] == "needs.detect.outputs.docs_only != 'true'"
+
+
+def test_make_lint_still_covers_both_halves():
+    recipe = re.search(r"^lint:(.*)$", MAKEFILE.read_text(), re.M).group(1)
+    assert "lint-backend" in recipe and "lint-frontend" in recipe
 
 
 def test_ci_test_job_still_runs_lint():
