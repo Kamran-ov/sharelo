@@ -37,7 +37,7 @@ Layout: `backend/` (Django project `sharelo`, apps `ledger`, `accounts`, later `
 - **split_type enum (exact strings):** `equal`, `personal`, `full_for_other`, `percentage`,
   `exact`, `shares`. `personal` = payer owes 100% to themselves: zero effect on balances, full
   effect on that person's analytics. Analytics "spending" = OWED share, never paid.
-- **source enum:** `manual`, `splitwise`, `revolut`, `wise`, `recurring`. `(source, external_id)`
+- **source enum:** `manual`, `splitwise`, `revolut`, `wise`, `bank` (any user-mapped bank format, ticket 042), `recurring`. `(source, external_id)`
   is unique where external_id is not null; this is the only duplicate guard for imports.
 - **Soft delete only** (`deleted_at`). Default manager hides deleted rows; `all_objects` shows
   them. Imports must be re-runnable, so nothing is ever hard-deleted.

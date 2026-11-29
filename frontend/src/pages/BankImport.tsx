@@ -2,10 +2,12 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Link, useOutletContext, useSearchParams } from "react-router-dom";
 
-import { api, ApiError, type BankUploadResult, type BulkResult, type CategoryNode, type GroupDetail, type ReviewList, type ReviewRow } from "../api";
+import { api, ApiError, type BankFormat, type BankUploadResult, type BulkResult, type CategoryNode, type GroupDetail, type ReviewList, type ReviewRow } from "../api";
 import Sheet from "../components/Sheet";
 import { Button, Chip, LoadFailure, LoadingBlock } from "../components/ui";
+import { changedText, editableFormat, type FormatRef } from "../lib/bankFormats";
 import { formatCents } from "../lib/money";
+import BankFormatWizard, { type WizardMode } from "./BankFormatWizard";
 import {
   bulkConfirmText,
   bulkLabel,
@@ -66,7 +68,9 @@ export default function BankImport() {
     queryKey: [...bankRowsKey(group.id), state],
     queryFn: () => api<ReviewList>("GET", `/groups/${group.id}/bank-rows/${state === "to_review" ? "" : `?state=${state}`}`),
   });
-  const [upload, setUpload] = useState<{ busy: boolean; line?: string; error?: string }>({ busy: false });
+  const [upload, setUpload] = useState<{ busy: boolean; line?: string; error?: string; readAs?: FormatRef; editable?: FormatRef; file?: File }>({ busy: false });
+  const [wizard, setWizard] = useState<{ file: File; mode: WizardMode; stage: boolean } | null>(null);
+  const [opening, setOpening] = useState(false);
   const [fromDate, setFromDate] = useState("");
   const [chosen, setChosen] = useState<Record<number, number>>({});
   const [remember, setRemember] = useState<Record<number, boolean>>({});
@@ -107,6 +111,12 @@ export default function BankImport() {
     setSearch(next === "to_review" ? {} : { state: next }, { replace: true });
   };
 
+  const showResult = async (res: BankUploadResult, file: File) => {
+    const b = res.batch;
+    setUpload({ busy: false, line: uploadLine(b.rows_created ?? 0, b.rows_skipped ?? 0, res.ignored, res.before_start), readAs: res.format ?? undefined, file });
+    await qc.invalidateQueries({ queryKey: bankRowsKey(group.id) });
+  };
+
   const onFile = async (file: File | undefined) => {
     if (!file) return;
     const form = new FormData();
@@ -114,13 +124,45 @@ export default function BankImport() {
     if (fromDate) form.append("from_date", fromDate);
     setUpload({ busy: true });
     try {
-      const res = await api<BankUploadResult>("POST", `/groups/${group.id}/bank-imports/`, form);
-      const b = res.batch;
-      setUpload({ busy: false, line: uploadLine(b.rows_created ?? 0, b.rows_skipped ?? 0, res.ignored, res.before_start) });
-      await qc.invalidateQueries({ queryKey: bankRowsKey(group.id) });
+      await showResult(await api<BankUploadResult>("POST", `/groups/${group.id}/bank-imports/`, form), file);
     } catch (e) {
-      setUpload({ busy: false, error: errorText(e) });
+      // 042: a bank we do not know opens the wizard instead of an error.
+      if (e instanceof ApiError && e.code === "unknown_bank_format") {
+        setUpload({ busy: false });
+        setWizard({ file, mode: { kind: "create" }, stage: true });
+        return;
+      }
+      const editable = editableFormat(e) ?? undefined;
+      const text = e instanceof ApiError && e.code === "bank_format_changed" ? changedText(e.data) : errorText(e);
+      setUpload({ busy: false, error: text, editable, file });
     }
+  };
+
+  /** "Edit format" / "change": the stored format over the file the user just picked. */
+  // `stage`: after a refused upload, saving uploads the file; "change" after a recognised upload
+  // only edits the format for the next uploads (plan Q3: staged rows stay as they are).
+  const editFormat = async (ref: FormatRef, file: File, stage: boolean) => {
+    setOpening(true);
+    try {
+      const all = await api<BankFormat[]>("GET", `/groups/${group.id}/bank-formats/`);
+      const format = all.find((f) => f.id === ref.id);
+      if (!format) {
+        setUpload((u) => ({ ...u, error: "That bank format was deleted." }));
+        return;
+      }
+      setWizard({ file, mode: { kind: "edit", format }, stage });
+    } catch (e) {
+      setUpload((u) => ({ ...u, error: errorText(e) }));
+    } finally {
+      setOpening(false);
+    }
+  };
+
+  const wizardDone = async (res: BankUploadResult | null) => {
+    const file = wizard?.file;
+    setWizard(null);
+    if (res && file) await showResult(res, file);
+    else setUpload((u) => ({ ...u, line: "Format saved: your next upload from this bank uses it." }));
   };
 
   const failed = async (row: ReviewRow, e: unknown) => {
@@ -211,7 +253,7 @@ export default function BankImport() {
         </Link>
       </div>
       <label className="block space-y-1">
-        <span className="text-sm text-muted">Revolut or Wise statement (CSV)</span>
+        <span className="text-sm text-muted">Revolut or Wise statement, or any bank’s CSV</span>
         <input type="file" accept=".csv,text/csv" disabled={upload.busy} className="block w-full text-sm" onChange={(e) => onFile(e.target.files?.[0])} />
       </label>
       <label className="block space-y-1">
@@ -226,10 +268,26 @@ export default function BankImport() {
         />
       </label>
       {upload.line && <p data-testid="upload-result" className="text-sm text-muted">{upload.line}</p>}
+      {upload.readAs && upload.file && (
+        <p data-testid="read-as" className="text-sm text-muted">
+          Read as {upload.readAs.name} ·{" "}
+          <button type="button" className="min-h-11 text-primary" disabled={opening} onClick={() => void editFormat(upload.readAs!, upload.file!, false)}>
+            change
+          </button>
+        </p>
+      )}
       {upload.error && (
-        <p role="alert" className="break-words text-sm text-danger">
+        <p role="alert" data-testid="upload-error" className="break-words text-sm text-danger">
           {upload.error}
         </p>
+      )}
+      {upload.editable && upload.file && (
+        <Button data-testid="edit-format" disabled={opening} onClick={() => void editFormat(upload.editable!, upload.file!, true)}>
+          Edit format
+        </Button>
+      )}
+      {wizard && (
+        <BankFormatWizard group={group} file={wizard.file} mode={wizard.mode} stage={wizard.stage} fromDate={fromDate} onDone={(r) => void wizardDone(r)} onClose={() => setWizard(null)} />
       )}
       <div role="group" aria-label="Filter bank rows" className="flex flex-wrap gap-2">
         {REVIEW_CHIPS.map((c) => (

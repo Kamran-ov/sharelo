@@ -862,7 +862,7 @@
                     "content": {
                         "multipart/form-data": {
                             "schema": {
-                                "$ref": "#/components/schemas/PreviewRequest"
+                                "$ref": "#/components/schemas/BankPreviewRequest"
                             }
                         }
                     },
@@ -879,7 +879,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Preview"
+                                    "$ref": "#/components/schemas/BankPreview"
                                 }
                             }
                         },
@@ -909,7 +909,7 @@
                     "content": {
                         "multipart/form-data": {
                             "schema": {
-                                "$ref": "#/components/schemas/SniffRequest"
+                                "$ref": "#/components/schemas/BankSniffRequest"
                             }
                         }
                     },
@@ -926,7 +926,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Sniff"
+                                    "$ref": "#/components/schemas/BankSniff"
                                 }
                             }
                         },
@@ -3940,6 +3940,29 @@
                     "transfers"
                 ]
             },
+            "BankAmount": {
+                "type": "object",
+                "properties": {
+                    "mode": {
+                        "$ref": "#/components/schemas/ModeEnum"
+                    },
+                    "column": {
+                        "type": "string"
+                    },
+                    "money_out": {
+                        "$ref": "#/components/schemas/MoneyOutEnum"
+                    },
+                    "debit": {
+                        "type": "string"
+                    },
+                    "credit": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "mode"
+                ]
+            },
             "BankBatch": {
                 "type": "object",
                 "properties": {
@@ -3987,6 +4010,40 @@
                     "started_at"
                 ]
             },
+            "BankCellError": {
+                "type": "object",
+                "properties": {
+                    "column": {
+                        "type": "string"
+                    },
+                    "value": {
+                        "type": "string"
+                    },
+                    "code": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "code",
+                    "column",
+                    "value"
+                ]
+            },
+            "BankFileError": {
+                "type": "object",
+                "properties": {
+                    "code": {
+                        "type": "string"
+                    },
+                    "message": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "code",
+                    "message"
+                ]
+            },
             "BankFormat": {
                 "type": "object",
                 "properties": {
@@ -3998,11 +4055,17 @@
                         "type": "string",
                         "maxLength": 60
                     },
-                    "columns": {},
+                    "columns": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "readOnly": true
+                    },
                     "mapping": {
                         "allOf": [
                             {
-                                "$ref": "#/components/schemas/Mapping"
+                                "$ref": "#/components/schemas/BankMapping"
                             }
                         ],
                         "readOnly": true
@@ -4036,6 +4099,79 @@
                     "updated_at"
                 ]
             },
+            "BankGuesses": {
+                "type": "object",
+                "properties": {
+                    "date_column": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "date_format": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "amount_mode": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "amount_column": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "debit_column": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "credit_column": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "money_out": {
+                        "type": "string"
+                    },
+                    "decimal": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "thousands": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "description_columns": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "merchant_column": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "reference_column": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "currency_column": {
+                        "type": "string",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "amount_column",
+                    "amount_mode",
+                    "credit_column",
+                    "currency_column",
+                    "date_column",
+                    "date_format",
+                    "debit_column",
+                    "decimal",
+                    "description_columns",
+                    "merchant_column",
+                    "money_out",
+                    "reference_column",
+                    "thousands"
+                ]
+            },
             "BankImport": {
                 "type": "object",
                 "properties": {
@@ -4067,6 +4203,230 @@
                     "expense"
                 ]
             },
+            "BankMapping": {
+                "type": "object",
+                "description": "Shape only, for the schema: `formats.clean_mapping` is the one validator.",
+                "properties": {
+                    "date_column": {
+                        "type": "string"
+                    },
+                    "date_format": {
+                        "$ref": "#/components/schemas/DateFormatEnum"
+                    },
+                    "amount": {
+                        "$ref": "#/components/schemas/BankAmount"
+                    },
+                    "decimal": {
+                        "$ref": "#/components/schemas/DecimalEnum"
+                    },
+                    "thousands": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "description_columns": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "merchant_column": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "reference_column": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "currency_column": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "encoding": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "delimiter": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "amount",
+                    "currency_column",
+                    "date_column",
+                    "date_format",
+                    "decimal",
+                    "delimiter",
+                    "description_columns",
+                    "encoding",
+                    "merchant_column",
+                    "reference_column",
+                    "thousands"
+                ]
+            },
+            "BankPreview": {
+                "type": "object",
+                "properties": {
+                    "header_row": {
+                        "type": "integer"
+                    },
+                    "columns": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "clean": {
+                        "type": "boolean"
+                    },
+                    "counts": {
+                        "$ref": "#/components/schemas/BankPreviewCounts"
+                    },
+                    "totals": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/CurrencyTotal"
+                        }
+                    },
+                    "file_errors": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/BankFileError"
+                        }
+                    },
+                    "rows": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/BankPreviewRow"
+                        }
+                    }
+                },
+                "required": [
+                    "clean",
+                    "columns",
+                    "counts",
+                    "file_errors",
+                    "header_row",
+                    "rows",
+                    "totals"
+                ]
+            },
+            "BankPreviewCounts": {
+                "type": "object",
+                "properties": {
+                    "out": {
+                        "type": "integer"
+                    },
+                    "in_or_ignored": {
+                        "type": "integer"
+                    },
+                    "errors": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "errors",
+                    "in_or_ignored",
+                    "out"
+                ]
+            },
+            "BankPreviewRequest": {
+                "type": "object",
+                "properties": {
+                    "file": {
+                        "type": "string",
+                        "format": "uri"
+                    },
+                    "mapping": {
+                        "type": "string",
+                        "description": "the mapping as a JSON string"
+                    },
+                    "header_row": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": 1
+                    }
+                },
+                "required": [
+                    "file",
+                    "mapping"
+                ]
+            },
+            "BankPreviewRow": {
+                "type": "object",
+                "properties": {
+                    "line": {
+                        "type": "integer"
+                    },
+                    "kind": {
+                        "$ref": "#/components/schemas/BankPreviewRowKindEnum"
+                    },
+                    "date": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "amount_cents": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "currency": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "description": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "merchant": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "errors": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/BankCellError"
+                        }
+                    }
+                },
+                "required": [
+                    "amount_cents",
+                    "currency",
+                    "date",
+                    "description",
+                    "errors",
+                    "kind",
+                    "line",
+                    "merchant"
+                ]
+            },
+            "BankPreviewRowKindEnum": {
+                "enum": [
+                    "out",
+                    "in",
+                    "ignored",
+                    "error"
+                ],
+                "type": "string",
+                "description": "* `out` - out\n* `in` - in\n* `ignored` - ignored\n* `error` - error"
+            },
+            "BankRawLine": {
+                "type": "object",
+                "properties": {
+                    "line": {
+                        "type": "integer"
+                    },
+                    "cells": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "required": [
+                    "cells",
+                    "line"
+                ]
+            },
             "BankRowStatusEnum": {
                 "enum": [
                     "pending",
@@ -4077,6 +4437,67 @@
                 ],
                 "type": "string",
                 "description": "* `pending` - Pending\n* `shared` - Shared\n* `personal` - Personal\n* `skipped` - Skipped\n* `linked` - Linked"
+            },
+            "BankSniff": {
+                "type": "object",
+                "properties": {
+                    "encoding": {
+                        "type": "string"
+                    },
+                    "delimiter": {
+                        "type": "string"
+                    },
+                    "header_row": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "columns": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "guesses": {
+                        "$ref": "#/components/schemas/BankGuesses"
+                    },
+                    "lines": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/BankRawLine"
+                        }
+                    }
+                },
+                "required": [
+                    "columns",
+                    "delimiter",
+                    "encoding",
+                    "guesses",
+                    "header_row",
+                    "lines"
+                ]
+            },
+            "BankSniffRequest": {
+                "type": "object",
+                "properties": {
+                    "file": {
+                        "type": "string",
+                        "format": "uri"
+                    },
+                    "encoding": {
+                        "$ref": "#/components/schemas/EncodingEnum"
+                    },
+                    "delimiter": {
+                        "$ref": "#/components/schemas/DelimiterEnum"
+                    },
+                    "header_row": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": 1
+                    }
+                },
+                "required": [
+                    "file"
+                ]
             },
             "BankSourceEnum": {
                 "enum": [
@@ -4414,25 +4835,6 @@
                     "name"
                 ]
             },
-            "CellError": {
-                "type": "object",
-                "properties": {
-                    "column": {
-                        "type": "string"
-                    },
-                    "value": {
-                        "type": "string"
-                    },
-                    "code": {
-                        "type": "string"
-                    }
-                },
-                "required": [
-                    "code",
-                    "column",
-                    "value"
-                ]
-            },
             "Claim": {
                 "type": "object",
                 "properties": {
@@ -4699,21 +5101,6 @@
                     "description"
                 ]
             },
-            "FileError": {
-                "type": "object",
-                "properties": {
-                    "code": {
-                        "type": "string"
-                    },
-                    "message": {
-                        "type": "string"
-                    }
-                },
-                "required": [
-                    "code",
-                    "message"
-                ]
-            },
             "FormatRef": {
                 "type": "object",
                 "properties": {
@@ -4898,79 +5285,6 @@
                     "is_solo",
                     "link_active",
                     "name"
-                ]
-            },
-            "Guesses": {
-                "type": "object",
-                "properties": {
-                    "date_column": {
-                        "type": "string",
-                        "nullable": true
-                    },
-                    "date_format": {
-                        "type": "string",
-                        "nullable": true
-                    },
-                    "amount_mode": {
-                        "type": "string",
-                        "nullable": true
-                    },
-                    "amount_column": {
-                        "type": "string",
-                        "nullable": true
-                    },
-                    "debit_column": {
-                        "type": "string",
-                        "nullable": true
-                    },
-                    "credit_column": {
-                        "type": "string",
-                        "nullable": true
-                    },
-                    "money_out": {
-                        "type": "string"
-                    },
-                    "decimal": {
-                        "type": "string",
-                        "nullable": true
-                    },
-                    "thousands": {
-                        "type": "string",
-                        "nullable": true
-                    },
-                    "description_columns": {
-                        "type": "array",
-                        "items": {
-                            "type": "string"
-                        }
-                    },
-                    "merchant_column": {
-                        "type": "string",
-                        "nullable": true
-                    },
-                    "reference_column": {
-                        "type": "string",
-                        "nullable": true
-                    },
-                    "currency_column": {
-                        "type": "string",
-                        "nullable": true
-                    }
-                },
-                "required": [
-                    "amount_column",
-                    "amount_mode",
-                    "credit_column",
-                    "currency_column",
-                    "date_column",
-                    "date_format",
-                    "debit_column",
-                    "decimal",
-                    "description_columns",
-                    "merchant_column",
-                    "money_out",
-                    "reference_column",
-                    "thousands"
                 ]
             },
             "GuestRefused": {
@@ -5222,66 +5536,6 @@
                 "required": [
                     "email",
                     "password"
-                ]
-            },
-            "Mapping": {
-                "type": "object",
-                "description": "Shape only, for the schema: `formats.clean_mapping` is the one validator.",
-                "properties": {
-                    "date_column": {
-                        "type": "string"
-                    },
-                    "date_format": {
-                        "$ref": "#/components/schemas/DateFormatEnum"
-                    },
-                    "amount": {
-                        "$ref": "#/components/schemas/SignedAmount"
-                    },
-                    "decimal": {
-                        "$ref": "#/components/schemas/DecimalEnum"
-                    },
-                    "thousands": {
-                        "type": "string",
-                        "nullable": true
-                    },
-                    "description_columns": {
-                        "type": "array",
-                        "items": {
-                            "type": "string"
-                        }
-                    },
-                    "merchant_column": {
-                        "type": "string",
-                        "nullable": true
-                    },
-                    "reference_column": {
-                        "type": "string",
-                        "nullable": true
-                    },
-                    "currency_column": {
-                        "type": "string",
-                        "nullable": true
-                    },
-                    "encoding": {
-                        "type": "string",
-                        "nullable": true
-                    },
-                    "delimiter": {
-                        "type": "string"
-                    }
-                },
-                "required": [
-                    "amount",
-                    "currency_column",
-                    "date_column",
-                    "date_format",
-                    "decimal",
-                    "delimiter",
-                    "description_columns",
-                    "encoding",
-                    "merchant_column",
-                    "reference_column",
-                    "thousands"
                 ]
             },
             "Me": {
@@ -5853,152 +6107,6 @@
                     "uploaded_on"
                 ]
             },
-            "Preview": {
-                "type": "object",
-                "properties": {
-                    "header_row": {
-                        "type": "integer"
-                    },
-                    "columns": {
-                        "type": "array",
-                        "items": {
-                            "type": "string"
-                        }
-                    },
-                    "clean": {
-                        "type": "boolean"
-                    },
-                    "counts": {
-                        "$ref": "#/components/schemas/PreviewCounts"
-                    },
-                    "totals": {
-                        "type": "array",
-                        "items": {
-                            "$ref": "#/components/schemas/CurrencyTotal"
-                        }
-                    },
-                    "file_errors": {
-                        "type": "array",
-                        "items": {
-                            "$ref": "#/components/schemas/FileError"
-                        }
-                    },
-                    "rows": {
-                        "type": "array",
-                        "items": {
-                            "$ref": "#/components/schemas/PreviewRow"
-                        }
-                    }
-                },
-                "required": [
-                    "clean",
-                    "columns",
-                    "counts",
-                    "file_errors",
-                    "header_row",
-                    "rows",
-                    "totals"
-                ]
-            },
-            "PreviewCounts": {
-                "type": "object",
-                "properties": {
-                    "out": {
-                        "type": "integer"
-                    },
-                    "in_or_ignored": {
-                        "type": "integer"
-                    },
-                    "errors": {
-                        "type": "integer"
-                    }
-                },
-                "required": [
-                    "errors",
-                    "in_or_ignored",
-                    "out"
-                ]
-            },
-            "PreviewRequest": {
-                "type": "object",
-                "properties": {
-                    "file": {
-                        "type": "string",
-                        "format": "uri"
-                    },
-                    "mapping": {
-                        "type": "string",
-                        "description": "the mapping as a JSON string"
-                    },
-                    "header_row": {
-                        "type": "integer",
-                        "maximum": 2147483647,
-                        "minimum": 1
-                    }
-                },
-                "required": [
-                    "file",
-                    "mapping"
-                ]
-            },
-            "PreviewRow": {
-                "type": "object",
-                "properties": {
-                    "line": {
-                        "type": "integer"
-                    },
-                    "kind": {
-                        "$ref": "#/components/schemas/PreviewRowKindEnum"
-                    },
-                    "date": {
-                        "type": "string",
-                        "format": "date",
-                        "nullable": true
-                    },
-                    "amount_cents": {
-                        "type": "integer",
-                        "nullable": true
-                    },
-                    "currency": {
-                        "type": "string",
-                        "nullable": true
-                    },
-                    "description": {
-                        "type": "string",
-                        "nullable": true
-                    },
-                    "merchant": {
-                        "type": "string",
-                        "nullable": true
-                    },
-                    "errors": {
-                        "type": "array",
-                        "items": {
-                            "$ref": "#/components/schemas/CellError"
-                        }
-                    }
-                },
-                "required": [
-                    "amount_cents",
-                    "currency",
-                    "date",
-                    "description",
-                    "errors",
-                    "kind",
-                    "line",
-                    "merchant"
-                ]
-            },
-            "PreviewRowKindEnum": {
-                "enum": [
-                    "out",
-                    "in",
-                    "ignored",
-                    "error"
-                ],
-                "type": "string",
-                "description": "* `out` - out\n* `in` - in\n* `ignored` - ignored\n* `error` - error"
-            },
             "PushKeys": {
                 "type": "object",
                 "properties": {
@@ -6050,24 +6158,6 @@
                     "currency",
                     "date",
                     "rate"
-                ]
-            },
-            "RawLine": {
-                "type": "object",
-                "properties": {
-                    "line": {
-                        "type": "integer"
-                    },
-                    "cells": {
-                        "type": "array",
-                        "items": {
-                            "type": "string"
-                        }
-                    }
-                },
-                "required": [
-                    "cells",
-                    "line"
                 ]
             },
             "RecurringStatus": {
@@ -6683,90 +6773,6 @@
                     "category",
                     "match_text",
                     "preset"
-                ]
-            },
-            "SignedAmount": {
-                "type": "object",
-                "properties": {
-                    "mode": {
-                        "$ref": "#/components/schemas/ModeEnum"
-                    },
-                    "column": {
-                        "type": "string"
-                    },
-                    "money_out": {
-                        "$ref": "#/components/schemas/MoneyOutEnum"
-                    },
-                    "debit": {
-                        "type": "string"
-                    },
-                    "credit": {
-                        "type": "string"
-                    }
-                },
-                "required": [
-                    "mode"
-                ]
-            },
-            "Sniff": {
-                "type": "object",
-                "properties": {
-                    "encoding": {
-                        "type": "string"
-                    },
-                    "delimiter": {
-                        "type": "string"
-                    },
-                    "header_row": {
-                        "type": "integer",
-                        "nullable": true
-                    },
-                    "columns": {
-                        "type": "array",
-                        "items": {
-                            "type": "string"
-                        }
-                    },
-                    "guesses": {
-                        "$ref": "#/components/schemas/Guesses"
-                    },
-                    "lines": {
-                        "type": "array",
-                        "items": {
-                            "$ref": "#/components/schemas/RawLine"
-                        }
-                    }
-                },
-                "required": [
-                    "columns",
-                    "delimiter",
-                    "encoding",
-                    "guesses",
-                    "header_row",
-                    "lines"
-                ]
-            },
-            "SniffRequest": {
-                "type": "object",
-                "properties": {
-                    "file": {
-                        "type": "string",
-                        "format": "uri"
-                    },
-                    "encoding": {
-                        "$ref": "#/components/schemas/EncodingEnum"
-                    },
-                    "delimiter": {
-                        "$ref": "#/components/schemas/DelimiterEnum"
-                    },
-                    "header_row": {
-                        "type": "integer",
-                        "maximum": 2147483647,
-                        "minimum": 1
-                    }
-                },
-                "required": [
-                    "file"
                 ]
             },
             "SourceEnum": {

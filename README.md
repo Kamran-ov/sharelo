@@ -135,6 +135,17 @@ In the app: Expenses → **Import bank file** → choose the CSV. Each new row t
 "Remember for this shop" to make a shop rule, so next month's rows come pre-filled; rules are
 listed, edited and deleted in Settings → Shop rules. Undo works per row while the page is open.
 
+### Any other bank (ticket 042)
+
+A CSV from a bank the app does not know opens a short wizard instead of an error: name the bank,
+check the guessed columns (date and its format, one signed amount column or money out / money in
+columns, decimal and thousands separators, 1–3 description columns, optional shop, reference and
+currency), and look at the preview. **Save** stays off until every line of the file reads. After
+that, every file from the same bank (same column names, any order) is read automatically and the
+upload line says "Read as <bank> · change". If the bank renames a column, the upload names it
+and offers **Edit format**. Formats are listed, renamed, edited and deleted in Settings → Bank
+formats. Dry-run works the same once a format exists (`stage_bank_file --dry-run`).
+
 ## Run it for real on your laptop
 
 One origin, gunicorn, and the daily job on a clock; needs Docker (`compose.prod.yml`).

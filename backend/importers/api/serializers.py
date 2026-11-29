@@ -427,7 +427,7 @@ class SplitwiseCsvImportResultSerializer(serializers.Serializer):
 # --- Bank formats (042) ---
 
 
-class SignedAmountSerializer(serializers.Serializer):
+class BankAmountSerializer(serializers.Serializer):
     mode = serializers.ChoiceField(choices=["signed", "debit_credit"])
     column = serializers.CharField(required=False)
     money_out = serializers.ChoiceField(choices=["negative", "positive"], required=False)
@@ -435,14 +435,14 @@ class SignedAmountSerializer(serializers.Serializer):
     credit = serializers.CharField(required=False)
 
 
-class MappingSerializer(serializers.Serializer):
+class BankMappingSerializer(serializers.Serializer):
     """Shape only, for the schema: `formats.clean_mapping` is the one validator."""
 
     date_column = serializers.CharField()
     date_format = serializers.ChoiceField(
         choices=["DD.MM.YYYY", "DD/MM/YYYY", "YYYY-MM-DD", "DD.MM.YY"]
     )
-    amount = SignedAmountSerializer()
+    amount = BankAmountSerializer()
     decimal = serializers.ChoiceField(choices=[".", ","])
     thousands = serializers.CharField(allow_null=True)
     description_columns = serializers.ListField(child=serializers.CharField())
@@ -453,7 +453,7 @@ class MappingSerializer(serializers.Serializer):
     delimiter = serializers.CharField()
 
 
-class GuessesSerializer(serializers.Serializer):
+class BankGuessesSerializer(serializers.Serializer):
     date_column = serializers.CharField(allow_null=True)
     date_format = serializers.CharField(allow_null=True)
     amount_mode = serializers.CharField(allow_null=True)
@@ -469,48 +469,48 @@ class GuessesSerializer(serializers.Serializer):
     currency_column = serializers.CharField(allow_null=True)
 
 
-class RawLineSerializer(serializers.Serializer):
+class BankRawLineSerializer(serializers.Serializer):
     line = serializers.IntegerField()
     cells = serializers.ListField(child=serializers.CharField(allow_blank=True))
 
 
-class SniffRequestSerializer(serializers.Serializer):
+class BankSniffRequestSerializer(serializers.Serializer):
     file = serializers.FileField()
     encoding = serializers.ChoiceField(choices=["utf-8", "cp1252", "latin-1"], required=False)
     delimiter = serializers.ChoiceField(choices=[",", ";", "\t", "|"], required=False)
     header_row = serializers.IntegerField(min_value=1, max_value=INT_MAX, required=False)
 
 
-class SniffSerializer(serializers.Serializer):
+class BankSniffSerializer(serializers.Serializer):
     encoding = serializers.CharField()
     delimiter = serializers.CharField()
     header_row = serializers.IntegerField(allow_null=True)
     columns = serializers.ListField(child=serializers.CharField())
-    guesses = GuessesSerializer()
-    lines = RawLineSerializer(many=True)
+    guesses = BankGuessesSerializer()
+    lines = BankRawLineSerializer(many=True)
 
 
-class PreviewRequestSerializer(serializers.Serializer):
+class BankPreviewRequestSerializer(serializers.Serializer):
     file = serializers.FileField()
     mapping = serializers.CharField(help_text="the mapping as a JSON string")
     header_row = serializers.IntegerField(min_value=1, max_value=INT_MAX, required=False)
 
 
-class FormatSaveRequestSerializer(PreviewRequestSerializer):
+class FormatSaveRequestSerializer(BankPreviewRequestSerializer):
     name = serializers.CharField(allow_blank=True, trim_whitespace=False)
 
 
-class FormatRemapRequestSerializer(PreviewRequestSerializer):
+class FormatRemapRequestSerializer(BankPreviewRequestSerializer):
     name = serializers.CharField(allow_blank=True, trim_whitespace=False, required=False)
 
 
-class CellErrorSerializer(serializers.Serializer):
+class BankCellErrorSerializer(serializers.Serializer):
     column = serializers.CharField()
     value = serializers.CharField(allow_blank=True)
     code = serializers.CharField()
 
 
-class PreviewRowSerializer(serializers.Serializer):
+class BankPreviewRowSerializer(serializers.Serializer):
     line = serializers.IntegerField()
     kind = serializers.ChoiceField(choices=["out", "in", "ignored", "error"])
     date = serializers.DateField(allow_null=True)
@@ -518,32 +518,33 @@ class PreviewRowSerializer(serializers.Serializer):
     currency = serializers.CharField(allow_null=True)
     description = serializers.CharField(allow_null=True, allow_blank=True)
     merchant = serializers.CharField(allow_null=True, allow_blank=True)
-    errors = CellErrorSerializer(many=True)
+    errors = BankCellErrorSerializer(many=True)
 
 
-class FileErrorSerializer(serializers.Serializer):
+class BankFileErrorSerializer(serializers.Serializer):
     code = serializers.CharField()
     message = serializers.CharField()
 
 
-class PreviewCountsSerializer(serializers.Serializer):
+class BankPreviewCountsSerializer(serializers.Serializer):
     out = serializers.IntegerField()
     in_or_ignored = serializers.IntegerField()
     errors = serializers.IntegerField()
 
 
-class PreviewSerializer(serializers.Serializer):
+class BankPreviewSerializer(serializers.Serializer):
     header_row = serializers.IntegerField()
     columns = serializers.ListField(child=serializers.CharField())
     clean = serializers.BooleanField()
-    counts = PreviewCountsSerializer()
+    counts = BankPreviewCountsSerializer()
     totals = CurrencyTotalSerializer(many=True)
-    file_errors = FileErrorSerializer(many=True)
-    rows = PreviewRowSerializer(many=True)
+    file_errors = BankFileErrorSerializer(many=True)
+    rows = BankPreviewRowSerializer(many=True)
 
 
 class BankFormatSerializer(serializers.ModelSerializer):
     created_by_name = serializers.CharField(source="created_by.display_name")
+    columns = serializers.ListField(child=serializers.CharField(), read_only=True)
     mapping = serializers.SerializerMethodField()
 
     class Meta:
@@ -559,7 +560,7 @@ class BankFormatSerializer(serializers.ModelSerializer):
             "last_used_at",
         ]
 
-    @extend_schema_field(MappingSerializer)
+    @extend_schema_field(BankMappingSerializer)
     def get_mapping(self, fmt: BankFormat) -> dict:
         from importers.banks.formats import display_mapping
 

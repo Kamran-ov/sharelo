@@ -448,3 +448,37 @@ Revolut/Wise only.
    `would create 0` and "this exact file was already uploaded on <date>".
 6. Upload a fresh export with **Import from** set to the 1st of the month → the line ends with
    "N before the start date" where N = the export's money-out rows dated before it.
+
+## Production checks after deploying ticket 042 (expected values)
+
+Migrations `ledger 0014` (choices only) and `importers 0006` (new `importers_bankformat`, the
+`bankrow_source_valid` check now also allows `bank`). No row is rewritten.
+
+1. **Before and after** the deploy, the id fingerprint is identical and there is no format yet:
+   ```sh
+   sudo $COMPOSE exec db psql -U sharelo -d sharelo -c "SELECT count(*), md5(string_agg(external_id, ',' ORDER BY id)) FROM importers_pendingbankrow"
+   sudo $COMPOSE exec db psql -U sharelo -d sharelo -c "SELECT count(*) FROM importers_bankformat"   # 0
+   ```
+2. Upload one real export of your Italian bank: the wizard opens. Note which fields were guessed;
+   expected: all of them (a miss → note the header text and file a vocabulary follow-up).
+   If the export ends with a line that has an amount but no date (e.g. "Saldo finale"), the
+   preview marks it `not a date in this format` and Save stays off (plan Q2): delete that line in
+   a text editor, upload again, and file a follow-up with the line's exact text.
+3. In the preview, the summary's money-out total must equal the statement's own
+   "Totale uscite"/"Total out" for the period **to the cent**, and the payment count must equal
+   the number of money-out lines in the file (count them in a spreadsheet).
+4. Save and import: the line reads "<count> new, 0 already imported, …"; then
+   ```sh
+   sudo $COMPOSE exec db psql -U sharelo -d sharelo -c "SELECT count(*), sum(amount_cents) FROM importers_pendingbankrow WHERE import_batch_id = (SELECT max(id) FROM ledger_importbatch WHERE source = 'bank')"
+   ```
+   = (the count, the total in cents) from step 3.
+5. Upload the same file again → "This file was already uploaded on <today>". Next month, upload
+   that month's export → "Read as <name> · change", no wizard, `<n> new` = that month's
+   money-out lines; days covered by both exports give no duplicate:
+   ```sh
+   sudo $COMPOSE exec db psql -U sharelo -d sharelo -c "SELECT external_id, count(*) FROM importers_pendingbankrow WHERE source = 'bank' GROUP BY 1 HAVING count(*) > 1"   # 0 rows
+   ```
+6. Every mapped row has a mapped id:
+   ```sh
+   sudo $COMPOSE exec db psql -U sharelo -d sharelo -c "SELECT count(*) FROM importers_pendingbankrow WHERE source = 'bank' AND external_id NOT LIKE 'bk:%' AND external_id NOT LIKE 'bkref:%'"   # 0
+   ```

@@ -568,12 +568,12 @@ class BankFormatSniffView(GroupScopedView):
     parser_classes = [MultiPartParser]
 
     @extend_schema(
-        request={"multipart/form-data": sz.SniffRequestSerializer},
-        responses=sz.SniffSerializer,
+        request={"multipart/form-data": sz.BankSniffRequestSerializer},
+        responses=sz.BankSniffSerializer,
     )
     def post(self, request, group_id):
         data = _upload_bytes(request)
-        form = sz.SniffRequestSerializer(data=request.data)
+        form = sz.BankSniffRequestSerializer(data=request.data)
         form.is_valid(raise_exception=True)
         opts = form.validated_data
         found = sniff.sniff(
@@ -608,25 +608,25 @@ class BankFormatSniffView(GroupScopedView):
             "guesses": guesses,
             "lines": [{"line": r.number, "cells": r.cells} for r in found.lines],
         }
-        return Response(sz.SniffSerializer(body).data)
+        return Response(sz.BankSniffSerializer(body).data)
 
 
 class BankFormatPreviewView(GroupScopedView):
     parser_classes = [MultiPartParser]
 
     @extend_schema(
-        request={"multipart/form-data": sz.PreviewRequestSerializer},
-        responses=sz.PreviewSerializer,
+        request={"multipart/form-data": sz.BankPreviewRequestSerializer},
+        responses=sz.BankPreviewSerializer,
     )
     def post(self, request, group_id):
         data = _upload_bytes(request)
-        form = sz.PreviewRequestSerializer(data=request.data)
+        form = sz.BankPreviewRequestSerializer(data=request.data)
         form.is_valid(raise_exception=True)
         opts = form.validated_data
         result = formats.preview_file(
             self.group, data, _mapping(opts["mapping"]), opts.get("header_row")
         )
-        return Response(sz.PreviewSerializer(_format_preview_body(result)).data)
+        return Response(sz.BankPreviewSerializer(_format_preview_body(result)).data)
 
 
 class BankFormatListView(GroupScopedView):

@@ -187,6 +187,55 @@ was already uploaded on 3 Nov" (year added when not this year); allowed again on
 **earlier** `from_date` than every earlier upload of it. A bad `from_date` → 400
 `invalid_request`.
 
+**042 — any bank:** a file that is neither Revolut nor Wise is read with a **bank format** of
+this group whose header set it matches ([ADR 011](adr/011-bank-format-recognition.md)); rows get
+`source: "bank"` and ids per [ADR 010](adr/010-mapped-bank-row-ids.md). The 201 body gains
+`format: {id, name} | null` (null for Revolut/Wise). `unknown_bank_format` keeps its code (detail
+"We don't know this bank yet (…)") and means "open the wizard". Error bodies may carry `data`:
+400 `bank_format_changed` (the file looks like a format but differs) with
+`data: {format: {id, name}, missing: [col], added: [col], delimiter: {expected, found} | null,
+encoding: {expected, found} | null}` — never all empty; and any refusal while parsing with a
+recognised format (`bad_bank_row`, `reference_not_unique`, `amount_mixed_signs`) with
+`data: {format: {id, name}}`. No other error has `data`.
+
+## Bank formats (ticket 042)
+
+Any member of the group. Every multipart route reads `file` with the same 2 MiB limit
+(`file_too_large`) as `bank-imports/`. Nothing but `POST bank-formats/`, `PATCH`, `remap` and
+`DELETE` writes; no route stages rows.
+
+- `POST groups/{id}/bank-formats/sniff` — multipart `file`, optional `encoding`
+  (`utf-8`|`cp1252`|`latin-1`), `delimiter` (`,` `;` tab `|`), `header_row` (a line number among
+  the first 50 non-blank lines) → `{encoding, delimiter, header_row | null, columns, guesses:
+  {date_column, date_format, amount_mode, amount_column, debit_column, credit_column, money_out,
+  decimal, thousands, description_columns, merchant_column, reference_column, currency_column},
+  lines: [{line, cells}]}` (first 50 lines). Guesses use the file's spelling; `null` = no guess.
+- `POST groups/{id}/bank-formats/preview` — multipart `file`, `mapping` (JSON string, below),
+  optional `header_row` → `{header_row, columns, clean, counts: {out, in_or_ignored, errors},
+  totals: [{currency, cents}], file_errors: [{code, message}], rows: [{line, kind:
+  out|in|ignored|error, date, amount_cents, currency, description, merchant, errors: [{column,
+  value, code}]}]}`. The whole file is read; `rows` = the first 10 lines plus every error line
+  (at most 50). `clean` is over the whole file.
+- `GET groups/{id}/bank-formats/` → `[{id, name, columns, mapping, created_by_name, created_at,
+  updated_at, last_used_at}]` (live formats, by name).
+- `POST groups/{id}/bank-formats/` — multipart `file`, `name` (1–60), `mapping`, optional
+  `header_row` → 201 the format. Re-runs the preview: not clean → 400 `mapping_preview_errors`
+  (detail lists the first problems), nothing written. Same header set as a live format → **409**
+  `bank_format_exists`; a Revolut/Wise header → 400 `bank_format_builtin`.
+- `PATCH groups/{id}/bank-formats/{f}/` — `{name}` → the format (`invalid_name`).
+- `POST groups/{id}/bank-formats/{f}/remap` — multipart `file`, `mapping`, optional `name`,
+  `header_row` → the format with new `columns` and `mapping`, **same id**. Same guards as create.
+- `DELETE groups/{id}/bank-formats/{f}/` → 204, soft delete; staged rows stay.
+
+Mapping (column names in any case/spacing; stored normalised, returned in the file's spelling):
+`{date_column, date_format: "DD/MM/YYYY"|"DD.MM.YYYY"|"YYYY-MM-DD"|"DD.MM.YY", amount:
+{mode: "signed", column, money_out: "negative"|"positive"} | {mode: "debit_credit", debit,
+credit}, decimal: "."|",", thousands: null|"."|","|" "|"'", description_columns: [1–3],
+merchant_column, reference_column, currency_column (null → the group's currency), encoding:
+null (automatic) | "utf-8"|"cp1252"|"latin-1", delimiter}`. A column may serve one field only.
+Codes: `mapping_invalid`, `mapping_column_missing` (names the column), `duplicate_column` (two
+header cells normalise to one name), `header_row_invalid`, `invalid_name`.
+
 ## Bank review list and shop rules (ticket 021)
 
 Rows are the uploader's (as above): another member's row is 404. Shop rules are group data: every

@@ -57,3 +57,18 @@ row. The format-scoped key plus the flag can only over-warn.
 The staging half — a mapped file uploaded twice through `POST bank-imports/` gives 0 new, and a
 recreated format's re-upload is all flagged — is owned by ticket 042 (Acceptance "Re-upload →
 no duplicates"), which must test it end to end.
+
+## Addendum (ticket 042)
+
+- Mapped rows are staged with the source value **`bank`** (`ledger.Source.BANK`,
+  `importers.BankSource.BANK`); the format is in the id (`bk:<format_id>:` / `bkref:<format_id>:`).
+  Expenses created from them carry `source = "bank"`.
+- `format_id` = `BankFormat.pk`. `remap` (Edit format) keeps the pk, so a mapping edit that
+  leaves the date, amount and description columns alone keeps every id. Changing the description
+  or date mapping changes the content ids of the same lines; the `possibly_reimported` flag
+  catches the overlap, as for a recreated format.
+- The staging half is now tested end to end through the upload:
+  `test_mapped_reupload_creates_no_duplicates` and
+  `test_recreated_format_reupload_is_all_flagged_through_the_upload`
+  (`backend/tests/test_importers_bank_formats.py`).
+- Recognition and the wizard are recorded in ADR 011.
