@@ -4,7 +4,7 @@ title: Partial updates never blank other fields; responses always carry what was
 status: in-review
 risk: normal
 depends_on: [038]
-pr:
+pr: 53
 ---
 
 ## Goal
