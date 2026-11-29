@@ -201,13 +201,47 @@ params?, remember?}` → 200 `{row, expense, rule}`. Shared/Personal create the 
 `create_expense_from_preset` (payer = the uploader, `source` = the bank, `external_id` = the
 row's, foreign rows converted at the row's date); Skip creates nothing. `remember` creates or
 updates the shop rule for the row's merchant (else description). Presets accept the sheet's
-`half` and `percent_payer`. 400 codes: `row_already_resolved`, `shared_needs_split` (Shared with
+`half` and `percent_payer`. 400 codes: `shared_needs_split` (Shared with
 `personal`), `remember_needs_category` (remember with skip), `no_rate`, `duplicate_external_id`
-(the same bank row is already an expense in another group), `invalid_params`.
+(the same bank row is already an expense in another group), `invalid_params`; 409
+`row_already_resolved` (since 040).
 
 `POST groups/{id}/bank-rows/{row}/undo` → 200 row, back to `pending`; its expense is soft-deleted
 (balances revert). Deciding again revives that same expense (a deleted expense keeps its
 `(source, external_id)`). 400 `row_not_resolved` on a pending row. A remembered rule stays.
+
+### Possibly added by hand, chips, Link, bulk accept (ticket 040)
+
+`GET groups/{id}/bank-rows/?state=to_review|suggested|possibly_added|done|skipped` (default
+`to_review` = my pending rows, as before; anything else → 400 `invalid_parameter`). The response
+also carries `counts: {to_review, suggested, possibly_added, done, skipped}` (all five whatever
+`state`) and `bulk: {count, totals: [{currency, cents}]}` = exactly the `suggested` rows. `done` =
+`shared|personal|linked`, newest decision first. Each row gains:
+- `possibly_recorded: {expense, description, date, amount_cents, currency} | null` — a live
+  `manual` expense of the group typed with this amount and currency, paid in full by the
+  uploader, within 3 days, not linked to another row (ADR 009). Computed on every read.
+- `bulk_eligible` — `suggestion.basis` is `rule` or `history` and `possibly_recorded` is null.
+- `result: {expense, description, category_name, deleted} | null` on decided rows (`deleted` =
+  the expense was deleted since). Decided rows have `suggestion: null`.
+
+`POST groups/{id}/bank-rows/{row}/link {expense}` → 200 `{row, expense, rule: null}`: status
+`linked`, `expense` = the hand-typed one; **nothing is created or changed**, balances do not
+move. A known shop's memory takes the expense's description and category and keeps its split; an
+unknown shop gets no memory (a Link chooses no split). Errors: 404 `not_found` (row, or an
+expense of another group / deleted), 400 `link_mismatch` (not a candidate for this row), 409
+`row_already_resolved`, 409 `expense_already_linked`. Undo of a linked row returns it to
+`pending` and leaves the hand-typed expense untouched.
+
+`POST groups/{id}/bank-rows/resolve-suggested {row_ids: [id, …]}` (1–500) **or** `{all: true}`
+(all my pending rows) → 200 `{created: [{row, expense}], refused: [{row, code, detail}], totals}`
+(`totals` over the created rows). Each row is decided with its suggestion and commits on its own;
+a row is refused, inside its lock, with `not_pending` (already decided — the same fact the single
+route reports as 409 `row_already_resolved`), `possibly_recorded`, `no_confident_suggestion`,
+`not_found` (not my row), or any validation code (`no_rate`, `duplicate_external_id`, …).
+400 when both or neither of `row_ids`/`all` are sent.
+
+A second decision on one row (two tabs, two people) is **409** `row_already_resolved` (was 400
+before 040), and never a second expense.
 
 `GET groups/{id}/shop-rules/` → live rules `{id, match_text, category, category_name, preset,
 params, created_by, last_used_at}`; `POST` → 201; `PATCH groups/{id}/shop-rules/{rule}/`;

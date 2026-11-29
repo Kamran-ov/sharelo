@@ -22,6 +22,7 @@ export type ReviewList = Schemas["ReviewList"];
 export type ReviewRow = ReviewList["rows"][number];
 export type Suggestion = Schemas["Suggestion"];
 export type Resolved = Schemas["Resolved"];
+export type BulkResult = Schemas["BulkResult"];
 export type ShopRule = Schemas["ShopRule"];
 export type MerchantMemory = Schemas["MerchantMemory"];
 export type BankUploadResult = Schemas["BankUploadResult"];

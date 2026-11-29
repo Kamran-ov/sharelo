@@ -16,6 +16,8 @@ class BankRowStatus(models.TextChoices):
     SHARED = "shared"
     PERSONAL = "personal"
     SKIPPED = "skipped"
+    # Matched to an expense someone typed by hand (040): `expense` points at it, nothing created.
+    LINKED = "linked"
 
 
 class PendingBankRow(models.Model):
@@ -76,6 +78,13 @@ class PendingBankRow(models.Model):
             ),
             models.CheckConstraint(
                 condition=Q(source__in=BankSource.values), name="bankrow_source_valid"
+            ),
+            # One hand-typed expense stands for at most one bank row (040); the service locks the
+            # expense first, this is the backstop for a race beyond it.
+            models.UniqueConstraint(
+                fields=["expense"],
+                condition=Q(status="linked"),
+                name="uniq_bankrow_linked_expense",
             ),
         ]
 

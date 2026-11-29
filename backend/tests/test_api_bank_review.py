@@ -72,12 +72,13 @@ def test_resolve_shared_half_via_api_returns_expense(world, api_a):
     assert ShopRule.objects.get(pk=body["rule"]).match_text == "Esselunga"
 
 
-def test_resolve_twice_is_400_row_already_resolved(world, api_a):
+def test_resolve_twice_is_409_row_already_resolved(world, api_a):
+    # Re-aimed in 040 (was 400): the guarded property, no second expense, is unchanged.
     row = stage(world, world.a)["Transfer to Bea"]
     path = url(world, f"bank-rows/{row.id}/resolve")
     assert api_a.post(path, {"decision": "skip"}, format="json").status_code == 200
     res = api_a.post(path, {"decision": "personal"}, format="json")
-    assert res.status_code == 400
+    assert res.status_code == 409
     assert res.json()["code"] == "row_already_resolved"
     assert not Expense.all_objects.exists()
 

@@ -3,6 +3,8 @@
  * both come from the server; this file only picks between them and formats.
  */
 
+import { formatCents } from "./money";
+
 export type Params = Record<string, unknown>;
 export type Decision = "shared" | "personal" | "skip";
 
@@ -94,4 +96,75 @@ export function historyHint(suggestion: { basis: string; times_used: number }): 
   if (suggestion.basis === "history") return `from history · used ${suggestion.times_used}×`;
   if (suggestion.basis === "rule") return "from shop rule";
   return null;
+}
+
+// ---- 040: chips, "added by hand?", bulk accept ----
+
+export type ReviewState = "to_review" | "suggested" | "possibly_added" | "done" | "skipped";
+
+export const REVIEW_CHIPS: { state: ReviewState; label: string }[] = [
+  { state: "to_review", label: "To review" },
+  { state: "suggested", label: "Suggested" },
+  { state: "possibly_added", label: "Possibly added" },
+  { state: "done", label: "Done" },
+  { state: "skipped", label: "Skipped" },
+];
+
+/** `?state=` → a known chip; anything else is the default list. */
+export function reviewState(raw: string | null): ReviewState {
+  return REVIEW_CHIPS.some((c) => c.state === raw) ? (raw as ReviewState) : "to_review";
+}
+
+export interface CurrencyTotal {
+  currency: string;
+  cents: number;
+}
+
+/** "812.40" for the group currency, "11.00 USD" for any other, group currency first. Totals come from the server. */
+export function totalsText(totals: CurrencyTotal[], groupCurrency: string): string {
+  const ordered = [...totals].sort((a, b) => Number(b.currency === groupCurrency) - Number(a.currency === groupCurrency));
+  return ordered.map((t) => (t.currency === groupCurrency ? formatCents(t.cents) : `${formatCents(t.cents)} ${t.currency}`)).join(" + ");
+}
+
+export function bulkLabel(count: number, totals: CurrencyTotal[], groupCurrency: string): string {
+  return `Accept ${count} from your rules (${totalsText(totals, groupCurrency)})`;
+}
+
+export function bulkConfirmText(count: number, totals: CurrencyTotal[], groupCurrency: string): string {
+  const noun = count === 1 ? "expense" : "expenses";
+  return `Add ${count} ${noun}, ${totalsText(totals, groupCurrency)} in total, each with its suggested category and split.`;
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** "2026-11-12" → "12 Nov", read from the text: no Date, so no timezone can move the day. */
+export function dayMonth(date: string): string {
+  const [, m, d] = date.split("-");
+  return `${Number(d)} ${MONTHS[Number(m) - 1] ?? m}`;
+}
+
+export function flagLine(recorded: { description: string; date: string }): string {
+  return `Looks like ${recorded.description} · ${dayMonth(recorded.date)} you added by hand`;
+}
+
+const REFUSALS: Record<string, string> = {
+  not_pending: "already decided",
+  row_already_resolved: "already decided elsewhere",
+  possibly_recorded: "may already be added by hand",
+  no_confident_suggestion: "no shop rule or history",
+  not_found: "not one of your rows",
+  no_rate: "no exchange rate for that day",
+  duplicate_external_id: "already an expense in another group",
+};
+
+/** Why bulk accept left a row alone, in words. Unknown codes are shown as they are. */
+export function refusalText(code: string): string {
+  return REFUSALS[code] ?? code;
+}
+
+/** The line a decided row shows in the Done and Skipped lists. */
+export function decidedLine(status: string, result: { description: string; category_name: string; deleted: boolean } | null): string {
+  if (status === "skipped" || !result) return "Skipped";
+  const head = status === "linked" ? `Linked to ${result.description}` : `${status === "personal" ? "Personal" : "Shared"} · ${result.description} · ${result.category_name}`;
+  return result.deleted ? `${head} (expense deleted since)` : head;
 }

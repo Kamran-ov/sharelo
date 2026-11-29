@@ -23,6 +23,9 @@ STATUS = {
     "budget_exists": 409,
     "duplicate_rule": 409,
     "member_already_claimed": 409,
+    # Two tabs or two people deciding one bank row (040): the second never adds an expense.
+    "row_already_resolved": 409,
+    "expense_already_linked": 409,
 }
 
 log = logging.getLogger("sharelo.api.errors")

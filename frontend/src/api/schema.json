@@ -705,6 +705,20 @@
                             "type": "integer"
                         },
                         "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "state",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "done",
+                                "possibly_added",
+                                "skipped",
+                                "suggested",
+                                "to_review"
+                            ]
+                        }
                     }
                 ],
                 "tags": [
@@ -722,6 +736,71 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/ReviewList"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/groups/{group_id}/bank-rows/{row_id}/link": {
+            "post": {
+                "operationId": "groups_bank_rows_link_create",
+                "description": "Every `groups/<group_id>/...` view derives from this; it is the only membership check.\n\nCSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.\nA missing group and a non-member get the same 404 so existence is not revealed.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "row_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/BankLink"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/BankLink"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/BankLink"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Resolved"
                                 }
                             }
                         },
@@ -832,6 +911,62 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/PendingBankRow"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/groups/{group_id}/bank-rows/resolve-suggested": {
+            "post": {
+                "operationId": "groups_bank_rows_resolve_suggested_create",
+                "description": "Bulk accept (040). No transaction here on purpose: each row commits on its own.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/BulkResolve"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/BulkResolve"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/BulkResolve"
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BulkResult"
                                 }
                             }
                         },
@@ -3536,15 +3671,29 @@
                     "rows"
                 ]
             },
+            "BankLink": {
+                "type": "object",
+                "properties": {
+                    "expense": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": 0
+                    }
+                },
+                "required": [
+                    "expense"
+                ]
+            },
             "BankRowStatusEnum": {
                 "enum": [
                     "pending",
                     "shared",
                     "personal",
-                    "skipped"
+                    "skipped",
+                    "linked"
                 ],
                 "type": "string",
-                "description": "* `pending` - Pending\n* `shared` - Shared\n* `personal` - Personal\n* `skipped` - Skipped"
+                "description": "* `pending` - Pending\n* `shared` - Shared\n* `personal` - Personal\n* `skipped` - Skipped\n* `linked` - Linked"
             },
             "BankSourceEnum": {
                 "enum": [
@@ -3724,6 +3873,105 @@
                     "category"
                 ]
             },
+            "BulkCreated": {
+                "type": "object",
+                "properties": {
+                    "row": {
+                        "type": "integer"
+                    },
+                    "expense": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "expense",
+                    "row"
+                ]
+            },
+            "BulkRefused": {
+                "type": "object",
+                "properties": {
+                    "row": {
+                        "type": "integer"
+                    },
+                    "code": {
+                        "type": "string"
+                    },
+                    "detail": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "code",
+                    "detail",
+                    "row"
+                ]
+            },
+            "BulkResolve": {
+                "type": "object",
+                "properties": {
+                    "row_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer",
+                            "maximum": 2147483647,
+                            "minimum": 0
+                        },
+                        "maxItems": 500,
+                        "minItems": 1
+                    },
+                    "all": {
+                        "type": "boolean"
+                    }
+                }
+            },
+            "BulkResult": {
+                "type": "object",
+                "properties": {
+                    "created": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/BulkCreated"
+                        }
+                    },
+                    "refused": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/BulkRefused"
+                        }
+                    },
+                    "totals": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/CurrencyTotal"
+                        },
+                        "description": "over the created rows only"
+                    }
+                },
+                "required": [
+                    "created",
+                    "refused",
+                    "totals"
+                ]
+            },
+            "BulkSummary": {
+                "type": "object",
+                "properties": {
+                    "count": {
+                        "type": "integer"
+                    },
+                    "totals": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/CurrencyTotal"
+                        }
+                    }
+                },
+                "required": [
+                    "count",
+                    "totals"
+                ]
+            },
             "CategorySplit": {
                 "type": "object",
                 "properties": {
@@ -3771,6 +4019,21 @@
                 },
                 "required": [
                     "member_id"
+                ]
+            },
+            "CurrencyTotal": {
+                "type": "object",
+                "properties": {
+                    "currency": {
+                        "type": "string"
+                    },
+                    "cents": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "cents",
+                    "currency"
                 ]
             },
             "DateOrderEnum": {
@@ -4831,6 +5094,34 @@
                     "id"
                 ]
             },
+            "PossiblyRecorded": {
+                "type": "object",
+                "properties": {
+                    "expense": {
+                        "type": "integer"
+                    },
+                    "description": {
+                        "type": "string"
+                    },
+                    "date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "amount_cents": {
+                        "type": "integer"
+                    },
+                    "currency": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "amount_cents",
+                    "currency",
+                    "date",
+                    "description",
+                    "expense"
+                ]
+            },
             "PushKeys": {
                 "type": "object",
                 "properties": {
@@ -4977,6 +5268,33 @@
                     "rule"
                 ]
             },
+            "ReviewCounts": {
+                "type": "object",
+                "properties": {
+                    "to_review": {
+                        "type": "integer"
+                    },
+                    "suggested": {
+                        "type": "integer"
+                    },
+                    "possibly_added": {
+                        "type": "integer"
+                    },
+                    "done": {
+                        "type": "integer"
+                    },
+                    "skipped": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "done",
+                    "possibly_added",
+                    "skipped",
+                    "suggested",
+                    "to_review"
+                ]
+            },
             "ReviewList": {
                 "type": "object",
                 "properties": {
@@ -4985,6 +5303,17 @@
                         "items": {
                             "$ref": "#/components/schemas/ReviewRow"
                         }
+                    },
+                    "counts": {
+                        "$ref": "#/components/schemas/ReviewCounts"
+                    },
+                    "bulk": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/BulkSummary"
+                            }
+                        ],
+                        "description": "the Suggested rows: what bulk accept would add"
                     },
                     "category_splits": {
                         "type": "object",
@@ -4995,7 +5324,9 @@
                     }
                 },
                 "required": [
+                    "bulk",
                     "category_splits",
+                    "counts",
                     "rows"
                 ]
             },
@@ -5037,17 +5368,68 @@
                                 "$ref": "#/components/schemas/Suggestion"
                             }
                         ],
+                        "nullable": true,
+                        "readOnly": true
+                    },
+                    "possibly_recorded": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/PossiblyRecorded"
+                            }
+                        ],
+                        "nullable": true,
+                        "readOnly": true
+                    },
+                    "bulk_eligible": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "result": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/RowResult"
+                            }
+                        ],
+                        "nullable": true,
                         "readOnly": true
                     }
                 },
                 "required": [
                     "amount_cents",
+                    "bulk_eligible",
                     "currency",
                     "date",
                     "description",
                     "id",
+                    "possibly_recorded",
+                    "result",
                     "source",
                     "suggestion"
+                ]
+            },
+            "RowResult": {
+                "type": "object",
+                "properties": {
+                    "expense": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "description": {
+                        "type": "string"
+                    },
+                    "category_name": {
+                        "type": "string"
+                    },
+                    "deleted": {
+                        "type": "boolean",
+                        "description": "the expense was deleted since the decision"
+                    }
+                },
+                "required": [
+                    "category_name",
+                    "deleted",
+                    "description",
+                    "expense"
                 ]
             },
             "RuleOut": {

@@ -397,3 +397,28 @@ one-member group to the solo UI with no migration and nothing rewritten (ADR 007
    its Balances tab.
 3. Nothing was rewritten: `SELECT split_type, count(*) FROM ledger_expense GROUP BY 1` is the same
    before and after the deploy (only a later amount edit in a solo group turns a row `personal`).
+
+## Production checks after deploying ticket 040 (expected values)
+
+Migration `importers 0005` only widens the bank-row status check (adds `linked`) and adds a
+partial unique index; no row is rewritten. "Possibly added by hand" is computed on each read
+(ADR 009), so nothing is backfilled.
+
+1. **Before and after** the deploy, the row counts per status are identical and there is no
+   `linked` row yet:
+   ```sh
+   sudo $COMPOSE exec db psql -U sharelo -d sharelo -c "SELECT status, count(*) FROM importers_pendingbankrow GROUP BY 1 ORDER BY 1"
+   ```
+2. Open Bank import as the person who uploaded the statements. The chips must agree with
+   check 1 for that person's rows: **To review** = their `pending`, **Done** = `shared` +
+   `personal` (+ `linked`, 0 today), **Skipped** = `skipped`; **Suggested** + **Possibly added**
+   ≤ **To review**.
+3. Pick one purchase that was typed by hand on the phone and is also still pending from a
+   Revolut/Wise file. It shows "Looks like … you added by hand". Before tapping Link, note
+   `GET /api/groups/<id>/balances/`; tap **Link**: the balances are identical to the cent and
+   the Expenses list has the same number of rows. Undo puts the row back and leaves the
+   hand-typed expense in the list.
+4. **Bulk on a real month:** the button's total equals the sum of the amounts on the
+   **Suggested** chip. After Add, the Expenses list has exactly "N added" new rows and every
+   member's balance moved by the split each row's rule or history shows; refused rows are still
+   on **To review**.

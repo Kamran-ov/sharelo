@@ -136,6 +136,24 @@ def learn_from_expense(expense: Expense) -> MerchantMemory | None:
     return memory
 
 
+def learn_link(group: Group, *, text: str, expense: Expense) -> MerchantMemory | None:
+    """A bank row linked to a hand-typed expense (040) refreshes a known shop; it never creates one.
+
+    Description and category only: the split is kept, because a hand-typed expense carries no
+    preset, and a guessed one would make the shop `history` and so bulk-eligible (plan 040
+    review round 1).
+    """
+    memory = _live_for_update(group, merchant_key(text))
+    if memory is None:
+        return None
+    memory.description = expense.description[:300]
+    memory.category_id = expense.category_id
+    memory.times_used += 1
+    memory.last_used_at = timezone.now()
+    memory.save()
+    return memory
+
+
 def forget(memory: MerchantMemory) -> None:
     if memory.deleted_at is not None:
         return

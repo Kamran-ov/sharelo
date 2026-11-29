@@ -53,6 +53,8 @@ ROUTES = [
     ("groups/{g}/bank-rows/", "GET", None, 200),
     ("groups/{g}/bank-rows/{w}/resolve", "POST", lambda w: {"decision": "skip"}, 200),
     ("groups/{g}/bank-rows/{w}/undo", "POST", None, 400),
+    ("groups/{g}/bank-rows/{w}/link", "POST", lambda w: {}, 400),
+    ("groups/{g}/bank-rows/resolve-suggested", "POST", lambda w: {"all": True}, 200),
     ("groups/{g}/shop-rules/", "GET", None, 200),
     ("groups/{g}/shop-rules/", "POST", lambda w: {}, 400),
     ("groups/{g}/shop-rules/{h}/", "PATCH", lambda w: {"match_text": "Coop"}, 200),
