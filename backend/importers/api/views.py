@@ -178,14 +178,19 @@ class ShopRuleDetailView(GroupScopedView):
         rule = self.rule(rule_id)
         data = sz.ShopRuleWriteSerializer(data=request.data, partial=True)
         data.is_valid(raise_exception=True)
-        merged = {
-            "match_text": rule.match_text,
-            "category": rule.category_id,
-            "preset": rule.preset,
-            "params": rule.params,
-            **data.validated_data,
-        }
-        rule = shop_rules.save_rule(self.group, self.me, rule=rule, **_rule_values(self, merged))
+        changes = dict(data.validated_data)
+        if "category" in changes:
+            changes["category"] = _category(changes["category"])
+        if "preset" in changes or "params" in changes:
+            member_ids = sorted(self.group.members.values_list("id", flat=True))
+            changes["preset"], changes["params"] = to_service_preset(
+                changes.get("preset", rule.preset),
+                changes.get("params", rule.params),
+                self.me.id,
+                member_ids,
+            )
+        rule = shop_rules.patch_rule(rule, self.me, changes)
+        rule.refresh_from_db()
         return Response(sz.ShopRuleSerializer(rule).data)
 
     @extend_schema(responses={204: None})

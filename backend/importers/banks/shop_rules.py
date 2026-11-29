@@ -97,6 +97,19 @@ def save_rule(
         raise LedgerError("duplicate_rule", f"a rule for {text!r} already exists") from exc
 
 
+def patch_rule(rule: ShopRule, member: Member, changes: Mapping[str, Any]) -> ShopRule:
+    """A partial edit: keys absent from `changes` keep the stored value (039). `preset` and
+    `params` are in service vocabulary; `params` without `preset` applies to the stored preset."""
+    merged: dict[str, Any] = {
+        "match_text": rule.match_text,
+        "category": rule.category,
+        "preset": rule.preset,
+        "params": rule.params,
+        **changes,
+    }
+    return save_rule(rule.group, member, rule=rule, **merged)
+
+
 def _live_rule(group: Group, text: str) -> ShopRule | None:
     return (
         ShopRule.objects.filter(group=group)

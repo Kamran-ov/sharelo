@@ -195,13 +195,17 @@ def update_expense(
     payers: dict[int, int],
     splits: dict[int, int],
     split_type: str,
-    original_amount_cents: int | None = None,
-    original_currency: str | None = None,
-    rate_used: Decimal | None = None,
-    notes: str = "",
+    original_amount_cents: int | None,
+    original_currency: str | None,
+    rate_used: Decimal | None,
+    notes: str,
     solo_member: Member | None = None,
 ) -> Expense:
-    """`solo_member` (036): the only member of a solo group. An edit that changes the amount then
+    """Writes every column it is handed: no defaults, so a caller that forgets `notes` or the
+    original amount gets a TypeError instead of a blanked column (039). Partial edits go through
+    `patch_expense`, which fills what was not given from the stored row.
+
+    `solo_member` (036): the only member of a solo group. An edit that changes the amount then
     writes one payer and one split on that member and makes the expense `personal`, whatever its
     stored type: a legacy `equal`/`exact` row cannot re-derive its own split without params, and
     the only member already carried 100 %, so balances and analytics do not move."""
@@ -241,6 +245,120 @@ def update_expense(
         expense.splits.all().delete()
         _write_rows(expense, payers, splits)
     return expense
+
+
+ORIGINAL_KEYS = ("original_amount_cents", "original_currency", "rate_used")
+
+
+def patch_expense(
+    expense: Expense,
+    changes: Mapping[str, Any],
+    *,
+    member_ids: Collection[int],
+    solo_member: Member | None = None,
+) -> Expense:
+    """Apply a partial edit: every key absent from `changes` keeps its stored value (039).
+
+    `changes` holds the keys given (`description`, `amount_cents`, `date`, `category`, `notes`,
+    `payer_member`, `preset`+`params` already in service vocabulary, `payers`+`splits`+
+    `split_type`, and the original-amount keys). An expense keeps its `split_type` but not the
+    preset params, so splits are never guessed from the old ones: a changed amount or payer
+    needs `preset` or `payers`+`splits`, unless the stored split reproduces from its split_type
+    without params.
+    """
+    group = expense.group
+    d = changes
+    cur_payers = {p.member_id: p.paid_cents for p in expense.payers.all()}
+    cur_splits = {s.member_id: s.owed_cents for s in expense.splits.all()}
+    member_ids = sorted(member_ids)
+    date = d.get("date", expense.date)
+    amount, original = _patched_amount(expense, d, date)
+
+    payers, splits, split_type = cur_payers, cur_splits, expense.split_type
+    if solo_member is not None:
+        pass  # update_expense re-derives payer and split on the only member when the amount moves
+    elif "payers" in d:
+        payers, splits, split_type = d["payers"], d["splits"], d["split_type"]
+    elif "preset" in d or amount != expense.amount_cents or "payer_member" in d:
+        if len(cur_payers) != 1 and "payer_member" not in d:
+            raise LedgerError("invalid_request", "send payers+splits for a multi-payer expense")
+        payer = d.get("payer_member", next(iter(cur_payers)))
+        if "preset" in d:
+            split_type, params = d["preset"], dict(d.get("params") or {})
+        else:
+            split_type, params = expense.split_type, {}
+            if not _reproduces(expense, cur_payers, cur_splits, member_ids):
+                raise LedgerError(
+                    "invalid_request",
+                    f"a {expense.split_type} expense needs preset or payers+splits to change",
+                )
+        splits = split_for_preset(split_type, amount, member_ids, payer, params)
+        payers = {payer: amount}
+
+    return update_expense(
+        expense,
+        description=d.get("description", expense.description),
+        amount_cents=amount,
+        currency=group.currency,
+        date=date,
+        category=d.get("category", expense.category),
+        payers=payers,
+        splits=splits,
+        split_type=split_type,
+        notes=d.get("notes", expense.notes),
+        solo_member=solo_member,
+        **original,
+    )
+
+
+def _patched_amount(
+    e: Expense, d: Mapping[str, Any], date: datetime.date
+) -> tuple[int, dict[str, Any]]:
+    """Group-currency amount and the original-amount columns after a partial edit.
+
+    Original keys not given come from the stored expense. The stored rate is kept while the
+    currency and date are unchanged (it may be the user's override); a new currency or date
+    looks the rate up again unless the body gives one.
+    """
+    foreign = e.original_currency != e.currency
+    if not any(k in d for k in ORIGINAL_KEYS) and not (foreign and date != e.date):
+        amount = d.get("amount_cents", e.amount_cents)
+        if foreign:
+            return amount, {
+                "original_amount_cents": e.original_amount_cents,
+                "original_currency": e.original_currency,
+                "rate_used": e.rate_used,
+            }
+        return amount, {k: None for k in ORIGINAL_KEYS}
+    stored = {k: getattr(e, k) for k in ORIGINAL_KEYS} if foreign else {}
+    original_amount = d.get("original_amount_cents", stored.get("original_amount_cents"))
+    currency = d.get("original_currency", stored.get("original_currency"))
+    if original_amount is None or currency is None:
+        raise LedgerError("incomplete_original", "give original amount and currency together")
+    rate_used = d.get("rate_used")
+    if rate_used is None and foreign and currency == e.original_currency and date == e.date:
+        rate_used = e.rate_used
+    converted, rate_used = resolve_foreign_amount(
+        e.group, date, original_amount, currency, rate_used
+    )
+    return d.get("amount_cents", converted), {
+        "original_amount_cents": original_amount,
+        "original_currency": currency,
+        "rate_used": rate_used,
+    }
+
+
+def _reproduces(
+    e: Expense, payers: dict[int, int], splits: dict[int, int], member_ids: list[int]
+) -> bool:
+    """True when the stored splits are what the stored split_type gives without params."""
+    if len(payers) != 1:
+        return False
+    try:
+        payer = next(iter(payers))
+        return split_for_preset(e.split_type, e.amount_cents, member_ids, payer, {}) == splits
+    except LedgerError:
+        return False
 
 
 def delete_expense(expense: Expense) -> None:
@@ -356,7 +474,11 @@ def revive_expense_from_preset(
             payers={payer_id: amount_cents},
             splits=splits,
             split_type=preset,
-            **rest,
+            # A revive is a new decision on an imported row, which carries no notes.
+            notes=rest.get("notes", ""),
+            original_amount_cents=rest.get("original_amount_cents"),
+            original_currency=rest.get("original_currency"),
+            rate_used=rest.get("rate_used"),
         )
     return expense
 

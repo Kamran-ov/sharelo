@@ -23,3 +23,31 @@ export function parseAmountForSubmit(text: string): number | null {
   if (match && (match[1] !== "" || match[2] !== undefined) && Number(match[1] || "0") === 0 && Number(match[2] ?? "0") === 0) return 0;
   return parseAmount(text);
 }
+
+const RATE_PLACES = 8;
+const RATE_SCALE = 10n ** BigInt(RATE_PLACES);
+
+/** n / d rounded half to even, for n ≥ 0 and d > 0. */
+function divHalfEven(n: bigint, d: bigint): bigint {
+  const q = n / d;
+  const twice = (n % d) * 2n;
+  if (twice > d || (twice === d && q % 2n === 1n)) return q + 1n;
+  return q;
+}
+
+/**
+ * Integer mirror of `ledger.services.rates.convert_with_rate`: the rate quantized half-even to
+ * 8 places, then cents × rate rounded half-even to a whole cent. BigInt only, never a float, so
+ * the figure the sheet shows is the figure the server saves (039). Null for a malformed rate.
+ */
+export function convertWithRate(cents: number, rate: string): number | null {
+  const match = /^(\d+)(?:\.(\d+))?$/.exec(rate.trim());
+  if (!match || !Number.isSafeInteger(cents)) return null;
+  const [, whole, frac = ""] = match;
+  const units =
+    frac.length <= RATE_PLACES
+      ? BigInt(whole + frac.padEnd(RATE_PLACES, "0"))
+      : divHalfEven(BigInt(whole + frac), 10n ** BigInt(frac.length - RATE_PLACES));
+  const sign = cents < 0 ? -1n : 1n;
+  return Number(sign * divHalfEven(BigInt(Math.abs(cents)) * units, RATE_SCALE));
+}

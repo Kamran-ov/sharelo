@@ -193,3 +193,27 @@ test("test_settings_edit_and_delete_call_the_budget_endpoints", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Delete it" }));
   await waitFor(() => expect(calls.some((c) => c.method === "DELETE" && c.path === "/groups/7/budgets/5/")).toBe(true));
 });
+
+test("test_editing_one_limit_sends_only_it_and_the_other_budget_survives_the_refetch", async () => {
+  // 039: two budgets; only the first one's limit is edited.
+  const other = { id: 6, category: 11, category_label: "Food and drink › Dining out", level: 2, amount_cents: 15000 };
+  let first = BUDGET;
+  const calls = mockApi((method: string, path: string) => {
+    if (path === "/categories/") return { body: TREE };
+    if (method === "PATCH") {
+      first = { ...first, amount_cents: 45050 };
+      return { body: first };
+    }
+    if (path === "/groups/7/budgets/") return { body: [first, other] };
+    return { body: {} };
+  });
+  renderAt("/g/7/settings", <BudgetSettings group={group} />);
+  await screen.findAllByTestId("budget");
+  fireEvent.click(screen.getAllByRole("button", { name: "Edit" })[0]);
+  const form = screen.getByRole("form", { name: "Edit budget Food and drink › Groceries" });
+  fireEvent.change(within(form).getByLabelText("Monthly limit"), { target: { value: "450,50" } });
+  fireEvent.click(within(form).getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(calls.filter((c) => c.method === "PATCH")).toEqual([{ method: "PATCH", path: "/groups/7/budgets/5/", body: { amount_cents: 45050 } }]));
+  await waitFor(() => expect(screen.getAllByTestId("budget")[0]).toHaveTextContent("450.50 a month"));
+  expect(screen.getAllByTestId("budget")[1]).toHaveTextContent("Food and drink › Dining out · 150.00 a month");
+});

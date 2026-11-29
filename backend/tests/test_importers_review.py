@@ -263,6 +263,10 @@ def test_history_suggestion_after_expense_split_edited_is_consistent(pair, cats)
         payers={alice.id: 4520},
         splits={alice.id: 2712, bea.id: 1808},
         split_type="percentage",
+        notes="",
+        original_amount_cents=None,
+        original_currency=None,
+        rate_used=None,
     )
     data = (FIXTURES / "revolut_review.csv").read_bytes().replace(b"954.80", b"5.00")
     batch = staging.stage_bank_file(group, alice, SimpleUploadedFile("again.csv", data)).batch
@@ -683,6 +687,10 @@ def test_undo_orders_by_decision_not_by_expense_edit(pair, cats):
         payers={alice.id: 5000},
         splits={alice.id: 2500, bea.id: 2500},
         split_type="equal",
+        notes="",
+        original_amount_cents=None,
+        original_currency=None,
+        rate_used=None,
     )
     review.resolve_row(c, alice, "shared", category=cats["general"], description="C")
     review.undo_row(c, alice)
@@ -726,6 +734,10 @@ def test_editing_pre_forget_expense_does_not_resurrect_memory(pair, cats):
         payers={alice.id: 5000},
         splits={alice.id: 2500, bea.id: 2500},
         split_type="equal",
+        notes="",
+        original_amount_cents=None,
+        original_currency=None,
+        rate_used=None,
     )
     b = stage_line(group, alice, "Esselunga 0921", day=9, balance="1.00")
     review.resolve_row(b, alice, "shared", category=cats["dining"], description="New")

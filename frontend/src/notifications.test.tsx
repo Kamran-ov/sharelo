@@ -231,3 +231,31 @@ test("test_failed_preferences_show_retry_and_retry_recovers", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Retry" }));
   await waitFor(() => expect(screen.getByTestId("pref-expenses")).toBeChecked());
 });
+
+test("an untouched preference keeps its state after the save response replaces the cache", async () => {
+  // 039: all four non-default; one toggled; the server answers with the full saved object.
+  fakeBrowser(true);
+  const saved = { expenses: false, payments: false, weekly: true, budgets: false };
+  mockApi((c) => ({ status: 200, body: c.method === "PATCH" ? { ...saved, ...(c.body as object) } : saved }));
+  renderSection(ME);
+  await waitFor(() => expect(screen.getByTestId("pref-weekly")).toBeChecked());
+  fireEvent.click(screen.getByTestId("pref-payments"));
+  await waitFor(() => expect(screen.getByTestId("pref-payments")).toBeChecked());
+  expect(screen.getByTestId("pref-expenses")).not.toBeChecked();
+  expect(screen.getByTestId("pref-weekly")).toBeChecked();
+  expect(screen.getByTestId("pref-budgets")).not.toBeChecked();
+});
+
+test("a failed save rolls all four preferences back", async () => {
+  fakeBrowser(true);
+  const saved = { expenses: false, payments: false, weekly: true, budgets: false };
+  mockApi((c) => (c.method === "PATCH" ? { status: 500, body: { code: "server_error", detail: "down" } } : { status: 200, body: saved }));
+  renderSection(ME);
+  await waitFor(() => expect(screen.getByTestId("pref-weekly")).toBeChecked());
+  fireEvent.click(screen.getByTestId("pref-budgets"));
+  expect(await screen.findByText("down")).toBeInTheDocument();
+  expect(screen.getByTestId("pref-expenses")).not.toBeChecked();
+  expect(screen.getByTestId("pref-payments")).not.toBeChecked();
+  expect(screen.getByTestId("pref-weekly")).toBeChecked();
+  expect(screen.getByTestId("pref-budgets")).not.toBeChecked();
+});

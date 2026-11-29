@@ -44,12 +44,11 @@ from ledger.services import (
     search,
     summary,
 )
-from ledger.services.rates import resolve_foreign_amount
 from ledger.services.splits import default_split_for, split_for_preset
 from sharelo import params as params_
 
 PAGE_SIZE = 50
-_ORIGINAL_KEYS = ("original_amount_cents", "original_currency", "rate_used")
+_ORIGINAL_KEYS = expenses.ORIGINAL_KEYS
 
 
 def today() -> datetime.date:
@@ -249,7 +248,8 @@ class CategoryListView(APIView):
 
 
 class CategoryDefaultsView(GroupScopedView):
-    @extend_schema(responses=sz.CategoryDefaultOutSerializer(many=True))
+    # The body is an object keyed by category id, not a list (039 shape guard).
+    @extend_schema(responses={200: sz.CATEGORY_DEFAULTS_MAP})
     def get(self, request, group_id):
         rows = CategoryDefault.objects.filter(group=self.group)
         return Response(
@@ -258,7 +258,7 @@ class CategoryDefaultsView(GroupScopedView):
 
     @extend_schema(
         request=OpenApiTypes.OBJECT,
-        responses=sz.CategoryDefaultOutSerializer(many=True),
+        responses={200: sz.CATEGORY_DEFAULTS_MAP},
     )
     def put(self, request, group_id):
         if not isinstance(request.data, dict):
@@ -500,98 +500,20 @@ class ExpenseDetailView(GroupScopedView):
 def _update_expense(
     group: Group, e: Expense, d: dict[str, Any], solo: Member | None = None
 ) -> None:
-    """Merge the body over the stored expense.
-
-    An expense keeps its `split_type` but not the preset params, so splits are never guessed
-    from the old ones: a changed amount or payer needs a body that says how to split, unless the
-    stored split_type is derivable without params (checked by reproducing the stored splits).
-    """
-    cur_payers = {p.member_id: p.paid_cents for p in e.payers.all()}
-    cur_splits = {s.member_id: s.owed_cents for s in e.splits.all()}
+    """Translate API presets, then let the service merge the body over the stored expense."""
     member_ids = sorted(group.members.values_list("id", flat=True))
-    date = d.get("date", e.date)
-    foreign = e.original_currency != e.currency
-
-    original: dict[str, Any]
-    if any(k in d for k in _ORIGINAL_KEYS):
-        original = {k: d.get(k) for k in _ORIGINAL_KEYS}
-        if "amount_cents" in d:
-            amount = d["amount_cents"]
-        elif original["original_amount_cents"] is not None and original["original_currency"]:
-            amount, original["rate_used"] = resolve_foreign_amount(
-                group,
-                date,
-                original["original_amount_cents"],
-                original["original_currency"],
-                original["rate_used"],
-            )
-        else:
-            raise LedgerError("incomplete_original", "give original amount and currency together")
-    elif foreign and date != e.date:
-        # The stored rate belongs to the old date: convert again at the new one.
-        amount, rate = resolve_foreign_amount(
-            group, date, e.original_amount_cents, e.original_currency, d.get("rate_used")
+    changes = dict(d)
+    if "preset" in changes:
+        payer = changes.get("payer_member")
+        if payer is None:
+            current = list(e.payers.values_list("member_id", flat=True))
+            if len(current) != 1:
+                raise LedgerError("invalid_request", "send payers+splits for a multi-payer expense")
+            payer = current[0]
+        changes["preset"], changes["params"] = to_service_preset(
+            changes["preset"], changes.get("params"), payer, member_ids
         )
-        amount = d.get("amount_cents", amount)
-        original = {
-            "original_amount_cents": e.original_amount_cents,
-            "original_currency": e.original_currency,
-            "rate_used": rate,
-        }
-    elif foreign:
-        amount = d.get("amount_cents", e.amount_cents)
-        original = {
-            "original_amount_cents": e.original_amount_cents,
-            "original_currency": e.original_currency,
-            "rate_used": d.get("rate_used", e.rate_used),
-        }
-    else:
-        amount = d.get("amount_cents", e.amount_cents)
-        original = {k: None for k in _ORIGINAL_KEYS}
-
-    payers, splits, split_type = cur_payers, cur_splits, e.split_type
-    if solo is not None:
-        pass  # the service re-derives payer and split on the only member when the amount moves
-    elif "payers" in d:
-        payers, splits, split_type = d["payers"], d["splits"], d["split_type"]
-    elif "preset" in d or amount != e.amount_cents or "payer_member" in d:
-        if len(cur_payers) != 1 and "payer_member" not in d:
-            raise exceptions.ValidationError("send payers+splits for a multi-payer expense")
-        payer = d.get("payer_member", next(iter(cur_payers)))
-        if "preset" in d:
-            split_type, params = to_service_preset(d["preset"], d.get("params"), payer, member_ids)
-        else:
-            old_payer = next(iter(cur_payers)) if len(cur_payers) == 1 else None
-            split_type, params = e.split_type, {}
-            try:
-                reproduced = (
-                    old_payer is not None
-                    and split_for_preset(split_type, e.amount_cents, member_ids, old_payer, {})
-                    == cur_splits
-                )
-            except LedgerError:
-                reproduced = False
-            if not reproduced:
-                raise exceptions.ValidationError(
-                    f"a {e.split_type} expense needs preset or payers+splits to change"
-                )
-        splits = split_for_preset(split_type, amount, member_ids, payer, params)
-        payers = {payer: amount}
-
-    expenses.update_expense(
-        e,
-        description=d.get("description", e.description),
-        amount_cents=amount,
-        currency=group.currency,
-        date=date,
-        category=d.get("category", e.category),
-        payers=payers,
-        splits=splits,
-        split_type=split_type,
-        notes=d.get("notes", e.notes),
-        solo_member=solo,
-        **original,
-    )
+    expenses.patch_expense(e, changes, member_ids=member_ids, solo_member=solo)
 
 
 class BalancesView(GroupScopedView):
@@ -750,6 +672,8 @@ class RuleDetailView(RecurringScopedView):
         data = sz.RuleWriteSerializer(data=request.data, partial=True)
         data.is_valid(raise_exception=True)
         recurring.update_rule(rule, today=today(), **_rule_fields(self.group, data.validated_data))
+        # A fresh read: generate_due may have moved next_date since this request loaded the rule.
+        rule.refresh_from_db()
         return Response(sz.RuleOutSerializer(rule).data)
 
     @extend_schema(responses={204: None})
@@ -770,6 +694,7 @@ class RuleActionView(RecurringScopedView):
             recurring.resume_rule(rule, today())
         else:
             recurring.skip_next(rule)
+        rule.refresh_from_db()
         return Response(sz.RuleOutSerializer(rule).data)
 
 

@@ -456,3 +456,51 @@ test("test_failed_categories_show_a_notice_with_retry_not_a_dead_button", async 
   await waitFor(() => expect(screen.queryByText("Could not load categories.")).toBeNull());
   await waitFor(() => expect(screen.getByLabelText("Add expense")).toBeEnabled());
 });
+
+// ---- 039: an edit never blanks what it did not touch; the preview is the saved figure ----
+
+const foreignRow = (over: Partial<ExpenseRow> = {}) =>
+  row({
+    id: 6,
+    description: "Taxi NYC",
+    amount_cents: 1100,
+    original_amount_cents: 2200,
+    original_currency: "USD",
+    rate_used: "0.50000000",
+    notes: "keep me",
+    split_type: "percentage",
+    payers: [{ member: 2, paid_cents: 1100 }],
+    splits: [{ member: 1, owed_cents: 660 }, { member: 2, owed_cents: 440 }],
+    ...over,
+  });
+
+test("test_edit_of_one_field_sends_no_other_stored_field", async () => {
+  const calls = mockApi(baseRoutes([foreignRow()], { "PATCH /groups/1/expenses/6/": () => ({ json: foreignRow({ description: "Cab" }) }) }));
+  renderPage();
+  fireEvent.click(await screen.findByText("Taxi NYC"));
+  const dialog = await screen.findByRole("dialog", { name: "Edit expense" });
+  fireEvent.change(within(dialog).getByLabelText("Description"), { target: { value: "Cab" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(calls.some((c) => c.method === "PATCH")).toBe(true));
+  const body = calls.find((c) => c.method === "PATCH")!.body!;
+  // Only what changed, plus date and category restated with their stored values.
+  expect(body).toEqual({ description: "Cab", date: "2026-10-01", category: 12 });
+});
+
+test("test_edit_preview_converts_at_the_stored_rate_like_the_server", async () => {
+  // Expected cents from ledger.services.rates.convert_with_rate (see the 039 REPORT):
+  // (1225, '0.50000000') -> 612, a half-cent tie that rounds half-even (half-up gives 613);
+  // (1225, '0.45') -> 551.
+  const calls = mockApi(baseRoutes([foreignRow()], { "GET /groups/1/rate/": () => ({ json: { currency: "USD", date: "2026-10-02", rate: "0.45" } }) }));
+  renderPage();
+  fireEvent.click(await screen.findByText("Taxi NYC"));
+  const dialog = await screen.findByRole("dialog", { name: "Edit expense" });
+  fireEvent.change(within(dialog).getByLabelText(/Amount/), { target: { value: "12.25" } });
+  expect(await within(dialog).findByTestId("converted")).toHaveTextContent("≈ 6.12 EUR");
+  expect(calls.some((c) => c.path.startsWith("/groups/1/rate/"))).toBe(false);
+  // The edit sheet has no rate field while currency and date are unchanged.
+  expect(within(dialog).queryByLabelText("Manual rate")).toBeNull();
+  fireEvent.change(within(dialog).getByLabelText("Date"), { target: { value: "2026-10-02" } });
+  await waitFor(() => expect(within(dialog).getByTestId("converted")).toHaveTextContent("≈ 5.51 EUR"));
+  expect(calls.some((c) => c.path === "/groups/1/rate/?currency=USD&date=2026-10-02")).toBe(true);
+});

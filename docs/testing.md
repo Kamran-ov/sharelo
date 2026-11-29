@@ -49,6 +49,17 @@ frontend reads must contain the local `make e2e` summary line (CLAUDE.md Definit
   and partial values to each parameter and bad ids to each path id, and fails on any status
   other than 200/400/404. A parameter the view reads (recorded during the valid request) or
   that drf-spectacular declares but the row does not list fails the table.
+- **Update routes (039):** a new PATCH or PUT route fails
+  `test_partial_update_census.py::test_census_covers_every_update_route` until it has a `CENSUS`
+  entry; a new POST fails until it is in `CENSUS` or in `NOT_UPDATES` with a one-line reason.
+  An entry names its request serializer, how to snapshot the object (every stored column),
+  how to read it back through its GET, and one row per writable field: the value to send
+  alone, the fields derived from it, or the refusal code plus a companion body that succeeds.
+  `test_census_lists_every_writable_field` fails on a serializer field with no row (and a row
+  naming no writable field). The census then checks that each field alone changes only itself
+  and its derived fields, that every refusal writes nothing, that the response equals the GET
+  row, and that the response matches the declared schema (recursively). A new hand-built GET
+  body belongs in the `shapes` fixture, with data that makes each of its lists non-empty.
 - **Frontend load states (038):** a page that fetches renders through `<QueryState>`
   (`components/ui.tsx`). `guard/load-states.test.ts` fails any empty check (`length === 0`,
   `!x.length`, `length < 1`, `total === 0`) in a query page that is not inside `empty=` or
