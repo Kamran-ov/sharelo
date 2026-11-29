@@ -215,6 +215,7 @@ class Row:
     companion: Callable[[Ctx], Any] | None = None  # a refusal's legitimate body
     companion_derived: frozenset[str] = frozenset()
     target: str = ""  # which object of the entry (expense: "home" or "foreign")
+    note: str = ""  # tells two rows for the same field apart in the test id
 
     @property
     def name(self) -> str:
@@ -468,7 +469,11 @@ SHOP_RULE = Entry(
             code="invalid_params",
             companion=lambda c: {"preset": "full_for_other", "params": {"other_id": c.b.id}},
             companion_derived=F("preset", "params"),
+            note="stored params do not fit",
         ),
+        # `preset` alone keeps the stored params (patch_rule): `equal` takes any params, so the
+        # stored percentage basis points stay as they were and only `preset` changes.
+        Row(("preset",), lambda c: {"preset": "equal"}, note="stored params kept"),
         Row(
             ("params",),
             lambda c: {"params": {"basis_points": {str(c.a.id): 7000, str(c.b.id): 3000}}},
@@ -609,7 +614,8 @@ def _cases():
                     entry,
                     row,
                     id=f"{entry.method} {entry.template} "
-                    f"{row.name}{' @' + row.target if row.target else ''}",
+                    f"{row.name}{' @' + row.target if row.target else ''}"
+                    f"{' (' + row.note + ')' if row.note else ''}",
                 )
             )
     return out
