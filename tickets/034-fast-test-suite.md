@@ -1,7 +1,7 @@
 ---
 id: 034
 title: Fast, complete test suite — parallel pytest, vitest, Playwright e2e run locally
-status: in-review
+status: done
 risk: normal
 depends_on: [033]
 pr: 47
