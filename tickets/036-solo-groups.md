@@ -4,7 +4,7 @@ title: Solo groups — a one-person group works as a personal spending tracker
 status: in-review
 risk: normal
 depends_on: [035]
-pr:
+pr: 50
 ---
 
 ## Goal
