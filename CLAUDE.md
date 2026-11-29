@@ -100,11 +100,13 @@ updated with the reviewer's entries; ticket `status: done`.
 
 | What | Command | Trap |
 |---|---|---|
-| Tests (cloud / plain Postgres) | `make test` | lint + pytest (xdist, `-n auto`, then the `serial` pass) + vitest at once; needs `DATABASE_URL`; run `scripts/cloud-setup.sh` first in a fresh cloud session; fresh test DBs every run (`--create-db`; `--reuse-db` breaks after `transaction=True` tests); see `docs/testing.md` |
+| Tests (cloud / plain Postgres) | `make test` | lint + pytest (xdist, `-n auto`, then the `serial` pass) + vitest at once; needs `DATABASE_URL`; run `scripts/cloud-setup.sh` first in a fresh cloud session; fresh test DBs every run (`--create-db`; `--reuse-db` breaks after `transaction=True` tests); refuses to start (exit 4) while another run holds `test_sharelo*` — never bypass with `SHARELO_ALLOW_CONCURRENT_TESTS=1` unless the sessions are stale (037); see `docs/testing.md` |
 | Quick loop / everything | `make test-changed` / `make test-all` | `test-changed` = pytest `--testmon` + `vitest --changed` (first run is a full serial run); `test-all` = `test` then `e2e` |
 | Tests (laptop, Docker) | `USE_DOCKER=1 make test` | `docker compose up` without `-d` never returns; use `make`, which uses `run --rm`; the backend container mounts the whole repo at `/repo` (tests read repo-root files) |
 | Backend only / frontend only | `make test-backend` / `make test-frontend` | Both must exit non-zero on failure; CI relies on it; `COVERAGE=1` adds coverage (CI sets it) |
-| Lint | `make lint` | `ruff check` + `ruff format --check` for Python, `tsc --noEmit` for TS (also part of `make test`) |
+| Lint | `make lint` (= `lint-backend` + `lint-frontend`) | `ruff check` + `ruff format --check` for Python, `shellcheck`, `tsc --noEmit` for TS (also part of `make test`) |
+| One vitest file | `make test-frontend-one T=<file> [G=<grep>]` | Never `npx vitest run <file> -t …` alone: it exits 0 when nothing matched; the target exits 1 (037) |
+| Checks can fail / docs-only tests | `make selftest` / `make test-docs` | `selftest` plants errors in a temp copy (037); a test that opens `docs/**`, `tickets/**` or a root `*.md` needs `@pytest.mark.reads_docs` or the audit fails it |
 | Wait for CI | `timeout 1800 gh run watch <run-id> --exit-status` | Take the run id from `gh run list --branch <b>`; no output = no run exists, not "finished" |
 | Merge preflight | `gh pr checks <n>`; `gh pr view <n> --json mergeStateStatus` | `UNKNOWN`/`UNSTABLE` = not answered yet; settle on `gh run view <run> --json jobs` |
 | Browser e2e | `make e2e` / `make e2e-one T=<spec or grep>` | **Local only, not in CI** (034). Playwright starts/stops one backend + one preview per worker (`E2E_WORKERS`, default half the cores); worker N has `sharelo_w<N>_e2e`, cloned by `e2e_prepare --workers` (`E2E=1` refuses any name not ending in `_e2e`); the cloud image has Chromium (`CHROMIUM_PATH`); see `docs/e2e.md`, `docs/testing.md` |

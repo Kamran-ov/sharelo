@@ -4,8 +4,9 @@ Runs **locally only** (laptop or a builder session), never in GitHub CI (ticket 
 2026-11-29); a UI ticket's REPORT carries the `make e2e` summary line. How the layers fit
 together and how to add a test: `docs/testing.md`.
 
-`make e2e` builds the frontend, runs `e2e_prepare --workers $E2E_WORKERS` and then `playwright
-test` in `frontend/`, with `E2E_WORKERS` workers (default: half the CPU cores, at least 1) and
+`make e2e` builds the frontend, runs `e2e_prepare --workers $E2E_WORKERS` (which refuses, before
+any DROP, while another run holds `sharelo_e2e` or a `sharelo_w<N>_e2e`; ticket 037,
+`docs/testing.md` "Concurrent runs") and then `playwright test` in `frontend/`, with `E2E_WORKERS` workers (default: half the CPU cores, at least 1) and
 `fullyParallel: true`. Playwright's `webServer` list starts, per worker `N`, Django
 (`E2E=1 E2E_WORKER=N manage.py runserver 81NN --noreload`, which also serves `frontend/dist`
 for the `served` project) and `vite preview` on `41NN` proxying `/api` to `81NN`
