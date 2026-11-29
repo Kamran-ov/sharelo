@@ -52,3 +52,8 @@ reviewer reviews the plan before any code is written.
 The REPORT must list every Playwright e2e test with its result, the screenshot paths under
 `docs/screenshots/<id>/` (committed PNGs, phone viewport), and what the e2e did not cover.
 Servers are started only by Playwright's `webServer`; never by hand.
+
+Since 034 GitHub CI does **not** run Playwright: browser journeys run locally with
+`make e2e` (parallel workers, `docs/testing.md`). So the REPORT of every ticket that touches
+`frontend/` or an API the frontend reads must paste the local `make e2e` summary line
+(`N passed (Xm)` and `make e2e: S s`); without it the ticket is not done.
