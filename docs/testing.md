@@ -128,6 +128,21 @@ shell variable override the `.env` file a test wrote. A test that needs a value 
 explicitly (`override_settings`, or the subprocess `env`). `CONN_MAX_AGE = 0` is set inside
 `DATABASES["default"]`.
 
+## Cloud session setup
+
+`scripts/cloud-setup.sh` starts Postgres. In the cloud image, `make install` then fails twice
+on Debian's system Python, a property of the image and not of the pins (a clean
+`python3.12 -m venv` installs them with `--no-deps` and `pip check` is clean):
+
+- `http-ece` (pulled in by `pywebpush`) fails to build with `AttributeError: install_layout`
+  from Debian's patched setuptools: set `SETUPTOOLS_USE_DISTUTILS=stdlib`;
+- `Cannot uninstall cryptography … installed by debian`: add `--ignore-installed cryptography`.
+
+```
+SETUPTOOLS_USE_DISTUTILS=stdlib python3 -m pip install -q --ignore-installed cryptography -r backend/requirements-dev.txt
+cd frontend && npm ci
+```
+
 ## Updating a dependency (ticket 037)
 
 Backend requirements are exact pins only, direct dependencies first and every transitive one
