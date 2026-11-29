@@ -397,6 +397,74 @@ The e2e backend listens on 8001 and must be reached as `localhost`, never `127.0
 and CSRF fails. `E2E=1` is the browser-test mode (see `docs/e2e.md`); it is refused unless the database name ends
 in `_e2e`.
 
+## Splitwise CSV import (ticket 035)
+
+Both endpoints take `multipart/form-data` and require a signed-in **profile** member of the
+group. A guest session gets 401 `not_authenticated`; a non-member gets 404. The service is
+`importers/splitwise/csv_import.py`. It is stateless, so the client sends the file with every
+call (2 MiB at most: `file_too_large`).
+
+Fields:
+- `file`: the CSV.
+- `people` (optional): a JSON string `{"<Splitwise name>": <member id> | "new" | "ignore"}`.
+- `date_order` (optional): `dmy` or `mdy`, used only when the file's dates are ambiguous
+  (default `dmy`).
+- `accept_deleted` (optional): `true`.
+
+- `POST groups/{id}/splitwise-csv/preview` returns 200, and never writes.
+  - Without `people` it returns only `file`: rows, `date_from`, `date_to`, `currencies`,
+    `decimal`, `date_format`, `date_ambiguous`, and `people` as `[{name, has_amounts,
+    suggested_member_id}]`. The suggestion is the member whose display name is exactly the
+    Splitwise name.
+  - With `people` it adds:
+    - `counts`: `{expenses, payments, skipped: {existing, zero_cost, no_effect}, adjusted,
+      foreign, unknown_categories}`;
+    - `rows`: the first 20 file rows, each with `kind`, `status`, payers/splits by name, and
+      `flags` (`foreign`, `adjusted`, `unknown_category`);
+    - `balances`: one entry per person and currency;
+    - `only_ours`, `deleted_here`, `errors` (with line numbers), `can_import`, `refusal_code`
+      and `refusal`.
+- `POST groups/{id}/splitwise-csv/import` returns 201 `{batch_id, created_expenses,
+  created_payments, skipped, adjusted, members_created}`. Re-uploading the same file is a 201
+  with created 0.
+
+Balance check (`balances[].status`), per person in the group currency:
+- `file_cents`: the file's Total balance row.
+- `ours_cents`: the group's live CSV-imported rows plus the rows about to be created. Manual,
+  recurring and bank rows never count.
+- Statuses:
+  - `ok`: equal.
+  - `ok_adjusted`: equal after one-cent Splitwise rounding fixes. The cent goes on the owed
+    side of the lowest member id among that row's owers.
+  - `deleted_here`: differs exactly by rows of this file deleted in the app. It imports only
+    with `accept_deleted`.
+  - `diff`: refuses.
+  - `not_compared`: a foreign currency.
+- `whole_group_cents` is set only when the group also holds non-Splitwise rows. It is
+  `net_balances` plus the new rows, and is not compared.
+
+Refusal codes (preview `refusal_code`; import 400):
+- `unmapped_person`, `map_not_one_to_one`, `member_not_in_group`, `name_taken` (a "new" name
+  that is already a member), `invalid_display_name`;
+- `bad_splitwise_rows` (see `errors`);
+- `file_total_mismatch` (the file's rows do not add up to its own total row);
+- `rows_not_in_file` (rows imported earlier that this file does not contain: edited or deleted
+  in Splitwise, a person matched differently, or an older export);
+- `balance_mismatch` (names the people);
+- `deleted_rows_not_accepted`.
+
+File-level 400s, raised on both endpoints:
+- `splitwise_csv_format`;
+- `currency_mismatch` (the group's currency is not in the file);
+- `splitwise_api_import_present` (the group already holds an API import from 019);
+- `file_too_large`.
+
+Two concurrent imports are serialised by a lock on the group row. The second one creates
+nothing: a 201 with created 0, or `name_taken` if it asked to add a person the first one already
+added. A uniqueness race that slips past the lock is a 409 `import_conflict`.
+
+Row ids: `docs/adr/006-splitwise-csv-row-ids.md`.
+
 ## Unknown paths
 
 Django serves the built SPA for every path that no route claims, except `api`, `admin` and `static`
