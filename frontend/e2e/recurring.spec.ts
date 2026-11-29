@@ -100,7 +100,7 @@ test("test_edit_amount_keeps_existing_expense_amount", async ({ page }, testInfo
   await row(page).getByRole("button", { name: "Edit" }).click();
   await page.getByRole("dialog", { name: "Edit recurring expense" }).getByLabel(/Amount/).fill("1000");
   await page.getByRole("dialog", { name: "Edit recurring expense" }).getByRole("button", { name: "Save" }).click();
-  await expect(row(page).getByTestId("rule-amount")).toHaveText("1000.00");
+  await expect(row(page).getByTestId("rule-amount")).toHaveText("1,000.00");
   await snap(page, testInfo, "-rule");
   await page.goto(`/g/${HOME}/expenses`);
   await expect(page.getByTestId("expense-row")).toContainText("950.00");

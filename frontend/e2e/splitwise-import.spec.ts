@@ -44,7 +44,7 @@ test("test_upload_match_preview_import_then_list", async ({ page }, testInfo) =>
   await matchAndPreview(page);
   await expect(page.getByTestId("splitwise-counts")).toContainText("4 new expenses, 1 new payment · 0 already imported · 1 skipped");
   const table = page.getByTestId("splitwise-balances");
-  await expect(table.getByRole("row", { name: /Alice/ })).toContainText("-356.25 EUR");
+  await expect(table.getByRole("row", { name: /Alice/ })).toContainText("−356.25 EUR");
   await expect(table.getByRole("row", { name: /Alice/ })).toContainText("✓ Equal");
   await expect(table.getByRole("row", { name: /Sam/ })).toContainText("+356.25 EUR");
   await expect(table.getByRole("row", { name: /Sam/ })).toContainText("✓ Equal");
@@ -61,7 +61,7 @@ test("test_upload_match_preview_import_then_list", async ({ page }, testInfo) =>
   await page.getByRole("link", { name: "See expenses" }).click();
   const rows = page.getByTestId("expense-row");
   await expect(rows).toHaveCount(4);
-  await expect(rows.filter({ hasText: "Rent" })).toContainText("1200.00");
+  await expect(rows.filter({ hasText: "Rent" })).toContainText("1,200.00");
   await snap(page, testInfo, "-4-list");
 });
 

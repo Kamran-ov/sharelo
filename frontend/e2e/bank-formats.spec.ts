@@ -52,7 +52,7 @@ test("test_unknown_file_opens_the_wizard_and_lands_in_the_review_list", async ({
   await wizard.getByTestId("map-decimal").selectOption(",");
   await wizard.getByTestId("map-thousands").selectOption(".");
   await wizard.getByTestId("to-preview").click();
-  await expect(wizard.getByTestId("preview-summary")).toHaveText("5 payments out · 2132.26 EUR · 2 other lines skipped");
+  await expect(wizard.getByTestId("preview-summary")).toHaveText("5 payments out · 2,132.26 EUR · 2 other lines skipped");
   await expect(wizard.getByTestId("cell-error")).toHaveCount(0);
   await expect(wizard.getByTestId("save-format")).toBeEnabled();
   await snap(page, testInfo, "-3-clean");
