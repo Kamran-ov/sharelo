@@ -290,7 +290,13 @@ def test_client_for_is_fake_under_e2e(settings):
     settings.E2E = True
     client = client_for("e2e-good")
     assert type(client).__name__ == "E2EFakeClient"
-    assert [g["name"] for g in client.get_groups()] == ["Non-group expenses", "Casa", "Lisbon trip"]
+    # 049 added "Hanoi" to the E2E fixture (its VND row drives the manual-rate journey).
+    assert [g["name"] for g in client.get_groups()] == [
+        "Non-group expenses",
+        "Casa",
+        "Lisbon trip",
+        "Hanoi",
+    ]
     with pytest.raises(LedgerError) as err:
         client_for("e2e-bad").get_groups()
     assert err.value.code == "splitwise_key_invalid"
