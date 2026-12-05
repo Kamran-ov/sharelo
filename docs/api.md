@@ -586,6 +586,15 @@ Fields:
 - `date_order` (optional): `dmy` or `mdy`, used only when the file's dates are ambiguous
   (default `dmy`).
 - `accept_deleted` (optional): `true`.
+- `personal` (optional, 045): a JSON string `{"<CSV line>": "<Splitwise name>" | "skip"}`
+  deciding the rows someone paid for themselves (every person 0.00 in a file of two or more
+  people). Keys must be such rows' file lines; a name must be a person matched to a member or
+  `new`. An explicit choice wins over a marker.
+- `markers` (optional, 045): a JSON string `{"<Splitwise name>": {"text": "<≤ 50 chars>", "at":
+  "start" | "end"}}`. Absent = the marker rule is off. Case-insensitive, surrounding spaces
+  ignored; a row matching exactly one person's marker goes to that person and is stored without
+  the marker; two people matching, or nothing left after the marker, = unresolved. Markers only
+  apply to those zero-net rows.
 
 - `POST groups/{id}/splitwise-csv/preview` returns 200, and never writes.
   - Without `people` it returns only `file`: rows, `date_from`, `date_to`, `currencies`,
@@ -593,15 +602,22 @@ Fields:
     suggested_member_id}]`. The suggestion is the member whose display name is exactly the
     Splitwise name.
   - With `people` it adds:
-    - `counts`: `{expenses, payments, skipped: {existing, zero_cost, no_effect}, adjusted,
-      foreign, unknown_categories}`;
-    - `rows`: the first 20 file rows, each with `kind`, `status`, payers/splits by name, and
-      `flags` (`foreign`, `adjusted`, `unknown_category`);
+    - `counts`: `{expenses, payments, skipped: {existing, zero_cost, no_effect,
+      personal_skipped}, personal: {total, by_marker, by_hand, skipped, unresolved}, adjusted,
+      foreign, unknown_categories}`. `expenses` excludes personal rows; `personal` counts only
+      zero-net rows not imported before; `no_effect` is now only an all-zero Payment row;
+    - `rows`: the first 20 file rows, each with `kind`, `status` (`new`, `existing`,
+      `zero_cost`, `no_effect`, `personal_skipped`, `unassigned`), payers/splits by name, and
+      `flags` (`foreign`, `adjusted`, `unknown_category`, `personal`);
+    - `personal_rows`: every zero-net row not imported before, `{line, date, description,
+      stored_description, amount_cents, currency, category, assigned_to, how (marker | hand |
+      null), skipped, ambiguous}`;
     - `balances`: one entry per person and currency;
     - `only_ours`, `deleted_here`, `errors` (with line numbers), `can_import`, `refusal_code`
       and `refusal`.
 - `POST groups/{id}/splitwise-csv/import` returns 201 `{batch_id, created_expenses,
-  created_payments, skipped, adjusted, members_created}`. Re-uploading the same file is a 201
+  created_payments, created_personal, skipped, adjusted, members_created}`; `created_expenses`
+  excludes the personal rows, `skipped` includes `personal_skipped`. Re-uploading the same file is a 201
   with created 0.
 
 Balance check (`balances[].status`), per person in the group currency:
@@ -627,7 +643,12 @@ Refusal codes (preview `refusal_code`; import 400):
 - `rows_not_in_file` (rows imported earlier that this file does not contain: edited or deleted
   in Splitwise, a person matched differently, or an older export);
 - `balance_mismatch` (names the people);
-- `deleted_rows_not_accepted`.
+- `deleted_rows_not_accepted`;
+- `personal_rows_unresolved` (045: a row someone paid for themselves has no person and is not
+  skipped; Splitwise's export does not say who paid it, and nothing is guessed).
+
+A bad `personal` or `markers` value (not a JSON object, a line that is not such a row, a person
+not matched, `at` not start/end, text over 50) is a 400 `invalid_request`.
 
 File-level 400s, raised on both endpoints:
 - `splitwise_csv_format`;

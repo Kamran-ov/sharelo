@@ -56,9 +56,18 @@ rule failed. Example cron line (scheduling it on a server is the release step):
    equals the file's "Total balance" row.
 
 Uploading a newer export later adds only the new rows. Rows edited or deleted in Splitwise after
-an import are listed and must be deleted here first. Personal expenses (no effect on anyone) are
-skipped, because the export does not say whose they are. Details: `docs/api.md` "Splitwise CSV
-import" and `docs/adr/006-splitwise-csv-row-ids.md`.
+an import are listed and must be deleted here first.
+
+Expenses someone paid for themselves are exported with every person at 0.00, so the CSV does not
+say who paid them (045). The preview lists them under "N expenses someone paid for themselves":
+choose a person per row, *Assign all* to one person, or *Skip these rows*; Import stays disabled
+until each one is decided. A chosen row becomes that person's `personal` expense (no effect on
+balances, full effect on their spending). If you marked such rows in the description ("Kami-
+coffee", "Coffee (K)"), turn on *Advanced: description markers*, type each person's marker and
+where it sits, and those rows are assigned automatically and stored without the marker. Nothing
+is assumed while the step is off. The API import below has no such gap: Splitwise's API keeps
+who paid every row. Details: `docs/api.md` "Splitwise CSV import" and
+`docs/adr/006-splitwise-csv-row-ids.md`.
 
 **Through the API (backup, for power users).** A one-off import of a Splitwise group's history (`backend/importers/splitwise/`). Every expense
 comes in with its real paid and owed shares, payments become settlements, and categories map one
