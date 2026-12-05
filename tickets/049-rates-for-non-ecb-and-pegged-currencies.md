@@ -4,7 +4,7 @@ title: Exchange rates beyond the ECB — fixed euro conversion rates, a second s
 status: in-review
 risk: risky
 depends_on: [048]
-pr:
+pr: 71
 ---
 
 ## Goal
