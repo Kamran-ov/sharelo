@@ -48,15 +48,15 @@ SECONDARY_WORKERS = 8
 # No 2866/98 as amended at each adoption). Units per 1 EUR, valid on and after the date. Before
 # its date such a currency is an ordinary ECB currency (BGN on 2025-12-31 uses the ECB row).
 EURO_CONVERSION_RATES: dict[str, tuple[datetime.date, Decimal]] = {
-    "SIT": (datetime.date(2007, 1, 1), Decimal("239.640")),  # Slovenia, Reg. (EC) 1086/2006
-    "CYP": (datetime.date(2008, 1, 1), Decimal("0.585274")),  # Cyprus, Reg. (EC) 1135/2007
-    "MTL": (datetime.date(2008, 1, 1), Decimal("0.429300")),  # Malta, Reg. (EC) 1134/2007
-    "SKK": (datetime.date(2009, 1, 1), Decimal("30.1260")),  # Slovakia, Reg. (EC) 694/2008
-    "EEK": (datetime.date(2011, 1, 1), Decimal("15.6466")),  # Estonia, Reg. (EU) 671/2010
-    "LVL": (datetime.date(2014, 1, 1), Decimal("0.702804")),  # Latvia, Reg. (EU) 870/2013
-    "LTL": (datetime.date(2015, 1, 1), Decimal("3.45280")),  # Lithuania, Reg. (EU) 851/2014
-    "HRK": (datetime.date(2023, 1, 1), Decimal("7.53450")),  # Croatia, Reg. (EU) 2022/1209
-    "BGN": (datetime.date(2026, 1, 1), Decimal("1.95583")),  # Bulgaria, 2025 amendment
+    "SIT": (datetime.date(2007, 1, 1), Decimal("239.640")),  # Slovenia
+    "CYP": (datetime.date(2008, 1, 1), Decimal("0.585274")),  # Cyprus
+    "MTL": (datetime.date(2008, 1, 1), Decimal("0.429300")),  # Malta
+    "SKK": (datetime.date(2009, 1, 1), Decimal("30.1260")),  # Slovakia
+    "EEK": (datetime.date(2011, 1, 1), Decimal("15.6466")),  # Estonia
+    "LVL": (datetime.date(2014, 1, 1), Decimal("0.702804")),  # Latvia
+    "LTL": (datetime.date(2015, 1, 1), Decimal("3.45280")),  # Lithuania
+    "HRK": (datetime.date(2023, 1, 1), Decimal("7.53450")),  # Croatia
+    "BGN": (datetime.date(2026, 1, 1), Decimal("1.95583")),  # Bulgaria
 }
 
 # (currency, date) -> units per 1 EUR, typed by a person for days no source has.
