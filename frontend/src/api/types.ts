@@ -1846,6 +1846,12 @@ export interface components {
             summary: components["schemas"]["SearchSummary"];
             results: components["schemas"]["HomeExpenseOut"][];
         };
+        /**
+         * @description * `marker` - marker
+         *     * `hand` - hand
+         * @enum {string}
+         */
+        HowEnum: "marker" | "hand";
         Join: {
             display_name: string;
         };
@@ -1941,6 +1947,8 @@ export interface components {
             weekly?: boolean;
             budgets?: boolean;
         };
+        /** @enum {unknown} */
+        NullEnum: null;
         PasswordChange: {
             current_password: string;
             new_password: string;
@@ -2278,11 +2286,12 @@ export interface components {
          */
         SplitwiseCsvBalanceStatusEnum: "ok" | "ok_adjusted" | "deleted_here" | "diff" | "not_compared";
         SplitwiseCsvCounts: {
-            /** @description expenses to create */
+            /** @description shared expenses to create (personal excluded) */
             expenses: number;
             /** @description payments to create */
             payments: number;
             skipped: components["schemas"]["SplitwiseCsvSkipped"];
+            personal: components["schemas"]["SplitwiseCsvPersonalCounts"];
             adjusted: number;
             foreign: number;
             unknown_categories: number;
@@ -2324,6 +2333,7 @@ export interface components {
             created_payments: number;
             skipped: number;
             adjusted: number;
+            created_personal: number;
             members_created: components["schemas"]["SplitwiseCsvMember"][];
         };
         SplitwiseCsvMember: {
@@ -2335,6 +2345,33 @@ export interface components {
             has_amounts: boolean;
             suggested_member_id: number | null;
         };
+        SplitwiseCsvPersonalCounts: {
+            /** @description rows someone paid for themselves, not imported before */
+            total: number;
+            by_marker: number;
+            by_hand: number;
+            skipped: number;
+            unresolved: number;
+        };
+        SplitwiseCsvPersonalRow: {
+            line: number;
+            /** Format: date */
+            date: string;
+            /** @description as in the file */
+            description: string;
+            /** @description what the import stores (a matched marker removed) */
+            stored_description: string;
+            /** @description in the row's currency */
+            amount_cents: number;
+            currency: string;
+            category: string;
+            /** @description Splitwise name */
+            assigned_to: string | null;
+            how: (components["schemas"]["HowEnum"] | components["schemas"]["NullEnum"]) | null;
+            skipped: boolean;
+            /** @description people whose markers all matched this row */
+            ambiguous: string[];
+        };
         SplitwiseCsvPreview: {
             file: components["schemas"]["SplitwiseCsvFile"];
             mapped: boolean;
@@ -2342,6 +2379,8 @@ export interface components {
             /** @description the first 20 rows of the file */
             rows: components["schemas"]["SplitwiseCsvRow"][];
             balances: components["schemas"]["SplitwiseCsvBalance"][];
+            /** @description every row someone paid for themselves, not imported before */
+            personal_rows: components["schemas"]["SplitwiseCsvPersonalRow"][];
             only_ours: components["schemas"]["SplitwiseCsvHeldRow"][];
             deleted_here: components["schemas"]["SplitwiseCsvHeldRow"][];
             errors: components["schemas"]["SplitwiseCsvError"][];
@@ -2357,11 +2396,15 @@ export interface components {
             date_order?: components["schemas"]["DateOrderEnum"];
             /** @default false */
             accept_deleted: boolean;
+            /** @description JSON object {"<CSV line>": "<Splitwise name>" | "skip"}: who paid each row the export shows with every person at 0.00 (045); an explicit choice wins over markers */
+            personal?: string;
+            /** @description JSON object {"<Splitwise name>": {"text": "<marker>", "at": "start" | "end"}}; omit it to leave the marker rule off */
+            markers?: string;
         };
         SplitwiseCsvRow: {
             line: number;
             kind: components["schemas"]["SplitwiseCsvRowKindEnum"];
-            /** @description new | existing | zero_cost | no_effect */
+            /** @description new | existing | zero_cost | no_effect | personal_skipped | unassigned */
             status: string;
             /** Format: date */
             date: string;
@@ -2390,6 +2433,7 @@ export interface components {
             existing: number;
             zero_cost: number;
             no_effect: number;
+            personal_skipped: number;
         };
         /**
          * @description * `ok` - ok

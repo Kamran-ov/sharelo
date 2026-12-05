@@ -5746,6 +5746,14 @@
                     "summary"
                 ]
             },
+            "HowEnum": {
+                "enum": [
+                    "marker",
+                    "hand"
+                ],
+                "type": "string",
+                "description": "* `marker` - marker\n* `hand` - hand"
+            },
             "Join": {
                 "type": "object",
                 "properties": {
@@ -6092,6 +6100,11 @@
                         "type": "boolean"
                     }
                 }
+            },
+            "NullEnum": {
+                "enum": [
+                    null
+                ]
             },
             "PasswordChange": {
                 "type": "object",
@@ -7222,7 +7235,7 @@
                 "properties": {
                     "expenses": {
                         "type": "integer",
-                        "description": "expenses to create"
+                        "description": "shared expenses to create (personal excluded)"
                     },
                     "payments": {
                         "type": "integer",
@@ -7230,6 +7243,9 @@
                     },
                     "skipped": {
                         "$ref": "#/components/schemas/SplitwiseCsvSkipped"
+                    },
+                    "personal": {
+                        "$ref": "#/components/schemas/SplitwiseCsvPersonalCounts"
                     },
                     "adjusted": {
                         "type": "integer"
@@ -7246,6 +7262,7 @@
                     "expenses",
                     "foreign",
                     "payments",
+                    "personal",
                     "skipped",
                     "unknown_categories"
                 ]
@@ -7375,6 +7392,9 @@
                     "adjusted": {
                         "type": "integer"
                     },
+                    "created_personal": {
+                        "type": "integer"
+                    },
                     "members_created": {
                         "type": "array",
                         "items": {
@@ -7387,6 +7407,7 @@
                     "batch_id",
                     "created_expenses",
                     "created_payments",
+                    "created_personal",
                     "members_created",
                     "skipped"
                 ]
@@ -7426,6 +7447,103 @@
                     "suggested_member_id"
                 ]
             },
+            "SplitwiseCsvPersonalCounts": {
+                "type": "object",
+                "properties": {
+                    "total": {
+                        "type": "integer",
+                        "description": "rows someone paid for themselves, not imported before"
+                    },
+                    "by_marker": {
+                        "type": "integer"
+                    },
+                    "by_hand": {
+                        "type": "integer"
+                    },
+                    "skipped": {
+                        "type": "integer"
+                    },
+                    "unresolved": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "by_hand",
+                    "by_marker",
+                    "skipped",
+                    "total",
+                    "unresolved"
+                ]
+            },
+            "SplitwiseCsvPersonalRow": {
+                "type": "object",
+                "properties": {
+                    "line": {
+                        "type": "integer"
+                    },
+                    "date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "description": {
+                        "type": "string",
+                        "description": "as in the file"
+                    },
+                    "stored_description": {
+                        "type": "string",
+                        "description": "what the import stores (a matched marker removed)"
+                    },
+                    "amount_cents": {
+                        "type": "integer",
+                        "description": "in the row's currency"
+                    },
+                    "currency": {
+                        "type": "string"
+                    },
+                    "category": {
+                        "type": "string"
+                    },
+                    "assigned_to": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Splitwise name"
+                    },
+                    "how": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/HowEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "skipped": {
+                        "type": "boolean"
+                    },
+                    "ambiguous": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "people whose markers all matched this row"
+                    }
+                },
+                "required": [
+                    "ambiguous",
+                    "amount_cents",
+                    "assigned_to",
+                    "category",
+                    "currency",
+                    "date",
+                    "description",
+                    "how",
+                    "line",
+                    "skipped",
+                    "stored_description"
+                ]
+            },
             "SplitwiseCsvPreview": {
                 "type": "object",
                 "properties": {
@@ -7450,6 +7568,13 @@
                         "items": {
                             "$ref": "#/components/schemas/SplitwiseCsvBalance"
                         }
+                    },
+                    "personal_rows": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SplitwiseCsvPersonalRow"
+                        },
+                        "description": "every row someone paid for themselves, not imported before"
                     },
                     "only_ours": {
                         "type": "array",
@@ -7490,6 +7615,7 @@
                     "file",
                     "mapped",
                     "only_ours",
+                    "personal_rows",
                     "refusal",
                     "refusal_code",
                     "rows"
@@ -7512,6 +7638,14 @@
                     "accept_deleted": {
                         "type": "boolean",
                         "default": false
+                    },
+                    "personal": {
+                        "type": "string",
+                        "description": "JSON object {\"<CSV line>\": \"<Splitwise name>\" | \"skip\"}: who paid each row the export shows with every person at 0.00 (045); an explicit choice wins over markers"
+                    },
+                    "markers": {
+                        "type": "string",
+                        "description": "JSON object {\"<Splitwise name>\": {\"text\": \"<marker>\", \"at\": \"start\" | \"end\"}}; omit it to leave the marker rule off"
                     }
                 },
                 "required": [
@@ -7529,7 +7663,7 @@
                     },
                     "status": {
                         "type": "string",
-                        "description": "new | existing | zero_cost | no_effect"
+                        "description": "new | existing | zero_cost | no_effect | personal_skipped | unassigned"
                     },
                     "date": {
                         "type": "string",
@@ -7625,11 +7759,15 @@
                     },
                     "no_effect": {
                         "type": "integer"
+                    },
+                    "personal_skipped": {
+                        "type": "integer"
                     }
                 },
                 "required": [
                     "existing",
                     "no_effect",
+                    "personal_skipped",
                     "zero_cost"
                 ]
             },
