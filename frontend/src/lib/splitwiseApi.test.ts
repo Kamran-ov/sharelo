@@ -69,6 +69,12 @@ describe("splitwiseErrorText", () => {
       "Splitwise is limiting requests. Try again in 1 minute.",
     );
   });
+
+  it("says Splitwise refused a 403 without depending on the server detail", () => {
+    expect(splitwiseErrorText(new ApiError(502, "splitwise_forbidden", "x"))).toBe(
+      "Splitwise refused the request (403). Try again later.",
+    );
+  });
 });
 
 describe("importFailureText", () => {

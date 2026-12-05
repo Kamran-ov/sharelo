@@ -616,3 +616,8 @@ Kamran, with the real Splitwise key, on the server, after `deploy.log` shows the
    scan is `tests/test_importers_splitwise_api_import.py`).
 6. Paste a wrong key: the message is "Splitwise did not accept this key. Copy it again from
    secure.splitwise.com/apps."
+7. (048) After the release that carries 048, paste your real key: the page lists your Splitwise
+   groups. If it says "Splitwise refused the request (403)", Splitwise blocked the request
+   itself; `docker compose -f compose.prod.yml -f deploy/compose.server.yml logs web | grep
+   'splitwise 403'` shows the first 120 characters of Splitwise's answer (never the key). Open
+   an issue with that line.

@@ -1,7 +1,7 @@
 ---
 id: 047
 title: Hotfix — cron container crash-loops on the server (supercronic fork exec), blocking backups and deploys
-status: blocked
+status: done
 risk: risky
 depends_on: [046]
 pr: 65
