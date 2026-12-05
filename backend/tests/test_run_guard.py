@@ -102,6 +102,14 @@ def _never(db):
     raise AssertionError("an xdist worker must not query pg_stat_activity")
 
 
+def test_guard_counts_only_client_sessions():
+    """047: autovacuum workers sit on a database the run just wrote (usename NULL); counting them
+    refused a free database at random (test_e2e_prepare_recreates_worker_databases_when_free on
+    CI). Background workers cannot be started on demand here, so the filter is pinned in the
+    query; test_e2e_prepare_refuses_while_a_worker_database_has_sessions keeps the client case."""
+    assert "backend_type = 'client backend'" in run_guard.HOLDERS_SQL
+
+
 def test_guard_does_not_run_on_xdist_workers(monkeypatch):
     monkeypatch.delenv(run_guard.ALLOW_ENV, raising=False)
     monkeypatch.setattr(run_guard, "admin_connect", _never)
