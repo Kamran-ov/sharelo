@@ -47,7 +47,7 @@ echo "cron-smoke: cron state/restarts = $state"
 [ "$state" = "running 0" ] || fail "(a) cron must be 'running 0' (status restart-count), got '$state'"
 
 logs=$("${compose[@]}" logs --no-color cron 2>&1 || true)
-grep -q 'read crontab: /etc/crontab' <<<"$logs" || fail "(b) supercronic never read /etc/crontab"
+grep -q 'read crontab: /etc/crontab' <<<"$logs" || fail "(b) the cron scheduler never read /etc/crontab"
 if grep -q 'level=fatal' <<<"$logs"; then fail "(b) cron logs contain level=fatal"; fi
 
 if [ "$failed" = 0 ]; then
