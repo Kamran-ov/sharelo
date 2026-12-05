@@ -344,7 +344,8 @@ class SplitwiseCsvRequestSerializer(serializers.Serializer):
     file = serializers.FileField()
     people = serializers.CharField(
         required=False,
-        help_text='JSON object {"<Splitwise name>": <member id> | "new" | "ignore"}; '
+        help_text='JSON object {"<Splitwise name>": <member id> | {"profile": <profile id>} | '
+        '"new" | "ignore"}; '
         "omit it to get the file summary and suggested matches only",
     )
     date_order = serializers.ChoiceField(choices=["dmy", "mdy"], required=False)
@@ -374,6 +375,13 @@ class SplitwiseCsvPersonSerializer(serializers.Serializer):
     name = serializers.CharField()
     has_amounts = serializers.BooleanField()
     suggested_member_id = serializers.IntegerField(allow_null=True)
+    suggested_profile_id = serializers.IntegerField(
+        allow_null=True, help_text="a remembered account not yet in this group (050)"
+    )
+    suggested_new = serializers.BooleanField(
+        help_text="remembered as a person with no account and no member of that name here"
+    )
+    remembered = serializers.BooleanField(help_text="the suggestion comes from an earlier import")
 
 
 class SplitwiseCsvFileSerializer(serializers.Serializer):
@@ -521,6 +529,9 @@ class SplitwiseCsvImportResultSerializer(serializers.Serializer):
     adjusted = serializers.IntegerField()
     created_personal = serializers.IntegerField()
     members_created = SplitwiseCsvMemberSerializer(many=True)
+    accounts_added = SplitwiseCsvMemberSerializer(
+        many=True, help_text="members added for existing accounts (050)"
+    )
 
 
 # --- Bank formats (042) ---
@@ -740,7 +751,8 @@ class SplitwiseImportRequestSerializer(serializers.Serializer):
     target = SplitwiseTargetSerializer()
     people = serializers.DictField(
         child=serializers.JSONField(),
-        help_text='{"<Splitwise user id>": <member id> | "me" | "new" | "ignore"}',
+        help_text='{"<Splitwise user id>": <member id> | {"profile": <profile id>} | "me" | '
+        '"new" | "ignore"}',
     )
     accept_other_route = serializers.BooleanField(
         required=False,
@@ -835,3 +847,27 @@ class SplitwiseApiImportResultSerializer(serializers.Serializer):
     skipped = serializers.IntegerField()
     adjusted = serializers.IntegerField()
     members_created = SplitwiseMemberCreatedSerializer(many=True)
+    accounts_added = SplitwiseMemberCreatedSerializer(
+        many=True, help_text="members added for existing accounts (050)"
+    )
+
+
+# ---- Splitwise people (050) ----
+
+
+class SplitwiseAccountSerializer(serializers.Serializer):
+    profile_id = serializers.IntegerField()
+    display_name = serializers.CharField()
+    via_group = serializers.CharField(help_text="one group you share with this person")
+
+
+class SplitwiseRememberedSerializer(serializers.Serializer):
+    splitwise_user_id = serializers.IntegerField()
+    member_id = serializers.IntegerField(allow_null=True, help_text="a member of `group`")
+    profile_id = serializers.IntegerField(allow_null=True, help_text="an account to add")
+    new = serializers.BooleanField(help_text="a new person")
+
+
+class SplitwisePeopleSerializer(serializers.Serializer):
+    accounts = SplitwiseAccountSerializer(many=True)
+    remembered = SplitwiseRememberedSerializer(many=True)

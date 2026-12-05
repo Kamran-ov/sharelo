@@ -22,6 +22,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 
 from django.db import IntegrityError, transaction
+from django.db.models import Exists, OuterRef
 from django.utils import timezone
 
 from accounts.models import Profile
@@ -144,6 +145,38 @@ def add_placeholder_member(group: Group, display_name: str, by_member: Member) -
     if by_member.group_id != group.pk:
         raise LedgerError("not_a_member", f"member {by_member.pk} is not in group {group.pk}")
     return _new_member(group, _clean_name(display_name), None, claimed=False)
+
+
+PROFILE_NOT_SHARED = "Choose someone you already share a group with"
+
+
+def shareable_profiles(profile: Profile):
+    """Every OTHER profile with a member in at least one group where `profile` has a member: the
+    only accounts an importer may add to a group (050, ADR 015)."""
+    mine = Member.objects.filter(profile=profile).values("group_id")
+    return Profile.objects.filter(
+        Exists(Member.objects.filter(profile=OuterRef("pk"), group_id__in=mine))
+    ).exclude(pk=profile.pk)
+
+
+def is_shareable(by: Profile, profile_id: int) -> bool:
+    return profile_id == by.pk or shareable_profiles(by).filter(pk=profile_id).exists()
+
+
+@transaction.atomic
+def add_profile_member(group: Group, profile: Profile, by_member: Member) -> Member:
+    """Adds `profile` to `group` on `by_member`'s say-so (050): the member a join would create,
+    and the same link rule. A profile already in the group keeps its member."""
+    if by_member.group_id != group.pk:
+        raise LedgerError("not_a_member", f"member {by_member.pk} is not in group {group.pk}")
+    if by_member.profile is None or not is_shareable(by_member.profile, profile.pk):
+        raise LedgerError("profile_not_shared", PROFILE_NOT_SHARED)
+    existing = Member.objects.filter(group=group, profile=profile).first()
+    if existing is not None:
+        return existing
+    member = _new_member(group, _clean_name(profile.display_name), profile)
+    _auto_link(profile, group)
+    return member
 
 
 def _profile_in_group(profile: Profile, group: Group) -> bool:

@@ -1,8 +1,12 @@
 import { ApiError } from "../api";
 import {
+  accountOptions,
   balanceStatusLabel,
   canStart,
+  choiceValue,
   defaultPeople,
+  fromSelect,
+  isRemembered,
   importFailureText,
   keyHeaders,
   LOST_ANSWER,
@@ -10,6 +14,7 @@ import {
   retryText,
   splitwiseErrorText,
   type Person,
+  type Remembered,
   type StatsState,
 } from "./splitwiseApi";
 
@@ -37,6 +42,51 @@ describe("defaultPeople", () => {
       { id: 12, display_name: "luca" },
     ];
     expect(defaultPeople([person(2, "Luca Verdi"), person(3, "Ann Bianchi")], members, 10)).toEqual({ "2": "new", "3": "new" });
+  });
+});
+
+describe("remembered matches (050)", () => {
+  const remembered = (sw: number, r: Partial<Remembered>): Remembered => ({ splitwise_user_id: sw, member_id: null, profile_id: null, new: false, ...r });
+
+  it("pre-selects a remembered member, account or new person", () => {
+    const memory = [remembered(2, { profile_id: 40 }), remembered(3, { member_id: 12 }), remembered(4, { new: true })];
+    const out = defaultPeople([person(1, "Ann Rossi", true), person(2, "Bea Bianchi"), person(3, "Carl"), person(4, "Dora")], [], null, memory);
+    expect(out).toEqual({ "1": "me", "2": { profile: 40 }, "3": 12, "4": "new" });
+  });
+
+  it("a remembered match beats the name rule, and the key's owner is always me", () => {
+    const members = [
+      { id: 10, display_name: "Ann" },
+      { id: 11, display_name: "Bea" },
+    ];
+    const memory = [remembered(1, { member_id: 11 }), remembered(2, { new: true })];
+    expect(defaultPeople([person(1, "Ann Rossi", true), person(2, "Bea Bianchi")], members, 10, memory)).toEqual({ "1": "me", "2": "new" });
+  });
+
+  it("never pre-selects an account from a name alone", () => {
+    expect(defaultPeople([person(2, "Bea Bianchi")], [], null, [])).toEqual({ "2": "new" });
+  });
+
+  it("marks only a choice that still equals the remembered one", () => {
+    const memory = [remembered(2, { profile_id: 40 })];
+    expect(isRemembered(2, { profile: 40 }, memory)).toBe(true);
+    expect(isRemembered(2, "new", memory)).toBe(false);
+    expect(isRemembered(3, "new", memory)).toBe(false);
+  });
+
+  it("offers an account already in the group only as its member", () => {
+    const accounts = [
+      { profile_id: 40, display_name: "Bea", via_group: "Home" },
+      { profile_id: 41, display_name: "Cy", via_group: "Home" },
+    ];
+    expect(accountOptions(accounts, [{ id: 11, display_name: "Bea", profile_id: 40 }]).map((a) => a.profile_id)).toEqual([41]);
+  });
+
+  it("round-trips an account through the select value and sends {profile: id}", () => {
+    expect(choiceValue({ profile: 40 })).toBe("p:40");
+    expect(fromSelect("p:40")).toEqual({ profile: 40 });
+    expect(fromSelect("12")).toBe(12);
+    expect(fromSelect("me")).toBe("me");
   });
 });
 

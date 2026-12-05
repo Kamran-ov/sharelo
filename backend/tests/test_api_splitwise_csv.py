@@ -60,11 +60,17 @@ def test_preview_without_people_returns_summary_and_exact_name_suggestions(world
                 "name": "Ann",
                 "has_amounts": True,
                 "suggested_member_id": world.member(world.a, world.home).id,
+                "suggested_profile_id": None,
+                "suggested_new": False,
+                "remembered": False,
             },
             {
                 "name": "Bea",
                 "has_amounts": True,
                 "suggested_member_id": world.member(world.b, world.home).id,
+                "suggested_profile_id": None,
+                "suggested_new": False,
+                "remembered": False,
             },
         ],
     }
@@ -145,6 +151,7 @@ def test_import_returns_201_with_counts_and_batch(world, api_a):
         "adjusted": 0,
         "created_personal": 0,
         "members_created": [],
+        "accounts_added": [],
     }
     assert batch.label == "splitwise csv home.csv"
     ann = world.member(world.a, world.home).id

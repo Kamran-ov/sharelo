@@ -194,6 +194,8 @@ PARAM_ROUTES: list[tuple[str, str, tuple[str, ...], str, dict, Body, int]] = [
     ("splitwise/stats/", "POST", (), "rome", {}, lambda w: {}, 400),
     ("splitwise/preview/", "POST", (), "rome", {}, lambda w: {}, 400),
     ("splitwise/import/", "POST", (), "rome", {}, lambda w: {}, 400),
+    # 050: no key, a plain read; `group` omitted = a new group.
+    ("splitwise/people/", "GET", ("group",), "rome", {}, None, 200),
 ]
 ROW_IDS = [f"{m} {t}" for t, m, *_ in PARAM_ROUTES]
 

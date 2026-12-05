@@ -84,11 +84,13 @@ function mockApi(previews: object[] = [{ ...preview(false), mapped: false }, pre
     vi.fn(async (url: string, init?: RequestInit) => {
       const path = url.replace(/^\/api/, "");
       if (path === "/me") return new Response(JSON.stringify(ME), { status: 200 });
+      // 050: accounts and remembered matches; nobody to add, nothing remembered.
+      if (path.startsWith("/splitwise/people/")) return new Response(JSON.stringify({ accounts: [], remembered: [] }), { status: 200 });
       calls.push({ path, form: init?.body instanceof FormData ? init.body : null });
       if (path.endsWith("/splitwise-csv/preview")) return new Response(JSON.stringify(previews.shift() ?? preview(true)), { status: 200 });
       if (path.endsWith("/splitwise-csv/import"))
         return new Response(
-          JSON.stringify({ batch_id: 1, created_expenses: 2, created_payments: 0, skipped: 0, adjusted: 0, created_personal: 0, members_created: [] }),
+          JSON.stringify({ batch_id: 1, created_expenses: 2, created_payments: 0, skipped: 0, adjusted: 0, created_personal: 0, members_created: [], accounts_added: [] }),
           { status: 201 },
         );
       return new Response("[]", { status: 200 });
