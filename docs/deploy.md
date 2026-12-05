@@ -203,6 +203,7 @@ journalctl -u sharelo-autodeploy -n 100     # full output of the last runs (buil
 | `restore skipped: …` / `restore FAILED: …` then `…; old code runs on the new schema` (exit 2) | **Act now**: the old code runs on the new schema; restore by hand ("Restore"). |
 | `rollback to abc1234 FAILED (exit N) after …; site may be down` | **Act now**, see below. |
 | `backup failed (exit N); deploy of def5678 skipped` | Nothing changed; fix the backup first. |
+| `backup failed: cron container not running (status restarting); deploy of def5678 skipped` | The `cron` container is down or crash-looping (status `restarting`, `exited`, `missing`, `unknown`), so no backup and no deploy; `sudo $COMPOSE logs --tail 50 cron` (ticket 047, and "Cron container crash-loop" below). |
 | `fetch failed (exit N): …` | GitHub not reachable from the server; retried in 10 minutes. |
 | `skipped: another run holds the lock` | A deploy was already running. |
 
@@ -211,6 +212,23 @@ same commit again: `sudo rm /var/lib/sharelo/failed-commit`.
 
 **Turn auto-deploy off:** `AUTODEPLOY=0` in `.env` (takes effect on the next run, no restart).
 Deploy by hand with `sudo /opt/sharelo/deploy/update.sh`.
+
+### Cron container crash-loop (ticket 047)
+
+Before ticket 047 the `cron` image started supercronic by its bare name; as PID 1 its reaper
+re-executes itself by that name relative to `/app` and dies with `Failed to fork exec: no such
+file or directory`, so `cron` shows `Restarting (1)`, nightly backups stop and every
+auto-deploy logs a skipped deploy. The release that fixes it is blocked by the same broken
+pre-deploy backup, so it goes out **once by hand**:
+
+```sh
+cd /opt/sharelo
+# 1. A backup now: `run` replaces the container's crashing command, so this works today.
+sudo $COMPOSE run --rm --no-deps cron /app/deploy/backup.sh   # prints backup: /var/backups/sharelo/sharelo-<today>.dump (N bytes)
+# 2. Deploy main by hand (same lock as the timer; build, migrate, up -d).
+sudo deploy/update.sh
+# 3. After 5 minutes: the checks in section 11 ("cron" rows).
+```
 
 ### "rollback FAILED; site may be down"
 
@@ -269,6 +287,9 @@ Run these after the first start and after any change to the server:
 | `sudo ss -tlnp` | only `:22` listens on public addresses |
 | `curl -sI https://sharelo.<domain>/api/me` (from your laptop) | `HTTP/2 200` |
 | `curl -sI http://sharelo.<domain>/api/me` | `301` to the `https://` address |
+| `sudo $COMPOSE ps cron`, 5 minutes after a start or deploy | STATUS `Up 5 minutes` or longer, never `Restarting` (ticket 047) |
+| `sudo docker inspect -f '{{.RestartCount}}' $(sudo $COMPOSE ps -q cron)` | `0` |
+| `sudo $COMPOSE logs cron \| head -5` | `process reaping disabled, not pid 1` and `read crontab: /etc/crontab`; no `level=fatal` |
 | `sudo $COMPOSE exec cron /app/deploy/backup.sh` | one file `/var/backups/sharelo/sharelo-<today>.dump`, larger than 10 KB |
 | `sudo $COMPOSE exec cron rclone ls r2:sharelo-backups` | the same file name with the same size |
 | `ls /var/backups/sharelo/sharelo-*.dump \| wc -l` after 15 nights | `14` |

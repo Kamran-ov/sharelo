@@ -251,7 +251,8 @@ fails the self-test. It prints one `selftest: <step> ok` line per step (about 35
 | `frontend` | not docs-only | `make install-frontend`, `make lint-frontend`, `make test-frontend` (coverage), `make frontend-build` |
 | `docs` | docs-only PR | `make test-docs` (`pytest -m reads_docs`) |
 | `selftest` | Makefile, `scripts/`, workflows, test settings/plugins, requirements, `package*.json`, `tsconfig*`, `vite.config.ts`; every push to develop/main | `make selftest` |
-| `images` | `Dockerfile*`, `deploy/`, `compose*.yml`, requirements, `package*.json`, `vite.config.ts`, workflows; always on `main` | multi-arch `docker buildx` |
+| `images` | `Dockerfile*`, `deploy/`, `compose*.yml`, requirements, `package*.json`, `vite.config.ts`, workflows, `scripts/cron-smoke.sh`; always on `main` | multi-arch `docker buildx` |
+| `cron-smoke` | same as `images` | `make cron-smoke` (ticket 047): builds `backend` + `cron` and starts `db backend cron` with the server compose pair (project `sharelo-cron-smoke`), host dirs `/var/backups/sharelo` and `/etc/sharelo` created root-owned mode 700 as `deploy/bootstrap.sh` does; after 150 s asserts (a) the cron container is `running` with RestartCount `0`, (b) its log has `read crontab: /etc/crontab` and no `level=fatal`, (c) `backup.sh` inside it prints and writes today's dump, readable by `pg_restore --list`. Refuses (exit 2) without `CI=true`; never run it on a laptop or the server |
 
 A push to a ticket branch cancels that branch's previous run (`concurrency`); `develop` and
 `main` always finish, and a push there never counts as docs-only.

@@ -390,8 +390,9 @@ class Server:
         return with_stubs(self.bin, base, self.calls)
 
     def replies(self, **answers: tuple[str, ...]) -> dict[str, str]:
-        """Docker stub answers, keyed: migrations=(before, after), marker=(sha,)."""
+        """Docker stub answers, keyed: migrations=(before, after), marker=(sha,), cron_state."""
         patterns = {
+            "cron_state": r"ps -a --format \{\{\.State\}\} cron$",
             "migrations": r"exec -T db psql .*django_migrations",
             "marker": r"run --rm --no-deps cron cat /var/backups/sharelo/predeploy\.sha",
         }
@@ -531,15 +532,54 @@ def test_autodeploy_deploys_the_next_commit_after_a_failed_one(server):
 
 
 def test_autodeploy_skips_deploy_when_backup_fails(server):
+    """The cron container runs and the backup itself failed: the generic line, unchanged."""
     old = server.head()
     new = server.push("second release")
 
-    result = server.autodeploy(FAIL_DOCKER="backup.sh")
+    result = server.autodeploy(FAIL_DOCKER="backup.sh", **server.replies(cron_state=("running\n",)))
 
     assert result.returncode == 1
     assert server.head() == old
     assert not any(" build" in c for c in server.calls_list())
     assert f"backup failed (exit 1); deploy of {new[:7]} skipped" in server.log()
+    assert "not running" not in server.log()
+
+
+@pytest.mark.parametrize(
+    ("answer", "shown"), [("restarting\n", "restarting"), ("exited\n", "exited"), ("", "missing")]
+)
+def test_autodeploy_names_a_cron_container_that_is_not_running(server, answer, shown):
+    """047: a crash-looping cron fails every exec; the log says so, not just an exit code."""
+    old = server.head()
+    new = server.push("second release")
+
+    result = server.autodeploy(FAIL_DOCKER="backup.sh", **server.replies(cron_state=(answer,)))
+
+    assert result.returncode == 1
+    assert server.head() == old
+    assert not any(" build" in c for c in server.calls_list())
+    expected = (
+        f"backup failed: cron container not running (status {shown}); deploy of {new[:7]} skipped"
+    )
+    assert expected in server.log()
+    assert "backup failed (exit" not in server.log()
+
+
+def test_autodeploy_reports_unknown_cron_state_when_ps_fails(server):
+    new = server.push("second release")
+
+    result = server.autodeploy(FAIL_DOCKER="backup.sh|ps -a")
+
+    assert result.returncode == 1
+    assert f"not running (status unknown); deploy of {new[:7]} skipped" in server.log()
+
+
+def test_autodeploy_asks_cron_state_only_after_a_failed_backup(server):
+    server.push("second release")
+
+    assert server.autodeploy().returncode == 0
+
+    assert not any(" ps " in c for c in server.calls_list())
 
 
 def test_autodeploy_exits_immediately_while_lock_is_held(server):
@@ -724,6 +764,22 @@ def test_cron_image_builds_supercronic_per_arch():
     assert "postgresql-client-17" in cron_stage
     # backup.sh sources hc.sh (025): both must be in the image, with restore.sh.
     assert "COPY deploy/backup.sh deploy/restore.sh deploy/hc.sh /app/deploy/" in cron_stage
+
+
+def test_cron_image_starts_supercronic_by_absolute_path():
+    """047: as PID 1 supercronic re-executes argv[0]; a bare name resolves against WORKDIR."""
+    cron_stage = (ROOT / "Dockerfile").read_text().split("FROM app AS cron", 1)[1]
+    cmds = re.findall(r"^CMD (\[.*\])$", cron_stage, re.M)
+    assert len(cmds) == 1
+    assert json.loads(cmds[0]) == ["/usr/local/bin/supercronic", "/etc/crontab"]
+
+
+def test_cron_service_runs_under_init(tmp_path):
+    """047: Docker's init is PID 1 on the laptop and the server, so supercronic never is."""
+    assert server_config(tmp_path)["cron"].get("init") is True
+    laptop = compose_config(tmp_path, "compose.prod.yml", SECRET_KEY="x")
+    assert laptop.returncode == 0, laptop.stderr
+    assert json.loads(laptop.stdout)["services"]["cron"].get("init") is True
 
 
 def test_systemd_timer_runs_autodeploy_every_10_minutes():
