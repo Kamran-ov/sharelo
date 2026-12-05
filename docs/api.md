@@ -723,8 +723,13 @@ racing on the same Splitwise group: one wins, and the other is 409 `import_confl
 
 Splitwise's own answers: a wrong key is 400 `splitwise_key_invalid` (not 401, because our 401
 means "sign in to Sharelo"); 429 `splitwise_rate_limited` with `data.retry_after_seconds`
-(integer or null); 404 `splitwise_group_not_found`; anything else, or no answer, is 502
-`splitwise_unavailable`. Nothing is written in any of these cases.
+(integer or null); 403 is 502 `splitwise_forbidden` ("Splitwise refused the request (403)";
+the server log keeps the first 120 characters of Splitwise's answer, key redacted, 048); 404 is
+`splitwise_group_not_found` only on a call that names a group (`get_group`, `get_expenses`),
+on any other call it is 502 `splitwise_unavailable`; anything else, or no answer, is 502
+`splitwise_unavailable`. Nothing is written in any of these cases. Every request carries
+`User-Agent: Sharelo/<commit[:12] or dev> (+https://github.com/Kamran-ov/sharelo)` and
+`Accept: application/json`: Splitwise's edge answers 403 to urllib's default User-Agent.
 
 Behind Cloudflare a request longer than about 100 s comes back as a 524 while the server may
 still commit. So the page treats a 524, a network error or a non-JSON answer to Import as "may

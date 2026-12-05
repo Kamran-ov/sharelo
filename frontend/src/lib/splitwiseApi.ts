@@ -65,6 +65,8 @@ export function splitwiseErrorText(e: unknown): string {
       return `Splitwise is limiting requests. Try again ${retryText(e.data?.retry_after_seconds as number | null | undefined)}.`;
     case "splitwise_unavailable":
       return "Splitwise did not answer. Try again.";
+    case "splitwise_forbidden":
+      return "Splitwise refused the request (403). Try again later.";
     case "missing_api_key":
       return "Paste your Splitwise API key first.";
     default:

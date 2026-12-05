@@ -1,10 +1,10 @@
 ---
 id: 048
 title: Hotfix — Splitwise API refuses our requests (urllib User-Agent), wrong error code shown
-status: ready
+status: done
 risk: normal
 depends_on: [046]
-pr:
+pr: 67
 ---
 
 ## Goal

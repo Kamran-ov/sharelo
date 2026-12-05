@@ -185,6 +185,15 @@ def test_unknown_splitwise_group_is_404(world, api_a, splitwise):
     assert res.status_code == 404 and res.json()["code"] == "splitwise_group_not_found"
 
 
+def test_splitwise_403_is_502_forbidden(world, api_a, splitwise):
+    """048: a refusal on the user call is Splitwise's block, never "group not found"; the
+    paired success is test_unknown_splitwise_group_is_404 (404 on a group call)."""
+    splitwise.fail["get_current_user"] = (403, None)
+    res = call(api_a, "groups")
+    assert res.status_code == 502 and res.json()["code"] == "splitwise_forbidden"
+    assert res.json()["detail"].endswith("Splitwise refused the request (403)")
+
+
 def test_network_error_is_502(world, api_a, monkeypatch):
     def down(request):
         raise urllib.error.URLError("connection refused")
@@ -474,6 +483,7 @@ def test_command_import_records_the_splitwise_group(world, monkeypatch):
     ("status", "code"),
     [
         (401, "splitwise_key_invalid"),
+        (403, "splitwise_forbidden"),
         (429, "splitwise_rate_limited"),
         (503, "splitwise_unavailable"),
     ],
