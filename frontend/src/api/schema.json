@@ -3967,6 +3967,214 @@
                     }
                 }
             }
+        },
+        "/api/splitwise/groups/": {
+            "post": {
+                "operationId": "splitwise_groups_create",
+                "parameters": [
+                    {
+                        "in": "header",
+                        "name": "X-Splitwise-Key",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Your Splitwise API key; used for this request only, never stored",
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "splitwise"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SplitwiseGroupList"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/splitwise/import/": {
+            "post": {
+                "operationId": "splitwise_import_create",
+                "parameters": [
+                    {
+                        "in": "header",
+                        "name": "X-Splitwise-Key",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Your Splitwise API key; used for this request only, never stored",
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "splitwise"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SplitwiseImportRequest"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SplitwiseImportRequest"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SplitwiseImportRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SplitwiseApiImportResult"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/splitwise/preview/": {
+            "post": {
+                "operationId": "splitwise_preview_create",
+                "parameters": [
+                    {
+                        "in": "header",
+                        "name": "X-Splitwise-Key",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Your Splitwise API key; used for this request only, never stored",
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "splitwise"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SplitwiseImportRequest"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SplitwiseImportRequest"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SplitwiseImportRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SplitwiseApiPreview"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/splitwise/stats/": {
+            "post": {
+                "operationId": "splitwise_stats_create",
+                "parameters": [
+                    {
+                        "in": "header",
+                        "name": "X-Splitwise-Key",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Your Splitwise API key; used for this request only, never stored",
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "splitwise"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SplitwiseStatsRequest"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SplitwiseStatsRequest"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SplitwiseStatsRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SplitwiseStats"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
         }
     },
     "components": {
@@ -7177,6 +7385,315 @@
                 "type": "string",
                 "description": "* `equal` - Equal\n* `personal` - Personal\n* `full_for_other` - Full For Other\n* `percentage` - Percentage\n* `exact` - Exact\n* `shares` - Shares"
             },
+            "SplitwiseApiBalance": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string"
+                    },
+                    "currency": {
+                        "type": "string"
+                    },
+                    "splitwise_cents": {
+                        "type": "integer"
+                    },
+                    "ours_cents": {
+                        "type": "integer",
+                        "description": "what the group holds after the import"
+                    },
+                    "status": {
+                        "$ref": "#/components/schemas/SplitwiseApiBalanceStatusEnum"
+                    }
+                },
+                "required": [
+                    "currency",
+                    "name",
+                    "ours_cents",
+                    "splitwise_cents",
+                    "status"
+                ]
+            },
+            "SplitwiseApiBalanceStatusEnum": {
+                "enum": [
+                    "ok",
+                    "ok_adjusted",
+                    "diff",
+                    "not_compared"
+                ],
+                "type": "string",
+                "description": "* `ok` - ok\n* `ok_adjusted` - ok_adjusted\n* `diff` - diff\n* `not_compared` - not_compared"
+            },
+            "SplitwiseApiCounts": {
+                "type": "object",
+                "properties": {
+                    "expenses": {
+                        "type": "integer",
+                        "description": "shared expenses to create"
+                    },
+                    "personal": {
+                        "type": "integer",
+                        "description": "expenses someone paid for themselves"
+                    },
+                    "payments": {
+                        "type": "integer"
+                    },
+                    "foreign": {
+                        "type": "integer",
+                        "description": "rows converted at ECB rates"
+                    },
+                    "deleted_skipped": {
+                        "type": "integer"
+                    },
+                    "zero_cost_skipped": {
+                        "type": "integer"
+                    },
+                    "existing": {
+                        "type": "integer",
+                        "description": "already imported, skipped"
+                    },
+                    "unknown_categories": {
+                        "type": "integer"
+                    },
+                    "adjusted": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "adjusted",
+                    "deleted_skipped",
+                    "existing",
+                    "expenses",
+                    "foreign",
+                    "payments",
+                    "personal",
+                    "unknown_categories",
+                    "zero_cost_skipped"
+                ]
+            },
+            "SplitwiseApiError": {
+                "type": "object",
+                "properties": {
+                    "sw_id": {
+                        "type": "integer"
+                    },
+                    "code": {
+                        "type": "string"
+                    },
+                    "detail": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "code",
+                    "detail",
+                    "sw_id"
+                ]
+            },
+            "SplitwiseApiImportResult": {
+                "type": "object",
+                "properties": {
+                    "group_id": {
+                        "type": "integer"
+                    },
+                    "group_name": {
+                        "type": "string"
+                    },
+                    "batch_id": {
+                        "type": "integer"
+                    },
+                    "created_expenses": {
+                        "type": "integer"
+                    },
+                    "created_payments": {
+                        "type": "integer"
+                    },
+                    "skipped": {
+                        "type": "integer"
+                    },
+                    "adjusted": {
+                        "type": "integer"
+                    },
+                    "members_created": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SplitwiseMemberCreated"
+                        }
+                    }
+                },
+                "required": [
+                    "adjusted",
+                    "batch_id",
+                    "created_expenses",
+                    "created_payments",
+                    "group_id",
+                    "group_name",
+                    "members_created",
+                    "skipped"
+                ]
+            },
+            "SplitwiseApiPreview": {
+                "type": "object",
+                "properties": {
+                    "splitwise_group_name": {
+                        "type": "string"
+                    },
+                    "target": {
+                        "$ref": "#/components/schemas/SplitwiseApiTargetBody"
+                    },
+                    "counts": {
+                        "$ref": "#/components/schemas/SplitwiseApiCounts"
+                    },
+                    "unknown_category_names": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "rows": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SplitwiseApiRow"
+                        }
+                    },
+                    "balances": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SplitwiseApiBalance"
+                        }
+                    },
+                    "errors": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SplitwiseApiError"
+                        }
+                    },
+                    "other_route_present": {
+                        "type": "boolean"
+                    },
+                    "can_import": {
+                        "type": "boolean"
+                    },
+                    "nothing_new": {
+                        "type": "boolean"
+                    },
+                    "refusal_code": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "refusal": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "imported_into": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SplitwiseImportedInto"
+                            }
+                        ],
+                        "nullable": true,
+                        "description": "with rows_in_other_group: your group that holds the rows"
+                    }
+                },
+                "required": [
+                    "balances",
+                    "can_import",
+                    "counts",
+                    "errors",
+                    "imported_into",
+                    "nothing_new",
+                    "other_route_present",
+                    "refusal",
+                    "refusal_code",
+                    "rows",
+                    "splitwise_group_name",
+                    "target",
+                    "unknown_category_names"
+                ]
+            },
+            "SplitwiseApiRow": {
+                "type": "object",
+                "properties": {
+                    "sw_id": {
+                        "type": "integer"
+                    },
+                    "kind": {
+                        "type": "string",
+                        "description": "expense | payment"
+                    },
+                    "date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "description": {
+                        "type": "string"
+                    },
+                    "category": {
+                        "type": "string"
+                    },
+                    "unknown_category": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "amount_cents": {
+                        "type": "integer"
+                    },
+                    "currency": {
+                        "type": "string"
+                    },
+                    "original_amount_cents": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "original_currency": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "paid_by": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "paid_to": {
+                        "type": "string",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "amount_cents",
+                    "category",
+                    "currency",
+                    "date",
+                    "description",
+                    "kind",
+                    "original_amount_cents",
+                    "original_currency",
+                    "paid_by",
+                    "paid_to",
+                    "sw_id",
+                    "unknown_category"
+                ]
+            },
+            "SplitwiseApiTargetBody": {
+                "type": "object",
+                "properties": {
+                    "group_id": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "currency": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "currency",
+                    "group_id",
+                    "name"
+                ]
+            },
             "SplitwiseCsvBalance": {
                 "type": "object",
                 "properties": {
@@ -7604,6 +8121,10 @@
                     "refusal": {
                         "type": "string",
                         "nullable": true
+                    },
+                    "other_route_present": {
+                        "type": "boolean",
+                        "description": "the group holds a Splitwise import made with an API key (046)"
                     }
                 },
                 "required": [
@@ -7615,6 +8136,7 @@
                     "file",
                     "mapped",
                     "only_ours",
+                    "other_route_present",
                     "personal_rows",
                     "refusal",
                     "refusal_code",
@@ -7638,6 +8160,11 @@
                     "accept_deleted": {
                         "type": "boolean",
                         "default": false
+                    },
+                    "accept_other_route": {
+                        "type": "boolean",
+                        "default": false,
+                        "description": "import although the group already holds an API-key import of Splitwise (046)"
                     },
                     "personal": {
                         "type": "string",
@@ -7770,6 +8297,248 @@
                     "personal_skipped",
                     "zero_cost"
                 ]
+            },
+            "SplitwiseGroupList": {
+                "type": "object",
+                "properties": {
+                    "me": {
+                        "$ref": "#/components/schemas/SplitwisePersonRef"
+                    },
+                    "groups": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SplitwiseGroupRow"
+                        }
+                    }
+                },
+                "required": [
+                    "groups",
+                    "me"
+                ]
+            },
+            "SplitwiseGroupRow": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "members": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SplitwisePersonRef"
+                        }
+                    },
+                    "imported_into": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SplitwiseImportedInto"
+                        },
+                        "description": "your Sharelo groups an earlier import of it went into"
+                    },
+                    "imported_elsewhere": {
+                        "type": "boolean",
+                        "description": "also imported into a group you are not in (never named)"
+                    }
+                },
+                "required": [
+                    "id",
+                    "imported_elsewhere",
+                    "imported_into",
+                    "members",
+                    "name"
+                ]
+            },
+            "SplitwiseImportRequest": {
+                "type": "object",
+                "properties": {
+                    "splitwise_group_id": {
+                        "type": "integer",
+                        "minimum": 1
+                    },
+                    "target": {
+                        "$ref": "#/components/schemas/SplitwiseTarget"
+                    },
+                    "people": {
+                        "type": "object",
+                        "additionalProperties": {},
+                        "description": "{\"<Splitwise user id>\": <member id> | \"me\" | \"new\" | \"ignore\"}"
+                    },
+                    "accept_other_route": {
+                        "type": "boolean",
+                        "default": false,
+                        "description": "import although the group already holds a CSV import of Splitwise"
+                    }
+                },
+                "required": [
+                    "people",
+                    "splitwise_group_id",
+                    "target"
+                ]
+            },
+            "SplitwiseImportedInto": {
+                "type": "object",
+                "properties": {
+                    "group_id": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "group_id",
+                    "name"
+                ]
+            },
+            "SplitwiseMemberCreated": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "display_name": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "display_name",
+                    "id"
+                ]
+            },
+            "SplitwiseNewTarget": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "maxLength": 100
+                    },
+                    "currency": {
+                        "type": "string",
+                        "pattern": "^[A-Z]{3}$"
+                    }
+                },
+                "required": [
+                    "currency",
+                    "name"
+                ]
+            },
+            "SplitwisePerson": {
+                "type": "object",
+                "properties": {
+                    "sw_user_id": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "has_amounts": {
+                        "type": "boolean"
+                    },
+                    "is_me": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "has_amounts",
+                    "is_me",
+                    "name",
+                    "sw_user_id"
+                ]
+            },
+            "SplitwisePersonRef": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "id",
+                    "name"
+                ]
+            },
+            "SplitwiseStats": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "expenses": {
+                        "type": "integer"
+                    },
+                    "payments": {
+                        "type": "integer"
+                    },
+                    "deleted": {
+                        "type": "integer"
+                    },
+                    "first_date": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "last_date": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "currencies": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "integer"
+                        }
+                    },
+                    "suggested_currency": {
+                        "type": "string"
+                    },
+                    "people": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SplitwisePerson"
+                        }
+                    }
+                },
+                "required": [
+                    "currencies",
+                    "deleted",
+                    "expenses",
+                    "first_date",
+                    "id",
+                    "last_date",
+                    "payments",
+                    "people",
+                    "suggested_currency"
+                ]
+            },
+            "SplitwiseStatsRequest": {
+                "type": "object",
+                "properties": {
+                    "splitwise_group_id": {
+                        "type": "integer",
+                        "minimum": 1
+                    }
+                },
+                "required": [
+                    "splitwise_group_id"
+                ]
+            },
+            "SplitwiseTarget": {
+                "type": "object",
+                "properties": {
+                    "group_id": {
+                        "type": "integer",
+                        "description": "one of your groups; or send `new` instead"
+                    },
+                    "new": {
+                        "$ref": "#/components/schemas/SplitwiseNewTarget"
+                    }
+                }
             },
             "StateEnum": {
                 "enum": [

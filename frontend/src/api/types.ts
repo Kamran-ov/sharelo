@@ -1332,6 +1332,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/splitwise/groups/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["splitwise_groups_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/splitwise/import/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["splitwise_import_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/splitwise/preview/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["splitwise_preview_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/splitwise/stats/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["splitwise_stats_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2265,6 +2329,89 @@ export interface components {
          * @enum {string}
          */
         SplitTypeEnum: "equal" | "personal" | "full_for_other" | "percentage" | "exact" | "shares";
+        SplitwiseApiBalance: {
+            name: string;
+            currency: string;
+            splitwise_cents: number;
+            /** @description what the group holds after the import */
+            ours_cents: number;
+            status: components["schemas"]["SplitwiseApiBalanceStatusEnum"];
+        };
+        /**
+         * @description * `ok` - ok
+         *     * `ok_adjusted` - ok_adjusted
+         *     * `diff` - diff
+         *     * `not_compared` - not_compared
+         * @enum {string}
+         */
+        SplitwiseApiBalanceStatusEnum: "ok" | "ok_adjusted" | "diff" | "not_compared";
+        SplitwiseApiCounts: {
+            /** @description shared expenses to create */
+            expenses: number;
+            /** @description expenses someone paid for themselves */
+            personal: number;
+            payments: number;
+            /** @description rows converted at ECB rates */
+            foreign: number;
+            deleted_skipped: number;
+            zero_cost_skipped: number;
+            /** @description already imported, skipped */
+            existing: number;
+            unknown_categories: number;
+            adjusted: number;
+        };
+        SplitwiseApiError: {
+            sw_id: number;
+            code: string;
+            detail: string;
+        };
+        SplitwiseApiImportResult: {
+            group_id: number;
+            group_name: string;
+            batch_id: number;
+            created_expenses: number;
+            created_payments: number;
+            skipped: number;
+            adjusted: number;
+            members_created: components["schemas"]["SplitwiseMemberCreated"][];
+        };
+        SplitwiseApiPreview: {
+            splitwise_group_name: string;
+            target: components["schemas"]["SplitwiseApiTargetBody"];
+            counts: components["schemas"]["SplitwiseApiCounts"];
+            unknown_category_names: string[];
+            rows: components["schemas"]["SplitwiseApiRow"][];
+            balances: components["schemas"]["SplitwiseApiBalance"][];
+            errors: components["schemas"]["SplitwiseApiError"][];
+            other_route_present: boolean;
+            can_import: boolean;
+            nothing_new: boolean;
+            refusal_code: string | null;
+            refusal: string | null;
+            /** @description with rows_in_other_group: your group that holds the rows */
+            imported_into: components["schemas"]["SplitwiseImportedInto"] | null;
+        };
+        SplitwiseApiRow: {
+            sw_id: number;
+            /** @description expense | payment */
+            kind: string;
+            /** Format: date */
+            date: string;
+            description: string;
+            category: string;
+            unknown_category: string | null;
+            amount_cents: number;
+            currency: string;
+            original_amount_cents: number | null;
+            original_currency: string | null;
+            paid_by: string[];
+            paid_to: string | null;
+        };
+        SplitwiseApiTargetBody: {
+            group_id: number | null;
+            name: string;
+            currency: string;
+        };
         SplitwiseCsvBalance: {
             name: string;
             /** @description null for a new person */
@@ -2387,6 +2534,8 @@ export interface components {
             can_import: boolean;
             refusal_code: string | null;
             refusal: string | null;
+            /** @description the group holds a Splitwise import made with an API key (046) */
+            other_route_present: boolean;
         };
         SplitwiseCsvRequest: {
             /** Format: uri */
@@ -2396,6 +2545,11 @@ export interface components {
             date_order?: components["schemas"]["DateOrderEnum"];
             /** @default false */
             accept_deleted: boolean;
+            /**
+             * @description import although the group already holds an API-key import of Splitwise (046)
+             * @default false
+             */
+            accept_other_route: boolean;
             /** @description JSON object {"<CSV line>": "<Splitwise name>" | "skip"}: who paid each row the export shows with every person at 0.00 (045); an explicit choice wins over markers */
             personal?: string;
             /** @description JSON object {"<Splitwise name>": {"text": "<marker>", "at": "start" | "end"}}; omit it to leave the marker rule off */
@@ -2434,6 +2588,77 @@ export interface components {
             zero_cost: number;
             no_effect: number;
             personal_skipped: number;
+        };
+        SplitwiseGroupList: {
+            me: components["schemas"]["SplitwisePersonRef"];
+            groups: components["schemas"]["SplitwiseGroupRow"][];
+        };
+        SplitwiseGroupRow: {
+            id: number;
+            name: string;
+            members: components["schemas"]["SplitwisePersonRef"][];
+            /** @description your Sharelo groups an earlier import of it went into */
+            imported_into: components["schemas"]["SplitwiseImportedInto"][];
+            /** @description also imported into a group you are not in (never named) */
+            imported_elsewhere: boolean;
+        };
+        SplitwiseImportRequest: {
+            splitwise_group_id: number;
+            target: components["schemas"]["SplitwiseTarget"];
+            /** @description {"<Splitwise user id>": <member id> | "me" | "new" | "ignore"} */
+            people: {
+                [key: string]: unknown;
+            };
+            /**
+             * @description import although the group already holds a CSV import of Splitwise
+             * @default false
+             */
+            accept_other_route: boolean;
+        };
+        SplitwiseImportedInto: {
+            group_id: number;
+            name: string;
+        };
+        SplitwiseMemberCreated: {
+            id: number;
+            display_name: string;
+        };
+        SplitwiseNewTarget: {
+            name: string;
+            currency: string;
+        };
+        SplitwisePerson: {
+            sw_user_id: number;
+            name: string;
+            has_amounts: boolean;
+            is_me: boolean;
+        };
+        SplitwisePersonRef: {
+            id: number;
+            name: string;
+        };
+        SplitwiseStats: {
+            id: number;
+            expenses: number;
+            payments: number;
+            deleted: number;
+            /** Format: date */
+            first_date: string | null;
+            /** Format: date */
+            last_date: string | null;
+            currencies: {
+                [key: string]: number;
+            };
+            suggested_currency: string;
+            people: components["schemas"]["SplitwisePerson"][];
+        };
+        SplitwiseStatsRequest: {
+            splitwise_group_id: number;
+        };
+        SplitwiseTarget: {
+            /** @description one of your groups; or send `new` instead */
+            group_id?: number;
+            new?: components["schemas"]["SplitwiseNewTarget"];
         };
         /**
          * @description * `ok` - ok
@@ -4514,6 +4739,112 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    splitwise_groups_create: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Your Splitwise API key; used for this request only, never stored */
+                "X-Splitwise-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SplitwiseGroupList"];
+                };
+            };
+        };
+    };
+    splitwise_import_create: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Your Splitwise API key; used for this request only, never stored */
+                "X-Splitwise-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SplitwiseImportRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["SplitwiseImportRequest"];
+                "multipart/form-data": components["schemas"]["SplitwiseImportRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SplitwiseApiImportResult"];
+                };
+            };
+        };
+    };
+    splitwise_preview_create: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Your Splitwise API key; used for this request only, never stored */
+                "X-Splitwise-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SplitwiseImportRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["SplitwiseImportRequest"];
+                "multipart/form-data": components["schemas"]["SplitwiseImportRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SplitwiseApiPreview"];
+                };
+            };
+        };
+    };
+    splitwise_stats_create: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Your Splitwise API key; used for this request only, never stored */
+                "X-Splitwise-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SplitwiseStatsRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["SplitwiseStatsRequest"];
+                "multipart/form-data": components["schemas"]["SplitwiseStatsRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SplitwiseStats"];
+                };
             };
         };
     };

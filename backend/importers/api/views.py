@@ -363,7 +363,9 @@ def _csv_request(request) -> dict:
         raise LedgerError("invalid_request", "date_order is dmy or mdy")
     data, name = csv_import.read_upload(upload)
     accept = str(request.data.get("accept_deleted", "")).lower() in ("true", "1", "on")
+    other = str(request.data.get("accept_other_route", "")).lower() in ("true", "1", "on")
     return {
+        "accept_other_route": other,
         "data": data,
         "name": name,
         "people": people,
@@ -476,6 +478,7 @@ def _preview_body(pre: csv_import.Preview, group) -> dict:
         "can_import": pre.can_import,
         "refusal_code": pre.refusal_code,
         "refusal": pre.refusal,
+        "other_route_present": pre.other_route_present,
     }
 
 
@@ -497,6 +500,7 @@ class SplitwiseCsvPreviewView(GroupScopedView):
             accept_deleted=args["accept_deleted"],
             personal=args["personal"],
             markers=args["markers"],
+            accept_other_route=args["accept_other_route"],
         )
         return Response(sz.SplitwiseCsvPreviewSerializer(_preview_body(pre, self.group)).data)
 
@@ -523,6 +527,7 @@ class SplitwiseCsvImportView(GroupScopedView):
             accept_deleted=args["accept_deleted"],
             personal=args["personal"],
             markers=args["markers"],
+            accept_other_route=args["accept_other_route"],
         )
         body = {
             "batch_id": outcome.batch.pk,

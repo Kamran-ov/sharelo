@@ -586,3 +586,33 @@ same if only the names were changed. Use a **test group** in EUR.
 
 Not applicable to the API import (019, `import_splitwise`): Splitwise's API gives every user's
 paid and owed share, so an expense someone paid for themselves comes in with its payer.
+
+## Production checks after deploying ticket 046 (expected values)
+
+Kamran, with the real Splitwise key, on the server, after `deploy.log` shows the release.
+
+1. Settings → *Import from Splitwise* → *With your Splitwise API key*: paste the key and choose
+   *Fetch my groups*. The number of cards equals the number of groups in the Splitwise app's
+   Groups tab, without "Non-group expenses". The household group's card shows the same expense
+   count as `check_splitwise --group <id> --into <Home id> --map ...` prints for it.
+2. Tick the household group and keep **New Sharelo group** (name and currency pre-filled), then
+   Start. Preview: every EUR line is "✓ Equal" (or "✓ Equal after a 1-cent rounding fix"), and
+   each Splitwise figure equals that person's balance in the Splitwise app's group page, to the
+   cent. Import is enabled.
+3. Choose Import and **time it from the click to the result**. Expected: under 60 s; write the
+   time here. 100 s or more means Cloudflare will cut it (524): stop and open an issue (the
+   import needs a background job). `created_expenses + created_payments` must equal the
+   preview's shared + personal expenses + payments. The new group's Balances page shows the same
+   figures, and Home → Insights shows the group as a linked trip.
+4. Open the page again (paste the key again), tick the same group and choose **Into an existing
+   group** with the group from step 3. Preview: "N already imported, skipped" with N = the count
+   from step 3, and "Nothing new to import". Import answers "Imported 0 expenses and 0
+   payments".
+5. The key is nowhere. Use the first 8 characters of the key (`<k8>`):
+   `docker compose -f compose.prod.yml -f deploy/compose.server.yml logs web | grep -c '<k8>'`
+   → 0; `grep -c '<k8>' /var/log/sharelo/deploy.log` → 0;
+   `docker compose ... exec db psql -U sharelo sharelo -c "select count(*) from django_session where session_data like '%<k8>%'"`
+   → 0 (sessions are signed base64 rather than plain text, so this is a smoke check; the full
+   scan is `tests/test_importers_splitwise_api_import.py`).
+6. Paste a wrong key: the message is "Splitwise did not accept this key. Copy it again from
+   secure.splitwise.com/apps."

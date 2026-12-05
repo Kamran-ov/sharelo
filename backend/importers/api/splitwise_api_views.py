@@ -1,0 +1,222 @@
+"""Splitwise API import page (046). The key arrives in the `X-Splitwise-Key` header on POST
+only, builds one client for this request and is dropped with it (ADR 013): it is never in a
+URL, body, session, log line or response."""
+
+from typing import Any
+
+from drf_spectacular.utils import OpenApiParameter, extend_schema
+from rest_framework.response import Response
+
+from accounts.api.csrf import CsrfProtectedAPIView
+from importers.api import serializers as sz
+from importers.splitwise import api_import
+from importers.splitwise.client import SplitwiseClient, client_for
+from importers.splitwise.mapper import MappedExpense, MappedSettlement
+from ledger.api.access import require_profile
+from ledger.errors import LedgerError
+
+KEY_HEADER = "X-Splitwise-Key"
+SW_ID_MAX = 2**63 - 1
+
+KEY_PARAMETER = OpenApiParameter(
+    KEY_HEADER,
+    str,
+    location=OpenApiParameter.HEADER,
+    required=True,
+    description="Your Splitwise API key; used for this request only, never stored",
+)
+
+
+def _client(request) -> SplitwiseClient:
+    key = request.headers.get(KEY_HEADER, "")
+    if not key.strip():
+        raise LedgerError("missing_api_key", "Paste your Splitwise API key first")
+    return client_for(key)
+
+
+def _body(request) -> dict[str, Any]:
+    if not isinstance(request.data, dict):
+        raise LedgerError("invalid_request", "send a JSON object")
+    return request.data
+
+
+def _sw_group_id(body: dict[str, Any]) -> int:
+    value = body.get("splitwise_group_id")
+    if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= SW_ID_MAX:
+        raise LedgerError("invalid_request", "splitwise_group_id must be a Splitwise group id")
+    return value
+
+
+def _accept(body: dict[str, Any]) -> bool:
+    value = body.get("accept_other_route", False)
+    if not isinstance(value, bool):
+        raise LedgerError("invalid_request", "accept_other_route must be true or false")
+    return value
+
+
+class SplitwiseGroupsView(CsrfProtectedAPIView):
+    @extend_schema(
+        parameters=[KEY_PARAMETER],
+        request=None,
+        responses={200: sz.SplitwiseGroupListSerializer},
+    )
+    def post(self, request):
+        profile = require_profile(request)
+        body = api_import.list_groups(_client(request), profile)
+        return Response(sz.SplitwiseGroupListSerializer(body).data)
+
+
+class SplitwiseStatsView(CsrfProtectedAPIView):
+    @extend_schema(
+        parameters=[KEY_PARAMETER],
+        request=sz.SplitwiseStatsRequestSerializer,
+        responses={200: sz.SplitwiseStatsSerializer},
+    )
+    def post(self, request):
+        require_profile(request)
+        sw_id = _sw_group_id(_body(request))
+        body = api_import.group_stats(_client(request), sw_id)
+        return Response(sz.SplitwiseStatsSerializer(body).data)
+
+
+def _row_body(row, names: dict[int, str], labels: dict[int, str], currency: str) -> dict:
+    if isinstance(row, MappedSettlement):
+        return {
+            "sw_id": row.sw_id,
+            "kind": "payment",
+            "date": row.date,
+            "description": "Payment",
+            "category": "",
+            "unknown_category": None,
+            "amount_cents": row.amount_cents,
+            "currency": currency,
+            "original_amount_cents": None,
+            "original_currency": None,
+            "paid_by": [names.get(row.from_member_id, "?")],
+            "paid_to": names.get(row.to_member_id, "?"),
+        }
+    assert isinstance(row, MappedExpense)
+    return {
+        "sw_id": row.sw_id,
+        "kind": "expense",
+        "date": row.date,
+        "description": row.description,
+        "category": labels.get(row.category_id, ""),
+        "unknown_category": row.unknown_category,
+        "amount_cents": row.amount_cents,
+        "currency": currency,
+        "original_amount_cents": row.original_amount_cents,
+        "original_currency": row.original_currency,
+        "paid_by": [names.get(m, "?") for m in sorted(row.payers)],
+        "paid_to": None,
+    }
+
+
+def preview_body(pre: api_import.Preview) -> dict:
+    result = pre.result
+    to_create = pre.to_create
+    names = pre.resolved.names
+    currency = pre.target.currency
+    skipped = result.skipped if result is not None else {}
+    expenses = [r for r in to_create if isinstance(r, MappedExpense)]
+    rows = sorted(to_create, key=lambda r: (r.date, r.sw_id))[: api_import.PREVIEW_ROWS]
+    labels = api_import.category_labels() if rows else {}
+    unknown = sorted({r.unknown_category for r in expenses if r.unknown_category})
+    data = pre.refusal_data or {}
+    return {
+        "splitwise_group_name": pre.sw_group_name,
+        "target": {
+            "group_id": pre.target.group.pk if pre.target.group is not None else None,
+            "name": pre.target.name,
+            "currency": currency,
+        },
+        "counts": {
+            "expenses": sum(1 for r in expenses if r.split_type != "personal"),
+            "personal": sum(1 for r in expenses if r.split_type == "personal"),
+            "payments": sum(1 for r in to_create if isinstance(r, MappedSettlement)),
+            "foreign": sum(1 for r in to_create if r.sw_currency != currency),
+            "deleted_skipped": skipped.get("deleted", 0),
+            "zero_cost_skipped": skipped.get("zero_cost", 0),
+            "existing": skipped.get("existing", 0),
+            "unknown_categories": sum(1 for r in expenses if r.unknown_category),
+            "adjusted": sum(1 for r in to_create if r.adjustments),
+        },
+        "unknown_category_names": unknown,
+        "rows": [_row_body(r, names, labels, currency) for r in rows],
+        "balances": [
+            {
+                "name": b.name,
+                "currency": b.currency,
+                "splitwise_cents": b.splitwise_cents,
+                "ours_cents": b.ours_cents,
+                "status": b.status,
+            }
+            for b in pre.balances
+        ],
+        "errors": [
+            {"sw_id": sw_id, "code": code, "detail": detail}
+            for sw_id, code, detail in pre.errors[:20]
+        ],
+        "other_route_present": pre.other_route_present,
+        "can_import": pre.can_import,
+        "nothing_new": pre.nothing_new,
+        "refusal_code": pre.refusal_code,
+        "refusal": pre.refusal,
+        "imported_into": data.get("imported_into"),
+    }
+
+
+class SplitwisePreviewView(CsrfProtectedAPIView):
+    @extend_schema(
+        parameters=[KEY_PARAMETER],
+        request=sz.SplitwiseImportRequestSerializer,
+        responses={200: sz.SplitwiseApiPreviewSerializer},
+    )
+    def post(self, request):
+        profile = require_profile(request)
+        body = _body(request)
+        sw_id = _sw_group_id(body)
+        accept = _accept(body)
+        pre = api_import.preview(
+            _client(request),
+            profile,
+            sw_id,
+            body.get("target"),
+            body.get("people"),
+            accept_other_route=accept,
+        )
+        return Response(sz.SplitwiseApiPreviewSerializer(preview_body(pre)).data)
+
+
+class SplitwiseImportView(CsrfProtectedAPIView):
+    @extend_schema(
+        parameters=[KEY_PARAMETER],
+        request=sz.SplitwiseImportRequestSerializer,
+        responses={201: sz.SplitwiseApiImportResultSerializer},
+    )
+    def post(self, request):
+        profile = require_profile(request)
+        body = _body(request)
+        sw_id = _sw_group_id(body)
+        accept = _accept(body)
+        outcome = api_import.import_group(
+            _client(request),
+            profile,
+            sw_id,
+            body.get("target"),
+            body.get("people"),
+            accept_other_route=accept,
+        )
+        result = {
+            "group_id": outcome.group.pk,
+            "group_name": outcome.group.name,
+            "batch_id": outcome.batch.pk,
+            "created_expenses": outcome.created_expenses,
+            "created_payments": outcome.created_payments,
+            "skipped": outcome.skipped,
+            "adjusted": outcome.adjusted,
+            "members_created": [
+                {"id": m.pk, "display_name": m.display_name} for m in outcome.members_created
+            ],
+        }
+        return Response(sz.SplitwiseApiImportResultSerializer(result).data, status=201)

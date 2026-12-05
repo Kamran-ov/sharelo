@@ -188,6 +188,12 @@ PARAM_ROUTES: list[tuple[str, str, tuple[str, ...], str, dict, Body, int]] = [
     ("groups/{g}/merchants/{m}/make-rule", "POST", (), "rome", {}, None, 201),
     ("groups/{g}/splitwise-csv/preview", "POST", (), "rome", {}, lambda w: {}, 415),
     ("groups/{g}/splitwise-csv/import", "POST", (), "rome", {}, lambda w: {}, 415),
+    # Splitwise API import (046): no key header in the sweep, so the valid request stops at
+    # 400 missing_api_key, past every parser and the profile check.
+    ("splitwise/groups/", "POST", (), "rome", {}, lambda w: {}, 400),
+    ("splitwise/stats/", "POST", (), "rome", {}, lambda w: {}, 400),
+    ("splitwise/preview/", "POST", (), "rome", {}, lambda w: {}, 400),
+    ("splitwise/import/", "POST", (), "rome", {}, lambda w: {}, 400),
 ]
 ROW_IDS = [f"{m} {t}" for t, m, *_ in PARAM_ROUTES]
 

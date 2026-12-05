@@ -1,0 +1,132 @@
+// Splitwise API import page (046): pure helpers. The key itself never passes through here; the
+// page holds it in component state and hands it to `api()` as a header.
+import { ApiError, type SplitwiseApiPreview, type SplitwiseStats } from "../api";
+
+export const KEY_HEADER = "X-Splitwise-Key";
+
+export type PersonChoice = number | "me" | "new" | "ignore";
+export type People = Record<string, PersonChoice>;
+export type Person = SplitwiseStats["people"][number];
+export type MemberRef = { id: number; display_name: string };
+export type Target = { kind: "new"; name: string; currency: string } | { kind: "existing"; groupId: number | null };
+export type BalanceStatus = SplitwiseApiPreview["balances"][number]["status"];
+
+export const keyHeaders = (apiKey: string): Record<string, string> => ({ [KEY_HEADER]: apiKey.trim() });
+
+const fold = (s: string) => s.trim().toLocaleLowerCase();
+
+/**
+ * Starting choices on "Match people": the Splitwise user who owns the key is Me; in an existing
+ * group a person whose full or first name matches exactly one other member is that member;
+ * everyone else is a new person. Never a guess between two members.
+ */
+export function defaultPeople(people: Person[], members: MemberRef[], myMemberId: number | null): People {
+  const others = members.filter((m) => m.id !== myMemberId);
+  const out: People = {};
+  for (const p of people) {
+    if (p.is_me) {
+      out[String(p.sw_user_id)] = "me";
+      continue;
+    }
+    const first = p.name.split(" ")[0] ?? p.name;
+    const hits = others.filter((m) => fold(m.display_name) === fold(p.name) || fold(m.display_name) === fold(first));
+    out[String(p.sw_user_id)] = hits.length === 1 ? hits[0].id : "new";
+  }
+  return out;
+}
+
+export function targetBody(target: Target): { group_id: number } | { new: { name: string; currency: string } } | null {
+  if (target.kind === "existing") return target.groupId === null ? null : { group_id: target.groupId };
+  const name = target.name.trim();
+  if (!name || !/^[A-Z]{3}$/.test(target.currency)) return null;
+  return { new: { name, currency: target.currency } };
+}
+
+/** "Start importing" needs at least one ticked group, each with a usable target. */
+export function canStart(ticked: number[], targets: Record<number, Target>): boolean {
+  if (ticked.length === 0) return false;
+  return ticked.every((id) => targets[id] !== undefined && targetBody(targets[id]) !== null);
+}
+
+export function retryText(seconds: number | null | undefined): string {
+  if (seconds === null || seconds === undefined) return "in a few minutes";
+  if (seconds < 60) return `in ${seconds} second${seconds === 1 ? "" : "s"}`;
+  const minutes = Math.ceil(seconds / 60);
+  return `in ${minutes} minute${minutes === 1 ? "" : "s"}`;
+}
+
+/** What to show for a failed Splitwise call (connect, stats, preview). */
+export function splitwiseErrorText(e: unknown): string {
+  if (!(e instanceof ApiError)) return "Something went wrong";
+  switch (e.code) {
+    case "splitwise_key_invalid":
+      return "Splitwise did not accept this key. Copy it again from secure.splitwise.com/apps.";
+    case "splitwise_rate_limited":
+      return `Splitwise is limiting requests. Try again ${retryText(e.data?.retry_after_seconds as number | null | undefined)}.`;
+    case "splitwise_unavailable":
+      return "Splitwise did not answer. Try again.";
+    case "missing_api_key":
+      return "Paste your Splitwise API key first.";
+    default:
+      return e.detail || e.code;
+  }
+}
+
+export const LOST_ANSWER =
+  "We lost the answer from the server. The import may have finished — press Preview again to see.";
+
+/**
+ * Import's failure text. Behind Cloudflare a request over ~100 s comes back as a 524 (or the
+ * connection drops) while the server may still commit; such an answer is never "failed". A
+ * JSON refusal from our API is the real reason.
+ */
+export function importFailureText(e: unknown): { text: string; maybeDone: boolean } {
+  if (e instanceof ApiError) {
+    if (e.status === 0 || e.status === 524 || e.status >= 520 || e.code === "network") return { text: LOST_ANSWER, maybeDone: true };
+    return { text: splitwiseErrorText(e), maybeDone: false };
+  }
+  return { text: LOST_ANSWER, maybeDone: true };
+}
+
+export const BALANCE_TEXT: Record<BalanceStatus, string> = {
+  ok: "Equal",
+  ok_adjusted: "Equal after a 1-cent rounding fix",
+  diff: "Differs",
+  not_compared: "Other currency, not compared",
+};
+
+/** The preview's balance cell: ✓ for both kinds of equal, ✗ for a difference, plain for a
+ * currency that is not compared. */
+export function balanceStatusLabel(status: BalanceStatus): string {
+  if (status === "ok" || status === "ok_adjusted") return `✓ ${BALANCE_TEXT[status]}`;
+  if (status === "diff") return `✗ ${BALANCE_TEXT[status]}`;
+  return BALANCE_TEXT[status];
+}
+
+export type StatsState = { state: "loading" } | { state: "ok"; stats: SplitwiseStats } | { state: "error"; text: string };
+
+/**
+ * Loads every card's stats one request at a time, in list order, reporting each as it lands. A
+ * failure (a 429 above all) marks only that card; the queue goes on with the next one.
+ */
+export async function loadStatsQueue(
+  ids: number[],
+  fetchOne: (id: number) => Promise<SplitwiseStats>,
+  report: (id: number, state: StatsState) => void,
+  cancelled: () => boolean = () => false,
+): Promise<void> {
+  for (const id of ids) {
+    if (cancelled()) return;
+    try {
+      const stats = await fetchOne(id);
+      if (!cancelled()) report(id, { state: "ok", stats });
+    } catch (e) {
+      if (!cancelled()) report(id, { state: "error", text: splitwiseErrorText(e) });
+    }
+  }
+}
+
+export function dateRange(stats: SplitwiseStats): string {
+  if (!stats.first_date || !stats.last_date) return "no expenses";
+  return stats.first_date === stats.last_date ? stats.first_date : `${stats.first_date} to ${stats.last_date}`;
+}

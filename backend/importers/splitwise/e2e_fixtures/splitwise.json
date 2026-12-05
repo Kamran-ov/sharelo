@@ -1,0 +1,437 @@
+{
+ "user": {
+  "id": 9001,
+  "first_name": "Ann",
+  "last_name": "Rossi",
+  "default_currency": "EUR"
+ },
+ "categories": [
+  {
+   "id": 1,
+   "name": "Entertainment",
+   "subcategories": [
+    {
+     "id": 5,
+     "name": "Other"
+    },
+    {
+     "id": 6,
+     "name": "Games"
+    }
+   ]
+  },
+  {
+   "id": 25,
+   "name": "Food and drink",
+   "subcategories": [
+    {
+     "id": 12,
+     "name": "Groceries"
+    },
+    {
+     "id": 13,
+     "name": "Dining out"
+    }
+   ]
+  },
+  {
+   "id": 27,
+   "name": "Home",
+   "subcategories": [
+    {
+     "id": 28,
+     "name": "Other"
+    },
+    {
+     "id": 29,
+     "name": "Rent"
+    }
+   ]
+  },
+  {
+   "id": 40,
+   "name": "Life",
+   "subcategories": [
+    {
+     "id": 41,
+     "name": "Clothing"
+    }
+   ]
+  },
+  {
+   "id": 31,
+   "name": "Transportation",
+   "subcategories": [
+    {
+     "id": 32,
+     "name": "Hotel"
+    },
+    {
+     "id": 33,
+     "name": "Taxi"
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "name": "Uncategorized",
+   "subcategories": [
+    {
+     "id": 18,
+     "name": "General"
+    }
+   ]
+  }
+ ],
+ "groups": [
+  {
+   "id": 0,
+   "name": "Non-group expenses",
+   "members": [],
+   "expenses": []
+  },
+  {
+   "id": 7100,
+   "name": "Casa",
+   "members": [
+    {
+     "id": 9001,
+     "first_name": "Ann",
+     "last_name": "Rossi",
+     "balance": [
+      {
+       "currency_code": "EUR",
+       "amount": "-12.50"
+      }
+     ]
+    },
+    {
+     "id": 9002,
+     "first_name": "Bea",
+     "last_name": "Bianchi",
+     "balance": [
+      {
+       "currency_code": "EUR",
+       "amount": "12.50"
+      }
+     ]
+    }
+   ],
+   "expenses": [
+    {
+     "id": 71001,
+     "description": "Esselunga",
+     "details": null,
+     "payment": false,
+     "cost": "60.00",
+     "currency_code": "EUR",
+     "date": "2026-09-02T10:00:00Z",
+     "deleted_at": null,
+     "category": {
+      "id": 12,
+      "name": "Groceries"
+     },
+     "users": [
+      {
+       "user": {
+        "id": 9001,
+        "first_name": "Ann",
+        "last_name": "Rossi"
+       },
+       "user_id": 9001,
+       "paid_share": "60.00",
+       "owed_share": "30.00"
+      },
+      {
+       "user": {
+        "id": 9002,
+        "first_name": "Bea",
+        "last_name": "Bianchi"
+       },
+       "user_id": 9002,
+       "paid_share": "0.00",
+       "owed_share": "30.00"
+      }
+     ]
+    },
+    {
+     "id": 71002,
+     "description": "Electricity",
+     "details": null,
+     "payment": false,
+     "cost": "90.00",
+     "currency_code": "EUR",
+     "date": "2026-09-10T10:00:00Z",
+     "deleted_at": null,
+     "category": {
+      "id": 28,
+      "name": "Other"
+     },
+     "users": [
+      {
+       "user": {
+        "id": 9002,
+        "first_name": "Bea",
+        "last_name": "Bianchi"
+       },
+       "user_id": 9002,
+       "paid_share": "90.00",
+       "owed_share": "45.00"
+      },
+      {
+       "user": {
+        "id": 9001,
+        "first_name": "Ann",
+        "last_name": "Rossi"
+       },
+       "user_id": 9001,
+       "paid_share": "0.00",
+       "owed_share": "45.00"
+      }
+     ]
+    },
+    {
+     "id": 71003,
+     "description": "Pizza",
+     "details": null,
+     "payment": false,
+     "cost": "25.00",
+     "currency_code": "EUR",
+     "date": "2026-09-15T19:00:00Z",
+     "deleted_at": null,
+     "category": {
+      "id": 13,
+      "name": "Dining out"
+     },
+     "users": [
+      {
+       "user": {
+        "id": 9001,
+        "first_name": "Ann",
+        "last_name": "Rossi"
+       },
+       "user_id": 9001,
+       "paid_share": "25.00",
+       "owed_share": "12.50"
+      },
+      {
+       "user": {
+        "id": 9002,
+        "first_name": "Bea",
+        "last_name": "Bianchi"
+       },
+       "user_id": 9002,
+       "paid_share": "0.00",
+       "owed_share": "12.50"
+      }
+     ]
+    },
+    {
+     "id": 71004,
+     "description": "Payment",
+     "details": null,
+     "payment": true,
+     "cost": "10.00",
+     "currency_code": "EUR",
+     "date": "2026-09-20T10:00:00Z",
+     "deleted_at": null,
+     "category": {
+      "id": 18,
+      "name": "General"
+     },
+     "users": [
+      {
+       "user": {
+        "id": 9002,
+        "first_name": "Bea",
+        "last_name": "Bianchi"
+       },
+       "user_id": 9002,
+       "paid_share": "10.00",
+       "owed_share": "0.00"
+      },
+      {
+       "user": {
+        "id": 9001,
+        "first_name": "Ann",
+        "last_name": "Rossi"
+       },
+       "user_id": 9001,
+       "paid_share": "0.00",
+       "owed_share": "10.00"
+      }
+     ]
+    },
+    {
+     "id": 71005,
+     "description": "Old mistake",
+     "details": null,
+     "payment": false,
+     "cost": "5.00",
+     "currency_code": "EUR",
+     "date": "2026-09-21T10:00:00Z",
+     "deleted_at": "2026-09-22T10:00:00Z",
+     "category": {
+      "id": 12,
+      "name": "Groceries"
+     },
+     "users": [
+      {
+       "user": {
+        "id": 9001,
+        "first_name": "Ann",
+        "last_name": "Rossi"
+       },
+       "user_id": 9001,
+       "paid_share": "5.00",
+       "owed_share": "2.50"
+      },
+      {
+       "user": {
+        "id": 9002,
+        "first_name": "Bea",
+        "last_name": "Bianchi"
+       },
+       "user_id": 9002,
+       "paid_share": "0.00",
+       "owed_share": "2.50"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 7200,
+   "name": "Lisbon trip",
+   "members": [
+    {
+     "id": 9001,
+     "first_name": "Ann",
+     "last_name": "Rossi",
+     "balance": [
+      {
+       "currency_code": "EUR",
+       "amount": "196.00"
+      }
+     ]
+    },
+    {
+     "id": 9002,
+     "first_name": "Bea",
+     "last_name": "Bianchi",
+     "balance": [
+      {
+       "currency_code": "EUR",
+       "amount": "-104.00"
+      }
+     ]
+    },
+    {
+     "id": 9003,
+     "first_name": "Luca",
+     "last_name": "Verdi",
+     "balance": [
+      {
+       "currency_code": "EUR",
+       "amount": "-92.00"
+      }
+     ]
+    }
+   ],
+   "expenses": [
+    {
+     "id": 72001,
+     "description": "Hotel",
+     "details": null,
+     "payment": false,
+     "cost": "300.00",
+     "currency_code": "EUR",
+     "date": "2026-10-03T10:00:00Z",
+     "deleted_at": null,
+     "category": {
+      "id": 32,
+      "name": "Hotel"
+     },
+     "users": [
+      {
+       "user": {
+        "id": 9001,
+        "first_name": "Ann",
+        "last_name": "Rossi"
+       },
+       "user_id": 9001,
+       "paid_share": "300.00",
+       "owed_share": "100.00"
+      },
+      {
+       "user": {
+        "id": 9002,
+        "first_name": "Bea",
+        "last_name": "Bianchi"
+       },
+       "user_id": 9002,
+       "paid_share": "0.00",
+       "owed_share": "100.00"
+      },
+      {
+       "user": {
+        "id": 9003,
+        "first_name": "Luca",
+        "last_name": "Verdi"
+       },
+       "user_id": 9003,
+       "paid_share": "0.00",
+       "owed_share": "100.00"
+      }
+     ]
+    },
+    {
+     "id": 72002,
+     "description": "Tram",
+     "details": null,
+     "payment": false,
+     "cost": "12.00",
+     "currency_code": "EUR",
+     "date": "2026-10-04T10:00:00Z",
+     "deleted_at": null,
+     "category": {
+      "id": 33,
+      "name": "Taxi"
+     },
+     "users": [
+      {
+       "user": {
+        "id": 9003,
+        "first_name": "Luca",
+        "last_name": "Verdi"
+       },
+       "user_id": 9003,
+       "paid_share": "12.00",
+       "owed_share": "4.00"
+      },
+      {
+       "user": {
+        "id": 9001,
+        "first_name": "Ann",
+        "last_name": "Rossi"
+       },
+       "user_id": 9001,
+       "paid_share": "0.00",
+       "owed_share": "4.00"
+      },
+      {
+       "user": {
+        "id": 9002,
+        "first_name": "Bea",
+        "last_name": "Bianchi"
+       },
+       "user_id": 9002,
+       "paid_share": "0.00",
+       "owed_share": "4.00"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

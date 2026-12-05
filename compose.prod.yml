@@ -36,7 +36,7 @@ services:
       retries: 10
   backend:
     build: {context: ., target: app}
-    command: sh -c "python manage.py migrate --noinput && gunicorn sharelo.wsgi --bind 0.0.0.0:8000 --workers 2"
+    command: sh -c "python manage.py migrate --noinput && gunicorn sharelo.wsgi --bind 0.0.0.0:8000 --workers 2 --timeout 120"
     environment: *app-env
     ports:
       - "8000:8000"

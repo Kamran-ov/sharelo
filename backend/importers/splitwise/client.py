@@ -1,5 +1,12 @@
-"""The only code that talks to Splitwise. Tests stub `_open`; no test touches the network."""
+"""The only code that talks to Splitwise. Tests stub `_open`; no test touches the network.
 
+The API key is a secret of the person importing (046, ADR 013): it lives in this object for one
+request and is never logged, stored or put in an error message — `path` below never carries it
+(it travels in the Authorization header).
+"""
+
+import datetime
+import email.utils
 import json
 import os
 import urllib.error
@@ -29,6 +36,9 @@ class SplitwiseClient:
     def from_env(cls) -> "SplitwiseClient":
         return cls(os.environ.get("SPLITWISE_API_KEY", ""))
 
+    def __repr__(self) -> str:
+        return "SplitwiseClient(<key hidden>)"
+
     def _get(self, path: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
         url = BASE_URL + path
         if params:
@@ -39,14 +49,20 @@ class SplitwiseClient:
         try:
             text = _open(request)
         except urllib.error.HTTPError as exc:
-            raise LedgerError("splitwise_http", f"{exc.code} {path}") from exc
-        except urllib.error.URLError as exc:
-            raise LedgerError("splitwise_http", f"{exc.reason} {path}") from exc
+            raise _http_error(exc, path) from None
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            reason = getattr(exc, "reason", None) or type(exc).__name__
+            raise LedgerError(
+                "splitwise_unavailable", f"Splitwise did not answer ({reason} {path})"
+            ) from None
         # parse_float=str: a JSON number never becomes a float; amounts stay exact strings.
         return json.loads(text, parse_float=str)
 
     def get_current_user(self) -> dict[str, Any]:
         return self._get("get_current_user")["user"]
+
+    def get_groups(self) -> list[dict[str, Any]]:
+        return self._get("get_groups")["groups"]
 
     def get_group(self, group_id: int) -> dict[str, Any]:
         return self._get(f"get_group/{int(group_id)}")["group"]
@@ -66,3 +82,47 @@ class SplitwiseClient:
             if len(page) < PAGE_SIZE:
                 return out
             offset += PAGE_SIZE
+
+
+def retry_after_seconds(value: str | None, now: datetime.datetime | None = None) -> int | None:
+    """`Retry-After` as whole seconds from now: integer seconds or an HTTP date; else None."""
+    text = (value or "").strip()
+    if not text:
+        return None
+    if text.isascii() and text.isdigit():
+        return int(text)
+    try:
+        when = email.utils.parsedate_to_datetime(text)
+    except (TypeError, ValueError):
+        return None
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=datetime.UTC)
+    now = now or datetime.datetime.now(datetime.UTC)
+    return max(0, int((when - now).total_seconds()))
+
+
+def _http_error(exc: urllib.error.HTTPError, path: str) -> LedgerError:
+    # `from None` at the raise: the HTTPError holds the request, and the request holds the key.
+    if exc.code == 401:
+        return LedgerError("splitwise_key_invalid", "Splitwise did not accept this API key")
+    if exc.code in (403, 404):
+        return LedgerError("splitwise_group_not_found", f"Splitwise answered {exc.code} {path}")
+    if exc.code == 429:
+        seconds = retry_after_seconds(exc.headers.get("Retry-After") if exc.headers else None)
+        return LedgerError(
+            "splitwise_rate_limited",
+            "Splitwise is limiting requests",
+            data={"retry_after_seconds": seconds},
+        )
+    return LedgerError("splitwise_unavailable", f"Splitwise answered {exc.code} {path}")
+
+
+def client_for(api_key: str) -> "SplitwiseClient":
+    """The one factory the views use. E2E mode serves recorded groups instead (docs/e2e.md)."""
+    from django.conf import settings
+
+    if settings.E2E:
+        from .e2e_fake import E2EFakeClient
+
+        return E2EFakeClient(api_key)  # type: ignore[return-value]
+    return SplitwiseClient(api_key)

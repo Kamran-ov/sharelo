@@ -616,6 +616,10 @@ NOT_UPDATES: dict[str, str] = {
     "groups/{g}/merchants/{m}/make-rule": "creates a shop rule from a memory",
     "groups/{g}/splitwise-csv/preview": "read-only preview",
     "groups/{g}/splitwise-csv/import": "creates imported rows",
+    "splitwise/groups/": "read-only: lists Splitwise groups (POST because it carries the key)",
+    "splitwise/stats/": "read-only: one Splitwise group's counts (POST because of the key)",
+    "splitwise/preview/": "read-only preview",
+    "splitwise/import/": "creates a group and imported rows",
 }
 
 ID_LETTERS = (

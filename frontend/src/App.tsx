@@ -18,6 +18,7 @@ import Login from "./pages/Login";
 import Recurring from "./pages/Recurring";
 import ResetPassword from "./pages/ResetPassword";
 import Settings from "./pages/Settings";
+import SplitwiseApiImport from "./pages/SplitwiseApiImport";
 import SplitwiseImport from "./pages/SplitwiseImport";
 import VerifyEmail from "./pages/VerifyEmail";
 
@@ -35,6 +36,7 @@ export default function App() {
         <Route element={<RequireAccess />}>
           <Route path="/groups" element={<Groups />} />
           <Route path="/account" element={<Account />} />
+          <Route path="/import/splitwise" element={<SplitwiseApiImport />} />
           <Route path="/g/:id" element={<GroupShell />}>
             <Route index element={<Navigate to="expenses" replace />} />
             <Route path="expenses" element={<Expenses />} />

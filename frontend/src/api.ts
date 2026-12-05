@@ -49,8 +49,8 @@ function csrfToken(): string | null {
   return match ? decodeURIComponent(match.slice("csrftoken=".length)) : null;
 }
 
-async function send(method: string, path: string, body: unknown, token: string | null) {
-  const headers: Record<string, string> = {};
+async function send(method: string, path: string, body: unknown, token: string | null, extra?: Record<string, string>) {
+  const headers: Record<string, string> = { ...extra };
   const form = body instanceof FormData;
   // A FormData body sets its own multipart Content-Type with the boundary.
   if (body !== undefined && !form) headers["Content-Type"] = "application/json";
@@ -67,14 +67,15 @@ async function send(method: string, path: string, body: unknown, token: string |
   }
 }
 
-export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
+/** `headers` carries per-request secrets (046: the Splitwise key) that must never be in a URL. */
+export async function api<T>(method: string, path: string, body?: unknown, headers?: Record<string, string>): Promise<T> {
   let token = csrfToken();
   if (method !== "GET" && token === null) {
     // GET /api/me is what sets the csrftoken cookie.
     await send("GET", "/me", undefined, null);
     token = csrfToken();
   }
-  const res = await send(method, path, body, token);
+  const res = await send(method, path, body, token, headers);
   if (res.ok) return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
   let code = "network";
   let detail = res.statusText;
@@ -90,4 +91,9 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
   throw new ApiError(res.status, code, detail, data);
 }
 export type SplitwiseCsvPreview = Schemas["SplitwiseCsvPreview"];
+export type SplitwiseGroupList = Schemas["SplitwiseGroupList"];
+export type SplitwiseGroupRow = Schemas["SplitwiseGroupRow"];
+export type SplitwiseStats = Schemas["SplitwiseStats"];
+export type SplitwiseApiPreview = Schemas["SplitwiseApiPreview"];
+export type SplitwiseApiImportResult = Schemas["SplitwiseApiImportResult"];
 export type SplitwiseCsvImportResult = Schemas["SplitwiseCsvImportResult"];

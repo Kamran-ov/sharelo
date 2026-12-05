@@ -18,7 +18,7 @@ COPY backend/ ./
 COPY --from=web /app/dist /app/frontend_dist
 # collectstatic only needs settings to import; the key below exists for this one command.
 RUN SECRET_KEY=build-only python manage.py collectstatic --noinput
-CMD ["gunicorn", "sharelo.wsgi", "--bind", "0.0.0.0:8000", "--workers", "2"]
+CMD ["gunicorn", "sharelo.wsgi", "--bind", "0.0.0.0:8000", "--workers", "2", "--timeout", "120"]
 
 FROM app AS cron
 # pg_dump must be at least the server's major version (postgres:17); Debian's own client is 15,
