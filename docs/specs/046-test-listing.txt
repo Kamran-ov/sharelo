@@ -46,6 +46,7 @@ tests/test_api_splitwise_import.py::test_malformed_body_is_400_invalid_request[b
 tests/test_api_splitwise_import.py::test_malformed_body_is_400_invalid_request[body9] PASSED
 tests/test_api_splitwise_import.py::test_malformed_body_is_400_invalid_request[body10] PASSED
 tests/test_api_splitwise_import.py::test_malformed_body_is_400_invalid_request[body11] PASSED
+tests/test_api_splitwise_import.py::test_preview_counts_unknown_categories_and_flags_foreign_rows PASSED
 tests/test_importers_splitwise_api_import.py::test_invalid_key_is_400_with_clear_message_and_writes_nothing PASSED
 tests/test_importers_splitwise_api_import.py::test_rate_limit_is_429_with_retry_after_and_writes_nothing[30-30] PASSED
 tests/test_importers_splitwise_api_import.py::test_rate_limit_is_429_with_retry_after_and_writes_nothing[Thu, 01 Jan 2099 00:00:00 GMT-None] PASSED
@@ -74,6 +75,12 @@ tests/test_importers_splitwise_api_import.py::test_other_http_errors_are_unavail
 tests/test_importers_splitwise_api_import.py::test_backfill_reads_splitwise_group_id_from_label PASSED
 tests/test_importers_splitwise_api_import.py::test_backfill_ignores_other_labels_and_sources PASSED
 tests/test_importers_splitwise_api_import.py::test_command_import_records_the_splitwise_group PASSED
+tests/test_importers_splitwise_api_import.py::test_command_stops_before_writing_on_splitwise_error[401-splitwise_key_invalid-import_splitwise] PASSED
+tests/test_importers_splitwise_api_import.py::test_command_stops_before_writing_on_splitwise_error[401-splitwise_key_invalid-check_splitwise] PASSED
+tests/test_importers_splitwise_api_import.py::test_command_stops_before_writing_on_splitwise_error[429-splitwise_rate_limited-import_splitwise] PASSED
+tests/test_importers_splitwise_api_import.py::test_command_stops_before_writing_on_splitwise_error[429-splitwise_rate_limited-check_splitwise] PASSED
+tests/test_importers_splitwise_api_import.py::test_command_stops_before_writing_on_splitwise_error[503-splitwise_unavailable-import_splitwise] PASSED
+tests/test_importers_splitwise_api_import.py::test_command_stops_before_writing_on_splitwise_error[503-splitwise_unavailable-check_splitwise] PASSED
 tests/test_importers_splitwise_csv_import.py::test_import_balances_equal_total_balance_row[home.csv-names0-total0-4-1] PASSED
 tests/test_importers_splitwise_csv_import.py::test_import_balances_equal_total_balance_row[trip.csv-names1-total1-3-1] PASSED
 tests/test_importers_splitwise_csv_import.py::test_import_balances_equal_total_balance_row[home_decimal_comma.csv-names2-total2-4-1] PASSED
@@ -664,7 +671,7 @@ tests/test_importers_splitwise_client.py::test_empty_api_key_is_refused[] PASSED
 tests/test_importers_splitwise_client.py::test_empty_api_key_is_refused[   ] PASSED
 tests/test_importers_splitwise_client.py::test_json_numbers_never_become_float PASSED
 tests/test_importers_splitwise_client.py::test_importers_package_has_no_float_or_round PASSED
-======================== 663 passed in 60.30s (0:01:00) ========================
+============================= 670 passed in 49.82s =============================
 
 ## vitest
 ✓ src/lib/splitwiseApi.test.ts > defaultPeople > maps the key's owner to me and everyone else to a new person in a new group
@@ -679,17 +686,23 @@ tests/test_importers_splitwise_client.py::test_importers_package_has_no_float_or
 ✓ src/lib/splitwiseApi.test.ts > loadStatsQueue > stats_fill_every_card_in_order
 ✓ src/lib/splitwiseApi.test.ts > loadStatsQueue > stats_rate_limit_marks_only_that_card
 ✓ src/lib/splitwiseApi.test.ts > sends the key trimmed, in the header only
-✓ guard/load-states.test.ts > no query page renders an empty state without an error check
-✓ guard/load-states.test.ts > the scan catches an empty check without an error check
+✓ src/lib/splitwiseApi.test.ts > balanceStatusLabel > marks both kinds of equal with a tick and a difference with a cross
+✓ src/lib/splitwiseApi.test.ts > balanceStatusLabel > leaves a currency that is not compared without tick or cross
 ✓ src/splitwiseApiImport.test.tsx > Import stays disabled while the balances differ
 ✓ src/splitwiseApiImport.test.tsx > Import is enabled when every balance matches
 ✓ src/splitwiseApiImport.test.tsx > the key travels in the header only and is kept in no browser storage
+✓ src/splitwiseCsvImport.test.tsx > an API-imported group shows the warning and Import stays disabled until confirmed
+✓ src/splitwiseCsvImport.test.tsx > confirming sends accept_other_route=true with the preview and the import
 ✓ src/splitwiseApiImport.test.tsx > a lost Import answer says it may have finished and offers Preview again
 ✓ src/splitwiseApiImport.test.tsx > a wrong key gets the clear message
+✓ src/splitwiseApiImport.test.tsx > the preview shows every balance label, unknown categories and foreign rows
+✓ src/splitwiseApiImport.test.tsx > a refusal naming the group imported into offers Use <name>, which previews that group
+✓ guard/load-states.test.ts > no query page renders an empty state without an error check
+✓ guard/load-states.test.ts > the scan catches an empty check without an error check
 ✓ guard/splitwise-key.test.ts > the Splitwise key is never stored, cached, logged or put in a URL
 ✓ guard/splitwise-key.test.ts > the scan catches each leak
-Tests  21 passed (21)
+Tests  27 passed (27)
 
-## e2e (from the full local `make e2e`: 123 passed (3.5m), make e2e: 220 s)
+## e2e (from the full local `make e2e`: 123 passed (3.4m), make e2e: 212 s)
 ✓  103 [phone] › e2e/splitwise-api-import.spec.ts:24:1 › test_wrong_key_shows_clear_message (2.9s)
 ✓  104 [phone] › e2e/splitwise-api-import.spec.ts:31:1 › test_connect_choose_match_preview_import_summary (4.9s)
