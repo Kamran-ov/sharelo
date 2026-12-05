@@ -20,7 +20,7 @@ import Icon from "../components/Icon";
 import { Button, Card, ErrorText, INPUT, LoadFailure } from "../components/ui";
 import { formatMoney } from "../lib/money";
 import {
-  BALANCE_TEXT,
+  balanceStatusLabel,
   canStart,
   dateRange,
   defaultPeople,
@@ -44,11 +44,12 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const signed = (cents: number) => (cents > 0 ? "+" : "") + formatMoney(cents);
 
 function BalanceStatus({ b }: { b: Balance }) {
-  if (b.status === "ok" || b.status === "ok_adjusted") return <span className="text-sm">✓ {BALANCE_TEXT[b.status]}</span>;
-  if (b.status === "not_compared") return <span className="text-sm text-muted">{BALANCE_TEXT[b.status]}</span>;
+  if (b.status === "ok" || b.status === "ok_adjusted") return <span className="text-sm">{balanceStatusLabel(b.status)}</span>;
+  if (b.status === "not_compared") return <span className="text-sm text-muted">{balanceStatusLabel(b.status)}</span>;
   return (
     <span className="inline-flex items-center gap-1 text-sm text-danger">
-      <Icon name="over" size={16} />✗ {BALANCE_TEXT[b.status]}
+      <Icon name="over" size={16} />
+      {balanceStatusLabel(b.status)}
     </span>
   );
 }

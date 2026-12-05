@@ -1,5 +1,6 @@
 import { ApiError } from "../api";
 import {
+  balanceStatusLabel,
   canStart,
   defaultPeople,
   importFailureText,
@@ -130,4 +131,16 @@ describe("loadStatsQueue", () => {
 
 it("sends the key trimmed, in the header only", () => {
   expect(keyHeaders("  abc  ")).toEqual({ "X-Splitwise-Key": "abc" });
+});
+
+describe("balanceStatusLabel", () => {
+  it("marks both kinds of equal with a tick and a difference with a cross", () => {
+    expect(balanceStatusLabel("ok")).toBe("✓ Equal");
+    expect(balanceStatusLabel("ok_adjusted")).toBe("✓ Equal after a 1-cent rounding fix");
+    expect(balanceStatusLabel("diff")).toBe("✗ Differs");
+  });
+
+  it("leaves a currency that is not compared without tick or cross", () => {
+    expect(balanceStatusLabel("not_compared")).toBe("Other currency, not compared");
+  });
 });

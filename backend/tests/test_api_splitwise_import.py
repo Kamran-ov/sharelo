@@ -560,3 +560,20 @@ def test_malformed_body_is_400_invalid_request(world, api_a, sw, body):
     res = call(api_a, "preview", body)
     assert res.status_code == 400, res.content
     assert res.json()["code"] == "invalid_request"
+
+
+def test_preview_counts_unknown_categories_and_flags_foreign_rows(world, api_a, sw, usd_rate):
+    """Ticket scope step 3 (result review point 4): unknown categories are counted and named,
+    and a row in another currency carries its original amount and currency."""
+    body = call(api_a, "preview", casa_new()).json()
+    assert body["counts"]["unknown_categories"] == 1
+    assert body["unknown_category_names"] == ["Crypto"]
+    assert body["counts"]["foreign"] == 1
+    hotel = next(r for r in body["rows"] if r["sw_id"] == 8)
+    assert (hotel["original_amount_cents"], hotel["original_currency"]) == (1000, "USD")
+    assert (hotel["amount_cents"], hotel["currency"]) == (800, "EUR")
+    crypto = next(r for r in body["rows"] if r["sw_id"] == 9)
+    assert crypto["unknown_category"] == "Crypto"
+    assert crypto["category"] == "Uncategorized › General"
+    eur = next(r for r in body["rows"] if r["sw_id"] == 1)
+    assert eur["original_currency"] is None and eur["unknown_category"] is None

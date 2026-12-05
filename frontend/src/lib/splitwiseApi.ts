@@ -95,6 +95,14 @@ export const BALANCE_TEXT: Record<BalanceStatus, string> = {
   not_compared: "Other currency, not compared",
 };
 
+/** The preview's balance cell: ✓ for both kinds of equal, ✗ for a difference, plain for a
+ * currency that is not compared. */
+export function balanceStatusLabel(status: BalanceStatus): string {
+  if (status === "ok" || status === "ok_adjusted") return `✓ ${BALANCE_TEXT[status]}`;
+  if (status === "diff") return `✗ ${BALANCE_TEXT[status]}`;
+  return BALANCE_TEXT[status];
+}
+
 export type StatsState = { state: "loading" } | { state: "ok"; stats: SplitwiseStats } | { state: "error"; text: string };
 
 /**

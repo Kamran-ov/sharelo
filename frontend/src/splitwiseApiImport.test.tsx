@@ -157,3 +157,48 @@ test("a wrong key gets the clear message", async () => {
   fireEvent.click(screen.getByTestId("sw-fetch"));
   expect(await screen.findByText(/did not accept this key/)).toBeInTheDocument();
 });
+
+test("the preview shows every balance label, unknown categories and foreign rows", async () => {
+  const body = {
+    ...preview(true),
+    counts: { ...preview(true).counts, foreign: 1, unknown_categories: 1 },
+    unknown_category_names: ["Crypto"],
+    rows: [
+      { sw_id: 8, kind: "expense", date: "2026-09-03", description: "Hotel", category: "Transportation › Hotel", unknown_category: null, amount_cents: 800, currency: "EUR", original_amount_cents: 1000, original_currency: "USD", paid_by: ["Bea"], paid_to: null },
+    ],
+    balances: [
+      { name: "Ann", currency: "EUR", splitwise_cents: -100, ours_cents: -100, status: "ok" },
+      { name: "Bea", currency: "EUR", splitwise_cents: 100, ours_cents: 101, status: "ok_adjusted" },
+      { name: "Carl", currency: "EUR", splitwise_cents: 0, ours_cents: 5, status: "diff" },
+      { name: "Ann", currency: "USD", splitwise_cents: -334, ours_cents: -267, status: "not_compared" },
+    ],
+  };
+  mockApi(base({ status: 200, body }));
+  renderPage();
+  await toPreview();
+  const counts = screen.getByTestId("sw-counts");
+  expect(counts).toHaveTextContent("1 row in another currency, converted at ECB rates");
+  expect(counts).toHaveTextContent("1 with a category we do not have (Crypto), put under Uncategorized › General");
+  expect(screen.getByTestId("sw-rows")).toHaveTextContent("paid by Bea · 10.00 USD");
+  const balances = screen.getByTestId("sw-balances");
+  for (const label of ["✓ Equal", "✓ Equal after a 1-cent rounding fix", "✗ Differs", "Other currency, not compared"]) {
+    expect(balances).toHaveTextContent(label);
+  }
+});
+
+test("a refusal naming the group imported into offers Use <name>, which previews that group", async () => {
+  const refused = { ...preview(false), refusal_code: "rows_in_other_group", refusal: "Already imported into Casa. Choose Casa as the target to see what is new.", imported_into: { group_id: 5, name: "Casa" }, balances: [] };
+  const calls = mockApi({
+    ...base({ status: 200, body: refused }),
+    "GET /groups/5/": [{ status: 200, body: { id: 5, name: "Casa", currency: "EUR", is_main: false, link_active: true, is_solo: false, share_token: "t", my_member_id: 50, members: [{ id: 50, display_name: "Ann", profile_id: 1, is_guest: false, status: "joined" }, { id: 51, display_name: "Bea Bianchi", profile_id: null, is_guest: true, status: "unclaimed" }] } }],
+  });
+  renderPage();
+  await toPreview();
+  fireEvent.click(screen.getByRole("button", { name: "Use Casa" }));
+  await waitFor(() => expect(screen.getByLabelText("Match Bea Bianchi")).toHaveValue("51"));
+  fireEvent.click(screen.getByTestId("sw-preview"));
+  await screen.findByTestId("sw-preview-card");
+  const previews = calls.filter((c) => c.path === "/splitwise/preview/");
+  expect(JSON.parse(previews[previews.length - 1].body).target).toEqual({ group_id: 5 });
+  expect(JSON.parse(previews[previews.length - 1].body).people).toEqual({ "9001": "me", "9002": 51 });
+});

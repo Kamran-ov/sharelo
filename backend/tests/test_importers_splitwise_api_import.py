@@ -464,3 +464,44 @@ def test_command_import_records_the_splitwise_group(world, monkeypatch):
     )
     assert result.batch.splitwise_group_id == SW_GROUP_ID
     assert load("group.json")["group"]["id"] == SW_GROUP_ID
+
+
+# ---- the commands (019/026) with the new error codes (result review 046 point 2) ----
+
+
+@pytest.mark.parametrize("command", ["import_splitwise", "check_splitwise"])
+@pytest.mark.parametrize(
+    ("status", "code"),
+    [
+        (401, "splitwise_key_invalid"),
+        (429, "splitwise_rate_limited"),
+        (503, "splitwise_unavailable"),
+    ],
+)
+def test_command_stops_before_writing_on_splitwise_error(
+    world, splitwise, monkeypatch, command, status, code
+):
+    """No pre-046 test asserted `splitwise_http`, so nothing was re-aimed; this guards the
+    property plan 046 §2 names: a Splitwise failure stops either command before anything is
+    written, and the message carries the new code."""
+    from django.core.management import call_command
+    from django.core.management.base import CommandError
+
+    group = Group.objects.create(name="Casa", currency="EUR")
+    a, b, c = (Member.objects.create(group=group, display_name=n) for n in ("A", "B", "C"))
+    monkeypatch.setenv("SPLITWISE_API_KEY", KEY)
+    splitwise.fail["get_group"] = (status, "5")
+    before = written()
+    with pytest.raises(CommandError) as err:
+        call_command(
+            command,
+            f"--group={SW_GROUP_ID}",
+            f"--into={group.pk}",
+            f"--map={ALICE}={a.pk}",
+            f"--map={BEA}={b.pk}",
+            f"--map={CARL}={c.pk}",
+            stdout=io.StringIO(),
+        )
+    assert code in str(err.value)
+    assert KEY not in str(err.value)
+    assert written() == before
