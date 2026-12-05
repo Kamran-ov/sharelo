@@ -97,3 +97,4 @@ export type SplitwiseStats = Schemas["SplitwiseStats"];
 export type SplitwiseApiPreview = Schemas["SplitwiseApiPreview"];
 export type SplitwiseApiImportResult = Schemas["SplitwiseApiImportResult"];
 export type SplitwiseCsvImportResult = Schemas["SplitwiseCsvImportResult"];
+export type SplitwisePeople = Schemas["SplitwisePeople"];

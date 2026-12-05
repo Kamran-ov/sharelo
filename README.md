@@ -55,6 +55,13 @@ the balances after the import equal Splitwise's own balances for that group. The
 those requests only and never stored (`docs/adr/013-splitwise-key-per-request.md`). Re-importing
 a group creates nothing new. API: `docs/api.md` "Splitwise API import".
 
+**People who already have an account (050).** In *Match people* (both the API and the CSV
+route) a Splitwise person can be matched to a Sharelo account you already share a group with,
+listed as "Bea (account · Home)": the import adds that person with their own account, so the
+group is in their list at once and they never claim a name. Every import remembers your
+matches; the next group opens with them pre-selected and marked "remembered from an earlier
+import". Change a choice to overwrite it.
+
 **From the app (CSV export).**
 1. In Splitwise, open the group and choose Settings → *Export as spreadsheet*.
 2. In this app, go to the group's Settings → *Import from Splitwise*. The link is also on an

@@ -34,7 +34,7 @@ from ledger.models import (
 )
 from ledger.services import groups
 
-from . import importer, rates_needed
+from . import importer, person_map, rates_needed
 from .client import SplitwiseClient
 from .csv_mapper import ID_PREFIX as CSV_ID_PREFIX
 from .mapper import MappedExpense, MappedSettlement, Skipped, parse_cents, rome_date
@@ -48,7 +48,7 @@ PREVIEW_ROWS = 20
 NON_GROUP_ID = 0
 _CURRENCY = re.compile(r"^[A-Z]{3}$")
 
-PersonChoice = int | str
+PersonChoice = int | str | person_map.Account
 
 
 # ---- list and stats ----
@@ -211,10 +211,16 @@ def parse_people(raw: Any) -> dict[int, PersonChoice]:
     for key, value in raw.items():
         if not isinstance(key, str) or not key.isascii() or not key.isdigit():
             raise LedgerError("invalid_request", f"people: {key!r} is not a Splitwise user id")
+        account = person_map.parse_account(value, f"people: {key}")
+        if account is not None:
+            out[int(key)] = account
+            continue
         ok = value in (ME, NEW, IGNORE) or (isinstance(value, int) and not isinstance(value, bool))
         if not ok:
             raise LedgerError(
-                "invalid_request", f"people: {key}: expected a member id, 'me', 'new' or 'ignore'"
+                "invalid_request",
+                f"people: {key}: expected a member id, {{\"profile\": <id>}}, 'me', 'new' or "
+                "'ignore'",
             )
         out[int(key)] = value
     return out
@@ -225,6 +231,8 @@ class Resolved:
     user_map: dict[int, int] = field(default_factory=dict)
     names: dict[int, str] = field(default_factory=dict)
     new_people: list[tuple[int, str]] = field(default_factory=list)  # (sw user id, name)
+    # 050: accounts to add as members, (sw user id, profile id), by Splitwise user id.
+    new_accounts: list[tuple[int, int]] = field(default_factory=list)
 
 
 # ---- preview ----
@@ -275,13 +283,17 @@ def _resolve(
     people: Mapping[int, PersonChoice],
     preview: Preview,
 ) -> None:
-    """Fills `preview.resolved`. Temporary ids for `me` in a new group and for every `new`
-    person follow creation order (me first, then new people by Splitwise user id), so every
-    order-dependent rounding rule gives the same cents with the real ids (plan §4)."""
+    """Fills `preview.resolved`. Temporary ids for `me` in a new group, every account to add
+    and every `new` person follow creation order (me, then accounts, then new people, each by
+    Splitwise user id), so every order-dependent rounding rule gives the same cents with the
+    real ids (plan 046 §4, 050 §2). An account the importer may not choose raises."""
     known = {p.sw_user_id: p for p in persons}
     unknown = sorted(set(people) - set(known))
     if unknown:
         raise LedgerError("invalid_request", f"not a person in this Splitwise group: {unknown[0]}")
+    for choice in people.values():
+        if isinstance(choice, person_map.Account):
+            person_map.check_account(profile, choice)
     unmapped = [
         p.name for p in persons if p.has_amounts and people.get(p.sw_user_id, IGNORE) == IGNORE
     ]
@@ -289,21 +301,33 @@ def _resolve(
         preview.refuse("unmapped_person", f"Match every person with amounts: {', '.join(unmapped)}")
         return
     if target.group is not None:
-        members = dict(Member.objects.filter(group=target.group).values_list("id", "display_name"))
+        rows = Member.objects.filter(group=target.group).values_list(
+            "id", "display_name", "profile_id"
+        )
+        members = {mid: name for mid, name, _ in rows}
+        by_profile = {pid: mid for mid, _, pid in rows if pid is not None}
         me_id = me.pk if me is not None else None
         next_id = max(members, default=0) + 1
     else:
         me_id = 1
         members = {me_id: profile.display_name}
+        by_profile = {profile.pk: me_id}
         next_id = 2
     taken = {name.casefold() for name in members.values()}
     res = preview.resolved
     chosen: list[int] = []
+    to_add: list[tuple[int, int]] = []
     for p in persons:
         choice = people.get(p.sw_user_id, IGNORE)
         if choice == IGNORE or choice == NEW:
             continue
-        member_id = me_id if choice == ME else choice
+        if isinstance(choice, person_map.Account):
+            if choice.profile_id not in by_profile:
+                to_add.append((p.sw_user_id, choice.profile_id))
+                continue
+            member_id = by_profile[choice.profile_id]
+        else:
+            member_id = me_id if choice == ME else choice
         if member_id not in members:
             preview.refuse("member_not_in_group", f"member {choice} is not in this group")
             return
@@ -313,6 +337,26 @@ def _resolve(
     if len(set(chosen)) != len(chosen):
         preview.refuse("map_not_one_to_one", "two Splitwise people are matched to one member")
         return
+    if len({pid for _, pid in to_add}) != len(to_add):
+        preview.refuse("map_not_one_to_one", "two Splitwise people are matched to one account")
+        return
+    display = dict(
+        Profile.objects.filter(pk__in=[pid for _, pid in to_add]).values_list("pk", "display_name")
+    )
+    for sw_user_id, pid in to_add:
+        name = display[pid].strip()
+        if name.casefold() in taken:
+            preview.refuse(
+                "name_taken",
+                f"{name} is already a member of this group: match {known[sw_user_id].name} to "
+                "that member instead",
+            )
+            return
+        taken.add(name.casefold())
+        res.user_map[sw_user_id] = next_id
+        res.names[next_id] = name
+        res.new_accounts.append((sw_user_id, pid))
+        next_id += 1
     for p in persons:
         if people.get(p.sw_user_id) != NEW:
             continue
@@ -532,6 +576,7 @@ class ImportOutcome:
     skipped: int
     adjusted: int
     members_created: list[Member]
+    accounts_added: list[Member] = field(default_factory=list)
 
 
 def import_group(
@@ -574,11 +619,18 @@ def import_group(
             else:
                 group = groups.create_group(profile, target.name, target.currency)
             me = Member.objects.get(group=group, profile=profile)
+            # Accounts first, then placeholders: the order of the temporary ids.
+            added = [
+                groups.add_profile_member(group, Profile.objects.get(pk=pid), me)
+                for _, pid in first.resolved.new_accounts
+            ]
             created = [
                 groups.add_placeholder_member(group, name, me)
                 for _, name in first.resolved.new_people
             ]
             real_people = dict(people)
+            for (sw_user_id, _), member in zip(first.resolved.new_accounts, added, strict=True):
+                real_people[sw_user_id] = member.pk
             for (sw_user_id, _), member in zip(first.resolved.new_people, created, strict=True):
                 real_people[sw_user_id] = member.pk
             pre = evaluate(
@@ -612,6 +664,10 @@ def import_group(
                     "import_write_mismatch",
                     "; ".join(f"{b.name} {b.currency} {b.ours_cents}" for b in bad),
                 )
+            person_map.remember_members(
+                profile,
+                {person_map.id_key(sw): mid for sw, mid in pre.resolved.user_map.items()},
+            )
     except IntegrityError as exc:
         raise LedgerError("import_conflict", "another import of this group is running") from exc
     except LedgerError as exc:
@@ -628,6 +684,7 @@ def import_group(
         skipped=sum(result.skipped.values()),
         adjusted=sum(1 for r in result.to_write if r.adjustments),
         members_created=created,
+        accounts_added=added,
     )
 
 

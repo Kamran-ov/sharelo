@@ -219,6 +219,8 @@ PERSON_FKS = {
     ("ledger.Budget", "created_by", "SET_NULL"): "budget kept without a creator",
     ("accounts.PushSubscription", "profile", "CASCADE"): "devices removed",
     ("accounts.NotificationSent", "profile", "CASCADE"): "claims removed",
+    ("importers.SplitwisePersonMap", "owner", "CASCADE"): "my remembered matches removed (050)",
+    ("importers.SplitwisePersonMap", "profile", "CASCADE"): "a match pointing at me removed (050)",
 }
 
 

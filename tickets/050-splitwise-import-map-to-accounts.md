@@ -1,10 +1,10 @@
 ---
 id: 050
 title: Splitwise import — map people to existing accounts, remember mappings across groups
-status: ready
+status: done
 risk: normal
 depends_on: [049]
-pr:
+pr: 73
 ---
 
 ## Goal

@@ -56,6 +56,11 @@ const preview = (can_import: boolean) => ({
   imported_into: null,
 });
 
+let knownPeople: { accounts: unknown[]; remembered: unknown[] } = { accounts: [], remembered: [] };
+afterEach(() => {
+  knownPeople = { accounts: [], remembered: [] };
+});
+
 type Reply = { status: number; body: unknown };
 type Call = { method: string; path: string; body: string; key: string | null };
 
@@ -67,6 +72,8 @@ function mockApi(replies: Record<string, Reply[]>) {
       const path = url.replace(/^\/api/, "");
       const method = init?.method ?? "GET";
       if (path === "/me") return new Response(JSON.stringify(ME), { status: 200 });
+      // 050: accounts and remembered matches; nobody to add, nothing remembered.
+      if (path.startsWith("/splitwise/people/")) return new Response(JSON.stringify(knownPeople), { status: 200 });
       if (path === "/groups/") return new Response("[]", { status: 200 });
       const headers = (init?.headers ?? {}) as Record<string, string>;
       calls.push({ method, path, body: String(init?.body ?? ""), key: headers["X-Splitwise-Key"] ?? null });
@@ -228,7 +235,7 @@ test("A rates_missing preview asks for one rate per currency and keeps Import di
 
 test("Check again sends the typed rate as a string, and the import carries the same rates", async () => {
   const calls = mockApi(
-    base({ status: 200, body: ratesMissing() }, { status: 201, body: { group_id: 5, group_name: "Casa", batch_id: 1, created_expenses: 3, created_payments: 1, skipped: 0, adjusted: 0, members_created: [] } }),
+    base({ status: 200, body: ratesMissing() }, { status: 201, body: { group_id: 5, group_name: "Casa", batch_id: 1, created_expenses: 3, created_payments: 1, skipped: 0, adjusted: 0, members_created: [], accounts_added: [] } }),
   );
   renderPage();
   await toPreview();
@@ -251,4 +258,24 @@ test("Rates Home will lack are shown as a note and do not block the import", asy
   await toPreview();
   expect(screen.getByTestId("home-rates-note")).toHaveTextContent("VND · 2 days");
   expect(screen.getByTestId("sw-import")).toBeEnabled();
+});
+
+// 050: a remembered account is pre-selected AND marked, so it never looks like a plain default;
+// the preview sends it as {"profile": id}.
+test("a remembered account is pre-selected, marked remembered, and sent as {profile: id}", async () => {
+  knownPeople = {
+    accounts: [{ profile_id: 40, display_name: "Bea", via_group: "Home" }],
+    remembered: [{ splitwise_user_id: 9002, member_id: null, profile_id: 40, new: false }],
+  };
+  const calls = mockApi(base({ status: 200, body: preview(true) }));
+  renderPage();
+  await toPreview();
+  const select = screen.getByLabelText("Match Bea Bianchi") as HTMLSelectElement;
+  expect(select.selectedOptions[0].textContent).toBe("Bea (account · Home)");
+  expect(screen.getByTestId("sw-remembered-9002")).toHaveTextContent("remembered from an earlier import");
+  expect(screen.queryByTestId("sw-remembered-9001")).toBeNull();
+  const sent = JSON.parse(calls.filter((c) => c.path === "/splitwise/preview/")[0].body);
+  expect(sent.people).toEqual({ "9001": "me", "9002": { profile: 40 } });
+  fireEvent.change(select, { target: { value: "new" } });
+  expect(screen.queryByTestId("sw-remembered-9002")).toBeNull();
 });

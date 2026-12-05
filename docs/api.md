@@ -582,7 +582,11 @@ call (2 MiB at most: `file_too_large`).
 
 Fields:
 - `file`: the CSV.
-- `people` (optional): a JSON string `{"<Splitwise name>": <member id> | "new" | "ignore"}`.
+- `people` (optional): a JSON string `{"<Splitwise name>": <member id> | {"profile": <id>} |
+  "new" | "ignore"}` (accounts: see "Matching people to accounts (050)" below). Without
+  `people`, `file.people[]` is `{name, has_amounts, suggested_member_id, suggested_profile_id,
+  suggested_new, remembered}`: an earlier import's match (`remembered: true`) wins over the
+  exact-name member match.
 - `date_order` (optional): `dmy` or `mdy`, used only when the file's dates are ambiguous
   (default `dmy`).
 - `accept_deleted` (optional): `true`.
@@ -680,15 +684,15 @@ stores it (`docs/adr/013-splitwise-key-per-request.md`). A missing or blank head
 | `POST splitwise/groups/` | `{}` | 200 `{me: {id, name}, groups: [{id, name, members: [{id, name}], imported_into: [{group_id, name}], imported_elsewhere}]}`. Group 0 ("Non-group expenses") is left out. `imported_into` lists only your own groups; `imported_elsewhere` never names the other group |
 | `POST splitwise/stats/` | `{splitwise_group_id}` | 200 `{id, expenses, payments, deleted, first_date, last_date, currencies: {code: rows}, suggested_currency, people: [{sw_user_id, name, has_amounts, is_me}]}` |
 | `POST splitwise/preview/` | see below | 200 preview; never writes |
-| `POST splitwise/import/` | see below | 201 `{group_id, group_name, batch_id, created_expenses, created_payments, skipped, adjusted, members_created: [{id, display_name}]}` |
+| `POST splitwise/import/` | see below | 201 `{group_id, group_name, batch_id, created_expenses, created_payments, skipped, adjusted, members_created: [{id, display_name}], accounts_added: [{id, display_name}]}` |
 
 Preview and import body: `{splitwise_group_id, target, people, accept_other_route?}`.
 - `target` is `{"group_id": n}` (one of your groups; anything else is 404 `not_found`) or
   `{"new": {"name": 1–100 chars, "currency": "EUR"}}`. A new group is created by the import and
   linked to your Home (006), unless you have no Home.
 - `people` maps each Splitwise user id (as a string) to `"me"`, a member id of the target,
-  `"new"` (adds a placeholder with the Splitwise name, 017) or `"ignore"` (only for someone
-  without amounts).
+  `{"profile": <id>}` (an existing account, 050, below), `"new"` (adds a placeholder with the
+  Splitwise name, 017) or `"ignore"` (only for someone without amounts).
 
 Preview body: `{splitwise_group_name, target {group_id|null, name, currency}, counts {expenses,
 personal, payments, foreign, deleted_skipped, zero_cost_skipped, existing, unknown_categories,
@@ -746,6 +750,35 @@ on any other call it is 502 `splitwise_unavailable`; anything else, or no answer
 Behind Cloudflare a request longer than about 100 s comes back as a 524 while the server may
 still commit. So the page treats a 524, a network error or a non-JSON answer to Import as "may
 have finished" and offers Preview again (`lib/splitwiseApi.ts:importFailureText`).
+
+## Matching people to accounts (050)
+
+Both Splitwise routes accept the choice `{"profile": <profile id>}`: "this Splitwise person is
+that Sharelo account". Decision: `docs/adr/015-import-adds-accounts.md`.
+
+- Only an account you already share at least one group with can be chosen. Anything else — a
+  stranger, an id nobody has — is **400 `profile_not_shared`** with the same message, on preview
+  and import alike, and nothing is written. Any other object (`{"profile": true}`,
+  `{"profile": "3"}`, an extra key, `{}`) is 400 `invalid_request`.
+- An account already in the target resolves to its member. Your own account is you.
+- Otherwise the import adds a member with that profile and its display name (a join's member,
+  006's link rule: linked into that person's Home when they have one). The name must be free in
+  the target, else the refusal `name_taken`; two people on one account is `map_not_one_to_one`.
+  The import answers `accounts_added: [{id, display_name}]`; `members_created` stays the
+  placeholders only.
+- Every successful import remembers who each person was matched to, per importing profile:
+  the API route by Splitwise user id, the CSV route by the folded Splitwise name
+  (`importers.SplitwisePersonMap`). A member with a profile is remembered as that profile, any
+  other member and every new person as the name. A refused import remembers nothing.
+
+`GET splitwise/people/[?group=<id>]` (profile only: 401 otherwise; `group` must be one of your
+groups, else 404; no Splitwise key) → `{accounts: [{profile_id, display_name, via_group}],
+remembered: [{splitwise_user_id, member_id, profile_id, new}]}`. `accounts` are the profiles you
+share a group with (never an email; `via_group` = the first group you share, to tell two people
+of one name apart). `remembered` resolves your API-route memory against `group` (omitted = a new
+group): a member there, else the account if still shared, else `new` for a remembered name;
+exactly one of `member_id`, `profile_id`, `new` is set. A memory pointing at someone you no
+longer share a group with is left out, and so is your own account outside a group.
 
 ## Unknown paths
 

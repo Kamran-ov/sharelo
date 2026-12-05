@@ -42,4 +42,5 @@ urlpatterns = [
     path("splitwise/stats/", swapi.SplitwiseStatsView.as_view()),
     path("splitwise/preview/", swapi.SplitwisePreviewView.as_view()),
     path("splitwise/import/", swapi.SplitwiseImportView.as_view()),
+    path("splitwise/people/", swapi.SplitwisePeopleView.as_view()),
 ]

@@ -1,13 +1,16 @@
 // Splitwise API import page (046): pure helpers. The key itself never passes through here; the
 // page holds it in component state and hands it to `api()` as a header.
-import { ApiError, type SplitwiseApiPreview, type SplitwiseStats } from "../api";
+import { ApiError, type SplitwiseApiPreview, type SplitwisePeople, type SplitwiseStats } from "../api";
 
 export const KEY_HEADER = "X-Splitwise-Key";
 
-export type PersonChoice = number | "me" | "new" | "ignore";
+export type AccountChoice = { profile: number };
+export type PersonChoice = number | "me" | "new" | "ignore" | AccountChoice;
 export type People = Record<string, PersonChoice>;
 export type Person = SplitwiseStats["people"][number];
-export type MemberRef = { id: number; display_name: string };
+export type MemberRef = { id: number; display_name: string; profile_id?: number | null };
+export type Account = SplitwisePeople["accounts"][number];
+export type Remembered = SplitwisePeople["remembered"][number];
 export type Target = { kind: "new"; name: string; currency: string } | { kind: "existing"; groupId: number | null };
 export type BalanceStatus = SplitwiseApiPreview["balances"][number]["status"];
 
@@ -15,17 +18,44 @@ export const keyHeaders = (apiKey: string): Record<string, string> => ({ [KEY_HE
 
 const fold = (s: string) => s.trim().toLocaleLowerCase();
 
+/** The choice a remembered match (050) stands for; the server already resolved it against the
+ * target group: a member there, an account to add, or a new person. */
+export function rememberedChoice(r: Remembered): PersonChoice {
+  if (r.member_id !== null) return r.member_id;
+  if (r.profile_id !== null) return { profile: r.profile_id };
+  return "new";
+}
+
+export function sameChoice(a: PersonChoice | undefined, b: PersonChoice | undefined): boolean {
+  if (typeof a === "object" && typeof b === "object") return a.profile === b.profile;
+  return a === b;
+}
+
+/** True when a person's current choice is the one an earlier import remembered: the page marks it
+ * "remembered" so it never looks like a plain default. */
+export function isRemembered(swUserId: number, choice: PersonChoice | undefined, remembered: Remembered[]): boolean {
+  const r = remembered.find((x) => x.splitwise_user_id === swUserId);
+  return r !== undefined && sameChoice(choice, rememberedChoice(r));
+}
+
 /**
- * Starting choices on "Match people": the Splitwise user who owns the key is Me; in an existing
- * group a person whose full or first name matches exactly one other member is that member;
- * everyone else is a new person. Never a guess between two members.
+ * Starting choices on "Match people": the Splitwise user who owns the key is Me; a person an
+ * earlier import matched gets that match again (050); otherwise, in an existing group, a person
+ * whose full or first name matches exactly one other member is that member; everyone else is a
+ * new person. Never a guess between two members, and never an account by name alone.
  */
-export function defaultPeople(people: Person[], members: MemberRef[], myMemberId: number | null): People {
+export function defaultPeople(people: Person[], members: MemberRef[], myMemberId: number | null, remembered: Remembered[] = []): People {
   const others = members.filter((m) => m.id !== myMemberId);
+  const memory = new Map(remembered.map((r) => [r.splitwise_user_id, r]));
   const out: People = {};
   for (const p of people) {
     if (p.is_me) {
       out[String(p.sw_user_id)] = "me";
+      continue;
+    }
+    const r = memory.get(p.sw_user_id);
+    if (r !== undefined) {
+      out[String(p.sw_user_id)] = rememberedChoice(r);
       continue;
     }
     const first = p.name.split(" ")[0] ?? p.name;
@@ -33,6 +63,24 @@ export function defaultPeople(people: Person[], members: MemberRef[], myMemberId
     out[String(p.sw_user_id)] = hits.length === 1 ? hits[0].id : "new";
   }
   return out;
+}
+
+/** Accounts offered next to the members: one already in the group is offered as that member. */
+export function accountOptions(accounts: Account[], members: MemberRef[]): Account[] {
+  const inGroup = new Set(members.map((m) => m.profile_id).filter((id) => id !== null && id !== undefined));
+  return accounts.filter((a) => !inGroup.has(a.profile_id));
+}
+
+/** `<select>` values: member ids as digits, accounts as `p:<profile id>`. */
+export function choiceValue(c: PersonChoice | undefined): string {
+  if (c === undefined) return "";
+  return typeof c === "object" ? `p:${c.profile}` : String(c);
+}
+
+export function fromSelect(v: string): PersonChoice {
+  if (v === "me" || v === "new" || v === "ignore") return v;
+  if (v.startsWith("p:")) return { profile: Number(v.slice(2)) };
+  return Number(v);
 }
 
 export function targetBody(target: Target): { group_id: number } | { new: { name: string; currency: string } } | null {

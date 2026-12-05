@@ -1,14 +1,15 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useOutletContext } from "react-router-dom";
 
-import { api, ApiError, type GroupDetail, type SplitwiseCsvImportResult, type SplitwiseCsvPreview } from "../api";
+import { api, ApiError, type GroupDetail, type SplitwiseCsvImportResult, type SplitwiseCsvPreview, type SplitwisePeople } from "../api";
 import { useMe } from "../auth";
 import Icon from "../components/Icon";
 import { HomeRatesNote, RatePrompt } from "../components/RatePrompt";
-import { Button, Card, ErrorText } from "../components/ui";
+import { Button, Card, ErrorText, QueryState } from "../components/ui";
 import { formatMoney } from "../lib/money";
 import { manualRatesFor, type ManualRate } from "../lib/rates";
+import { accountOptions } from "../lib/splitwiseApi";
 import { groupKey } from "./GroupShell";
 import {
   canGoToPreview,
@@ -18,6 +19,8 @@ import {
   csvForm,
   importLine,
   initialMatches,
+  isRememberedMatch,
+  matchValue,
   markersPayload,
   peoplePayload,
   personalValue,
@@ -77,6 +80,11 @@ export default function SplitwiseImport() {
   const group = useOutletContext<GroupDetail>();
   const { data: me } = useMe();
   const qc = useQueryClient();
+  // 050: accounts that can be added, offered next to the members.
+  const known = useQuery({
+    queryKey: ["splitwise-people", "csv", group.id],
+    queryFn: () => api<SplitwisePeople>("GET", `/splitwise/people/?group=${group.id}`),
+  });
   const [step, setStep] = useState<Step>("upload");
   const [file, setFile] = useState<File | null>(null);
   const [summary, setSummary] = useState<SplitwiseCsvPreview | null>(null);
@@ -281,15 +289,24 @@ export default function SplitwiseImport() {
       )}
 
       {f && step !== "upload" && step !== "done" && (
+        <QueryState query={known} label="the people you can add">
+          {(k) => (
         <Card className="space-y-3" data-testid="splitwise-match">
           <h3 className="font-semibold">Who is who</h3>
           {people.map((p) => (
             <label key={p.name} className="block space-y-1">
-              <span className="text-sm font-medium break-words">{p.name}</span>
+              <span className="flex flex-wrap items-baseline gap-x-2 text-sm font-medium break-words">
+                {p.name}
+                {isRememberedMatch(p, matches[p.name]) && (
+                  <span className="text-xs font-normal text-muted" data-testid={`csv-remembered-${p.name}`}>
+                    remembered from an earlier import
+                  </span>
+                )}
+              </span>
               <select
                 className="min-h-11 w-full rounded-md border border-line bg-card px-3"
                 aria-label={`Match ${p.name}`}
-                value={matches[p.name] === undefined ? "" : String(matches[p.name])}
+                value={matchValue(matches[p.name])}
                 onChange={(e) => {
                   setMatches((m) => ({
                     ...m,
@@ -307,6 +324,15 @@ export default function SplitwiseImport() {
                     {m.display_name}
                   </option>
                 ))}
+                {accountOptions(k.accounts, group.members).length > 0 && (
+                  <optgroup label="Sharelo accounts">
+                    {accountOptions(k.accounts, group.members).map((a) => (
+                      <option key={a.profile_id} value={`p:${a.profile_id}`}>
+                        {a.display_name} (account · {a.via_group})
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
                 <option value="new">Add as new person</option>
                 {!p.has_amounts && <option value="ignore">Leave out</option>}
               </select>
@@ -318,6 +344,8 @@ export default function SplitwiseImport() {
             </Button>
           )}
         </Card>
+          )}
+        </QueryState>
       )}
 
       {f && (step === "advanced" || step === "preview") && (
@@ -604,6 +632,9 @@ export default function SplitwiseImport() {
         <Card variant="soft" className="space-y-2" data-testid="splitwise-result">
           <p>{importLine(result)}</p>
           {result.members_created.length > 0 && <p className="text-sm">Added: {result.members_created.map((m) => m.display_name).join(", ")}</p>}
+          {result.accounts_added.length > 0 && (
+            <p className="text-sm">Added with their account: {result.accounts_added.map((m) => m.display_name).join(", ")}</p>
+          )}
           <Link to={`/g/${group.id}/expenses`} className="inline-flex min-h-11 items-center font-medium text-primary">
             See expenses
           </Link>

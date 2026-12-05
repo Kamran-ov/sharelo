@@ -1364,6 +1364,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/splitwise/people/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description 050: the accounts an import may add, and my remembered matches resolved against `group`
+         *     (omitted = a new group). No Splitwise key: nothing here reaches Splitwise.
+         */
+        get: operations["splitwise_people_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/splitwise/preview/": {
         parameters: {
             query?: never;
@@ -2363,6 +2383,12 @@ export interface components {
          * @enum {string}
          */
         SplitTypeEnum: "equal" | "personal" | "full_for_other" | "percentage" | "exact" | "shares";
+        SplitwiseAccount: {
+            profile_id: number;
+            display_name: string;
+            /** @description one group you share with this person */
+            via_group: string;
+        };
         SplitwiseApiBalance: {
             name: string;
             currency: string;
@@ -2408,6 +2434,8 @@ export interface components {
             skipped: number;
             adjusted: number;
             members_created: components["schemas"]["SplitwiseMemberCreated"][];
+            /** @description members added for existing accounts (050) */
+            accounts_added: components["schemas"]["SplitwiseMemberCreated"][];
         };
         SplitwiseApiPreview: {
             splitwise_group_name: string;
@@ -2520,6 +2548,8 @@ export interface components {
             adjusted: number;
             created_personal: number;
             members_created: components["schemas"]["SplitwiseCsvMember"][];
+            /** @description members added for existing accounts (050) */
+            accounts_added: components["schemas"]["SplitwiseCsvMember"][];
         };
         SplitwiseCsvMember: {
             id: number;
@@ -2529,6 +2559,12 @@ export interface components {
             name: string;
             has_amounts: boolean;
             suggested_member_id: number | null;
+            /** @description a remembered account not yet in this group (050) */
+            suggested_profile_id: number | null;
+            /** @description remembered as a person with no account and no member of that name here */
+            suggested_new: boolean;
+            /** @description the suggestion comes from an earlier import */
+            remembered: boolean;
         };
         SplitwiseCsvPersonalCounts: {
             /** @description rows someone paid for themselves, not imported before */
@@ -2582,7 +2618,7 @@ export interface components {
         SplitwiseCsvRequest: {
             /** Format: uri */
             file: string;
-            /** @description JSON object {"<Splitwise name>": <member id> | "new" | "ignore"}; omit it to get the file summary and suggested matches only */
+            /** @description JSON object {"<Splitwise name>": <member id> | {"profile": <profile id>} | "new" | "ignore"}; omit it to get the file summary and suggested matches only */
             people?: string;
             date_order?: components["schemas"]["DateOrderEnum"];
             /** @default false */
@@ -2649,7 +2685,7 @@ export interface components {
         SplitwiseImportRequest: {
             splitwise_group_id: number;
             target: components["schemas"]["SplitwiseTarget"];
-            /** @description {"<Splitwise user id>": <member id> | "me" | "new" | "ignore"} */
+            /** @description {"<Splitwise user id>": <member id> | {"profile": <profile id>} | "me" | "new" | "ignore"} */
             people: {
                 [key: string]: unknown;
             };
@@ -2673,6 +2709,10 @@ export interface components {
             name: string;
             currency: string;
         };
+        SplitwisePeople: {
+            accounts: components["schemas"]["SplitwiseAccount"][];
+            remembered: components["schemas"]["SplitwiseRemembered"][];
+        };
         SplitwisePerson: {
             sw_user_id: number;
             name: string;
@@ -2682,6 +2722,15 @@ export interface components {
         SplitwisePersonRef: {
             id: number;
             name: string;
+        };
+        SplitwiseRemembered: {
+            splitwise_user_id: number;
+            /** @description a member of `group` */
+            member_id: number | null;
+            /** @description an account to add */
+            profile_id: number | null;
+            /** @description a new person */
+            new: boolean;
         };
         SplitwiseStats: {
             id: number;
@@ -4834,6 +4883,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SplitwiseApiImportResult"];
+                };
+            };
+        };
+    };
+    splitwise_people_retrieve: {
+        parameters: {
+            query?: {
+                /** @description the target group (one of yours); omit for a new group */
+                group?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SplitwisePeople"];
                 };
             };
         };

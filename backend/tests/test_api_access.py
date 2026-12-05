@@ -256,6 +256,8 @@ NON_GROUP_ROUTES = [
     ("splitwise/stats/", "POST", 401, 401, 400),
     ("splitwise/preview/", "POST", 401, 401, 400),
     ("splitwise/import/", "POST", 401, 401, 400),
+    # 050: remembered matches and choosable accounts; profile only, no key.
+    ("splitwise/people/", "GET", 401, 401, 200),
 ]
 NON_GROUP_IDS = [f"{m} {t}" for t, m, *_ in NON_GROUP_ROUTES]
 PROFILE_ONLY = {(t, m) for t, m, anon, guest, _ in NON_GROUP_ROUTES if guest == 401}

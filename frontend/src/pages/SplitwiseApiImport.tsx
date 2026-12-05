@@ -13,27 +13,31 @@ import {
   type SplitwiseApiPreview,
   type SplitwiseGroupList,
   type SplitwiseGroupRow,
+  type SplitwisePeople,
   type SplitwiseStats,
 } from "../api";
 import { useMe } from "../auth";
 import Icon from "../components/Icon";
 import { HomeRatesNote, RatePrompt } from "../components/RatePrompt";
-import { Button, Card, ErrorText, INPUT, LoadFailure } from "../components/ui";
+import { Button, Card, ErrorText, INPUT, LoadFailure, QueryState } from "../components/ui";
 import { formatMoney } from "../lib/money";
 import { manualRatesFor, type ManualRate } from "../lib/rates";
 import {
+  accountOptions,
   balanceStatusLabel,
   canStart,
+  choiceValue,
   dateRange,
   defaultPeople,
+  fromSelect,
   importFailureText,
+  isRemembered,
   keyHeaders,
   loadStatsQueue,
   splitwiseErrorText,
   targetBody,
   type MemberRef,
   type People,
-  type PersonChoice,
   type StatsState,
   type Target,
 } from "../lib/splitwiseApi";
@@ -73,6 +77,8 @@ export default function SplitwiseApiImport() {
   const [members, setMembers] = useState<MemberRef[]>([]);
   const [myMemberId, setMyMemberId] = useState<number | null>(null);
   const [people, setPeople] = useState<People>({});
+  // 050: the Splitwise group whose starting choices were set from the remembered matches.
+  const [matchedFor, setMatchedFor] = useState<number | null>(null);
   const [preview, setPreview] = useState<SplitwiseApiPreview | null>(null);
   const [acceptOther, setAcceptOther] = useState(false);
   // 049: rates typed after a `rates_missing` refusal; the same list goes with the import.
@@ -92,6 +98,26 @@ export default function SplitwiseApiImport() {
     };
   }, []);
 
+  // 050: accounts and remembered matches, read when "Match people" opens for each group (keyed
+  // by the Splitwise group), so a group imported a moment ago is already remembered.
+  const currentId = queue[index];
+  const targetGroupId = step === "group" && target?.kind === "existing" ? target.groupId : null;
+  const peopleQuery = useQuery({
+    queryKey: ["splitwise-people", currentId, targetGroupId],
+    queryFn: () => api<SplitwisePeople>("GET", `/splitwise/people/${targetGroupId === null ? "" : `?group=${targetGroupId}`}`),
+    enabled: step === "group" && currentId !== undefined && target !== null,
+    staleTime: 0,
+  });
+  // The starting choices wait for the remembered matches, then are set once per group.
+  const currentStats = currentId === undefined ? undefined : stats[currentId];
+  const currentPeople = currentStats?.state === "ok" ? currentStats.stats.people : null;
+  useEffect(() => {
+    if (step !== "group" || currentId === undefined || matchedFor === currentId) return;
+    if (!peopleQuery.isSuccess || currentPeople === null) return;
+    setPeople(defaultPeople(currentPeople, members, myMemberId, peopleQuery.data.remembered));
+    setMatchedFor(currentId);
+  }, [step, currentId, matchedFor, peopleQuery.isSuccess, peopleQuery.data, currentPeople, members, myMemberId]);
+
   if (me && !me.profile) {
     return (
       <section className="px-5 py-6">
@@ -104,7 +130,6 @@ export default function SplitwiseApiImport() {
   const swGroups: SplitwiseGroupRow[] = list?.groups ?? [];
   const byId = (id: number) => swGroups.find((g) => g.id === id);
   const homeId = me?.profile?.main_group_id ?? null;
-  const currentId = queue[index];
   const current = currentId === undefined ? undefined : byId(currentId);
 
   const fetchStats = (id: number) => api<SplitwiseStats>("POST", "/splitwise/stats/", { splitwise_group_id: id }, headers);
@@ -176,14 +201,15 @@ export default function SplitwiseApiImport() {
       let mine: number | null = null;
       if (into.kind === "existing" && into.groupId !== null) {
         const detail = await api<GroupDetail>("GET", `/groups/${into.groupId}/`);
-        ms = detail.members.map((m) => ({ id: m.id, display_name: m.display_name }));
+        ms = detail.members.map((m) => ({ id: m.id, display_name: m.display_name, profile_id: m.profile_id }));
         mine = detail.my_member_id;
       }
       setIndex(i);
       setTarget(into);
       setMembers(ms);
       setMyMemberId(mine);
-      setPeople(defaultPeople(personList, ms, mine));
+      setPeople({});
+      setMatchedFor(null);
       setStep("group");
     } catch (e) {
       setError(splitwiseErrorText(e));
@@ -237,6 +263,7 @@ export default function SplitwiseApiImport() {
       setResult(res);
       setOutcomes((prev) => ({ ...prev, [currentId]: { kind: "imported", result: res } }));
       await qc.invalidateQueries({ queryKey: ["groups"] });
+      await qc.invalidateQueries({ queryKey: ["splitwise-people"] });
     } catch (e) {
       const failure = importFailureText(e);
       setError(failure.text);
@@ -267,8 +294,6 @@ export default function SplitwiseApiImport() {
     return s?.state === "ok" ? s.stats.people : [];
   })();
 
-  const choiceValue = (c: PersonChoice | undefined) => (c === undefined ? "" : String(c));
-  const fromSelect = (v: string): PersonChoice => (v === "me" || v === "new" || v === "ignore" ? v : Number(v));
 
   return (
     <section className="space-y-4 px-5 py-6" data-testid="sw-api-page">
@@ -429,11 +454,20 @@ export default function SplitwiseApiImport() {
           </h2>
 
           {!result && (
+            <QueryState query={peopleQuery} label="your earlier matches">
+              {(known) => (
             <Card className="space-y-3" data-testid="sw-match">
               <h3 className="font-semibold">Match people</h3>
               {persons.map((p) => (
                 <label key={p.sw_user_id} className="block space-y-1">
-                  <span className="text-sm font-medium break-words">{p.name}</span>
+                  <span className="flex flex-wrap items-baseline gap-x-2 text-sm font-medium break-words">
+                    {p.name}
+                    {isRemembered(p.sw_user_id, people[String(p.sw_user_id)], known.remembered) && (
+                      <span className="text-xs font-normal text-muted" data-testid={`sw-remembered-${p.sw_user_id}`}>
+                        remembered from an earlier import
+                      </span>
+                    )}
+                  </span>
                   <select
                     className={INPUT}
                     aria-label={`Match ${p.name}`}
@@ -452,15 +486,32 @@ export default function SplitwiseApiImport() {
                           {m.display_name}
                         </option>
                       ))}
+                    {accountOptions(known.accounts, members).length > 0 && (
+                      <optgroup label="Sharelo accounts">
+                        {accountOptions(known.accounts, members).map((a) => (
+                          <option key={a.profile_id} value={`p:${a.profile_id}`}>
+                            {a.display_name} (account · {a.via_group})
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
                     <option value="new">Add as new person</option>
                     {!p.has_amounts && <option value="ignore">Not in this import</option>}
                   </select>
                 </label>
               ))}
-              <Button variant="primary" className="w-full" disabled={busy} data-testid="sw-preview" onClick={() => runPreview()}>
+              <Button
+                variant="primary"
+                className="w-full"
+                disabled={busy || matchedFor !== currentId}
+                data-testid="sw-preview"
+                onClick={() => runPreview()}
+              >
                 {preview ? "Preview again" : "Preview"}
               </Button>
             </Card>
+              )}
+            </QueryState>
           )}
 
           {lostAnswer && (
@@ -582,6 +633,11 @@ export default function SplitwiseApiImport() {
               <p className="font-medium">
                 Imported {plural(result.created_expenses, "expense")} and {plural(result.created_payments, "payment")} into {result.group_name}.
               </p>
+              {result.accounts_added.length > 0 && (
+                <p className="text-sm" data-testid="sw-accounts-added">
+                  Added with their account: {result.accounts_added.map((m) => m.display_name).join(", ")}
+                </p>
+              )}
               <Button variant="primary" className="w-full" data-testid="sw-next" onClick={next}>
                 {index + 1 < queue.length ? "Next group" : "Finish"}
               </Button>

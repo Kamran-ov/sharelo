@@ -166,3 +166,29 @@ class BankFormat(models.Model):
                 name="uniq_live_bankformat_fingerprint",
             ),
         ]
+
+
+class SplitwisePersonMap(models.Model):
+    """Who a Splitwise person was matched to in the owner's last import (050, ADR 015).
+
+    A preference, not a ledger row: overwritten in place, never soft-deleted. It goes only with
+    an account delete — the owner's own rows, and rows pointing at a deleted person."""
+
+    owner = models.ForeignKey("accounts.Profile", on_delete=models.CASCADE, related_name="+")
+    # "id:<splitwise user id>" (API route) or "name:<folded Splitwise name>" (CSV route).
+    sw_key = models.CharField(max_length=200)
+    profile = models.ForeignKey(
+        "accounts.Profile", on_delete=models.CASCADE, null=True, blank=True, related_name="+"
+    )
+    placeholder_name = models.CharField(max_length=100, blank=True, default="")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["owner", "sw_key"], name="sw_person_map_one_per_key"),
+            models.CheckConstraint(
+                condition=(Q(profile__isnull=False) & Q(placeholder_name=""))
+                | (Q(profile__isnull=True) & ~Q(placeholder_name="")),
+                name="sw_person_map_one_target",
+            ),
+        ]

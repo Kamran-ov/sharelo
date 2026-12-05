@@ -17,6 +17,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Sum
 from django.utils import timezone
 
+from accounts.models import Profile
 from ledger.errors import LedgerError
 from ledger.models import (
     Category,
@@ -29,11 +30,11 @@ from ledger.models import (
     Settlement,
     Source,
 )
-from ledger.services import rates
+from ledger.services import groups, rates
 from ledger.services.balances import net_balances
 from ledger.services.groups import add_placeholder_member
 
-from . import importer, rates_needed
+from . import importer, person_map, rates_needed
 from .csv import CsvFile, CsvRow, parse_csv
 from .csv_mapper import (
     HOW_HAND,
@@ -62,7 +63,7 @@ NAME_MAX = 100
 MARKER_MAX = 50
 MARKER_POSITIONS = ("start", "end")
 
-People = Mapping[str, int | str]
+People = Mapping[str, Any]
 Decision = PersonalChoice | str | None
 
 
@@ -71,6 +72,11 @@ class PersonInfo:
     name: str
     has_amounts: bool
     suggested_member_id: int | None
+    # 050: a remembered account not yet in the group, or a remembered placeholder name with no
+    # member of that name. `remembered` says the suggestion came from an earlier import.
+    suggested_profile_id: int | None = None
+    suggested_new: bool = False
+    remembered: bool = False
 
 
 @dataclass(frozen=True)
@@ -129,6 +135,8 @@ class Preview:
     other_route_present: bool = False
     names: dict[int, str] = field(default_factory=dict)
     new_names: list[str] = field(default_factory=list)
+    # 050: (Splitwise name, profile id) of accounts to add as members, in file order.
+    new_accounts: list[tuple[str, int]] = field(default_factory=list)
     real_people: dict[str, int] = field(default_factory=dict)
     personal_rows: list[PersonalRow] = field(default_factory=list)
     refusal_data: dict[str, Any] | None = None
@@ -183,6 +191,7 @@ class ImportOutcome:
     adjusted: int
     members_created: list[Member]
     created_personal: int = 0
+    accounts_added: list[Member] = field(default_factory=list)
 
 
 def read_upload(upload: Any) -> tuple[bytes, str]:
@@ -214,27 +223,89 @@ def _guard_group(group: Group, file: CsvFile) -> None:
         )
 
 
-def _people_info(group: Group, file: CsvFile) -> list[PersonInfo]:
+def _people_info(group: Group, file: CsvFile, owner: Profile | None) -> list[PersonInfo]:
+    """A remembered match (050) wins over the exact-name match."""
     by_name = dict(Member.objects.filter(group=group).values_list("display_name", "id"))
-    return [PersonInfo(n, file.has_amounts(n), by_name.get(n)) for n in file.people]
+    keys = {n: person_map.name_key(n) for n in file.people}
+    memory = person_map.suggest(owner, group, keys.values()) if owner is not None else {}
+    out = []
+    for n in file.people:
+        s = memory.get(keys[n])
+        if s is None:
+            out.append(PersonInfo(n, file.has_amounts(n), by_name.get(n)))
+        else:
+            out.append(
+                PersonInfo(
+                    n, file.has_amounts(n), s.member_id, s.profile_id, s.new, remembered=True
+                )
+            )
+    return out
 
 
-def _resolve_people(group: Group, file: CsvFile, people: People, preview: Preview) -> None:
-    """Fills `names` and `real_people` (name -> member id, temporary ids for new people)."""
-    members = dict(Member.objects.filter(group=group).values_list("id", "display_name"))
+def _resolve_people(
+    group: Group, file: CsvFile, people: People, preview: Preview, owner: Profile | None
+) -> None:
+    """Fills `names` and `real_people` (name -> member id, temporary ids for accounts to add
+    and new people, in that order)."""
+    rows = Member.objects.filter(group=group).values_list("id", "display_name", "profile_id")
+    members = {mid: name for mid, name, _ in rows}
+    by_profile = {pid: mid for mid, _, pid in rows if pid is not None}
     by_name = {name: mid for mid, name in members.items()}
     unknown = sorted(set(people) - set(file.people))
     if unknown:
         raise LedgerError("invalid_request", f"not a person in this file: {', '.join(unknown)}")
+    accounts: dict[str, person_map.Account] = {}
+    for name, choice in people.items():
+        account = person_map.parse_account(choice, name)
+        if account is None:
+            continue
+        if owner is None:
+            raise LedgerError("profile_not_shared", groups.PROFILE_NOT_SHARED)
+        person_map.check_account(owner, account)
+        accounts[name] = account
     unmapped = [n for n in file.people if file.has_amounts(n) and people.get(n, IGNORE) == IGNORE]
     if unmapped:
         preview.refuse("unmapped_person", f"Match every person with amounts: {', '.join(unmapped)}")
         return
     next_id = max(members, default=0) + 1
     chosen: list[int] = []
+    to_add: list[str] = []
+    for name in file.people:
+        if name in accounts:
+            pid = accounts[name].profile_id
+            if pid in by_profile:
+                chosen.append(by_profile[pid])
+                preview.real_people[name] = by_profile[pid]
+                preview.names[by_profile[pid]] = members[by_profile[pid]]
+            else:
+                to_add.append(name)
+    added: set[int] = set()
+    display = dict(
+        Profile.objects.filter(pk__in=[accounts[n].profile_id for n in to_add]).values_list(
+            "pk", "display_name"
+        )
+    )
+    for name in to_add:
+        pid = accounts[name].profile_id
+        if pid in added:
+            preview.refuse("map_not_one_to_one", "two Splitwise people are matched to one member")
+            return
+        clean = display[pid].strip()
+        if clean.casefold() in {n.casefold() for n in by_name}:
+            preview.refuse(
+                "name_taken",
+                f"{clean} is already a member of this group: match {name} to that member instead",
+            )
+            return
+        added.add(pid)
+        by_name[clean] = next_id
+        preview.real_people[name] = next_id
+        preview.names[next_id] = clean
+        preview.new_accounts.append((name, pid))
+        next_id += 1
     for name in file.people:
         choice = people.get(name, IGNORE)
-        if choice == IGNORE:
+        if choice == IGNORE or name in accounts:
             continue
         if choice == NEW:
             clean = name.strip()
@@ -254,7 +325,10 @@ def _resolve_people(group: Group, file: CsvFile, people: People, preview: Previe
             next_id += 1
             continue
         if isinstance(choice, bool) or not isinstance(choice, int):
-            raise LedgerError("invalid_request", f"{name}: expected a member id, 'new' or 'ignore'")
+            raise LedgerError(
+                "invalid_request",
+                f"{name}: expected a member id, {{\"profile\": <id>}}, 'new' or 'ignore'",
+            )
         if choice not in members:
             preview.refuse("member_not_in_group", f"member {choice} is not in this group")
             return
@@ -627,12 +701,15 @@ def prepare(
     markers: Mapping[str, Any] | None = None,
     accept_other_route: bool = False,
     manual: list[rates_needed.ManualEntry] | None = None,
+    owner: Profile | None = None,
 ) -> Preview:
     """Steps 1–6 of plan 035 section 3. Raises LedgerError only for a file it cannot use at
-    all; every other problem is a refusal on the returned preview."""
+    all, a malformed choice, or an account `owner` may not choose (050, `profile_not_shared`);
+    every other problem is a refusal on the returned preview. `owner` = the importing profile:
+    remembered matches, and the only one who may choose accounts."""
     file = parse_csv(data, date_order)
     _guard_group(group, file)
-    preview = Preview(file=file, people=_people_info(group, file), errors=list(file.errors))
+    preview = Preview(file=file, people=_people_info(group, file, owner), errors=list(file.errors))
     preview.other_route_present = api_import_present(group)
     if people is None:
         return preview
@@ -644,7 +721,7 @@ def prepare(
             "This group already holds this Splitwise history imported with an API key. "
             "Importing the CSV too counts every expense twice.",
         )
-    _resolve_people(group, file, people, preview)
+    _resolve_people(group, file, people, preview, owner)
     if preview.refusal_code is not None:
         return preview
     needed = _needed(group, file)
@@ -702,11 +779,13 @@ def import_file(
     accept_other_route: bool = False,
     manual: list[rates_needed.ManualEntry] | None = None,
 ) -> ImportOutcome:
+    owner = me.profile
     choices = {
         "personal": personal,
         "markers": markers,
         "accept_other_route": accept_other_route,
         "manual": manual,
+        "owner": owner,
     }
     try:
         with transaction.atomic():
@@ -723,9 +802,16 @@ def import_file(
             )
             if pre.refusal_code is not None:
                 raise LedgerError(pre.refusal_code, pre.refusal or "", pre.refusal_data)
+            # Accounts first, then placeholders: the order of the preview's temporary ids.
+            added = [
+                groups.add_profile_member(group, Profile.objects.get(pk=pid), me)
+                for _, pid in pre.new_accounts
+            ]
             created = [add_placeholder_member(group, name, me) for name in pre.new_names]
-            if created:
+            if created or added:
                 real = {k: v for k, v in people.items()}
+                for (name, _), member in zip(pre.new_accounts, added, strict=True):
+                    real[name] = member.pk
                 for name, member in zip(pre.new_names, created, strict=True):
                     real[name] = member.pk
                 pre = prepare(
@@ -771,6 +857,10 @@ def import_file(
                     or "; ".join(f"{b.name} {b.status}" for b in bad)
                     or f"{len(after.to_create)} row(s) were not written",
                 )
+            if owner is not None:
+                person_map.remember_members(
+                    owner, {person_map.name_key(n): mid for n, mid in after.real_people.items()}
+                )
     except IntegrityError as exc:
         raise LedgerError("import_conflict", "another import of this file is running") from exc
     except LedgerError as exc:
@@ -784,5 +874,6 @@ def import_file(
         skipped=skipped,
         adjusted=sum(bool(r.adjustments) for r in to_create),
         members_created=created,
+        accounts_added=added,
         created_personal=sum(isinstance(r, CsvExpense) and bool(r.personal_how) for r in to_create),
     )

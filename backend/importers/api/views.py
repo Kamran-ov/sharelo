@@ -506,7 +506,7 @@ class SplitwiseCsvPreviewView(GroupScopedView):
         responses={200: sz.SplitwiseCsvPreviewSerializer},
     )
     def post(self, request, group_id):
-        require_profile(request)
+        profile = require_profile(request)
         args = _csv_request(request)
         if args["people"] is not None:
             csv_import.fill_rates(self.group, args["data"], args["date_order"])
@@ -520,6 +520,7 @@ class SplitwiseCsvPreviewView(GroupScopedView):
             markers=args["markers"],
             accept_other_route=args["accept_other_route"],
             manual=args["manual"],
+            owner=profile,
         )
         return Response(sz.SplitwiseCsvPreviewSerializer(_preview_body(pre, self.group)).data)
 
@@ -559,6 +560,9 @@ class SplitwiseCsvImportView(GroupScopedView):
             "created_personal": outcome.created_personal,
             "members_created": [
                 {"id": m.pk, "display_name": m.display_name} for m in outcome.members_created
+            ],
+            "accounts_added": [
+                {"id": m.pk, "display_name": m.display_name} for m in outcome.accounts_added
             ],
         }
         return Response(sz.SplitwiseCsvImportResultSerializer(body).data, status=201)
