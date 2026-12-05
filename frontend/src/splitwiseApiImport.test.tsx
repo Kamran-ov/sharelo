@@ -202,3 +202,53 @@ test("a refusal naming the group imported into offers Use <name>, which previews
   expect(JSON.parse(previews[previews.length - 1].body).target).toEqual({ group_id: 5 });
   expect(JSON.parse(previews[previews.length - 1].body).people).toEqual({ "9001": "me", "9002": 51 });
 });
+
+// ---- 049: rates no source has ----
+
+const RATES_MISSING = { currency: "VND", from: "2026-04-10", to: "2026-04-12", days: 2 };
+const ratesMissing = () => ({
+  ...preview(false),
+  balances: [],
+  refusal_code: "rates_missing",
+  refusal: "No exchange rate for VND on 2 day(s) between 10 Apr 2026 and 12 Apr 2026. Enter one rate for those days.",
+  rates_missing: [RATES_MISSING],
+  home_rates_missing: [],
+});
+
+test("A rates_missing preview asks for one rate per currency and keeps Import disabled", async () => {
+  mockApi(base({ status: 200, body: ratesMissing() }));
+  renderPage();
+  await toPreview();
+  expect(screen.getByTestId("rate-prompt")).toHaveTextContent("VND · 2 days, 10 Apr 2026 – 12 Apr 2026");
+  expect(screen.getByTestId("sw-import")).toBeDisabled();
+  expect(screen.getByTestId("rate-check")).toBeDisabled();
+  fireEvent.change(screen.getByTestId("rate-input-VND"), { target: { value: "-1" } });
+  expect(screen.getByTestId("rate-check")).toBeDisabled();
+});
+
+test("Check again sends the typed rate as a string, and the import carries the same rates", async () => {
+  const calls = mockApi(
+    base({ status: 200, body: ratesMissing() }, { status: 201, body: { group_id: 5, group_name: "Casa", batch_id: 1, created_expenses: 3, created_payments: 1, skipped: 0, adjusted: 0, members_created: [] } }),
+  );
+  renderPage();
+  await toPreview();
+  fireEvent.change(screen.getByTestId("rate-input-VND"), { target: { value: "30788,57" } });
+  fireEvent.click(screen.getByTestId("rate-check"));
+  await waitFor(() => expect(screen.getByTestId("sw-import")).toBeEnabled());
+  const typed = [{ currency: "VND", from: "2026-04-10", to: "2026-04-12", rate: "30788.57" }];
+  const previews = calls.filter((c) => c.path === "/splitwise/preview/");
+  expect(JSON.parse(previews[0].body).manual_rates).toBeUndefined();
+  expect(JSON.parse(previews[1].body).manual_rates).toEqual(typed);
+  fireEvent.click(screen.getByTestId("sw-import"));
+  await screen.findByTestId("sw-result");
+  const imported = calls.find((c) => c.path === "/splitwise/import/");
+  expect(JSON.parse(imported!.body).manual_rates).toEqual(typed);
+});
+
+test("Rates Home will lack are shown as a note and do not block the import", async () => {
+  mockApi(base({ status: 200, body: { ...preview(true), rates_missing: [], home_rates_missing: [RATES_MISSING] } }));
+  renderPage();
+  await toPreview();
+  expect(screen.getByTestId("home-rates-note")).toHaveTextContent("VND · 2 days");
+  expect(screen.getByTestId("sw-import")).toBeEnabled();
+});

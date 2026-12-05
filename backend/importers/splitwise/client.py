@@ -16,23 +16,16 @@ import urllib.request
 from typing import Any
 
 from ledger.errors import LedgerError
+from sharelo.user_agent import USER_AGENT_URL, user_agent  # noqa: F401 - 048's names, kept
 
 BASE_URL = "https://secure.splitwise.com/api/v3.0/"
 PAGE_SIZE = 100
 TIMEOUT_SECONDS = 30
 # Splitwise's edge answers 403 to urllib's default `Python-urllib/3.x` User-Agent (048).
-USER_AGENT_URL = "https://github.com/Kamran-ov/sharelo"
 LOG_BODY_CHARS = 120
 _READ_BODY_BYTES = 4096
 
 log = logging.getLogger(__name__)
-
-
-def user_agent() -> str:
-    from django.conf import settings
-
-    version = (getattr(settings, "SHARELO_COMMIT", "") or "")[:12] or "dev"
-    return f"Sharelo/{version} (+{USER_AGENT_URL})"
 
 
 def _open(request: urllib.request.Request) -> str:

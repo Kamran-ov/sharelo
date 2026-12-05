@@ -302,6 +302,41 @@ class MerchantQuerySerializer(serializers.Serializer):
     text = serializers.CharField(required=False, max_length=300)
 
 
+# ---- Exchange rates an import needs (049) ----
+
+
+class ManualRateSerializer(serializers.Serializer):
+    currency = serializers.CharField(help_text="three-letter code, not EUR")
+    # `from` is a Python keyword, so the field is declared under another name and renamed.
+    from_ = serializers.DateField()
+    to = serializers.DateField()
+    rate = serializers.CharField(
+        help_text="units of `currency` per 1 EUR as a decimal string, at most 8 decimals"
+    )
+
+    def get_fields(self):
+        fields = super().get_fields()
+        fields["from"] = fields.pop("from_")
+        return fields
+
+
+class MissingRatesSerializer(serializers.Serializer):
+    currency = serializers.CharField()
+    to = serializers.DateField(help_text="last day without a rate")
+    days = serializers.IntegerField(help_text="days without a rate between from and to")
+
+    def get_fields(self):
+        fields = super().get_fields()
+        fields["from"] = serializers.DateField(help_text="first day without a rate")
+        return fields
+
+
+MANUAL_RATES_HELP = (
+    "049: one typed rate per currency and date range, used only for days no source has; "
+    "send it after a `rates_missing` refusal"
+)
+
+
 # ---- Splitwise CSV import (035) ----
 
 
@@ -328,6 +363,10 @@ class SplitwiseCsvRequestSerializer(serializers.Serializer):
         required=False,
         help_text='JSON object {"<Splitwise name>": {"text": "<marker>", "at": "start" | "end"}}; '
         "omit it to leave the marker rule off",
+    )
+    manual_rates = serializers.CharField(
+        required=False,
+        help_text='JSON list [{"currency", "from", "to", "rate"}]; ' + MANUAL_RATES_HELP,
     )
 
 
@@ -460,6 +499,12 @@ class SplitwiseCsvPreviewSerializer(serializers.Serializer):
     refusal = serializers.CharField(allow_null=True)
     other_route_present = serializers.BooleanField(
         help_text="the group holds a Splitwise import made with an API key (046)"
+    )
+    rates_missing = MissingRatesSerializer(
+        many=True, help_text="with refusal rates_missing: the days to type a rate for"
+    )
+    home_rates_missing = MissingRatesSerializer(
+        many=True, help_text="the group currency's days Home analytics will lack; not blocking"
     )
 
 
@@ -702,6 +747,7 @@ class SplitwiseImportRequestSerializer(serializers.Serializer):
         default=False,
         help_text="import although the group already holds a CSV import of Splitwise",
     )
+    manual_rates = ManualRateSerializer(many=True, required=False, help_text=MANUAL_RATES_HELP)
 
 
 class SplitwiseApiCountsSerializer(serializers.Serializer):
@@ -766,6 +812,12 @@ class SplitwiseApiPreviewSerializer(serializers.Serializer):
     refusal = serializers.CharField(allow_null=True)
     imported_into = SplitwiseImportedIntoSerializer(
         allow_null=True, help_text="with rows_in_other_group: your group that holds the rows"
+    )
+    rates_missing = MissingRatesSerializer(
+        many=True, help_text="with refusal rates_missing: the days to type a rate for"
+    )
+    home_rates_missing = MissingRatesSerializer(
+        many=True, help_text="the group currency's days Home analytics will lack; not blocking"
     )
 
 

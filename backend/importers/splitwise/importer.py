@@ -31,6 +31,7 @@ from ledger.services import rates
 from ledger.services.balances import record_settlement
 from ledger.services.expenses import create_expense
 
+from . import rates_needed
 from .client import SplitwiseClient
 from .mapper import (
     CategoryMap,
@@ -42,6 +43,7 @@ from .mapper import (
     format_cents,
     map_expense,
     parse_cents,
+    row_currency_day,
 )
 
 SOURCE = Source.SPLITWISE
@@ -172,11 +174,16 @@ def prepare(
     group: Group,
     user_map: Mapping[int, int],
     dry_run: bool = True,
+    fill_rates: bool = False,
 ) -> Prepared:
-    """Fetch and map every row, collecting every refusal. Reads only; the import and the check
-    both start here so they see Splitwise through exactly the same mapping."""
+    """Fetch and map every row, collecting every refusal. Reads only, except that the import
+    (`fill_rates`, 049) first downloads the rates it lacks; the check stays read-only. The
+    import and the check both start here so they see Splitwise through the same mapping."""
     fetched = fetch(client, splitwise_group_id)
     _check_map(group, user_map)
+    if fill_rates:
+        needed = rates_needed.needed_days(rate_pairs(fetched), group.currency)
+        rates_needed.ensure_all(needed, deadline=None)
     return map_fetched(fetched, currency=group.currency, user_map=user_map, dry_run=dry_run)
 
 
@@ -191,6 +198,11 @@ class Fetched:
     raw_expenses: list[dict[str, Any]]
 
 
+def rate_pairs(fetched: Fetched) -> list[tuple[str, datetime.date]]:
+    """(currency, date) of every row the mapper would convert (049)."""
+    return [p for raw in fetched.raw_expenses if (p := row_currency_day(raw)) is not None]
+
+
 def fetch(client: SplitwiseClient, splitwise_group_id: int) -> Fetched:
     """Network only; no database access."""
     sw_group = client.get_group(splitwise_group_id)
@@ -200,7 +212,12 @@ def fetch(client: SplitwiseClient, splitwise_group_id: int) -> Fetched:
 
 
 def map_fetched(
-    fetched: Fetched, *, currency: str, user_map: Mapping[int, int], dry_run: bool = True
+    fetched: Fetched,
+    *,
+    currency: str,
+    user_map: Mapping[int, int],
+    dry_run: bool = True,
+    manual: rates.ManualRates | None = None,
 ) -> Prepared:
     """Map every fetched row for a group in `currency`; reads categories and rates only."""
     sw_group, raw_expenses = fetched.sw_group, fetched.raw_expenses
@@ -220,7 +237,7 @@ def map_fetched(
     )
 
     def rate_for(day: datetime.date, from_currency: str):
-        return rates.rate(day, from_currency, currency)
+        return rates.rate(day, from_currency, currency, manual)
 
     for raw in raw_expenses:
         try:
@@ -252,6 +269,7 @@ def import_group(
         group=group,
         user_map=user_map,
         dry_run=dry_run,
+        fill_rates=True,
     )
     result, sw_group = prepared.result, prepared.sw_group
     if result.refused:

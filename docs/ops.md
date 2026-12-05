@@ -99,6 +99,50 @@ it live, Splitwise does not).
 - A `year` or `category` DIFF in a foreign currency: the original amount differs. Compare that
   expense's amount in both apps.
 
+## Exchange rates
+
+Where a rate comes from (ticket 049, `docs/adr/014-rate-sources.md`), in this order:
+
+1. **Fixed** — a currency replaced by the euro, on and after its date (BGN 1.95583 from
+   2026-01-01, HRK 7.53450 from 2023-01-01, and SIT, CYP, MTL, SKK, EEK, LVL, LTL). Code only
+   (`ledger/services/rates.py:EURO_CONVERSION_RATES`), never in the table.
+2. **The table** `ledger_exchangerate`, one row per (date, currency), precedence
+   **ecb > secondary > manual**:
+   - `ecb` — the ECB reference rates (29 currencies), `run_daily` every morning;
+   - `secondary` — currencies the ECB does not publish (VND, …) from the free daily files
+     `https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@YYYY-MM-DD/v1/currencies/eur.min.json`
+     (fallback `https://YYYY-MM-DD.currency-api.pages.dev/v1/currencies/eur.min.json`), history
+     from 2024-03-02; never used for an ECB currency;
+   - `manual` — a rate someone typed during a Splitwise import because no source had that day.
+     It is shared by every group, answers **only its own date**, and is replaced by the
+     provider's value as soon as a fetch reaches the provider for that day.
+   `ecb` and `secondary` rows also answer up to 7 days later (weekends, holidays).
+3. Otherwise `no_rate`.
+
+Expenses keep the rate they were saved with (`rate_used`); a later change in the table moves only
+Home/Insights figures of that day.
+
+Commands (server: `sudo $COMPOSE run --rm backend python manage.py …`):
+
+- `fetch_rates` — the ECB's latest day; `fetch_rates --since 2015-01-01` the whole ECB history.
+- `fetch_rates --currency VND --since 2026-04-03 --until 2026-05-12` — fill that currency's
+  missing days (ECB currencies from the ECB, others from the provider); prints
+  `"<n> days fetched, <m> still missing"`. At most 400 provider days per run: run it again for
+  the rest.
+
+The Splitwise imports fetch the rates they lack by themselves (at most 30 s per request). When a
+day is still missing, the preview says "No exchange rate for VND on N day(s) between …" and asks
+for **one rate per currency** ("1 EUR = … VND"); Import stays off until every row has a rate. A
+note "Insights for this trip will need rates for …" (`home_rates_missing`) does not block the
+import: fill those days with `fetch_rates --currency …` above.
+
+Find and delete a wrong typed rate (the next provider fetch, or a typed rate, can then fill it):
+
+```
+sudo $COMPOSE run --rm backend python manage.py shell -c "from ledger.models import ExchangeRate as E; print(list(E.objects.filter(source='manual').values_list('currency','date','rate_to_eur')))"
+sudo $COMPOSE run --rm backend python manage.py shell -c "from ledger.models import ExchangeRate as E; print(E.objects.filter(source='manual', currency='VND', date='2026-04-10').delete())"
+```
+
 ## Backups
 
 **Back up now:**
@@ -621,3 +665,26 @@ Kamran, with the real Splitwise key, on the server, after `deploy.log` shows the
    itself; `docker compose -f compose.prod.yml -f deploy/compose.server.yml logs web | grep
    'splitwise 403'` shows the first 120 characters of Splitwise's answer (never the key). Open
    an issue with that line.
+
+## Production checks after deploying ticket 049 (expected values)
+
+`$COMPOSE` = `docker compose -f compose.prod.yml -f deploy/compose.server.yml`.
+
+1. The migration only labelled rows: `sudo $COMPOSE run --rm backend python manage.py shell -c "from ledger.models import ExchangeRate as E; print(E.objects.exclude(source='ecb').count(), E.objects.count())"`
+   → first number **0**, second the total you had before (94477 or more).
+2. `sudo $COMPOSE run --rm backend python manage.py fetch_rates --currency VND --since 2026-04-03 --until 2026-05-12`
+   → `40 days fetched, 0 still missing`. Run it again → `0 days fetched, 0 still missing`.
+3. In a EUR group, add an expense in BGN dated 15 Jan 2026: the sheet shows
+   `1 BGN = 0.51129188 EUR`; `/api/groups/<id>/rate/?currency=BGN&date=2026-01-15` shows
+   `"source": "fixed"`. With date 2025-12-31 → `"source": "ecb"`.
+4. Splitwise API import (Import from Splitwise page) of the VND, THB and PHP groups: the preview
+   shows **no** "No exchange rate" message and no `no_rate`; Import succeeds; the balance check
+   is OK as in the 046 checks.
+5. One VND expense from that group: original amount × its rate equals its amount (the expense
+   shows both).
+6. Insights for the imported VND trip (linked into Home): opens with figures, no error; the
+   preview before the import showed no "Insights for this trip will need rates" line.
+7. `sudo $COMPOSE run --rm backend python manage.py shell -c "from ledger.models import ExchangeRate as E; print(E.objects.filter(source='manual').count())"`
+   → `0` after your imports (every day came from a source; any other number means a rate was
+   typed — compare it with the provider before keeping it).
+8. Next morning `sudo $COMPOSE logs cron | grep 'secondary rate fetch failed'` → nothing.

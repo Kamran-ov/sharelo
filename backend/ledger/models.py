@@ -332,12 +332,23 @@ class Settlement(models.Model):
         ]
 
 
+class RateSource(models.TextChoices):
+    """Where a stored rate came from; precedence ecb > secondary > manual (ADR 014). Fixed euro
+    conversion rates are never stored: `rates.EURO_CONVERSION_RATES` is their only copy."""
+
+    ECB = "ecb"
+    SECONDARY = "secondary"
+    MANUAL = "manual"
+
+
 class ExchangeRate(models.Model):
-    """Units of `currency` per 1 EUR, as the ECB publishes them. EUR itself is never stored."""
+    """Units of `currency` per 1 EUR. EUR itself is never stored. Reference data shared by every
+    group: a `manual` row answers every group's lookup on its own date only."""
 
     date = models.DateField()
     currency = models.CharField(max_length=3)
     rate_to_eur = models.DecimalField(max_digits=18, decimal_places=8)
+    source = models.CharField(max_length=10, choices=RateSource.choices)
 
     class Meta:
         constraints = [

@@ -66,7 +66,9 @@ def seed() -> None:
     # ledger_exchangerate survives the wipe, so these are idempotent rather than created.
     ExchangeRate.objects.filter(currency="GBP").delete()
     ExchangeRate.objects.update_or_create(
-        date=timezone.localdate(), currency="USD", defaults={"rate_to_eur": Decimal("1.10")}
+        date=timezone.localdate(),
+        currency="USD",
+        defaults={"rate_to_eur": Decimal("1.10"), "source": "ecb"},
     )
 
 

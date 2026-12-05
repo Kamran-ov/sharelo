@@ -348,6 +348,8 @@ class RateOutSerializer(serializers.Serializer):
     currency = serializers.CharField()
     date = serializers.DateField()
     rate = serializers.CharField()
+    # 049: where the expense currency's rate came from (the group currency's is not reported).
+    source = serializers.ChoiceField(choices=["ecb", "secondary", "manual", "fixed"])
 
 
 class TransferSerializer(serializers.Serializer):

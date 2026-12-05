@@ -6055,6 +6055,33 @@
                     "password"
                 ]
             },
+            "ManualRate": {
+                "type": "object",
+                "properties": {
+                    "currency": {
+                        "type": "string",
+                        "description": "three-letter code, not EUR"
+                    },
+                    "to": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "rate": {
+                        "type": "string",
+                        "description": "units of `currency` per 1 EUR as a decimal string, at most 8 decimals"
+                    },
+                    "from": {
+                        "type": "string",
+                        "format": "date"
+                    }
+                },
+                "required": [
+                    "currency",
+                    "from",
+                    "rate",
+                    "to"
+                ]
+            },
             "Me": {
                 "type": "object",
                 "properties": {
@@ -6250,6 +6277,34 @@
                     "last_used_at",
                     "merchant_key",
                     "preset"
+                ]
+            },
+            "MissingRates": {
+                "type": "object",
+                "properties": {
+                    "currency": {
+                        "type": "string"
+                    },
+                    "to": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "last day without a rate"
+                    },
+                    "days": {
+                        "type": "integer",
+                        "description": "days without a rate between from and to"
+                    },
+                    "from": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "first day without a rate"
+                    }
+                },
+                "required": [
+                    "currency",
+                    "days",
+                    "from",
+                    "to"
                 ]
             },
             "ModeEnum": {
@@ -6702,13 +6757,27 @@
                     },
                     "rate": {
                         "type": "string"
+                    },
+                    "source": {
+                        "$ref": "#/components/schemas/RateOutSourceEnum"
                     }
                 },
                 "required": [
                     "currency",
                     "date",
-                    "rate"
+                    "rate",
+                    "source"
                 ]
+            },
+            "RateOutSourceEnum": {
+                "enum": [
+                    "ecb",
+                    "secondary",
+                    "manual",
+                    "fixed"
+                ],
+                "type": "string",
+                "description": "* `ecb` - ecb\n* `secondary` - secondary\n* `manual` - manual\n* `fixed` - fixed"
             },
             "RecurringStatus": {
                 "type": "object",
@@ -7592,6 +7661,20 @@
                         ],
                         "nullable": true,
                         "description": "with rows_in_other_group: your group that holds the rows"
+                    },
+                    "rates_missing": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/MissingRates"
+                        },
+                        "description": "with refusal rates_missing: the days to type a rate for"
+                    },
+                    "home_rates_missing": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/MissingRates"
+                        },
+                        "description": "the group currency's days Home analytics will lack; not blocking"
                     }
                 },
                 "required": [
@@ -7599,9 +7682,11 @@
                     "can_import",
                     "counts",
                     "errors",
+                    "home_rates_missing",
                     "imported_into",
                     "nothing_new",
                     "other_route_present",
+                    "rates_missing",
                     "refusal",
                     "refusal_code",
                     "rows",
@@ -8125,6 +8210,20 @@
                     "other_route_present": {
                         "type": "boolean",
                         "description": "the group holds a Splitwise import made with an API key (046)"
+                    },
+                    "rates_missing": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/MissingRates"
+                        },
+                        "description": "with refusal rates_missing: the days to type a rate for"
+                    },
+                    "home_rates_missing": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/MissingRates"
+                        },
+                        "description": "the group currency's days Home analytics will lack; not blocking"
                     }
                 },
                 "required": [
@@ -8134,10 +8233,12 @@
                     "deleted_here",
                     "errors",
                     "file",
+                    "home_rates_missing",
                     "mapped",
                     "only_ours",
                     "other_route_present",
                     "personal_rows",
+                    "rates_missing",
                     "refusal",
                     "refusal_code",
                     "rows"
@@ -8173,6 +8274,10 @@
                     "markers": {
                         "type": "string",
                         "description": "JSON object {\"<Splitwise name>\": {\"text\": \"<marker>\", \"at\": \"start\" | \"end\"}}; omit it to leave the marker rule off"
+                    },
+                    "manual_rates": {
+                        "type": "string",
+                        "description": "JSON list [{\"currency\", \"from\", \"to\", \"rate\"}]; 049: one typed rate per currency and date range, used only for days no source has; send it after a `rates_missing` refusal"
                     }
                 },
                 "required": [
@@ -8370,6 +8475,13 @@
                         "type": "boolean",
                         "default": false,
                         "description": "import although the group already holds a CSV import of Splitwise"
+                    },
+                    "manual_rates": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ManualRate"
+                        },
+                        "description": "049: one typed rate per currency and date range, used only for days no source has; send it after a `rates_missing` refusal"
                     }
                 },
                 "required": [

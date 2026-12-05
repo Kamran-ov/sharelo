@@ -5,7 +5,7 @@ from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
-from ledger.services.rates import fetch_ecb_rates
+from ledger.services.rates import ensure_rates, fetch_ecb_rates, used_secondary_currencies
 from ledger.services.recurring import generate_due, record_job_run
 from sharelo.healthchecks import ping
 
@@ -49,6 +49,10 @@ class Command(BaseCommand):
             rates = 0
             rate_note = ", rate fetch failed"
 
+        failed_codes = self._refresh_secondary(today)
+        if failed_codes:
+            rate_note += f", secondary rate fetch failed for {', '.join(failed_codes)}"
+
         result = generate_due(today)
         # Recorded before the failure check: the job did run, some rules just failed.
         record_job_run("run_daily", timezone.now())
@@ -64,3 +68,20 @@ class Command(BaseCommand):
             f"rates upserted: {rates}, expenses created: {len(result.created)}, "
             f"rules failed: 0{rate_note}"
         )
+
+    def _refresh_secondary(self, today: datetime.date) -> list[str]:
+        """049: currencies the ECB does not publish, for the last week; a failure is noted and
+        never stops the recurring expenses."""
+        failed = []
+        for currency in used_secondary_currencies():
+            try:
+                result = ensure_rates(currency, today - datetime.timedelta(days=7), today)
+            except Exception:
+                logger.exception("secondary rate fetch for %s failed", currency)
+                result = None
+            # A day the lookup still cannot answer (the 7-day carry covers a file not yet out).
+            if result is None or result.still_missing:
+                failed.append(currency)
+        if failed:
+            self.stderr.write(f"secondary rate fetch failed for {', '.join(failed)}")
+        return failed

@@ -1,6 +1,7 @@
 // Request building and initial selections for the Splitwise CSV page (035). Every number the
 // page shows comes from the server; nothing here decides money.
 import type { SplitwiseCsvPreview } from "../api";
+import type { ManualRate } from "./rates";
 
 export type Person = SplitwiseCsvPreview["file"]["people"][number];
 /** A member id, "new" (add as a placeholder person) or "ignore" (only for all-zero people). */
@@ -72,6 +73,7 @@ export function csvForm(
     acceptOtherRoute?: boolean;
     personal?: PersonalChoices;
     markers?: Markers;
+    manualRates?: ManualRate[];
   },
 ): FormData {
   const form = new FormData();
@@ -82,6 +84,7 @@ export function csvForm(
   if (opts.dateOrder) form.append("date_order", opts.dateOrder);
   if (opts.acceptDeleted) form.append("accept_deleted", "true");
   if (opts.acceptOtherRoute) form.append("accept_other_route", "true");
+  if (opts.manualRates && opts.manualRates.length) form.append("manual_rates", JSON.stringify(opts.manualRates));
   return form;
 }
 

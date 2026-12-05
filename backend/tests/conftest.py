@@ -82,6 +82,20 @@ def _frozen_calendar_today(request):
 
 
 @pytest.fixture(autouse=True)
+def _no_rate_downloads(monkeypatch):
+    """049: imports and lookups may download rates; no test reaches the network. A test that
+    wants rates stubs `rate_sources._open` (or `rates._download`) itself, after this one."""
+    import urllib.error
+
+    from ledger.services import rate_sources
+
+    def refuse(url, timeout, deadline):
+        raise urllib.error.URLError(f"network disabled in tests: {url}")
+
+    monkeypatch.setattr(rate_sources, "_open", refuse)
+
+
+@pytest.fixture(autouse=True)
 def _clear_throttle_cache():
     from django.core.cache import cache
 

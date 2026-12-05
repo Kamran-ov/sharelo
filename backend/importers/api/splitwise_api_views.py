@@ -163,6 +163,8 @@ def preview_body(pre: api_import.Preview) -> dict:
         "refusal_code": pre.refusal_code,
         "refusal": pre.refusal,
         "imported_into": data.get("imported_into"),
+        "rates_missing": [m.data() for m in pre.rates_missing],
+        "home_rates_missing": [m.data() for m in pre.home_rates_missing],
     }
 
 
@@ -184,6 +186,7 @@ class SplitwisePreviewView(CsrfProtectedAPIView):
             body.get("target"),
             body.get("people"),
             accept_other_route=accept,
+            manual_raw=body.get("manual_rates"),
         )
         return Response(sz.SplitwiseApiPreviewSerializer(preview_body(pre)).data)
 
@@ -206,6 +209,7 @@ class SplitwiseImportView(CsrfProtectedAPIView):
             body.get("target"),
             body.get("people"),
             accept_other_route=accept,
+            manual_raw=body.get("manual_rates"),
         )
         result = {
             "group_id": outcome.group.pk,

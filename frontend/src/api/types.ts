@@ -1939,6 +1939,16 @@ export interface components {
             email: string;
             password: string;
         };
+        ManualRate: {
+            /** @description three-letter code, not EUR */
+            currency: string;
+            /** Format: date */
+            to: string;
+            /** @description units of `currency` per 1 EUR as a decimal string, at most 8 decimals */
+            rate: string;
+            /** Format: date */
+            from: string;
+        };
         Me: {
             authenticated: boolean;
             profile: components["schemas"]["MeProfile"] | null;
@@ -1986,6 +1996,21 @@ export interface components {
             times_used?: number;
             /** Format: date-time */
             last_used_at: string;
+        };
+        MissingRates: {
+            currency: string;
+            /**
+             * Format: date
+             * @description last day without a rate
+             */
+            to: string;
+            /** @description days without a rate between from and to */
+            days: number;
+            /**
+             * Format: date
+             * @description first day without a rate
+             */
+            from: string;
         };
         /**
          * @description * `signed` - signed
@@ -2136,7 +2161,16 @@ export interface components {
             /** Format: date */
             date: string;
             rate: string;
+            source: components["schemas"]["RateOutSourceEnum"];
         };
+        /**
+         * @description * `ecb` - ecb
+         *     * `secondary` - secondary
+         *     * `manual` - manual
+         *     * `fixed` - fixed
+         * @enum {string}
+         */
+        RateOutSourceEnum: "ecb" | "secondary" | "manual" | "fixed";
         RecurringStatus: {
             /** Format: date-time */
             last_run_at: string | null;
@@ -2390,6 +2424,10 @@ export interface components {
             refusal: string | null;
             /** @description with rows_in_other_group: your group that holds the rows */
             imported_into: components["schemas"]["SplitwiseImportedInto"] | null;
+            /** @description with refusal rates_missing: the days to type a rate for */
+            rates_missing: components["schemas"]["MissingRates"][];
+            /** @description the group currency's days Home analytics will lack; not blocking */
+            home_rates_missing: components["schemas"]["MissingRates"][];
         };
         SplitwiseApiRow: {
             sw_id: number;
@@ -2536,6 +2574,10 @@ export interface components {
             refusal: string | null;
             /** @description the group holds a Splitwise import made with an API key (046) */
             other_route_present: boolean;
+            /** @description with refusal rates_missing: the days to type a rate for */
+            rates_missing: components["schemas"]["MissingRates"][];
+            /** @description the group currency's days Home analytics will lack; not blocking */
+            home_rates_missing: components["schemas"]["MissingRates"][];
         };
         SplitwiseCsvRequest: {
             /** Format: uri */
@@ -2554,6 +2596,8 @@ export interface components {
             personal?: string;
             /** @description JSON object {"<Splitwise name>": {"text": "<marker>", "at": "start" | "end"}}; omit it to leave the marker rule off */
             markers?: string;
+            /** @description JSON list [{"currency", "from", "to", "rate"}]; 049: one typed rate per currency and date range, used only for days no source has; send it after a `rates_missing` refusal */
+            manual_rates?: string;
         };
         SplitwiseCsvRow: {
             line: number;
@@ -2614,6 +2658,8 @@ export interface components {
              * @default false
              */
             accept_other_route: boolean;
+            /** @description 049: one typed rate per currency and date range, used only for days no source has; send it after a `rates_missing` refusal */
+            manual_rates?: components["schemas"]["ManualRate"][];
         };
         SplitwiseImportedInto: {
             group_id: number;

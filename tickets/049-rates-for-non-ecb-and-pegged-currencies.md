@@ -1,10 +1,10 @@
 ---
 id: 049
 title: Exchange rates beyond the ECB — fixed euro conversion rates, a second source, manual fallback
-status: ready
+status: done
 risk: risky
 depends_on: [048]
-pr:
+pr: 71
 ---
 
 ## Goal
