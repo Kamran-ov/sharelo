@@ -4,7 +4,7 @@ title: Splitwise import — map people to existing accounts, remember mappings a
 status: in-review
 risk: normal
 depends_on: [049]
-pr:
+pr: 73
 ---
 
 ## Goal
