@@ -1,7 +1,7 @@
 ---
 id: 046
 title: Splitwise API import page — paste your key, pick groups, import one by one
-status: ready
+status: in-review
 risk: risky
 depends_on: [045]
 pr:
