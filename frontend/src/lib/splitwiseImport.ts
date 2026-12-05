@@ -31,10 +31,53 @@ export function peoplePayload(people: Person[], matches: Matches): Record<string
   return out;
 }
 
-export function csvForm(file: File, opts: { people?: Record<string, Choice>; dateOrder?: "dmy" | "mdy"; acceptDeleted?: boolean }): FormData {
+/** Rows someone paid for themselves (045): CSV line -> Splitwise name or "skip". */
+export type PersonalRow = SplitwiseCsvPreview["personal_rows"][number];
+export type PersonalChoices = Record<string, string>;
+export type MarkerField = { text: string; at: "start" | "end" };
+export type Markers = Record<string, MarkerField>;
+
+/** Off, or no marker typed: nothing is sent and the server matches nothing. */
+export function markersPayload(enabled: boolean, markers: Markers): Markers | undefined {
+  if (!enabled) return undefined;
+  const out: Markers = {};
+  for (const [name, m] of Object.entries(markers)) if (m.text.trim() !== "") out[name] = { text: m.text, at: m.at };
+  return Object.keys(out).length ? out : undefined;
+}
+
+/** "Assign all to <name>" / "Skip these rows": every row the server did not match by marker. */
+export function chooseAll(rows: PersonalRow[], value: string, current: PersonalChoices): PersonalChoices {
+  const out = { ...current };
+  for (const r of rows) if (r.how !== "marker") out[String(r.line)] = value;
+  return out;
+}
+
+/** What the row's select shows: the server's decision (hand choice, marker, skip) or nothing. */
+export function personalValue(row: PersonalRow): string {
+  if (row.skipped) return "skip";
+  return row.assigned_to ?? "";
+}
+
+/** Matched people a personal row can be given to (not the left-out ones), in file order. */
+export function choosablePeople(people: Person[], matches: Matches): string[] {
+  return people.filter((p) => matches[p.name] !== undefined && matches[p.name] !== "ignore").map((p) => p.name);
+}
+
+export function csvForm(
+  file: File,
+  opts: {
+    people?: Record<string, Choice>;
+    dateOrder?: "dmy" | "mdy";
+    acceptDeleted?: boolean;
+    personal?: PersonalChoices;
+    markers?: Markers;
+  },
+): FormData {
   const form = new FormData();
   form.append("file", file);
   if (opts.people) form.append("people", JSON.stringify(opts.people));
+  if (opts.personal && Object.keys(opts.personal).length) form.append("personal", JSON.stringify(opts.personal));
+  if (opts.markers) form.append("markers", JSON.stringify(opts.markers));
   if (opts.dateOrder) form.append("date_order", opts.dateOrder);
   if (opts.acceptDeleted) form.append("accept_deleted", "true");
   return form;
@@ -46,8 +89,11 @@ export function choiceFromSelect(value: string): Choice | undefined {
   return Number(value);
 }
 
-export function importLine(r: { created_expenses: number; created_payments: number; skipped: number }): string {
+export function importLine(r: { created_expenses: number; created_payments: number; skipped: number; created_personal?: number }): string {
   const e = r.created_expenses === 1 ? "1 expense" : `${r.created_expenses} expenses`;
   const p = r.created_payments === 1 ? "1 payment" : `${r.created_payments} payments`;
-  return `Imported ${e} and ${p}; ${r.skipped} skipped`;
+  const n = r.created_personal ?? 0;
+  if (n === 0) return `Imported ${e} and ${p}; ${r.skipped} skipped`;
+  const own = n === 1 ? "1 personal expense" : `${n} personal expenses`;
+  return `Imported ${e}, ${p} and ${own}; ${r.skipped} skipped`;
 }

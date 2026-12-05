@@ -10,7 +10,7 @@ from importers.api import serializers as sz
 from importers.banks import formats, review, shop_rules, sniff, staging
 from importers.models import BankFormat, BankRowStatus, BankSource, PendingBankRow, ShopRule
 from importers.splitwise import csv_import
-from importers.splitwise.csv_mapper import CsvExpense, CsvPayment, CsvSkipped
+from importers.splitwise.csv_mapper import CsvExpense, CsvPayment, CsvSkipped, CsvUnassigned
 from ledger.api.access import GroupScopedView, require_profile
 from ledger.api.presets import to_service_preset
 from ledger.errors import LedgerError
@@ -338,19 +338,26 @@ class MerchantMakeRuleView(MerchantView):
 PREVIEW_ROWS = 20
 
 
+def _json_object(request, field: str) -> dict | None:
+    raw = request.data.get(field)
+    if raw in (None, ""):
+        return None
+    try:
+        value = json.loads(raw)
+    except (TypeError, ValueError) as exc:
+        raise LedgerError("invalid_request", f"{field} must be a JSON object") from exc
+    if not isinstance(value, dict):
+        raise LedgerError("invalid_request", f"{field} must be a JSON object")
+    return value
+
+
 def _csv_request(request) -> dict:
     upload = request.FILES.get("file")
     if upload is None:
         raise LedgerError("invalid_request", "send the CSV as the multipart field 'file'")
-    raw_people = request.data.get("people")
-    people = None
-    if raw_people not in (None, ""):
-        try:
-            people = json.loads(raw_people)
-        except (TypeError, ValueError) as exc:
-            raise LedgerError("invalid_request", "people must be a JSON object") from exc
-        if not isinstance(people, dict):
-            raise LedgerError("invalid_request", "people must be a JSON object")
+    people = _json_object(request, "people")
+    personal = _json_object(request, "personal")
+    markers = _json_object(request, "markers")
     date_order = request.data.get("date_order") or None
     if date_order not in (None, "dmy", "mdy"):
         raise LedgerError("invalid_request", "date_order is dmy or mdy")
@@ -362,6 +369,8 @@ def _csv_request(request) -> dict:
         "people": people,
         "date_order": date_order,
         "accept_deleted": accept,
+        "personal": personal,
+        "markers": markers,
     }
 
 
@@ -384,8 +393,16 @@ def _row_body(row, names: dict[int, str], gc: str) -> dict:
         "payers": [],
         "splits": [],
     }
-    if isinstance(row, CsvSkipped) and mapped is None:
+    if isinstance(mapped, CsvUnassigned):
+        body.update(
+            kind="skipped", status="existing" if isinstance(row, CsvSkipped) else "unassigned"
+        )
+        body["category"] = mapped.category
+        flags.append("personal")
+    elif isinstance(row, CsvSkipped) and mapped is None:
         body.update(kind="skipped", status=row.reason)
+        if row.reason == "personal_skipped":
+            flags.append("personal")
     else:
         body["status"] = row.reason if isinstance(row, CsvSkipped) else "new"
         body["amount_cents"] = mapped.amount_cents
@@ -412,6 +429,8 @@ def _row_body(row, names: dict[int, str], gc: str) -> dict:
             )
             if mapped.unknown_category:
                 flags.append("unknown_category")
+            if mapped.personal_how:
+                flags.append("personal")
     body["flags"] = flags
     return body
 
@@ -435,9 +454,10 @@ def _preview_body(pre: csv_import.Preview, group) -> dict:
         },
         "mapped": pre.mapped,
         "counts": {
-            "expenses": sum(isinstance(r, CsvExpense) for r in to_create),
+            "expenses": sum(isinstance(r, CsvExpense) and not r.personal_how for r in to_create),
             "payments": sum(isinstance(r, CsvPayment) for r in to_create),
             "skipped": pre.skipped,
+            "personal": pre.personal,
             "adjusted": sum(bool(r.adjustments) for r in to_create),
             "foreign": sum(r.currency != group.currency for r in to_create),
             "unknown_categories": sum(
@@ -449,6 +469,7 @@ def _preview_body(pre: csv_import.Preview, group) -> dict:
             {**vars(b), "member_id": b.member_id if b.member_id in known else None}
             for b in pre.balances
         ],
+        "personal_rows": [{**vars(p), "ambiguous": list(p.ambiguous)} for p in pre.personal_rows],
         "only_ours": [vars(h) for h in pre.only_ours],
         "deleted_here": [vars(h) for h in pre.deleted_here],
         "errors": [{"line": ln, "code": c, "detail": d} for ln, c, d in pre.errors],
@@ -474,6 +495,8 @@ class SplitwiseCsvPreviewView(GroupScopedView):
             people=args["people"],
             date_order=args["date_order"],
             accept_deleted=args["accept_deleted"],
+            personal=args["personal"],
+            markers=args["markers"],
         )
         return Response(sz.SplitwiseCsvPreviewSerializer(_preview_body(pre, self.group)).data)
 
@@ -498,6 +521,8 @@ class SplitwiseCsvImportView(GroupScopedView):
             people=args["people"],
             date_order=args["date_order"],
             accept_deleted=args["accept_deleted"],
+            personal=args["personal"],
+            markers=args["markers"],
         )
         body = {
             "batch_id": outcome.batch.pk,
@@ -505,6 +530,7 @@ class SplitwiseCsvImportView(GroupScopedView):
             "created_payments": outcome.created_payments,
             "skipped": outcome.skipped,
             "adjusted": outcome.adjusted,
+            "created_personal": outcome.created_personal,
             "members_created": [
                 {"id": m.pk, "display_name": m.display_name} for m in outcome.members_created
             ],

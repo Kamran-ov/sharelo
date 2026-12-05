@@ -561,3 +561,28 @@ is rewritten. Nothing below writes to the real household group.
    grep -F -c -- "<each email from the line above>" sharelo-export-*.json   # 0 for every one
    ```
 
+
+## Production checks after deploying ticket 045 (expected values)
+
+Splitwise CSV: the rows someone paid for themselves (every person 0.00). Numbers below are from
+`backend/tests/fixtures/splitwise_csv/real_anonymised.csv`; on Kamran's real export they are the
+same if only the names were changed. Use a **test group** in EUR.
+
+1. Upload, match both people, leave *Advanced: description markers* off, Preview: "66 new
+   expenses, 1 new payment"; the section "3 expenses someone paid for themselves" lists
+   `Sam- flight a-b` 29.48, `Alex- bachata` 10.00, `Alex- coffee` 7.00; "3 still to decide";
+   Import disabled. No row shows "category not found" (`Food and drink - Other`, `Life - Other`
+   and `Entertainment - Other` now map to that parent's Other).
+2. Back to Advanced, turn markers on, `Sam-` and `Alex-` at the start: "Markers matched 3 of 3
+   personal rows". Preview: each of the three shows "By marker", Sam 1 and Alex 2; balances
+   Sam 0.00 / Alex 0.00 ✓ Equal; Import enabled.
+3. Import: "Imported 66 expenses, 1 payment and 3 personal expenses; 0 skipped". Balances page:
+   nobody owes anything. Expenses: `flight a-b`, `bachata`, `coffee` without the marker, each
+   personal.
+4. Insights, by member, 2026-06-17 to 2026-11-28 (if this is the main group): Sam 682.46,
+   Alex 670.01, total 1,352.47 EUR.
+5. Upload the same file again: "0 new rows: nothing new in this file", 70 already imported, no
+   personal rows asked for.
+
+Not applicable to the API import (019, `import_splitwise`): Splitwise's API gives every user's
+paid and owed share, so an expense someone paid for themselves comes in with its payer.

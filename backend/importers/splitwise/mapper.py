@@ -188,12 +188,25 @@ class NameCategoryMap:
         for name, cid in parents.items():
             if name not in children:
                 self.by_name[name] = cid
+        self.by_path = {
+            (parent.casefold(), name.casefold()): cid
+            for cid, parent, name in rows
+            if parent is not None
+        }
 
     def resolve(self, name: str) -> tuple[int, str | None]:
-        """(our id, the name when it is unknown or ambiguous and the fallback was used)."""
+        """(our id, the name when it is unknown or ambiguous and the fallback was used).
+
+        The real export writes an ambiguous child with its parent, `Food and drink - Other`
+        (045); split on the LAST " - " so a parent name never has to be guessed."""
         key = (name or "").strip().casefold()
         if key in self.by_name:
             return self.by_name[key], None
+        if " - " in key:
+            parent, child = key.rsplit(" - ", 1)
+            cid = self.by_path.get((parent.strip(), child.strip()))
+            if cid is not None:
+                return cid, None
         return self.fallback_id, (name or "").strip()
 
 

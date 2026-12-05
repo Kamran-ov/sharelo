@@ -68,3 +68,18 @@ as `no_effect`). **The recipe above is unchanged**: item 6 lists non-zero nets o
 rows it is the empty string. Test: `tests/test_importers_solo.py::
 test_one_person_csv_row_ids_follow_frozen_recipe`. A multi-person file's all-zero rows are still
 skipped as `no_effect` (the file does not say whose they are).
+
+## Addendum (ticket 045): rows someone paid for themselves in a multi-person file
+
+A row with a cost whose person cells are all 0.00, in a file with two or more person columns,
+is no longer skipped as `no_effect`: it is asked for (a person, or Skip), optionally matched by a
+description marker. **The recipe above is unchanged.** Its people part (item 6) is empty, as for
+036's one-person files, and its description (item 3) is the description **as written in the
+file**, marker included. So its id is the same whoever is chosen, whether a marker matched or the
+row was skipped, and a re-upload finds it as `existing` and asks nothing. These rows take part in
+the dup-index pass with the other rows, in file order; a key with an empty people part never
+equals the key of a row with a non-zero net, so the id of every row imported before 045 is
+unchanged. Tests: `tests/test_importers_splitwise_csv_map.py::
+test_zero_net_row_id_does_not_depend_on_choice` and
+`::test_ids_of_non_zero_rows_unchanged_by_zero_net_rows`. A skipped row is not stored, so a later
+upload asks for it again.

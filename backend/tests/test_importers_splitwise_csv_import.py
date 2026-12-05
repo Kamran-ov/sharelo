@@ -8,7 +8,9 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
 
 from importers.splitwise import csv_import
-from importers.splitwise.csv_import import import_file, prepare, read_upload
+from importers.splitwise.csv import parse_csv
+from importers.splitwise.csv_import import read_upload
+from importers.splitwise.csv_mapper import is_zero_net
 from ledger.errors import LedgerError
 from ledger.models import (
     Category,
@@ -31,6 +33,22 @@ TRIP_TOTAL = {"Alex": 28500, "Sam": -8833, "Robin": -11834, "Kim": -7833}
 
 def data(name: str) -> bytes:
     return (FIXTURES / name).read_bytes()
+
+
+def skip_personal(payload: bytes) -> dict[str, str]:
+    """Skip every row someone paid for themselves (045). These tests guard 035's properties;
+    the Haircut row of `home*.csv` has no effect on balances either way."""
+    return {str(r.line): "skip" for r in parse_csv(payload).rows if is_zero_net(r)}
+
+
+def prepare(group, payload, **kw):
+    kw.setdefault("personal", skip_personal(payload))
+    return csv_import.prepare(group, payload, **kw)
+
+
+def import_file(group, me, payload, name, **kw):
+    kw.setdefault("personal", skip_personal(payload))
+    return csv_import.import_file(group, me, payload, name, **kw)
 
 
 def make_group(*names: str, currency: str = "EUR") -> tuple[Group, dict[str, Member]]:

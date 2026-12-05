@@ -160,7 +160,9 @@ def test_one_person_csv_row_ids_follow_frozen_recipe(usd_rate):
     assert (again.created_expenses, again.created_payments) == (0, 0)
 
 
-def test_multi_person_all_zero_row_still_skipped(db):
+def test_multi_person_all_zero_row_needs_a_decision(db):
+    # Re-aimed by 045 (was test_multi_person_all_zero_row_still_skipped): the row is no longer
+    # dropped silently; it blocks the import until someone is chosen or it is skipped.
     group = Group.objects.create(name="Casa", currency="EUR")
     alex = Member.objects.create(group=group, display_name="Alex")
     sam = Member.objects.create(group=group, display_name="Sam")
@@ -172,5 +174,10 @@ def test_multi_person_all_zero_row_still_skipped(db):
     )
     people = {"Alex": alex.pk, "Sam": sam.pk}
     preview = prepare(group, data, people=people)
-    assert preview.skipped["no_effect"] == 1
-    assert import_file(group, alex, data, "x.csv", people=people).created_expenses == 1
+    assert preview.refusal_code == "personal_rows_unresolved"
+    assert preview.personal["unresolved"] == 1
+    skip = {"4": "skip"}  # file line of "Mine"
+    assert prepare(group, data, people=people, personal=skip).skipped["personal_skipped"] == 1
+    assert (
+        import_file(group, alex, data, "x.csv", people=people, personal=skip).created_expenses == 1
+    )

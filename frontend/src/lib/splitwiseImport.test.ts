@@ -1,6 +1,19 @@
 import { describe, expect, it } from "vitest";
 
-import { canGoToPreview, choiceFromSelect, csvForm, importLine, initialMatches, peoplePayload, type Person } from "./splitwiseImport";
+import {
+  canGoToPreview,
+  choiceFromSelect,
+  chooseAll,
+  choosablePeople,
+  csvForm,
+  importLine,
+  initialMatches,
+  markersPayload,
+  peoplePayload,
+  personalValue,
+  type Person,
+  type PersonalRow,
+} from "./splitwiseImport";
 
 const people: Person[] = [
   { name: "Alex", has_amounts: true, suggested_member_id: 7 },
@@ -20,7 +33,11 @@ describe("splitwise CSV import helpers", () => {
   });
 
   it("maps the choices to the API shape", () => {
-    expect(peoplePayload(people, { Alex: 7, Sam: "new" })).toEqual({ Alex: 7, Sam: "new", Kim: "ignore" });
+    expect(peoplePayload(people, { Alex: 7, Sam: "new" })).toEqual({
+      Alex: 7,
+      Sam: "new",
+      Kim: "ignore",
+    });
     expect(choiceFromSelect("12")).toBe(12);
     expect(choiceFromSelect("new")).toBe("new");
     expect(choiceFromSelect("")).toBeUndefined();
@@ -37,5 +54,74 @@ describe("splitwise CSV import helpers", () => {
 
   it("words the result line", () => {
     expect(importLine({ created_expenses: 4, created_payments: 1, skipped: 1 })).toBe("Imported 4 expenses and 1 payment; 1 skipped");
+  });
+
+  it("words the result line with personal expenses (045)", () => {
+    expect(
+      importLine({
+        created_expenses: 66,
+        created_payments: 1,
+        skipped: 0,
+        created_personal: 3,
+      }),
+    ).toBe("Imported 66 expenses, 1 payment and 3 personal expenses; 0 skipped");
+    expect(
+      importLine({
+        created_expenses: 66,
+        created_payments: 1,
+        skipped: 3,
+        created_personal: 0,
+      }),
+    ).toBe("Imported 66 expenses and 1 payment; 3 skipped");
+  });
+
+  it("sends no markers while the step is off, and drops people without a marker", () => {
+    const markers = {
+      Sam: { text: "Sam-", at: "start" as const },
+      Alex: { text: "  ", at: "end" as const },
+    };
+    expect(markersPayload(false, markers)).toBeUndefined();
+    expect(markersPayload(true, markers)).toEqual({
+      Sam: { text: "Sam-", at: "start" },
+    });
+    expect(markersPayload(true, { Sam: { text: "", at: "start" } })).toBeUndefined();
+  });
+
+  const row = (line: number, extra: Partial<PersonalRow> = {}): PersonalRow => ({
+    line,
+    date: "2026-06-17",
+    description: "x",
+    stored_description: "x",
+    amount_cents: 100,
+    currency: "EUR",
+    category: "Plane",
+    assigned_to: null,
+    how: null,
+    skipped: false,
+    ambiguous: [],
+    ...extra,
+  });
+
+  it("assigns or skips all rows except those a marker matched, keyed by CSV line", () => {
+    const rows = [row(3), row(26, { assigned_to: "Alex", how: "marker" }), row(50, { assigned_to: "Sam", how: "hand" })];
+    expect(chooseAll(rows, "Alex", { "50": "Sam" })).toEqual({
+      "3": "Alex",
+      "50": "Alex",
+    });
+    expect(chooseAll(rows, "skip", {})).toEqual({ "3": "skip", "50": "skip" });
+    const form = csvForm(new File(["x"], "a.csv"), {
+      personal: { "3": "skip" },
+      markers: { Sam: { text: "S", at: "end" } },
+    });
+    expect(form.get("personal")).toBe('{"3":"skip"}');
+    expect(form.get("markers")).toBe('{"Sam":{"text":"S","at":"end"}}');
+    expect(csvForm(new File(["x"], "a.csv"), { personal: {} }).get("personal")).toBeNull();
+  });
+
+  it("shows the server's decision for a row and offers only matched people", () => {
+    expect(personalValue(row(3))).toBe("");
+    expect(personalValue(row(3, { skipped: true }))).toBe("skip");
+    expect(personalValue(row(3, { assigned_to: "Sam", how: "marker" }))).toBe("Sam");
+    expect(choosablePeople(people, { Alex: 7, Sam: "new", Kim: "ignore" })).toEqual(["Alex", "Sam"]);
   });
 });

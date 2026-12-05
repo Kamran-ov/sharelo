@@ -31,10 +31,19 @@ async function matchAndPreview(page: Page) {
   await expect(page.getByLabel("Match Alice")).toHaveValue(/\d+/);
   await expect(page.getByLabel("Match Alice").locator("option:checked")).toHaveText("Alice");
   await expect(page.getByLabel("Match Sam")).toHaveValue("");
-  await expect(page.getByRole("button", { name: "Preview" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Next" })).toBeDisabled();
   await page.getByLabel("Match Sam").selectOption("new");
+  await toPreviewSkippingHaircut(page);
+}
+
+/** Next → (Advanced, left off) → Preview, then Skip the one row someone paid for themselves (045). */
+async function toPreviewSkippingHaircut(page: Page) {
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByTestId("splitwise-markers-on")).not.toBeChecked();
   await page.getByRole("button", { name: "Preview" }).click();
   await expect(page.getByTestId("splitwise-preview")).toBeVisible();
+  await page.getByLabel("Who paid Haircut").selectOption("skip");
+  await expect(page.getByLabel("Who paid Haircut")).toHaveValue("skip");
 }
 
 test("test_upload_match_preview_import_then_list", async ({ page }, testInfo) => {
@@ -77,7 +86,7 @@ test("test_reupload_shows_nothing_new_and_import_disabled", async ({ page }, tes
   await upload(page);
   await page.getByRole("button", { name: "Match people" }).click();
   await expect(page.getByLabel("Match Sam").locator("option:checked")).toHaveText("Sam");
-  await page.getByRole("button", { name: "Preview" }).click();
+  await toPreviewSkippingHaircut(page);
   await expect(page.getByTestId("splitwise-nothing-new")).toHaveText("0 new rows: nothing new in this file.");
   await expect(page.getByTestId("splitwise-counts")).toContainText("5 already imported");
   await expect(page.getByRole("button", { name: "Import" })).toBeDisabled();
