@@ -40,7 +40,7 @@ timed = start=$$(date +%s); trap 'echo "make $(1): $$(( $$(date +%s) - start )) 
 
 .PHONY: install install-backend install-frontend test test-all test-changed test-backend \
 	test-frontend test-frontend-one test-docs lint lint-backend lint-frontend selftest \
-	frontend-build schema e2e e2e-one e2e-prepare build-frontend icons
+	frontend-build cron-smoke schema e2e e2e-one e2e-prepare build-frontend icons
 
 install: install-backend install-frontend
 
@@ -84,6 +84,11 @@ test-docs:
 # throw-away copy of the tree; never touches this checkout.
 selftest:
 	@$(call timed,selftest,scripts/selftest-checks.sh)
+
+# Ticket 047: the real cron image with the server compose pair stays up and backs up (CI only;
+# the script refuses without CI=true because it creates /var/backups/sharelo on the host).
+cron-smoke:
+	scripts/cron-smoke.sh
 
 # The production build of the SPA (tsc + vite build), without copying it anywhere.
 frontend-build:

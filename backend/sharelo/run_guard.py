@@ -22,6 +22,7 @@ SELECT pid, datname, usename, coalesce(application_name, ''), coalesce(host(clie
        backend_start
 FROM pg_stat_activity
 WHERE pid <> pg_backend_pid() AND (datname = ANY(%s) OR datname ~ %s)
+  AND backend_type = 'client backend'  -- 047: an autovacuum worker on a fresh db is no other run
 ORDER BY datname, pid
 """
 

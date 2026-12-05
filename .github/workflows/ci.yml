@@ -166,6 +166,17 @@ jobs:
       - run: make install PIP_FLAGS=--no-deps
       - run: make selftest
 
+  # Ticket 047: the cron image must stay up under the server compose pair and back up; the
+  # images job only builds it. Same path rule as images; amd64 (the bug is not per arch).
+  cron-smoke:
+    needs: detect
+    if: needs.detect.outputs.images == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: make cron-smoke
+
   images:
     needs: detect
     if: needs.detect.outputs.images == 'true'

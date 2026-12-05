@@ -60,9 +60,17 @@ fail() {
   exit "$2"
 }
 
-"${COMPOSE[@]}" exec -T -e BACKUP_PREDEPLOY="$new" cron /app/deploy/backup.sh || {
-  fail "backup failed (exit $?); deploy of ${new:0:7} skipped" 1
-}
+rc=0
+"${COMPOSE[@]}" exec -T -e BACKUP_PREDEPLOY="$new" cron /app/deploy/backup.sh || rc=$?
+if [ "$rc" != 0 ]; then
+  # A crash-looping cron container (047) fails every exec: say so instead of a bare exit code.
+  cron_state=$("${COMPOSE[@]}" ps -a --format '{{.State}}' cron 2>/dev/null) || cron_state=unknown
+  cron_state=$(printf '%s' "$cron_state" | head -n 1)
+  if [ "$cron_state" != "running" ]; then
+    fail "backup failed: cron container not running (status ${cron_state:-missing}); deploy of ${new:0:7} skipped" 1
+  fi
+  fail "backup failed (exit $rc); deploy of ${new:0:7} skipped" 1
+fi
 
 # Read from the db container, not `manage.py showmigrations`: after a failed release the backend
 # image may be the broken part, the db container is untouched by a deploy.
