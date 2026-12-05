@@ -69,6 +69,7 @@ export function csvForm(
     people?: Record<string, Choice>;
     dateOrder?: "dmy" | "mdy";
     acceptDeleted?: boolean;
+    acceptOtherRoute?: boolean;
     personal?: PersonalChoices;
     markers?: Markers;
   },
@@ -80,6 +81,7 @@ export function csvForm(
   if (opts.markers) form.append("markers", JSON.stringify(opts.markers));
   if (opts.dateOrder) form.append("date_order", opts.dateOrder);
   if (opts.acceptDeleted) form.append("accept_deleted", "true");
+  if (opts.acceptOtherRoute) form.append("accept_other_route", "true");
   return form;
 }
 

@@ -458,9 +458,7 @@ def test_multi_currency_file_converts_foreign_rows():
     assert balances_by_name(group) == {"Alex": 2500 - 800, "Sam": -2500 + 800}
 
 
-def test_group_with_api_splitwise_rows_refused(category):
-    group, members = make_group("Alex", "Sam")
-    a = members["Alex"]
+def _api_row(group, member, category) -> None:
     expenses_service.create_expense(
         group,
         description="From API",
@@ -468,15 +466,43 @@ def test_group_with_api_splitwise_rows_refused(category):
         currency="EUR",
         date=datetime.date(2026, 1, 1),
         category=category,
-        payers={a.pk: 100},
-        splits={a.pk: 100},
+        payers={member.pk: 100},
+        splits={member.pk: 100},
         split_type="personal",
         source="splitwise",
         external_id="12345",
     )
+
+
+def test_csv_upload_into_api_imported_group_needs_confirmation(category):
+    """Re-aimed by 046 (was `test_group_with_api_splitwise_rows_refused`, a hard LedgerError):
+    the guarded property stays — a CSV upload into an API-imported group never imports
+    without the user's confirmation — but it is now a preview refusal the page can show."""
+    group, members = make_group("Alex", "Sam")
+    _api_row(group, members["Alex"], category)
+    pre = prepare(group, data("home.csv"), people=matched(members))
+    assert pre.other_route_present is True
+    assert pre.refusal_code == "splitwise_api_import_present" and pre.can_import is False
     with pytest.raises(LedgerError) as exc:
-        prepare(group, data("home.csv"), people=matched(members))
+        import_file(group, members["Alex"], data("home.csv"), "home.csv", people=matched(members))
     assert exc.value.code == "splitwise_api_import_present"
+    assert not ImportBatch.objects.filter(group=group).exists()
+
+
+def test_csv_upload_into_api_imported_group_with_confirmation_imports(category):
+    group, members = make_group("Alex", "Sam")
+    _api_row(group, members["Alex"], category)
+    pre = prepare(group, data("home.csv"), people=matched(members), accept_other_route=True)
+    assert pre.other_route_present is True and pre.can_import is True
+    outcome = import_file(
+        group,
+        members["Alex"],
+        data("home.csv"),
+        "home.csv",
+        people=matched(members),
+        accept_other_route=True,
+    )
+    assert outcome.created_expenses > 0
 
 
 def test_group_with_manual_expenses_accepted(category):

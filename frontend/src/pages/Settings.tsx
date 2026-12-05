@@ -174,10 +174,17 @@ export default function Settings() {
         </Link>
       )}
       {me?.profile && (
-        <Link to={`/g/${group.id}/splitwise-import`} data-testid="splitwise-import-link" className="flex min-h-11 items-center justify-between gap-2 rounded-card border border-line bg-card px-4 font-medium">
-          Import from Splitwise
-          <Icon name="chevronRight" size={18} />
-        </Link>
+        <div className="space-y-2" data-testid="splitwise-import-block">
+          <h3 className="px-1 font-semibold">Import from Splitwise</h3>
+          <Link to="/import/splitwise" data-testid="splitwise-api-import-link" className="flex min-h-11 items-center justify-between gap-2 rounded-card border border-line bg-card px-4 font-medium">
+            With your Splitwise API key (exact, recommended)
+            <Icon name="chevronRight" size={18} />
+          </Link>
+          <Link to={`/g/${group.id}/splitwise-import`} data-testid="splitwise-import-link" className="flex min-h-11 items-center justify-between gap-2 rounded-card border border-line bg-card px-4 font-medium">
+            Upload a CSV export
+            <Icon name="chevronRight" size={18} />
+          </Link>
+        </div>
       )}
       <DefaultSplits group={group} />
       {homeId === group.id && <BudgetSettings group={group} />}

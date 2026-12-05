@@ -653,14 +653,82 @@ not matched, `at` not start/end, text over 50) is a 400 `invalid_request`.
 File-level 400s, raised on both endpoints:
 - `splitwise_csv_format`;
 - `currency_mismatch` (the group's currency is not in the file);
-- `splitwise_api_import_present` (the group already holds an API import from 019);
 - `file_too_large`.
+
+`splitwise_api_import_present` (the group already holds a Splitwise import made with an API key,
+019/046) is a **preview refusal** since 046, no longer a file-level 400: the preview body has
+`other_route_present: true` and the import refuses with that code unless the form field
+`accept_other_route=true` is sent (the page's "Import anyway" checkbox). Both routes' ids differ,
+so confirming counts the same history twice.
 
 Two concurrent imports are serialised by a lock on the group row. The second one creates
 nothing: a 201 with created 0, or `name_taken` if it asked to add a person the first one already
 added. A uniqueness race that slips past the lock is a 409 `import_conflict`.
 
 Row ids: `docs/adr/006-splitwise-csv-row-ids.md`.
+
+## Splitwise API import (046)
+
+`importers/splitwise/api_import.py`, page `/import/splitwise`. Profile only: anonymous and guest
+sessions are 401 `not_authenticated`. All four routes are **POST** and need the header
+`X-Splitwise-Key: <the user's Splitwise API key>`. Each request uses the key once and nothing
+stores it (`docs/adr/013-splitwise-key-per-request.md`). A missing or blank header is 400
+`missing_api_key`.
+
+| Route | Body | Returns |
+|---|---|---|
+| `POST splitwise/groups/` | `{}` | 200 `{me: {id, name}, groups: [{id, name, members: [{id, name}], imported_into: [{group_id, name}], imported_elsewhere}]}`. Group 0 ("Non-group expenses") is left out. `imported_into` lists only your own groups; `imported_elsewhere` never names the other group |
+| `POST splitwise/stats/` | `{splitwise_group_id}` | 200 `{id, expenses, payments, deleted, first_date, last_date, currencies: {code: rows}, suggested_currency, people: [{sw_user_id, name, has_amounts, is_me}]}` |
+| `POST splitwise/preview/` | see below | 200 preview; never writes |
+| `POST splitwise/import/` | see below | 201 `{group_id, group_name, batch_id, created_expenses, created_payments, skipped, adjusted, members_created: [{id, display_name}]}` |
+
+Preview and import body: `{splitwise_group_id, target, people, accept_other_route?}`.
+- `target` is `{"group_id": n}` (one of your groups; anything else is 404 `not_found`) or
+  `{"new": {"name": 1–100 chars, "currency": "EUR"}}`. A new group is created by the import and
+  linked to your Home (006), unless you have no Home.
+- `people` maps each Splitwise user id (as a string) to `"me"`, a member id of the target,
+  `"new"` (adds a placeholder with the Splitwise name, 017) or `"ignore"` (only for someone
+  without amounts).
+
+Preview body: `{splitwise_group_name, target {group_id|null, name, currency}, counts {expenses,
+personal, payments, foreign, deleted_skipped, zero_cost_skipped, existing, unknown_categories,
+adjusted}, unknown_category_names, rows (first 20 to create, oldest first: sw_id, kind, date,
+description, category, unknown_category, amount_cents, currency, original_amount_cents,
+original_currency, paid_by, paid_to), balances [{name, currency, splitwise_cents, ours_cents,
+status: ok|ok_adjusted|diff|not_compared}], errors (first 20), other_route_present, can_import,
+nothing_new, refusal_code, refusal, imported_into}`.
+
+`ours_cents` is what the target **will** hold over this Splitwise group's rows: the rows it already
+holds plus the rows about to be created. Lines in currencies other than the target's are
+`not_compared` (converted at ECB rates).
+
+Refusals, in order; the first one wins, and any of them makes `can_import` false. The import
+answers the same code as a 400.
+`unmapped_person`, `map_not_one_to_one`, `member_not_in_group`, `name_taken`,
+`invalid_display_name`, `bad_splitwise_rows` (e.g. `no_rate`), `rows_in_other_group` (another
+Sharelo group holds rows of this Splitwise group; when it is one of yours, the message says
+"Already imported into <name>" and `imported_into` / the error's `data.imported_into` name it),
+`csv_import_present` (the target holds a CSV import; send `accept_other_route: true` to import
+anyway), `balance_mismatch`, `balance_not_comparable` (Splitwise has a non-zero balance and none
+of the non-zero balances is in the target currency), `nothing_to_import` (a new target with
+nothing to create). Re-importing into the group that holds the rows is allowed: it answers 201
+with `created 0`.
+
+The import first fetches everything from Splitwise with no transaction open. Then, in **one
+transaction** with no network call, it creates or locks the group, adds the new people, runs
+every refusal again with the real ids, writes, and checks the balances in the database once
+more (`import_write_mismatch`, which rolls everything back, the new group included). Two imports
+racing on the same Splitwise group: one wins, and the other is 409 `import_conflict` or 400
+`rows_in_other_group`.
+
+Splitwise's own answers: a wrong key is 400 `splitwise_key_invalid` (not 401, because our 401
+means "sign in to Sharelo"); 429 `splitwise_rate_limited` with `data.retry_after_seconds`
+(integer or null); 404 `splitwise_group_not_found`; anything else, or no answer, is 502
+`splitwise_unavailable`. Nothing is written in any of these cases.
+
+Behind Cloudflare a request longer than about 100 s comes back as a 524 while the server may
+still commit. So the page treats a 524, a network error or a non-JSON answer to Import as "may
+have finished" and offers Preview again (`lib/splitwiseApi.ts:importFailureText`).
 
 ## Unknown paths
 

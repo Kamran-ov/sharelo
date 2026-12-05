@@ -126,6 +126,7 @@ class Preview:
     deleted_here: list[HeldRow] = field(default_factory=list)
     refusal_code: str | None = None
     refusal: str | None = None
+    other_route_present: bool = False
     names: dict[int, str] = field(default_factory=dict)
     new_names: list[str] = field(default_factory=list)
     real_people: dict[str, int] = field(default_factory=dict)
@@ -189,17 +190,17 @@ def _signed(cents: int) -> str:
     return ("+" if cents > 0 else "") + format_cents(cents)
 
 
+def api_import_present(group: Group) -> bool:
+    """The group holds rows of a Splitwise import made with an API key (019/046)."""
+    return any(
+        model.all_objects.filter(group=group, source=SOURCE)
+        .exclude(external_id__startswith=ID_PREFIX)
+        .exists()
+        for model in (Expense, Settlement)
+    )
+
+
 def _guard_group(group: Group, file: CsvFile) -> None:
-    for model in (Expense, Settlement):
-        api_rows = model.all_objects.filter(group=group, source=SOURCE).exclude(
-            external_id__startswith=ID_PREFIX
-        )
-        if api_rows.exists():
-            raise LedgerError(
-                "splitwise_api_import_present",
-                "this group already holds a Splitwise import made through the API; "
-                "importing the CSV too would count every row twice",
-            )
     if group.currency not in file.currencies:
         raise LedgerError(
             "currency_mismatch",
@@ -605,14 +606,24 @@ def prepare(
     accept_deleted: bool = False,
     personal: Mapping[str, Any] | None = None,
     markers: Mapping[str, Any] | None = None,
+    accept_other_route: bool = False,
 ) -> Preview:
     """Steps 1–6 of plan 035 section 3. Raises LedgerError only for a file it cannot use at
     all; every other problem is a refusal on the returned preview."""
     file = parse_csv(data, date_order)
     _guard_group(group, file)
     preview = Preview(file=file, people=_people_info(group, file), errors=list(file.errors))
+    preview.other_route_present = api_import_present(group)
     if people is None:
         return preview
+    if preview.other_route_present and not accept_other_route:
+        # 046: a warning the user confirms, no longer a hard stop. Ids of the two routes differ,
+        # so nothing else would stop the same history being counted twice.
+        preview.refuse(
+            "splitwise_api_import_present",
+            "This group already holds this Splitwise history imported with an API key. "
+            "Importing the CSV too counts every expense twice.",
+        )
     _resolve_people(group, file, people, preview)
     if preview.refusal_code is not None:
         return preview
@@ -657,8 +668,13 @@ def import_file(
     accept_deleted: bool = False,
     personal: Mapping[str, Any] | None = None,
     markers: Mapping[str, Any] | None = None,
+    accept_other_route: bool = False,
 ) -> ImportOutcome:
-    choices = {"personal": personal, "markers": markers}
+    choices = {
+        "personal": personal,
+        "markers": markers,
+        "accept_other_route": accept_other_route,
+    }
     try:
         with transaction.atomic():
             # Serialises two imports into one group (two tabs, a double tap): the second waits

@@ -62,3 +62,87 @@ def sw_expense(sw_id: int, cost: str, users: list[dict], **kw) -> dict:
     }
     row.update(kw)
     return row
+
+
+TRIP_ID = 556
+
+
+def trip_group() -> tuple[dict, list[dict]]:
+    """A second Splitwise group for the page (046): Alice and Bea, EUR, balances that match."""
+    group = {
+        "id": TRIP_ID,
+        "name": "Lisbon",
+        "members": [
+            {
+                "id": ALICE,
+                "first_name": "Alice",
+                "last_name": "Rossi",
+                "balance": [{"currency_code": "EUR", "amount": "40.00"}],
+            },
+            {
+                "id": BEA,
+                "first_name": "Bea",
+                "last_name": "Bianchi",
+                "balance": [{"currency_code": "EUR", "amount": "-40.00"}],
+            },
+        ],
+    }
+    expenses = [
+        sw_expense(
+            9001,
+            "100.00",
+            [sw_user(ALICE, "100.00", "50.00"), sw_user(BEA, "0", "50.00")],
+            date="2022-05-01T10:00:00Z",
+            description="Hotel",
+        ),
+        sw_expense(
+            9002,
+            "20.00",
+            [sw_user(BEA, "20.00", "10.00"), sw_user(ALICE, "0", "10.00")],
+            date="2022-05-02T10:00:00Z",
+            description="Tram",
+        ),
+    ]
+    return group, expenses
+
+
+class MultiFakeClient:
+    """Several Splitwise groups, keyed by id; `calls` records every method called, and
+    `on_call` (if set) runs before each one (046: fetch-before-transaction, 429 midway)."""
+
+    def __init__(
+        self, groups: dict[int, tuple[dict, list[dict]]] | None = None, user: dict | None = None
+    ):
+        if groups is None:
+            groups = {SW_GROUP_ID: (load("group.json")["group"], fixture_expenses())}
+            groups[TRIP_ID] = trip_group()
+        self.groups = groups
+        self.user = user or {**load("current_user.json")["user"], "default_currency": "EUR"}
+        self.calls: list[str] = []
+        self.on_call = None
+
+    def _call(self, name: str) -> None:
+        self.calls.append(name)
+        if self.on_call is not None:
+            self.on_call(name)
+
+    def get_current_user(self) -> dict:
+        self._call("get_current_user")
+        return copy.deepcopy(self.user)
+
+    def get_groups(self) -> list[dict]:
+        self._call("get_groups")
+        out = [{"id": 0, "name": "Non-group expenses", "members": []}]
+        return out + [copy.deepcopy(g) for g, _ in self.groups.values()]
+
+    def get_group(self, group_id: int) -> dict:
+        self._call("get_group")
+        return copy.deepcopy(self.groups[group_id][0])
+
+    def get_categories(self) -> list[dict]:
+        self._call("get_categories")
+        return load("categories.json")["categories"]
+
+    def get_expenses(self, group_id: int) -> list[dict]:
+        self._call("get_expenses")
+        return copy.deepcopy(self.groups[group_id][1])

@@ -70,3 +70,15 @@ Notifications. In E2E mode `accounts/push/webpush.py` never contacts a push serv
 `PushManager.prototype.subscribe/getSubscription` with a fake subscription (endpoint
 `https://fcm.googleapis.com/fcm/send/e2e-fake`, kept in localStorage so a reload still sees it).
 Not covered: a real push service delivering, and the OS showing the notification.
+
+## Splitwise API import (ticket 046)
+
+Under `E2E=1`, `importers/splitwise/client.py:client_for` returns `E2EFakeClient`
+(`importers/splitwise/e2e_fake.py`), which serves the recorded groups in
+`importers/splitwise/e2e_fixtures/splitwise.json`: "Casa" (7100: Ann Rossi = the key's owner, Bea
+Bianchi; 3 expenses, 1 payment, 1 deleted) and "Lisbon trip" (7200: plus Luca Verdi). The key
+`e2e-good` works, `e2e-bad` answers `splitwise_key_invalid`, and `e2e-busy` answers
+`splitwise_rate_limited` (60 s). Outside E2E mode the module is never imported.
+`tests/test_importers_splitwise_api_import.py::test_e2e_fixture_groups_import_with_matching_balances`
+keeps the recorded data consistent with the balance check. Not covered by e2e: the real
+Splitwise API, a real 429 from it, and a Cloudflare 524 (vitest covers its message).

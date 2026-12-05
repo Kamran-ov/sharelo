@@ -82,6 +82,7 @@ export default function SplitwiseImport() {
   const [matches, setMatches] = useState<Matches>({});
   const [dateOrder, setDateOrder] = useState<"dmy" | "mdy">("dmy");
   const [acceptDeleted, setAcceptDeleted] = useState(false);
+  const [acceptOther, setAcceptOther] = useState(false);
   const [result, setResult] = useState<SplitwiseCsvImportResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -167,8 +168,9 @@ export default function SplitwiseImport() {
     await loadSummary(f, dateOrder);
   };
 
-  const body = (accept: boolean, choices: PersonalChoices = personal) =>
+  const body = (accept: boolean, choices: PersonalChoices = personal, other: boolean = acceptOther) =>
     csvForm(file as File, {
+      acceptOtherRoute: other,
       people: peoplePayload(people, matches),
       dateOrder,
       acceptDeleted: accept,
@@ -176,8 +178,8 @@ export default function SplitwiseImport() {
       markers: markersPayload(markersOn, markers),
     });
 
-  const loadPreview = async (accept = acceptDeleted, choices: PersonalChoices = personal) => {
-    const res = await run(() => api<SplitwiseCsvPreview>("POST", `/groups/${group.id}/splitwise-csv/preview`, body(accept, choices)));
+  const loadPreview = async (accept = acceptDeleted, choices: PersonalChoices = personal, other: boolean = acceptOther) => {
+    const res = await run(() => api<SplitwiseCsvPreview>("POST", `/groups/${group.id}/splitwise-csv/preview`, body(accept, choices, other)));
     if (res) {
       setPreview(res);
       setStep("preview");
@@ -216,7 +218,11 @@ export default function SplitwiseImport() {
           In Splitwise, open the group, then Settings → Export as spreadsheet. Upload that CSV here; uploading it again later adds only new rows.
         </p>
         <p className="text-sm text-muted" data-testid="splitwise-api-hint">
-          Importing through the Splitwise API (see docs/ops.md) keeps who paid for every row; the CSV loses it for personal expenses.
+          Importing with your{" "}
+          <Link to="/import/splitwise" className="text-primary">
+            Splitwise API key
+          </Link>{" "}
+          keeps who paid for every row; the CSV loses it for personal expenses.
         </p>
         <label className="block space-y-1">
           <span className="text-sm font-medium">Splitwise export (CSV)</span>
@@ -499,6 +505,23 @@ export default function SplitwiseImport() {
               <span>I deleted these on purpose</span>
             </label>
           )}
+          {preview.other_route_present && (
+            <label className="flex items-start gap-3" data-testid="splitwise-other-route">
+              <input
+                type="checkbox"
+                className="mt-1 size-5"
+                checked={acceptOther}
+                onChange={async (e) => {
+                  setAcceptOther(e.target.checked);
+                  await loadPreview(acceptDeleted, personal, e.target.checked);
+                }}
+              />
+              <span className="text-sm">
+                This group already holds this Splitwise history imported with an API key. Importing the CSV too counts every expense twice.
+                Import anyway.
+              </span>
+            </label>
+          )}
           {preview.errors.length > 0 && (
             <ul className="space-y-1 text-sm text-danger" data-testid="splitwise-errors">
               {preview.errors.map((e, i) => (
@@ -508,7 +531,10 @@ export default function SplitwiseImport() {
               ))}
             </ul>
           )}
-          {preview.refusal && preview.refusal_code !== "deleted_rows_not_accepted" && preview.refusal_code !== "personal_rows_unresolved" && (
+          {preview.refusal &&
+            preview.refusal_code !== "deleted_rows_not_accepted" &&
+            preview.refusal_code !== "personal_rows_unresolved" &&
+            preview.refusal_code !== "splitwise_api_import_present" && (
             <p role="alert" className="break-words text-sm text-danger" data-testid="splitwise-refusal">
               {preview.refusal}
             </p>
