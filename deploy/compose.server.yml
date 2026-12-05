@@ -1,0 +1,55 @@
+# The server: compose.prod.yml plus a Cloudflare Tunnel. Always used as the pair
+#   docker compose -f compose.prod.yml -f deploy/compose.server.yml ...
+# (deploy/lib.sh, docs/deploy.md). NO service publishes a host port: the site is reached only
+# through cloudflared on the compose network, which is also why Django may trust
+# X-Forwarded-Proto (settings.SECURE_PROXY_SSL_HEADER).
+x-server-env: &server-env
+  ALLOWED_HOSTS: ${SHARELO_HOST:?set SHARELO_HOST in .env}
+  CSRF_TRUSTED_ORIGINS: https://${SHARELO_HOST}
+  # Forced: the tunnel is always https; HTTPS=0 here would boot with insecure cookies.
+  HTTPS: "1"
+
+# Every service: Docker's default json-file log grows without bound on the server's disk.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
+services:
+  db:
+    logging: *logging
+  backend:
+    # !reset needs Compose >= 2.24; it drops the laptop's 8000:8000 from compose.prod.yml.
+    ports: !reset []
+    environment:
+      <<: *server-env
+      # The client address for throttles is CF-Connecting-IP (sharelo/net.py). Safe only because
+      # no service publishes a port: every request comes through cloudflared.
+      TRUST_CF_HEADER: "1"
+    logging: *logging
+    env_file:
+      # Written by deploy/update.sh: SHARELO_COMMIT, SHARELO_DEPLOYED_AT (Settings "Version").
+      - path: .release.env
+        required: false
+  cron:
+    environment:
+      <<: *server-env
+      BACKUP_REMOTE: ${BACKUP_REMOTE:-}
+      RCLONE_CONFIG: /etc/sharelo/rclone.conf
+      # healthchecks.io ping URLs (docs/ops.md "Alerts"); empty = no ping.
+      HC_BACKUP_URL: ${HC_BACKUP_URL:-}
+      HC_DAILY_URL: ${HC_DAILY_URL:-}
+    logging: *logging
+    volumes:
+      - /var/backups/sharelo:/var/backups/sharelo
+      - /etc/sharelo:/etc/sharelo:ro
+  cloudflared:
+    image: cloudflare/cloudflared:2026.10.7
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?set TUNNEL_TOKEN in .env}
+    depends_on:
+      - backend
+    restart: unless-stopped
+    logging: *logging

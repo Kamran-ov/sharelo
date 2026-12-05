@@ -1,0 +1,554 @@
+from rest_framework import serializers
+
+from ledger.models import (
+    Category,
+    Expense,
+    ExpensePayer,
+    ExpenseSplit,
+    Frequency,
+    RecurringRule,
+    Settlement,
+    SplitType,
+)
+from sharelo.params import DATE_MAX, DATE_MIN, INT_MAX, INT_MIN
+
+
+class StrictInt(serializers.IntegerField):
+    """JSON integers only: DRF's IntegerField would accept 50.0 and "50" for money.
+
+    Bounded to Postgres `integer` by default (038): every id and `*_cents` column is one, and
+    10**20 would otherwise reach the database and come back as a 500.
+    """
+
+    def __init__(self, **kwargs):
+        kwargs.setdefault("max_value", INT_MAX)
+        kwargs.setdefault("min_value", INT_MIN)
+        super().__init__(**kwargs)
+
+    def to_internal_value(self, data):
+        if isinstance(data, bool) or not isinstance(data, int):
+            self.fail("invalid")
+        return super().to_internal_value(data)
+
+
+class BoundedDate(serializers.DateField):
+    """A date in years 1900–2999 (038): rate look-ups step back a week and analytics a year, so
+    0001-01-01 or 9999-12-31 would leave Python's calendar and answer 500."""
+
+    def to_internal_value(self, value):
+        day = super().to_internal_value(value)
+        if not DATE_MIN <= day <= DATE_MAX:
+            raise serializers.ValidationError(
+                f"expected a date in {DATE_MIN.year}..{DATE_MAX.year}"
+            )
+        return day
+
+
+class IdMapField(serializers.DictField):
+    """{"<member id>": int} → {member_id: int}."""
+
+    child = StrictInt()
+
+    def to_internal_value(self, data):
+        out = super().to_internal_value(data)
+        try:
+            return {int(k): v for k, v in out.items()}
+        except ValueError as exc:
+            raise serializers.ValidationError("keys must be member ids") from exc
+
+
+# ---- input ----
+
+
+class GroupCreateSerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=200)
+    currency = serializers.RegexField(r"^[A-Z]{3}$")
+    as_main = serializers.BooleanField(required=False)
+
+
+class LinkSerializer(serializers.Serializer):
+    active = serializers.BooleanField()
+
+
+class JoinSerializer(serializers.Serializer):
+    display_name = serializers.CharField(max_length=100)
+
+
+class ClaimSerializer(serializers.Serializer):
+    member_id = serializers.IntegerField()
+
+
+class CategoryDefaultSerializer(serializers.Serializer):
+    preset = serializers.CharField()
+    params = serializers.DictField(required=False)
+
+
+class ExpenseQuerySerializer(serializers.Serializer):
+    date_from = BoundedDate(required=False)
+    date_to = BoundedDate(required=False)
+    category = serializers.IntegerField(required=False, min_value=INT_MIN, max_value=INT_MAX)
+    member = serializers.IntegerField(required=False, min_value=INT_MIN, max_value=INT_MAX)
+    # a `merchant_key` (031); blank is refused by CharField's default allow_blank=False
+    merchant = serializers.CharField(required=False, max_length=300)
+    page = serializers.IntegerField(required=False, min_value=1, max_value=INT_MAX)
+    # 032: CharField trims, so a q of only spaces is blank and refused
+    q = serializers.CharField(required=False, max_length=100)
+    payer = serializers.IntegerField(required=False, min_value=INT_MIN, max_value=INT_MAX)
+    min_amount = serializers.IntegerField(
+        required=False, min_value=0, max_value=INT_MAX
+    )  # integer cents
+    max_amount = serializers.IntegerField(
+        required=False, min_value=0, max_value=INT_MAX
+    )  # integer cents
+    source = serializers.CharField(required=False)
+
+
+class RateQuerySerializer(serializers.Serializer):
+    currency = serializers.RegexField(r"^[A-Z]{3}$")
+    date = BoundedDate()
+
+
+class ExpenseWriteSerializer(serializers.Serializer):
+    description = serializers.CharField(max_length=300)
+    amount_cents = StrictInt(required=False)
+    date = BoundedDate()
+    category = serializers.PrimaryKeyRelatedField(queryset=Category.objects.all())
+    payer_member = StrictInt(required=False)
+    preset = serializers.CharField(required=False)
+    params = serializers.DictField(required=False)
+    original_currency = serializers.RegexField(r"^[A-Z]{3}$", required=False)
+    original_amount_cents = StrictInt(required=False)
+    rate_used = serializers.DecimalField(max_digits=18, decimal_places=8, required=False)
+    payers = IdMapField(required=False)
+    splits = IdMapField(required=False)
+    split_type = serializers.ChoiceField(choices=SplitType.choices, required=False)
+    notes = serializers.CharField(required=False, allow_blank=True)
+
+    def validate(self, attrs):
+        advanced = [k for k in ("payers", "splits", "split_type") if k in attrs]
+        if advanced and len(advanced) != 3:
+            raise serializers.ValidationError("payers, splits and split_type go together")
+        if advanced and ("preset" in attrs or "params" in attrs or "payer_member" in attrs):
+            raise serializers.ValidationError("use either preset or payers+splits")
+        if "params" in attrs and "preset" not in attrs:
+            # An expense stores no params: alone they would be dropped and the save look done.
+            raise serializers.ValidationError("params go with preset")
+        if self.partial:
+            return attrs
+        if "description" not in attrs:
+            raise serializers.ValidationError("description is required")
+        if advanced and "amount_cents" not in attrs:
+            raise serializers.ValidationError("amount_cents is required with payers+splits")
+        if not advanced and "payer_member" not in attrs and not self.context.get("solo"):
+            raise serializers.ValidationError("payer_member is required")
+        return attrs
+
+
+class SettlementWriteSerializer(serializers.Serializer):
+    from_member = StrictInt()
+    to_member = StrictInt()
+    amount_cents = StrictInt()
+    date = BoundedDate()
+    notes = serializers.CharField(required=False, allow_blank=True)
+
+
+class MoveToHomeSerializer(serializers.Serializer):
+    to_profile = StrictInt()
+    amount_cents = StrictInt()
+    date = BoundedDate()
+
+
+class RuleWriteSerializer(serializers.ModelSerializer):
+    # Not required here because a solo group (036) fixes both; `validate` requires them otherwise.
+    payer = serializers.IntegerField(required=False, min_value=INT_MIN, max_value=INT_MAX)
+    category = serializers.PrimaryKeyRelatedField(queryset=Category.objects.all())
+    amount_cents = StrictInt()
+    frequency = serializers.ChoiceField(choices=Frequency.choices)
+    # 038: next_occurrence/generate_due step through dates; year 9999 would leave the calendar
+    start_date = BoundedDate()
+    end_date = BoundedDate(required=False, allow_null=True)
+    split_type = serializers.ChoiceField(choices=SplitType.choices, required=False)
+    split_params = serializers.DictField(required=False)
+
+    def validate(self, attrs):
+        if not self.partial and not self.context.get("solo"):
+            missing = {
+                k: ["This field is required."] for k in ("payer", "split_type") if k not in attrs
+            }
+            if missing:
+                raise serializers.ValidationError(missing)
+        return attrs
+
+    class Meta:
+        model = RecurringRule
+        fields = [
+            "description",
+            "amount_cents",
+            "payer",
+            "split_type",
+            "split_params",
+            "category",
+            "frequency",
+            "day_of_month",
+            "month",
+            "start_date",
+            "end_date",
+        ]
+        extra_kwargs = {"month": {"required": False}, "end_date": {"required": False}}
+
+
+# ---- output ----
+
+
+class MemberSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    display_name = serializers.CharField()
+    profile_id = serializers.IntegerField(allow_null=True)
+    is_guest = serializers.BooleanField()
+    status = serializers.ChoiceField(choices=["joined", "guest", "unclaimed"])
+
+
+class GroupSummarySerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+    currency = serializers.CharField()
+    is_main = serializers.BooleanField()
+    link_active = serializers.BooleanField(allow_null=True)
+    is_solo = serializers.BooleanField(help_text="exactly one member: a personal tracker (036)")
+
+
+class GroupDetailSerializer(GroupSummarySerializer):
+    share_token = serializers.CharField()
+    members = MemberSerializer(many=True)
+    my_member_id = serializers.IntegerField()
+
+
+class UnclaimedMemberSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    display_name = serializers.CharField()
+
+
+class JoinPreviewSerializer(serializers.Serializer):
+    group_name = serializers.CharField()
+    currency = serializers.CharField()
+    member_names = serializers.ListField(child=serializers.CharField())
+    unclaimed_members = UnclaimedMemberSerializer(many=True)
+
+
+class JoinResultSerializer(serializers.Serializer):
+    group_id = serializers.IntegerField()
+    member_id = serializers.IntegerField()
+
+
+class LinkResultSerializer(serializers.Serializer):
+    link_active = serializers.BooleanField()
+
+
+class SubCategorySerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+
+
+class CategoryTreeSerializer(SubCategorySerializer):
+    children = SubCategorySerializer(many=True)
+
+
+# `{"<category id>": {preset, params}}`, as a raw OpenAPI schema: drf-spectacular cannot
+# resolve a DictField of serializers.
+CATEGORY_DEFAULTS_MAP = {
+    "type": "object",
+    "additionalProperties": {
+        "type": "object",
+        "properties": {
+            "preset": {"type": "string"},
+            "params": {"type": "object", "additionalProperties": {}},
+        },
+        "required": ["preset", "params"],
+    },
+}
+
+
+class PayerOutSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ExpensePayer
+        fields = ["member", "paid_cents"]
+
+
+class SplitOutSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ExpenseSplit
+        fields = ["member", "owed_cents"]
+
+
+class ExpenseOutSerializer(serializers.ModelSerializer):
+    payers = PayerOutSerializer(many=True)
+    splits = SplitOutSerializer(many=True)
+
+    class Meta:
+        model = Expense
+        fields = [
+            "id",
+            "description",
+            "amount_cents",
+            "currency",
+            "original_amount_cents",
+            "original_currency",
+            "rate_used",
+            "date",
+            "category",
+            "split_type",
+            "source",
+            "recurring_rule",
+            "notes",
+            "payers",
+            "splits",
+            "created_at",
+        ]
+
+
+class SearchSummarySerializer(serializers.Serializer):
+    count = serializers.IntegerField()
+    total_cents = serializers.IntegerField()
+    our_share_cents = serializers.IntegerField()
+
+
+class ExpensePageSerializer(serializers.Serializer):
+    count = serializers.IntegerField()
+    page = serializers.IntegerField()
+    month_totals = serializers.DictField(child=serializers.IntegerField())
+    summary = SearchSummarySerializer()
+    results = ExpenseOutSerializer(many=True)
+
+
+class HomeExpenseOutSerializer(ExpenseOutSerializer):
+    group_id = serializers.IntegerField()
+    group_name = serializers.SerializerMethodField()
+    home_amount_cents = serializers.SerializerMethodField()
+
+    class Meta(ExpenseOutSerializer.Meta):
+        fields = [*ExpenseOutSerializer.Meta.fields, "group_id", "group_name", "home_amount_cents"]
+
+    def get_group_name(self, obj) -> str:
+        return self.context["group_names"][obj.group_id]
+
+    def get_home_amount_cents(self, obj) -> int:
+        return self.context["home_cents"][obj.id]
+
+
+class HomeExpensePageSerializer(serializers.Serializer):
+    currency = serializers.CharField()
+    count = serializers.IntegerField()
+    page = serializers.IntegerField()
+    month_totals = serializers.DictField(child=serializers.IntegerField())
+    summary = SearchSummarySerializer()
+    results = HomeExpenseOutSerializer(many=True)
+
+
+class RateOutSerializer(serializers.Serializer):
+    currency = serializers.CharField()
+    date = serializers.DateField()
+    rate = serializers.CharField()
+
+
+class TransferSerializer(serializers.Serializer):
+    from_member = serializers.IntegerField()
+    to_member = serializers.IntegerField()
+    amount_cents = serializers.IntegerField()
+    can_move_to_home = serializers.BooleanField()
+    to_profile = serializers.IntegerField(allow_null=True)
+
+
+class MemberBalanceSerializer(serializers.Serializer):
+    member_id = serializers.IntegerField()
+    paid = serializers.IntegerField()
+    owed_share = serializers.IntegerField()
+    net = serializers.IntegerField()
+
+
+class BalancesSerializer(serializers.Serializer):
+    currency = serializers.CharField()
+    nets = serializers.DictField(child=serializers.IntegerField())
+    transfers = TransferSerializer(many=True)
+    members = MemberBalanceSerializer(many=True)
+
+
+class SummaryGroupSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+
+
+class SummaryMemberSerializer(MemberBalanceSerializer):
+    display_name = serializers.CharField()
+
+
+class SummaryTransferSerializer(serializers.Serializer):
+    from_member = serializers.IntegerField()
+    to_member = serializers.IntegerField()
+    amount_cents = serializers.IntegerField()
+
+
+class SummaryExpenseSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    date = serializers.DateField()
+    description = serializers.CharField()
+    amount_cents = serializers.IntegerField()
+    paid_by = serializers.ListField(child=serializers.IntegerField())
+
+
+class ShareSummarySerializer(serializers.Serializer):
+    group = SummaryGroupSerializer()
+    currency = serializers.CharField()
+    total_spent_cents = serializers.IntegerField()
+    per_member = SummaryMemberSerializer(many=True)
+    transfers = SummaryTransferSerializer(many=True)
+    recent_expenses = SummaryExpenseSerializer(many=True)
+
+
+class SettlementOutSerializer(serializers.ModelSerializer):
+    twin_group_name = serializers.SerializerMethodField()
+    is_home_side = serializers.SerializerMethodField()
+
+    def get_twin_group_name(self, obj) -> str | None:
+        return obj.twin.group.name if obj.twin_id else None
+
+    def get_is_home_side(self, obj) -> bool:
+        if not obj.twin_id:
+            return False
+        mains = {obj.from_member.profile, obj.to_member.profile} - {None}
+        return any(p.main_group_id == obj.group_id for p in mains)
+
+    class Meta:
+        model = Settlement
+        fields = [
+            "id",
+            "from_member",
+            "to_member",
+            "amount_cents",
+            "currency",
+            "date",
+            "notes",
+            "twin",
+            "twin_group_name",
+            "is_home_side",
+            "created_at",
+        ]
+
+
+class RuleOutSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = RecurringRule
+        fields = [
+            "id",
+            "description",
+            "amount_cents",
+            "payer",
+            "split_type",
+            "split_params",
+            "category",
+            "frequency",
+            "day_of_month",
+            "month",
+            "start_date",
+            "next_date",
+            "end_date",
+            "paused",
+        ]
+
+
+class RecurringStatusSerializer(serializers.Serializer):
+    last_run_at = serializers.DateTimeField(allow_null=True)
+
+
+class AnalyticsLeafRowSerializer(serializers.Serializer):
+    key = serializers.CharField()
+    label = serializers.CharField()
+    cents = serializers.IntegerField()
+
+
+class AnalyticsRowSerializer(AnalyticsLeafRowSerializer):
+    rows = AnalyticsLeafRowSerializer(many=True, required=False)
+    # compare=… (by=category)
+    compare_cents = serializers.IntegerField(required=False)
+    diff_cents = serializers.IntegerField(required=False)
+    # by=trip
+    first = serializers.DateField(required=False)
+    last = serializers.DateField(required=False)
+    days = serializers.IntegerField(required=False)
+    per_day_cents = serializers.IntegerField(required=False)
+    # by=top_expenses
+    date = serializers.DateField(required=False)
+    category = serializers.CharField(required=False)
+    # by=subscriptions
+    rule_id = serializers.IntegerField(required=False)
+    group_id = serializers.IntegerField(required=False)
+    group_name = serializers.CharField(required=False)
+    frequency = serializers.CharField(required=False)
+    # by=top_merchants
+    count = serializers.IntegerField(required=False)
+    merchant = serializers.CharField(required=False)
+
+
+# `from` is a Python keyword, so these classes are built with type() to keep the JSON name.
+AnalyticsCompareSerializer = type(
+    "AnalyticsCompareSerializer",
+    (serializers.Serializer,),
+    {
+        "from": serializers.DateField(),
+        "to": serializers.DateField(),
+        "total_cents": serializers.IntegerField(),
+    },
+)
+
+AnalyticsSerializer = type(
+    "AnalyticsSerializer",
+    (serializers.Serializer,),
+    {
+        "currency": serializers.CharField(),
+        "from": serializers.DateField(),
+        "to": serializers.DateField(),
+        "rows": AnalyticsRowSerializer(many=True),
+        "total_cents": serializers.IntegerField(required=False),
+        "projection_cents": serializers.IntegerField(required=False, allow_null=True),
+        "per_month_cents": serializers.IntegerField(required=False, allow_null=True),
+        "compare": AnalyticsCompareSerializer(required=False),
+        "changes": AnalyticsRowSerializer(many=True, required=False),
+    },
+)
+
+
+class BudgetWriteSerializer(serializers.Serializer):
+    category = StrictInt()
+    amount_cents = StrictInt()
+
+
+class BudgetUpdateSerializer(serializers.Serializer):
+    amount_cents = StrictInt()
+
+
+class BudgetOutSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    category = serializers.IntegerField()
+    category_label = serializers.CharField()
+    level = serializers.IntegerField()
+    amount_cents = serializers.IntegerField(help_text="the limit in effect this month")
+
+
+class BudgetStatusRowSerializer(serializers.Serializer):
+    budget_id = serializers.IntegerField()
+    category_id = serializers.IntegerField()
+    category_label = serializers.CharField()
+    level = serializers.IntegerField()
+    limit_cents = serializers.IntegerField()
+    spent_cents = serializers.IntegerField()
+    remaining_cents = serializers.IntegerField()
+    over_by_cents = serializers.IntegerField()
+    percent_tenths = serializers.IntegerField(help_text="spent / limit in tenths of %, floored")
+    state = serializers.ChoiceField(choices=["ok", "warning", "over"])
+    projected_cents = serializers.IntegerField(allow_null=True)
+    projected_over = serializers.BooleanField()
+
+
+class BudgetStatusSerializer(serializers.Serializer):
+    currency = serializers.CharField()
+    month = serializers.CharField()
+    rows = BudgetStatusRowSerializer(many=True)

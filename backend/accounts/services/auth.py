@@ -1,0 +1,101 @@
+from django.contrib.auth import get_user_model
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
+from django.db import IntegrityError, transaction
+from django.utils import timezone
+
+from accounts.models import Profile
+from ledger.errors import LedgerError
+
+User = get_user_model()
+
+USERNAME_CONSTRAINT = "auth_user_username_key"
+MAX_USERNAME = 150
+
+
+def normalize_email(email: str) -> str:
+    email = (email or "").strip().lower()
+    try:
+        validate_email(email)
+    except ValidationError as exc:
+        raise LedgerError("invalid_email") from exc
+    if len(email) > MAX_USERNAME:
+        raise LedgerError("invalid_email")
+    return email
+
+
+def register(email: str, password: str, display_name: str) -> Profile:
+    email = normalize_email(email)
+    display_name = (display_name or "").strip()
+    if not 1 <= len(display_name) <= 100:
+        raise LedgerError("invalid_display_name")
+    if User.objects.filter(username=email).exists():
+        raise LedgerError("email_taken")
+    try:
+        validate_password(password, User(username=email, email=email))
+    except ValidationError as exc:
+        raise LedgerError("weak_password", " ".join(exc.messages)) from exc
+    try:
+        with transaction.atomic():
+            user = User.objects.create_user(username=email, email=email, password=password)
+            return Profile.objects.create(user=user, display_name=display_name)
+    except IntegrityError as exc:
+        # A race on the username; any other integrity failure is a bug and must surface.
+        if USERNAME_CONSTRAINT in str(exc):
+            raise LedgerError("email_taken") from exc
+        raise
+
+
+def authenticate_email(email: str, password: str):
+    try:
+        email = normalize_email(email)
+    except LedgerError:
+        raise LedgerError("invalid_credentials") from None
+    user = User.objects.filter(username=email).first()
+    if user is None or not user.is_active or not user.check_password(password or ""):
+        raise LedgerError("invalid_credentials")
+    return user
+
+
+def login_with_google(claims: dict, allow_create: bool) -> Profile:
+    """Existing accounts always sign in; only creating a new one needs `allow_create`."""
+    if not claims.get("email_verified"):
+        raise LedgerError("google_invalid", "email not verified")
+    sub = claims["sub"]
+    email = normalize_email(claims["email"])
+    profile = Profile.objects.select_related("user").filter(google_sub=sub).first()
+    if profile is not None:
+        return _mark_verified(profile, email)
+    user = User.objects.filter(username=email).first()
+    if user is not None:
+        profile = Profile.objects.select_related("user").filter(user=user).first()
+        if profile is None:
+            profile = Profile.objects.create(
+                user=user, display_name=(claims.get("name") or email.split("@")[0])[:100]
+            )
+        if profile.google_sub and profile.google_sub != sub:
+            raise LedgerError("google_conflict")
+        profile.google_sub = sub
+        profile.save(update_fields=["google_sub"])
+        return _mark_verified(profile, email)
+    if not allow_create:
+        raise LedgerError("registration_closed", "Sign-up is closed. Ask for a group link to join.")
+    with transaction.atomic():
+        user = User(username=email, email=email)
+        user.set_unusable_password()
+        user.save()
+        return Profile.objects.create(
+            user=user,
+            display_name=(claims.get("name") or email.split("@")[0])[:100],
+            google_sub=sub,
+            email_verified_at=timezone.now(),
+        )
+
+
+def _mark_verified(profile: Profile, google_email: str) -> Profile:
+    """Google sign-in counts as verified, but only for the address Google vouched for."""
+    if profile.email_verified_at is None and profile.user.email == google_email:
+        profile.email_verified_at = timezone.now()
+        profile.save(update_fields=["email_verified_at"])
+    return profile

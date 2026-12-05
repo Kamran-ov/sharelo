@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<body style="margin:0;padding:24px 12px;background:{{ brand.ground }};font-family:Inter,Arial,sans-serif;color:{{ brand.text }};">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;margin:0 auto;background:{{ brand.card }};border:1px solid {{ brand.border }};border-radius:16px;">
+    <tr><td style="padding:24px;">
+      <img src="{{ logo_url }}" width="48" height="48" alt="Sharelo" style="display:block;border-radius:12px;">
+      <h1 style="font-size:20px;margin:16px 0 8px;">{% block title %}{% endblock %}</h1>
+      <p style="font-size:15px;line-height:1.5;margin:0 0 20px;">{% block body %}{% endblock %}</p>
+      <a href="{{ link }}" style="display:inline-block;background:{{ brand.primary }};color:{{ brand.text_on_primary }};text-decoration:none;font-weight:600;padding:12px 20px;border-radius:10px;">{% block button %}{% endblock %}</a>
+      <p style="font-size:13px;color:{{ brand.text_muted }};margin:20px 0 0;word-break:break-all;">Or open this link: {{ link }}</p>
+      <p style="font-size:13px;color:{{ brand.text_muted }};margin:12px 0 0;">If you didn't ask for this, ignore this email.</p>
+    </td></tr>
+  </table>
+</body>
+</html>

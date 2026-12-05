@@ -1,0 +1,64 @@
+import { useOutletContext, useParams, useSearchParams } from "react-router-dom";
+
+import { type GroupDetail } from "../api";
+import { ChartCard, HBars } from "../components/charts";
+import { QueryState } from "../components/ui";
+import { periodRange, sharesWord } from "../lib/insights";
+import { formatMoney } from "../lib/money";
+import { useHomeIsSolo } from "./budgetQueries";
+import { DrillHeader, TopList } from "./InsightsCategory";
+import { periodQuery, usePeriod, useReport } from "./Insights";
+
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+
+export default function InsightsTrip() {
+  const group = useOutletContext<GroupDetail>();
+  const homeIsSolo = useHomeIsSolo(group);
+  const { trip = "" } = useParams();
+  const [params] = useSearchParams();
+  const [period] = usePeriod();
+  const fallback = periodRange(period);
+  const from = ISO.test(params.get("from") ?? "") ? (params.get("from") as string) : fallback.from;
+  const to = ISO.test(params.get("to") ?? "") ? (params.get("to") as string) : fallback.to;
+  const path = `/home/analytics/trip/${trip}/`;
+
+  const cats = useReport(path, { from, to, by: "category" });
+  const top = useReport(path, { from, to, by: "top_expenses" });
+  const trips = useReport("/home/analytics/", { from, to, by: "trip" });
+  const name = trips.data?.rows.find((r) => r.key === `trip:${trip}`)?.label ?? "Trip";
+  const total = cats.data?.total_cents ?? 0;
+  const span = from.slice(0, 4) === to.slice(0, 4) && from.endsWith("-01-01") && to.endsWith("-12-31") ? from.slice(0, 4) : `${from} – ${to}`;
+
+  return (
+    <section className="space-y-3.5 px-5 pb-6" aria-label={name}>
+      <DrillHeader title={name} sub={`${span} · ${sharesWord(homeIsSolo)} · ${cats.data?.currency ?? group.currency}`} back={`/g/${group.id}/insights?${periodQuery(period)}`} />
+      <QueryState
+        query={cats}
+        label="this trip"
+        empty={() => total === 0}
+        emptyText={
+          <>
+            <p className="font-heading text-[40px] font-semibold leading-none tracking-[-1px] tabular-nums" data-testid="hero-total">
+              {formatMoney(total)}
+            </p>
+            <p className="rounded-card border border-line bg-card p-4 text-md">Nothing spent on this trip in {span} yet.</p>
+          </>
+        }
+      >
+        {(data) => (
+          <>
+            <p className="font-heading text-[40px] font-semibold leading-none tracking-[-1px] tabular-nums" data-testid="hero-total">
+              {formatMoney(total)}
+            </p>
+            <ChartCard title="Categories" table={data.rows}>
+              <HBars bars={data.rows.map((r) => ({ key: r.key, label: r.label, cents: r.cents }))} total={total} />
+            </ChartCard>
+            <QueryState query={top} label="biggest expenses">
+              {(d) => <TopList title="Biggest on this trip" rows={d.rows} />}
+            </QueryState>
+          </>
+        )}
+      </QueryState>
+    </section>
+  );
+}

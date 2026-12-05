@@ -1,0 +1,11 @@
+[Unit]
+Description=Sharelo auto-deploy (deploy/autodeploy.sh)
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/sharelo
+ExecStart=/opt/sharelo/deploy/autodeploy.sh
+# A hung build is killed instead of holding the lock forever.
+TimeoutStartSec=30min

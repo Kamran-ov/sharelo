@@ -1,0 +1,386 @@
+import datetime
+import os
+from decimal import Decimal
+
+from django.conf import settings
+from django.contrib.auth import get_user_model
+from django.core.exceptions import ImproperlyConfigured
+from django.core.management.base import BaseCommand, CommandError
+from django.db import connection, transaction
+from django.utils import timezone
+
+from accounts.models import Profile
+from ledger.models import Category, CategoryDefault, ExchangeRate, Expense, Group, Member
+from ledger.services import expenses, groups, merchants, recurring
+from sharelo.e2e import is_e2e_database, worker_database_name
+
+# Reference data that migrations seed; wiping it would leave the app unusable.
+KEEP_TABLES = {
+    "django_migrations",
+    "django_content_type",
+    "auth_permission",
+    "ledger_category",
+    "ledger_exchangerate",
+}
+ROME_TOKEN = "e2e-rome-token"
+# 044 class 32: one unbroken 60-character shop name and a five-digit amount.
+LONG_SHOP = "SUPERMERCATOSUPERCONVENIENZAMEGASTOREVIALEDELLAREPUBBLICA123"
+LONG_CENTS = 1234567
+# Literals, not derived from today: the fixture and its assertions must not drift with the clock.
+RECURRING_RUN_DAY = datetime.date(2026, 1, 15)
+RECURRING_RUN_AT = datetime.datetime(2026, 1, 15, 7, 13, tzinfo=datetime.UTC)
+PASSWORD = "password1234"
+
+
+def database_name() -> str:
+    return connection.settings_dict["NAME"]
+
+
+def wipe() -> None:
+    with connection.cursor() as cur:
+        # Deferred FK checks from earlier writes in this transaction would block TRUNCATE.
+        cur.execute("SET CONSTRAINTS ALL IMMEDIATE")
+        cur.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")
+        tables = sorted(t for (t,) in cur.fetchall() if t not in KEEP_TABLES)
+        quoted = ", ".join(connection.ops.quote_name(t) for t in tables)
+        cur.execute(f"TRUNCATE {quoted} RESTART IDENTITY CASCADE")
+
+
+def _profile(email: str, display_name: str) -> Profile:
+    # Direct creation, not `register`: the ticket's fixture password is on the common-password list.
+    user = get_user_model().objects.create_user(username=email, email=email, password=PASSWORD)
+    return Profile.objects.create(user=user, display_name=display_name)
+
+
+def seed() -> None:
+    alice = _profile("a@example.com", "Alice")
+    bea = _profile("b@example.com", "Bea")
+    home = groups.create_group(alice, "Home", "EUR", as_main=True)
+    groups.join_group_by_token(home.share_token, "Bea", bea, as_main=True)
+    rome = groups.create_group(bea, "Rome trip", "EUR")
+    Group.objects.filter(pk=rome.pk).update(share_token=ROME_TOKEN)
+    # General is the category the add sheet preselects in a group with no expenses.
+    CategoryDefault.objects.create(
+        group=home, category=Category.objects.get(name="General"), split_type="equal"
+    )
+    # ledger_exchangerate survives the wipe, so these are idempotent rather than created.
+    ExchangeRate.objects.filter(currency="GBP").delete()
+    ExchangeRate.objects.update_or_create(
+        date=timezone.localdate(), currency="USD", defaults={"rate_to_eur": Decimal("1.10")}
+    )
+
+
+def seed_recurring_run(home: Group) -> None:
+    """One "Rent" rule and the expense the daily job creates for it.
+
+    Calls the two services `run_daily` calls instead of the command: the command fetches ECB
+    rates over the network.
+    """
+    alice = Member.objects.get(group=home, display_name="Alice")
+    recurring.create_rule(
+        home,
+        description="Rent",
+        amount_cents=95000,
+        payer=alice,
+        split_type="equal",
+        split_params={},
+        category=Category.objects.get(name="General"),
+        frequency="monthly",
+        day_of_month=1,
+        start_date=datetime.date(2026, 1, 1),
+    )
+    recurring.generate_due(RECURRING_RUN_DAY)
+    recurring.record_job_run("run_daily", RECURRING_RUN_AT)
+
+
+def _cat(parent: str, name: str) -> Category:
+    return Category.objects.get(parent__name=parent, name=name)
+
+
+# (date, description, (parent, child), cents, from the Rent rule). Owed 50/50 by Alice and Bea.
+INSIGHTS_HOME = [
+    ("2024-01-01", "Rent", ("Home", "Rent"), 85000, True),
+    ("2025-01-01", "Rent", ("Home", "Rent"), 90000, True),
+    ("2025-11-01", "Rent", ("Home", "Rent"), 90000, True),
+    ("2025-11-10", "Esselunga", ("Food and drink", "Groceries"), 30000, False),
+    ("2025-11-20", "Dinner", ("Food and drink", "Dining out"), 10000, False),
+    ("2026-10-01", "Rent", ("Home", "Rent"), 95000, True),
+    ("2026-10-09", "Esselunga", ("Food and drink", "Groceries"), 29000, False),
+    ("2026-10-17", "Dinner", ("Food and drink", "Dining out"), 12000, False),
+    ("2026-10-21", "Train tickets", ("Transportation", "Bus/train"), 24660, False),
+    ("2026-11-01", "Rent", ("Home", "Rent"), 95000, True),
+    ("2026-11-06", "Esselunga", ("Food and drink", "Groceries"), 16820, False),
+    ("2026-11-13", "Carrefour", ("Food and drink", "Groceries"), 14460, False),
+    ("2026-11-18", "Pizza night", ("Food and drink", "Dining out"), 17360, False),
+    ("2026-11-12", "Train tickets", ("Transportation", "Bus/train"), 17260, False),
+    ("2026-11-15", "Electricity", ("Utilities", "Electricity"), 6380, False),
+]
+INSIGHTS_ROME = [
+    ("2026-07-01", "Trattoria", ("Food and drink", "Dining out"), 90000),
+    ("2026-07-05", "Hotel", ("Transportation", "Hotel"), 72000),
+]
+
+
+def seed_insights(home: Group) -> None:
+    """Two years of Home spending at fixed dates, one Rent rule, and a linked Rome trip in July.
+
+    Literal dates: the Insights e2e opens `?period=2026-11` and asserts these exact figures.
+    """
+    alice = Member.objects.get(group=home, display_name="Alice")
+    bea = Member.objects.get(group=home, display_name="Bea")
+    rome = Group.objects.get(share_token=ROME_TOKEN)
+    groups.join_group_by_token(ROME_TOKEN, "Alice", alice.profile)
+    r_alice = Member.objects.get(group=rome, display_name="Alice")
+    r_bea = Member.objects.get(group=rome, display_name="Bea")
+    rent = recurring.create_rule(
+        home,
+        description="Rent",
+        amount_cents=95000,
+        payer=alice,
+        split_type="equal",
+        split_params={},
+        category=_cat("Home", "Rent"),
+        frequency="monthly",
+        day_of_month=1,
+        start_date=datetime.date(2024, 1, 1),
+    )
+    for day, description, (parent, child), cents, ruled in INSIGHTS_HOME:
+        expense = expenses.create_expense_from_preset(
+            home,
+            preset="equal",
+            payer_id=alice.id,
+            member_ids=[alice.id, bea.id],
+            description=description,
+            amount_cents=cents,
+            currency="EUR",
+            date=datetime.date.fromisoformat(day),
+            category=_cat(parent, child),
+        )
+        if ruled:
+            Expense.objects.filter(pk=expense.pk).update(recurring_rule=rent)
+    for day, description, (parent, child), cents in INSIGHTS_ROME:
+        expenses.create_expense_from_preset(
+            rome,
+            preset="equal",
+            payer_id=r_bea.id,
+            member_ids=[r_alice.id, r_bea.id],
+            description=description,
+            amount_cents=cents,
+            currency="EUR",
+            date=datetime.date.fromisoformat(day),
+            category=_cat(parent, child),
+        )
+
+
+def seed_subscriptions(home: Group) -> None:
+    """Ticket 031: the ticket's rules 50/50 with the flatmate Flo (no profile, so never "us")
+    and a paused gym; shop expenses dated today (Rome) so the current month shows them."""
+    alice = Member.objects.get(group=home, display_name="Alice")
+    flo = groups.add_placeholder_member(home, "Flo", alice)
+    half = {"basis_points": {str(alice.id): 5000, str(flo.id): 5000}}
+    rent = _cat("Home", "Rent")
+    for description, cents, frequency, month in (
+        ("Rent", 95000, "monthly", None),
+        ("Netflix", 1799, "monthly", None),
+        ("Insurance", 24000, "yearly", 3),
+        ("Gym", 4000, "monthly", None),
+    ):
+        rule = recurring.create_rule(
+            home,
+            description=description,
+            amount_cents=cents,
+            payer=alice,
+            split_type="percentage",
+            split_params=half,
+            category=rent,
+            frequency=frequency,
+            month=month,
+            day_of_month=1,
+            start_date=datetime.date(2026, 1, 1),
+        )
+        if description == "Gym":
+            recurring.pause_rule(rule)
+    today = timezone.localdate()
+    bea = Member.objects.get(group=home, display_name="Bea")
+    groceries = _cat("Food and drink", "Groceries")
+    for description, cents, source in (
+        ("ESSELUNGA SPA 4417", 6000, "revolut"),
+        ("Esselunga 0921", 4000, "wise"),
+        ("Bar Mario", 1500, "manual"),
+    ):
+        expenses.create_expense_from_preset(
+            home,
+            preset="equal",
+            payer_id=alice.id,
+            member_ids=[alice.id, bea.id],
+            description=description,
+            amount_cents=cents,
+            currency="EUR",
+            date=today,
+            category=groceries,
+            source=source,
+            external_id=None if source == "manual" else f"e2e-{description}",
+        )
+    merchants.learn(
+        home, text="ESSELUNGA SPA 4417", description="Esselunga", category=groceries, preset="equal"
+    )
+
+
+# (date, description, (parent, child), cents, source). Paid by Alice, 50/50 with Bea.
+SEARCH_HOME = [
+    ("2024-12-31", "ESSELUNGA SPA 4417", ("Food and drink", "Groceries"), 2500, "revolut"),
+    ("2025-01-01", "esselunga milano", ("Food and drink", "Groceries"), 1800, "wise"),
+    ("2025-03-04", "ESSELUNGA SPA 4417", ("Food and drink", "Groceries"), 6000, "revolut"),
+    ("2025-11-20", "Esselunga 0921", ("Food and drink", "Groceries"), 4000, "manual"),
+    ("2025-02-02", "Café Rossi", ("Food and drink", "Dining out"), 350, "manual"),
+    ("2025-05-05", "Farmacia Centrale", ("Life", "Medical expenses"), 1200, "manual"),
+]
+
+
+def seed_search(home: Group) -> None:
+    """Ticket 032: Esselunga in every bank spelling around the 2024/2025 boundary (2025 =
+    3 rows, 11800) and an accented café."""
+    alice = Member.objects.get(group=home, display_name="Alice")
+    bea = Member.objects.get(group=home, display_name="Bea")
+    for i, (day, description, (parent, child), cents, source) in enumerate(SEARCH_HOME):
+        expenses.create_expense_from_preset(
+            home,
+            preset="equal",
+            payer_id=alice.id,
+            member_ids=[alice.id, bea.id],
+            description=description,
+            amount_cents=cents,
+            currency="EUR",
+            date=datetime.date.fromisoformat(day),
+            category=_cat(parent, child),
+            source=source,
+            external_id=None if source == "manual" else f"e2e-search-{i}",
+        )
+
+
+def seed_solo() -> Profile:
+    """A profile with no group at all (036): its first group, made as "Just me" in the browser,
+    becomes its main group, so Insights speak of "my spending"."""
+    return _profile("solo@example.com", "Sol")
+
+
+def longest_category() -> Category:
+    """The leaf with the longest "Parent › Child" label in the seeded tree."""
+    leaves = Category.objects.filter(parent__isnull=False).select_related("parent")
+    return max(leaves, key=lambda c: (len(c.parent.name) + len(c.name), -c.id))
+
+
+def seed_long_text(home: Group) -> None:
+    """Ticket 044 class 32: the longest texts and a large amount on every card at 390 px."""
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    from importers.banks import staging
+    from ledger.services import budgets
+
+    alice = Member.objects.get(group=home, display_name="Alice")
+    category = longest_category()
+    today = timezone.localdate()
+    expenses.create_expense_from_preset(
+        home,
+        preset="equal",
+        payer_id=alice.id,
+        description=LONG_SHOP,
+        currency="EUR",
+        date=today,
+        category=category,
+        amount_cents=LONG_CENTS,
+    )
+    recurring.create_rule(
+        home,
+        description=LONG_SHOP,
+        amount_cents=LONG_CENTS,
+        payer=alice,
+        split_type="equal",
+        split_params={},
+        category=category,
+        frequency="monthly",
+        day_of_month=1,
+        start_date=today.replace(day=1) + datetime.timedelta(days=40),
+    )
+    budgets.create_budget(home, category, LONG_CENTS, alice.profile, today)
+    csv = (
+        "Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance\n"
+        f"CARD_PAYMENT,Current,{today} 10:00:00,{today} 10:01:00,{LONG_SHOP},-12345.67,0.00,"
+        "EUR,COMPLETED,99.00\n"
+    )
+    staging.stage_bank_file(home, alice, SimpleUploadedFile("long.csv", csv.encode()))
+
+
+class Command(BaseCommand):
+    help = "Wipe user data and seed the fixed browser-test fixture. Only on a *_e2e database."
+
+    def add_arguments(self, parser):
+        parser.add_argument(
+            "--with-recurring-run",
+            action="store_true",
+            help="also seed the Rent rule in Home and the expense one daily run creates for it",
+        )
+        parser.add_argument(
+            "--with-insights",
+            action="store_true",
+            help="also seed two years of Home spending and a linked Rome trip (Insights)",
+        )
+        parser.add_argument(
+            "--with-subscriptions",
+            action="store_true",
+            help="also seed recurring rules with a flatmate and shop expenses today (031)",
+        )
+
+        parser.add_argument(
+            "--worker",
+            type=int,
+            default=None,
+            help="reset Playwright worker N's database instead of DATABASE_URL's (034)",
+        )
+        parser.add_argument(
+            "--with-solo",
+            action="store_true",
+            help="also seed solo@example.com, a profile with no group yet (036)",
+        )
+        parser.add_argument(
+            "--with-long-text",
+            action="store_true",
+            help="also seed a 60-character shop name and 12,345.67 on every card (044)",
+        )
+        parser.add_argument(
+            "--with-search",
+            action="store_true",
+            help="also seed Esselunga spellings around 2024/2025 and a café (032)",
+        )
+
+    def handle(self, *args, **options):
+        if os.environ.get("E2E") != "1" or not settings.E2E:
+            raise CommandError("e2e_reset only runs with E2E=1")
+        if not is_e2e_database(database_name()):
+            raise CommandError(
+                f"refusing to wipe {database_name()!r}: the database name must end in '_e2e'"
+            )
+        if options["worker"] is not None:
+            try:
+                target = worker_database_name(database_name(), options["worker"])
+            except ImproperlyConfigured as exc:
+                raise CommandError(str(exc)) from exc
+            # Before the first query of this command: the next query connects to the worker's db.
+            connection.close()
+            connection.settings_dict["NAME"] = target
+        with transaction.atomic():
+            wipe()
+            seed()
+            if options["with_recurring_run"]:
+                seed_recurring_run(Group.objects.get(name="Home"))
+            if options["with_insights"]:
+                seed_insights(Group.objects.get(name="Home"))
+            if options["with_subscriptions"]:
+                seed_subscriptions(Group.objects.get(name="Home"))
+            if options["with_search"]:
+                seed_search(Group.objects.get(name="Home"))
+            if options["with_solo"]:
+                seed_solo()
+            if options["with_long_text"]:
+                seed_long_text(Group.objects.get(name="Home"))
+        self.stdout.write("e2e fixture ready")

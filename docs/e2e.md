@@ -1,0 +1,72 @@
+# Browser tests (Playwright)
+
+Runs **locally only** (laptop or a builder session), never in GitHub CI (ticket 034, decision
+2026-11-29); a UI ticket's REPORT carries the `make e2e` summary line. How the layers fit
+together and how to add a test: `docs/testing.md`.
+
+`make e2e` builds the frontend, runs `e2e_prepare --workers $E2E_WORKERS` (which refuses, before
+any DROP, while another run holds `sharelo_e2e` or a `sharelo_w<N>_e2e`; ticket 037,
+`docs/testing.md` "Concurrent runs") and then `playwright test` in `frontend/`, with `E2E_WORKERS` workers (default: half the CPU cores, at least 1) and
+`fullyParallel: true`. Playwright's `webServer` list starts, per worker `N`, Django
+(`E2E=1 E2E_WORKER=N manage.py runserver 81NN --noreload`, which also serves `frontend/dist`
+for the `served` project) and `vite preview` on `41NN` proxying `/api` to `81NN`
+(`E2E_API_PORT`), and stops them afterwards; never start either by hand. `e2e/fixtures.ts`
+points `baseURL` at the current worker's servers (`testInfo.parallelIndex`). Change the worker
+count only through `E2E_WORKERS`: `--workers` would start workers that have no servers.
+`make e2e-one T=<file.spec.ts | title grep>` runs one spec (no rebuild unless `dist` is
+missing, `--no-deps`).
+
+In a cloud session, run `CHROMIUM_PATH=/opt/pw-browsers/chromium make e2e`: the image lacks the
+headless shell the pinned Playwright looks for (`docs/testing.md` "Troubleshooting").
+
+- **Projects (Chromium only):** `isolation` (runs first and alone: the KEY test that two
+  workers on the same fixture do not interfere), `phone` (390×844, touch — every other spec),
+  `served` (`pwa.spec.ts` against the worker's Django), `desktop` (1280×800 smoke,
+  `desktop.spec.ts`).
+- **Databases:** one per worker, `sharelo_w<N>_e2e` (`sharelo/e2e.py:worker_database_name`;
+  the worker goes before the suffix so the `_e2e` guard is unchanged). `e2e_prepare` creates
+  and migrates `sharelo_e2e` (needs CREATEDB, else it prints `createdb sharelo_e2e`), then
+  with `--workers N` drops and re-creates each worker database as a `TEMPLATE` clone of it,
+  after checking every name. `e2e_reset [--worker N]` refuses unless `E2E=1` and the database
+  name ends in `_e2e`; the settings refuse to boot in E2E mode on any other name, on a
+  foreign `ALLOWED_HOSTS`, or on an `E2E_WORKER` that is not a non-negative integer.
+- **Mail:** each worker's backend writes into `frontend/.e2e-mail/w<N>/`; `mail.ts` reads the
+  current worker's directory.
+- **Reset:** before every test, `e2e_reset --worker <N>` (helper `resetFixture`) truncates the worker's database: all tables except `django_migrations`, `django_content_type`,
+  `auth_permission`, `ledger_category` and `ledger_exchangerate`, then seeds the fixture below.
+- **Fixture:** `a@example.com` / `password1234` ("Alice") and `b@example.com` ("Bea") share main group "Home"
+  (EUR). "Rome trip" (EUR) belongs to Bea only, share token `e2e-rome-token`.
+- **Fixture rows added in 012:** Home has one `CategoryDefault` for Uncategorized › General with preset `equal` (General is the category the add sheet preselects in a group with no expenses). `ledger_exchangerate` is not truncated, so the reset upserts USD 1.10 per EUR for today with `update_or_create` on `(date, currency)` and deletes every GBP row (GBP has no rate, which the no-rate test needs). A 100.00 USD expense stores `rate_used` `0.90909091` and `amount_cents` 9091.
+- **013 specs (`balances.spec.ts`):** no change to the fixture. Trip tests make Alice join Rome trip through `POST join/<token>/` while logged in as her, then log in as Bea (`loginAs`); debts are seeded with `owes()` (creditor pays, preset `full_for_other`). The guest ("Gus") joins through the invite page in a second browser context.
+- **014 specs (`recurring.spec.ts`):** `e2e_reset --with-recurring-run` (helper `resetFixture("--with-recurring-run")`) additionally seeds one rule in Home: "Rent", 95000 cents, monthly on day 1, paid by Alice, equal split, start 2026-01-01, then calls `generate_due(2026-01-15)` and `record_job_run("run_daily", 2026-01-15T07:13Z)` with those fixed literals. That leaves one expense "Rent" 950.00 dated 2026-01-01 and the rule's next date 2026-02-01. The fixture calls the two services the `run_daily` command calls instead of the command itself, because the command fetches ECB rates over the network. Specs that create a rule through the UI use the 1st of next month (computed once in the spec) as start date, never today.
+- **027 specs (`insights.spec.ts`):** `e2e_reset --with-insights` additionally seeds, at literal dates, Home spending split 50/50 by Alice and Bea (`INSIGHTS_HOME` in `e2e_reset.py`; the Rent rows carry a "Rent" rule, so they are Fixed) and adds Alice to "Rome trip" with two July 2026 expenses (`INSIGHTS_ROME`). The spec opens `?view=month&period=2026-11`, so its figures never move with the clock: November 2026 = 1,672.80 (Fixed 950.00), October 2026 = 1,606.60, November 2025 = 1,300.00, year 2026 = 4,899.40, Rome trip 1,620.00 over 5 days. Only the "On track" card depends on today (shown while today is in the opened period); the spec does not assert it. Screenshots (light and dark, full page for the month, year, category and trip screens) go to `docs/screenshots/027/`; for full-page shots the spec makes the bottom nav static so it does not cover the page.
+- **029 specs (`budgets.spec.ts`):** no change to the fixture. A budget applies from the month it is created in, so the spec cannot use the literal November 2026 of `--with-insights`: it seeds one 312.80 Groceries expense dated today (`seedExpense`, 50/50 Alice and Bea, so our shares are 312.80), creates budgets through Settings and opens the current month. Limits 400.00 → `ok` 78.2 %, 390.00 → `warning` 80.2 % "almost used", 289.70 → `over` "over by 23.10"; a "Food and drink (all)" budget of 300.00 shows on the category page as over by 12.80. Screenshots (light and dark) under `docs/screenshots/029/`. Not covered: past months' limit history and the Rome-month boundary in the browser (backend tests pin both), a trip expense in the browser.
+- **031 specs (`subscriptions.spec.ts`):** `e2e_reset --with-subscriptions` adds the flatmate placeholder Flo to Home and four rules 50/50 Alice/Flo (Rent 950.00 monthly, Netflix 17.99 monthly, Insurance 240.00 yearly, and Gym 40.00 monthly **paused**), so the Subscriptions card shows 5,927.94 / year · 494.00 / month with three rows; and three shop expenses dated today (Rome) 50/50 Alice/Bea — "ESSELUNGA SPA 4417" (revolut), "Esselunga 0921" (wise), "Bar Mario" (manual) — plus a learned shop "Esselunga", so Top shops shows Esselunga 2 visits 100.00 and Bar Mario 15.00 in the current month (the page's default). The `--with-insights` seed is untouched. Screenshots (light and dark) under `docs/screenshots/031/`. Not covered in the browser: a linked foreign trip's rule, an ended rule, Year view (vitest and backend tests cover them).
+- **032 specs (`search.spec.ts`):** `e2e_reset --with-search` adds to Home, 50/50 Alice/Bea: "ESSELUNGA SPA 4417" revolut 2024-12-31 (25.00), "esselunga milano" wise 2025-01-01 (18.00), "ESSELUNGA SPA 4417" revolut 2025-03-04 (60.00), "Esselunga 0921" manual 2025-11-20 (40.00), "Café Rossi" 3.50 and "Farmacia Centrale" 12.00. Searching "esselunga" shows 4 rows and "4 expenses · 143.00 · our share 143.00 EUR"; 2025 in the Filters sheet narrows it to 3 rows · 118.00; removing the date chip restores 4; `?q=cafe` finds "Café Rossi". A calendar year that is also a preset is named by the preset ("Last year" while it is 2026). The 031 spec now finds the shop chip as `chip-merchant`. Screenshots (light and dark) under `docs/screenshots/032/`. Not covered in the browser: the Home-wide list ("Include linked trips"), the amount and payer fields, the Insights category links (vitest and backend tests cover them).
+- **044 specs (`long-text.spec.ts`, `password-reset.spec.ts`):** `e2e_reset --with-long-text`
+  adds to Home one expense of 12,345.67 paid by Alice, split equally, dated today (Rome), whose
+  description is the unbroken 60-character `LONG_SHOP`, under the seeded category with the
+  longest "Parent › Child" label (`longest_category()`); a monthly rule and a budget with the same
+  text, amount and category; and a staged Revolut row of 12,345.67 for that shop uploaded by
+  Alice (so the review card is the "possibly added by hand" one). The spec visits Expenses,
+  Balances, Recurring, Insights, Settings and Bank import at 390 px with
+  `expectNoHorizontalScroll`, checks the texts are really on those pages, and saves one PNG per
+  page under `docs/screenshots/044/`. `forgot-check-inbox` now creates a group through the UI
+  right after "Save and sign in" with no reload: the first POST after a sign-in that rotated the
+  CSRF token must succeed.
+- **Throttles under `E2E=1` (044):** the per-IP sign-in throttle is raised on purpose to
+  `100000/min` in `settings.py` (the suite signs in about 60 times per run;
+  `test_auth_throttle_is_raised_only_under_e2e`), and nowhere else (`10/min`). The email limits
+  (5 per hour per address and per IP) are not raised: they live in `accounts_emailrequest`,
+  which `e2e_reset` truncates before every test (`test_e2e_reset_empties_the_email_limit_table`),
+  and no spec sends more than 3 links.
+- **036 specs (`solo.spec.ts`):** `e2e_reset --with-solo` adds `solo@example.com` ("Sol", fixture password) with no group. Sol creates "My spending" as "Just me (personal tracker)" — the first group, so it is Sol's main group — lands on Expenses with no Balances tab and "Spent this month", adds 12.50 "Book" with the four fields (no Who paid / Who it's for), sees "Home + linked trips · my spending" in Insights and "just you" in the groups list, then adds the placeholder Zoe in Settings (note shown while solo): the Balances tab appears and "Book" stays "personal". `expectNoHorizontalScroll` at every screenshot; PNGs (light) under `docs/screenshots/036/`. Not covered in the browser: bank review Add/Skip, the solo recurring sheet, the stale-sheet switch after a 400, a one-person Splitwise CSV (vitest and backend tests cover them).
+
+## Push notifications (ticket 033)
+
+`playwright.config.ts` gives the backend a throwaway test-only VAPID pair so Settings shows
+Notifications. In E2E mode `accounts/push/webpush.py` never contacts a push service.
+`notifications.spec.ts` grants the `notifications` permission and replaces
+`PushManager.prototype.subscribe/getSubscription` with a fake subscription (endpoint
+`https://fcm.googleapis.com/fcm/send/e2e-fake`, kept in localStorage so a reload still sees it).
+Not covered: a real push service delivering, and the OS showing the notification.

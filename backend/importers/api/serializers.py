@@ -1,0 +1,571 @@
+from django.utils import timezone
+from drf_spectacular.utils import extend_schema_field
+from rest_framework import serializers
+
+from importers.models import BankFormat, PendingBankRow, ShopRule
+from ledger.api.serializers import BoundedDate, StrictInt
+from ledger.models import ImportBatch, MerchantMemory
+from sharelo.params import INT_MAX
+
+
+class BankBatchSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ImportBatch
+        fields = [
+            "id",
+            "source",
+            "label",
+            "rows_seen",
+            "rows_created",
+            "rows_skipped",
+            "started_at",
+            "finished_at",
+        ]
+
+
+class PendingBankRowSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = PendingBankRow
+        # `raw` stays server-side: it is the whole bank line, kept for 021 and debugging.
+        fields = [
+            "id",
+            "date",
+            "amount_cents",
+            "currency",
+            "description",
+            "merchant",
+            "external_id",
+            "status",
+        ]
+
+
+class BankImportSerializer(serializers.Serializer):
+    batch = BankBatchSerializer()
+    rows = PendingBankRowSerializer(many=True)
+
+
+class FormatRefSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+
+
+class BankUploadResultSerializer(BankImportSerializer):
+    format = FormatRefSerializer(
+        allow_null=True, help_text="the user-mapped bank format that read the file (042), or null"
+    )
+    ignored = serializers.IntegerField(help_text="rows that are not money out (top-ups, declined)")
+    before_start = serializers.IntegerField(
+        help_text="money-out rows dated before from_date: counted, not staged"
+    )
+
+
+class BankUploadSerializer(serializers.Serializer):
+    file = serializers.FileField()
+    from_date = BoundedDate(
+        required=False, help_text="rows dated before it are counted as before_start, not staged"
+    )
+
+
+class SuggestionSerializer(serializers.Serializer):
+    category = serializers.IntegerField(source="category.id")
+    category_name = serializers.CharField(source="category.name")
+    decision = serializers.ChoiceField(choices=["shared", "personal"])
+    preset = serializers.CharField(help_text="the split the Shared button uses; never personal")
+    params = serializers.DictField()
+    basis = serializers.ChoiceField(choices=["rule", "history", "none"])
+    rule = serializers.IntegerField(source="rule.id", allow_null=True, default=None)
+    description = serializers.CharField(help_text="the remembered description, else the bank text")
+    times_used = serializers.IntegerField(help_text="the shop's memory count; 0 when none")
+
+
+class PossiblyRecordedSerializer(serializers.Serializer):
+    expense = serializers.IntegerField(source="id")
+    description = serializers.CharField()
+    date = serializers.DateField()
+    amount_cents = serializers.IntegerField(source="original_amount_cents")
+    currency = serializers.CharField(source="original_currency")
+
+
+class PossiblyReimportedSerializer(serializers.Serializer):
+    row = serializers.IntegerField(source="id", help_text="the earlier bank row")
+    description = serializers.CharField(allow_blank=True)
+    date = serializers.DateField()
+    status = serializers.CharField(help_text="what was decided on the earlier row")
+    uploaded_on = serializers.SerializerMethodField(help_text="the earlier upload's day (Rome)")
+
+    @extend_schema_field(serializers.DateField())
+    def get_uploaded_on(self, row):
+        return timezone.localtime(row.import_batch.started_at).date().isoformat()
+
+
+class RowResultSerializer(serializers.Serializer):
+    expense = serializers.IntegerField(allow_null=True)
+    description = serializers.CharField(allow_blank=True)
+    category_name = serializers.CharField(allow_blank=True)
+    deleted = serializers.BooleanField(help_text="the expense was deleted since the decision")
+
+
+class ReviewRowSerializer(serializers.ModelSerializer):
+    suggestion = serializers.SerializerMethodField()
+    possibly_recorded = serializers.SerializerMethodField()
+    possibly_reimported = serializers.SerializerMethodField()
+    bulk_eligible = serializers.SerializerMethodField()
+    result = serializers.SerializerMethodField()
+
+    class Meta:
+        model = PendingBankRow
+        fields = [
+            "id",
+            "date",
+            "amount_cents",
+            "currency",
+            "description",
+            "merchant",
+            "source",
+            "status",
+            "suggestion",
+            "possibly_recorded",
+            "possibly_reimported",
+            "bulk_eligible",
+            "result",
+        ]
+
+    def _hint(self, row):
+        return self.context["suggestions"].get(row.id)
+
+    @extend_schema_field(SuggestionSerializer(allow_null=True))
+    def get_suggestion(self, row):
+        hint = self._hint(row)
+        return SuggestionSerializer(hint).data if hint is not None else None
+
+    @extend_schema_field(PossiblyRecordedSerializer(allow_null=True))
+    def get_possibly_recorded(self, row):
+        hint = self._hint(row)
+        if hint is None or hint.possibly_recorded is None:
+            return None
+        return PossiblyRecordedSerializer(hint.possibly_recorded).data
+
+    @extend_schema_field(PossiblyReimportedSerializer(allow_null=True))
+    def get_possibly_reimported(self, row):
+        hint = self._hint(row)
+        if hint is None or hint.possibly_reimported is None:
+            return None
+        return PossiblyReimportedSerializer(hint.possibly_reimported).data
+
+    @extend_schema_field(serializers.BooleanField())
+    def get_bulk_eligible(self, row) -> bool:
+        hint = self._hint(row)
+        return hint is not None and hint.bulk_eligible
+
+    @extend_schema_field(RowResultSerializer(allow_null=True))
+    def get_result(self, row):
+        if row.status == "pending":
+            return None
+        expense = row.expense if row.status != "skipped" else None
+        return RowResultSerializer(
+            {
+                "expense": expense.id if expense else None,
+                "description": expense.description if expense else "",
+                "category_name": expense.category.name if expense else "",
+                "deleted": bool(expense and expense.deleted_at is not None),
+            }
+        ).data
+
+
+class CategorySplitSerializer(serializers.Serializer):
+    preset = serializers.CharField()
+    params = serializers.DictField()
+
+
+class ReviewCountsSerializer(serializers.Serializer):
+    to_review = serializers.IntegerField()
+    suggested = serializers.IntegerField()
+    possibly_added = serializers.IntegerField()
+    done = serializers.IntegerField()
+    skipped = serializers.IntegerField()
+
+
+class CurrencyTotalSerializer(serializers.Serializer):
+    currency = serializers.CharField()
+    cents = serializers.IntegerField()
+
+
+class BulkSummarySerializer(serializers.Serializer):
+    count = serializers.IntegerField()
+    totals = CurrencyTotalSerializer(many=True)
+
+
+class ReviewListSerializer(serializers.Serializer):
+    rows = ReviewRowSerializer(many=True)
+    counts = ReviewCountsSerializer()
+    bulk = BulkSummarySerializer(help_text="the Suggested rows: what bulk accept would add")
+    category_splits = serializers.DictField(
+        child=CategorySplitSerializer(),
+        help_text="the Shared split per leaf category id, used when a row's category changes",
+    )
+
+
+class ResolveSerializer(serializers.Serializer):
+    decision = serializers.ChoiceField(choices=["shared", "personal", "skip"])
+    category = serializers.IntegerField(required=False, min_value=0, max_value=INT_MAX)
+    preset = serializers.CharField(required=False)
+    params = serializers.DictField(required=False)
+    remember = serializers.BooleanField(required=False, default=False)
+    description = serializers.CharField(required=False, max_length=300)
+
+
+class ResolvedSerializer(serializers.Serializer):
+    row = PendingBankRowSerializer()
+    expense = serializers.IntegerField(allow_null=True)
+    rule = serializers.IntegerField(allow_null=True)
+
+
+class BankLinkSerializer(serializers.Serializer):
+    expense = serializers.IntegerField(min_value=0, max_value=INT_MAX)
+
+
+class BulkResolveSerializer(serializers.Serializer):
+    row_ids = serializers.ListField(
+        child=StrictInt(min_value=0),
+        required=False,
+        min_length=1,
+        max_length=500,
+    )
+    all = serializers.BooleanField(required=False)
+
+    def validate(self, attrs):
+        if ("row_ids" in attrs) == bool(attrs.get("all")):
+            raise serializers.ValidationError("send either row_ids or all: true")
+        return attrs
+
+
+class BulkCreatedSerializer(serializers.Serializer):
+    row = serializers.IntegerField()
+    expense = serializers.IntegerField()
+
+
+class BulkRefusedSerializer(serializers.Serializer):
+    row = serializers.IntegerField()
+    code = serializers.CharField()
+    detail = serializers.CharField(allow_blank=True)
+
+
+class BulkResultSerializer(serializers.Serializer):
+    created = BulkCreatedSerializer(many=True)
+    refused = BulkRefusedSerializer(many=True)
+    totals = CurrencyTotalSerializer(many=True, help_text="over the created rows only")
+
+
+class ShopRuleSerializer(serializers.ModelSerializer):
+    category_name = serializers.CharField(source="category.name", read_only=True)
+
+    class Meta:
+        model = ShopRule
+        fields = [
+            "id",
+            "match_text",
+            "category",
+            "category_name",
+            "preset",
+            "params",
+            "created_by",
+            "last_used_at",
+        ]
+
+
+class ShopRuleWriteSerializer(serializers.Serializer):
+    match_text = serializers.CharField(max_length=200)
+    category = serializers.IntegerField(min_value=0, max_value=INT_MAX)
+    preset = serializers.CharField()
+    params = serializers.DictField(required=False)
+
+
+class MerchantMemorySerializer(serializers.ModelSerializer):
+    category_name = serializers.CharField(source="category.name", read_only=True)
+
+    class Meta:
+        model = MerchantMemory
+        fields = [
+            "id",
+            "merchant_key",
+            "description",
+            "category",
+            "category_name",
+            "preset",
+            "params",
+            "times_used",
+            "last_used_at",
+        ]
+
+
+class MerchantQuerySerializer(serializers.Serializer):
+    text = serializers.CharField(required=False, max_length=300)
+
+
+# ---- Splitwise CSV import (035) ----
+
+
+class SplitwiseCsvRequestSerializer(serializers.Serializer):
+    file = serializers.FileField()
+    people = serializers.CharField(
+        required=False,
+        help_text='JSON object {"<Splitwise name>": <member id> | "new" | "ignore"}; '
+        "omit it to get the file summary and suggested matches only",
+    )
+    date_order = serializers.ChoiceField(choices=["dmy", "mdy"], required=False)
+    accept_deleted = serializers.BooleanField(required=False, default=False)
+
+
+class SplitwiseCsvPersonSerializer(serializers.Serializer):
+    name = serializers.CharField()
+    has_amounts = serializers.BooleanField()
+    suggested_member_id = serializers.IntegerField(allow_null=True)
+
+
+class SplitwiseCsvFileSerializer(serializers.Serializer):
+    rows = serializers.IntegerField()
+    date_from = serializers.DateField(allow_null=True)
+    date_to = serializers.DateField(allow_null=True)
+    currencies = serializers.ListField(child=serializers.CharField())
+    decimal = serializers.CharField()
+    date_format = serializers.CharField()
+    date_ambiguous = serializers.BooleanField()
+    people = SplitwiseCsvPersonSerializer(many=True)
+
+
+class SplitwiseCsvSkippedSerializer(serializers.Serializer):
+    existing = serializers.IntegerField()
+    zero_cost = serializers.IntegerField()
+    no_effect = serializers.IntegerField()
+
+
+class SplitwiseCsvCountsSerializer(serializers.Serializer):
+    expenses = serializers.IntegerField(help_text="expenses to create")
+    payments = serializers.IntegerField(help_text="payments to create")
+    skipped = SplitwiseCsvSkippedSerializer()
+    adjusted = serializers.IntegerField()
+    foreign = serializers.IntegerField()
+    unknown_categories = serializers.IntegerField()
+
+
+class SplitwiseCsvShareSerializer(serializers.Serializer):
+    name = serializers.CharField()
+    cents = serializers.IntegerField()
+
+
+class SplitwiseCsvRowSerializer(serializers.Serializer):
+    line = serializers.IntegerField()
+    kind = serializers.ChoiceField(choices=["expense", "payment", "skipped"])
+    status = serializers.CharField(help_text="new | existing | zero_cost | no_effect")
+    date = serializers.DateField()
+    description = serializers.CharField(allow_blank=True)
+    category = serializers.CharField(allow_blank=True)
+    amount_cents = serializers.IntegerField()
+    currency = serializers.CharField()
+    original_amount_cents = serializers.IntegerField(allow_null=True)
+    original_currency = serializers.CharField(allow_null=True)
+    payers = SplitwiseCsvShareSerializer(many=True)
+    splits = SplitwiseCsvShareSerializer(many=True)
+    flags = serializers.ListField(child=serializers.CharField())
+
+
+class SplitwiseCsvBalanceSerializer(serializers.Serializer):
+    name = serializers.CharField()
+    member_id = serializers.IntegerField(allow_null=True, help_text="null for a new person")
+    currency = serializers.CharField()
+    file_cents = serializers.IntegerField()
+    ours_cents = serializers.IntegerField()
+    deleted_cents = serializers.IntegerField()
+    whole_group_cents = serializers.IntegerField(allow_null=True)
+    status = serializers.ChoiceField(
+        choices=["ok", "ok_adjusted", "deleted_here", "diff", "not_compared"]
+    )
+
+
+class SplitwiseCsvHeldRowSerializer(serializers.Serializer):
+    kind = serializers.ChoiceField(choices=["expense", "payment"])
+    date = serializers.DateField()
+    description = serializers.CharField(allow_blank=True)
+    amount_cents = serializers.IntegerField()
+    members = serializers.ListField(child=serializers.CharField())
+
+
+class SplitwiseCsvErrorSerializer(serializers.Serializer):
+    line = serializers.IntegerField()
+    code = serializers.CharField()
+    detail = serializers.CharField(allow_blank=True)
+
+
+class SplitwiseCsvPreviewSerializer(serializers.Serializer):
+    file = SplitwiseCsvFileSerializer()
+    mapped = serializers.BooleanField()
+    counts = SplitwiseCsvCountsSerializer()
+    rows = SplitwiseCsvRowSerializer(many=True, help_text="the first 20 rows of the file")
+    balances = SplitwiseCsvBalanceSerializer(many=True)
+    only_ours = SplitwiseCsvHeldRowSerializer(many=True)
+    deleted_here = SplitwiseCsvHeldRowSerializer(many=True)
+    errors = SplitwiseCsvErrorSerializer(many=True)
+    can_import = serializers.BooleanField()
+    refusal_code = serializers.CharField(allow_null=True)
+    refusal = serializers.CharField(allow_null=True)
+
+
+class SplitwiseCsvMemberSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    display_name = serializers.CharField()
+
+
+class SplitwiseCsvImportResultSerializer(serializers.Serializer):
+    batch_id = serializers.IntegerField()
+    created_expenses = serializers.IntegerField()
+    created_payments = serializers.IntegerField()
+    skipped = serializers.IntegerField()
+    adjusted = serializers.IntegerField()
+    members_created = SplitwiseCsvMemberSerializer(many=True)
+
+
+# --- Bank formats (042) ---
+
+
+class BankAmountSerializer(serializers.Serializer):
+    mode = serializers.ChoiceField(choices=["signed", "debit_credit"])
+    column = serializers.CharField(required=False)
+    money_out = serializers.ChoiceField(choices=["negative", "positive"], required=False)
+    debit = serializers.CharField(required=False)
+    credit = serializers.CharField(required=False)
+
+
+class BankMappingSerializer(serializers.Serializer):
+    """Shape only, for the schema: `formats.clean_mapping` is the one validator."""
+
+    date_column = serializers.CharField()
+    date_format = serializers.ChoiceField(
+        choices=["DD.MM.YYYY", "DD/MM/YYYY", "YYYY-MM-DD", "DD.MM.YY"]
+    )
+    amount = BankAmountSerializer()
+    decimal = serializers.ChoiceField(choices=[".", ","])
+    thousands = serializers.CharField(allow_null=True)
+    description_columns = serializers.ListField(child=serializers.CharField())
+    merchant_column = serializers.CharField(allow_null=True)
+    reference_column = serializers.CharField(allow_null=True)
+    currency_column = serializers.CharField(allow_null=True)
+    encoding = serializers.CharField(allow_null=True)
+    delimiter = serializers.CharField()
+
+
+class BankGuessesSerializer(serializers.Serializer):
+    date_column = serializers.CharField(allow_null=True)
+    date_format = serializers.CharField(allow_null=True)
+    amount_mode = serializers.CharField(allow_null=True)
+    amount_column = serializers.CharField(allow_null=True)
+    debit_column = serializers.CharField(allow_null=True)
+    credit_column = serializers.CharField(allow_null=True)
+    money_out = serializers.CharField()
+    decimal = serializers.CharField(allow_null=True)
+    thousands = serializers.CharField(allow_null=True)
+    description_columns = serializers.ListField(child=serializers.CharField())
+    merchant_column = serializers.CharField(allow_null=True)
+    reference_column = serializers.CharField(allow_null=True)
+    currency_column = serializers.CharField(allow_null=True)
+
+
+class BankRawLineSerializer(serializers.Serializer):
+    line = serializers.IntegerField()
+    cells = serializers.ListField(child=serializers.CharField(allow_blank=True))
+
+
+class BankSniffRequestSerializer(serializers.Serializer):
+    file = serializers.FileField()
+    encoding = serializers.ChoiceField(choices=["utf-8", "cp1252", "latin-1"], required=False)
+    delimiter = serializers.ChoiceField(choices=[",", ";", "\t", "|"], required=False)
+    header_row = serializers.IntegerField(min_value=1, max_value=INT_MAX, required=False)
+
+
+class BankSniffSerializer(serializers.Serializer):
+    encoding = serializers.CharField()
+    delimiter = serializers.CharField()
+    header_row = serializers.IntegerField(allow_null=True)
+    columns = serializers.ListField(child=serializers.CharField())
+    guesses = BankGuessesSerializer()
+    lines = BankRawLineSerializer(many=True)
+
+
+class BankPreviewRequestSerializer(serializers.Serializer):
+    file = serializers.FileField()
+    mapping = serializers.CharField(help_text="the mapping as a JSON string")
+    header_row = serializers.IntegerField(min_value=1, max_value=INT_MAX, required=False)
+
+
+class FormatSaveRequestSerializer(BankPreviewRequestSerializer):
+    name = serializers.CharField(allow_blank=True, trim_whitespace=False)
+
+
+class FormatRemapRequestSerializer(BankPreviewRequestSerializer):
+    name = serializers.CharField(allow_blank=True, trim_whitespace=False, required=False)
+
+
+class BankCellErrorSerializer(serializers.Serializer):
+    column = serializers.CharField()
+    value = serializers.CharField(allow_blank=True)
+    code = serializers.CharField()
+
+
+class BankPreviewRowSerializer(serializers.Serializer):
+    line = serializers.IntegerField()
+    kind = serializers.ChoiceField(choices=["out", "in", "ignored", "error"])
+    date = serializers.DateField(allow_null=True)
+    amount_cents = serializers.IntegerField(allow_null=True)
+    currency = serializers.CharField(allow_null=True)
+    description = serializers.CharField(allow_null=True, allow_blank=True)
+    merchant = serializers.CharField(allow_null=True, allow_blank=True)
+    errors = BankCellErrorSerializer(many=True)
+
+
+class BankFileErrorSerializer(serializers.Serializer):
+    code = serializers.CharField()
+    message = serializers.CharField()
+
+
+class BankPreviewCountsSerializer(serializers.Serializer):
+    out = serializers.IntegerField()
+    in_or_ignored = serializers.IntegerField()
+    errors = serializers.IntegerField()
+
+
+class BankPreviewSerializer(serializers.Serializer):
+    header_row = serializers.IntegerField()
+    columns = serializers.ListField(child=serializers.CharField())
+    clean = serializers.BooleanField()
+    counts = BankPreviewCountsSerializer()
+    totals = CurrencyTotalSerializer(many=True)
+    file_errors = BankFileErrorSerializer(many=True)
+    rows = BankPreviewRowSerializer(many=True)
+
+
+class BankFormatSerializer(serializers.ModelSerializer):
+    created_by_name = serializers.CharField(source="created_by.display_name")
+    columns = serializers.ListField(child=serializers.CharField(), read_only=True)
+    mapping = serializers.SerializerMethodField()
+
+    class Meta:
+        model = BankFormat
+        fields = [
+            "id",
+            "name",
+            "columns",
+            "mapping",
+            "created_by_name",
+            "created_at",
+            "updated_at",
+            "last_used_at",
+        ]
+
+    @extend_schema_field(BankMappingSerializer)
+    def get_mapping(self, fmt: BankFormat) -> dict:
+        from importers.banks.formats import display_mapping
+
+        return display_mapping(fmt.mapping, fmt.columns)
+
+
+class BankFormatRenameSerializer(serializers.Serializer):
+    name = serializers.CharField(allow_blank=True, trim_whitespace=False)

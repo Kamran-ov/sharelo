@@ -3,5 +3,14 @@ node_modules/
 __pycache__/
 *.pyc
 .env
-.claude/settings.json
-CLAUDE.md
+.pytest_cache/
+.ruff_cache/
+frontend/dist/
+frontend/test-results/
+frontend/.e2e-mail/
+backend/frontend_dist/
+backend/staticfiles/
+.release.env
+.testmondata*
+.coverage*
+frontend/coverage/

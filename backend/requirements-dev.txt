@@ -1,0 +1,18 @@
+# 037: exact pins only (tests/test_requirements.py refuses ranges). Generated with Python 3.12,
+# the Dockerfile's and CI's version; how to change one: docs/testing.md "Updating a dependency".
+-r requirements.txt
+pytest==8.4.2
+pytest-django==4.14.0
+pytest-xdist==3.8.0
+pytest-cov==7.1.0
+pytest-testmon==2.4.1
+ruff==0.17.6
+shellcheck-py==0.10.0.1
+time-machine==3.6.0
+
+# transitive (pip freeze in a clean Python 3.12 venv)
+coverage==7.17.5
+execnet==2.1.2
+iniconfig==2.3.1
+pluggy==1.7.0
+Pygments==2.21.0

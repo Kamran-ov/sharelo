@@ -1,0 +1,563 @@
+# Running Sharelo day to day
+
+Routine admin on the server, one command each. Setup, backups and restore in depth live in
+[`docs/deploy.md`](deploy.md). Every command runs in `/opt/sharelo` with `sudo`, and uses the
+same two compose files:
+
+```sh
+cd /opt/sharelo
+COMPOSE="docker compose -f compose.prod.yml -f deploy/compose.server.yml"
+```
+
+## Accounts
+
+**Create an account** (the first one, or anyone, also while sign-up is closed). It asks for the
+password twice; `--superuser` also lets that account open `/admin`:
+
+```sh
+sudo $COMPOSE exec backend python manage.py create_account --email you@example.com --name Kamran --superuser
+```
+
+**Reset someone's password** (the username is the email address):
+
+```sh
+sudo $COMPOSE exec backend python manage.py changepassword you@example.com
+```
+
+People who forgot their password reset it themselves: **Forgot password?** on the sign-in page
+mails a link (valid 1 hour, single use). That needs the email service below; without it the
+link only appears in `sudo $COMPOSE logs backend`, and the page says so.
+
+## Open or close registration
+
+Closed (the default, `REGISTRATION_OPEN=false`): only people who opened a group's share link in
+their browser, or who already joined a group as a guest, see **Create account**. Everyone else
+can only sign in. Open: anyone can create an account.
+
+```sh
+sudo deploy/registration.sh open     # anyone may sign up
+sudo deploy/registration.sh close    # back to invite-only
+```
+
+The script rewrites the one `REGISTRATION_OPEN=` line in `.env` and recreates the backend (a few
+seconds), because a setting in `.env` is read only when the container starts. Check:
+`curl -s https://$SHARELO_HOST/api/me` shows `"registration_open": true` or `false`.
+
+## Import Splitwise history on the server
+
+Three steps: dry run, import, check. The API key is passed for each command only and is never
+written to `.env`. Start each line with a space so bash does not keep it in its history
+(Ubuntu's default `HISTCONTROL=ignoreboth`). README "Import from Splitwise" explains `--group`,
+`--into` and `--map`; use the same values in all three commands.
+
+**1. Dry run** (writes nothing). Read its report and note the counts it prints:
+`seen S / to create: expenses N, settlements P / skipped: existing E, deleted D, zero cost Z`.
+
+```sh
+ sudo $COMPOSE exec -e SPLITWISE_API_KEY=<your key> backend python manage.py import_splitwise --group <splitwise id> --into <sharelo id> --map <splitwise user>=<member id> --dry-run
+```
+
+**2. Import**: the same line without `--dry-run`. Its balance check must show no ✗ on the
+group-currency lines.
+
+**3. Check** (read-only, any time later too). It compares Splitwise with what we hold, line by
+line, and exits 1 on any DIFF. `--json` prints the same as one JSON object.
+
+```sh
+ sudo $COMPOSE exec -e SPLITWISE_API_KEY=<your key> backend python manage.py check_splitwise --group <splitwise id> --into <sharelo id> --map <splitwise user>=<member id>
+```
+
+### What a clean check prints
+
+- The last line is `Check: 0 DIFF`, and the exit code is 0 (`echo $?` prints `0`).
+- `count expenses` = the dry run's `to create: expenses N` plus any of those rows that were
+  already held (`skipped: existing`). On a first import into an empty group that is exactly N.
+  `count payments` likewise equals `settlements P`.
+- Deleted and zero-cost Splitwise rows appear only in `not imported by design: deleted D, zero
+  cost Z`, with the same D and Z as the dry run's `skipped:` counts.
+- Every group-currency `balance` line is `OK` or `OK (cent adjustment, sw ids …)`, with the same
+  ids as the import's "Cent adjustments" list. Foreign-currency `balance` lines are `INFO not
+  compared`. That is expected and not a failure: we converted those rows at ECB rates.
+- `only in Splitwise: -` and `only ours: -`.
+
+### What to do with a DIFF
+
+Start from the ids: `only in Splitwise` (Splitwise has it live, we do not) and `only ours` (we hold
+it live, Splitwise does not).
+
+- **`count`, `year` and `balance` DIFF, ids only in Splitwise:** expenses added in Splitwise
+  after the import. Re-run the import (step 2). It only adds the missing rows.
+- **The id is only in Splitwise, but we deleted it in our app:** re-running the import will
+  **not** bring it back, because a soft-deleted row keeps its id. If the delete was a mistake,
+  undo it in our data. Otherwise accept the DIFF.
+- **Ids only ours:** deleted in Splitwise after the import. Delete it in our app too if that
+  was intended. Rows of **another Splitwise group** imported into this same group also show
+  here. That is not a supported use: every such row is a DIFF by design.
+- **A `category` DIFF alone:** an expense was recategorised in our app. Harmless.
+- **A group-currency `balance` DIFF while every count and total is OK:** a share was edited on
+  one side. Open that expense in both apps and compare who paid and who owes.
+- A `year` or `category` DIFF in a foreign currency: the original amount differs. Compare that
+  expense's amount in both apps.
+
+## Backups
+
+**Back up now:**
+
+```sh
+sudo $COMPOSE exec cron /app/deploy/backup.sh
+```
+
+It prints the file it wrote (`/var/backups/sharelo/sharelo-YYYY-MM-DD.dump`) and its size.
+The newest 14 are kept. Restore is several careful steps on purpose:
+[`docs/deploy.md`](deploy.md) "9. Restore a backup".
+
+### After a rollback that restored the database
+
+When a failed release had applied migrations, auto-deploy restored the pre-deploy backup and kept
+the database as it was at the failure under another name (`deploy.log` names it). Anything typed
+into the app during the failed deploy is only there. To look, then drop it once you are sure:
+
+```sh
+sudo $COMPOSE exec db psql -U sharelo -l                       # lists sharelo_failed_*
+sudo $COMPOSE exec db psql -U sharelo -d sharelo_failed_<name> -c "SELECT id, description, created_at FROM ledger_expense ORDER BY id DESC LIMIT 20"
+sudo $COMPOSE exec db dropdb -U sharelo sharelo_failed_<name>
+```
+
+## Deploys and version
+
+**Deploy log** (one line per deploy, rollback or failure):
+
+```sh
+tail -n 50 /var/log/sharelo/deploy.log
+```
+
+**Running version:**
+
+```sh
+curl -s https://$SHARELO_HOST/api/me | python3 -c 'import json,sys; print(json.load(sys.stdin)["version"])'
+sudo $COMPOSE exec backend printenv SHARELO_COMMIT
+```
+
+Settings in the app shows the same at the bottom.
+
+## Alerts (email and Telegram, free)
+
+[healthchecks.io](https://healthchecks.io) (free plan: 20 checks) tells you when a job fails or
+does not run at all. Three jobs ping it: the nightly backup, the daily job (rates and recurring
+expenses) and auto-deploy.
+
+1. Sign up at healthchecks.io → your project → **Add Check**, three times:
+   - `sharelo backup`: Schedule **Cron** `30 3 * * *`, time zone `Europe/Rome`, grace 1 hour.
+   - `sharelo daily job`: Cron `0 6 * * *`, `Europe/Rome`, grace 1 hour.
+   - `sharelo deploy`: **Simple**, period 30 days, grace 1 day (it pings only when a deploy runs;
+     what matters is a `/fail`).
+2. **Integrations → Email**: your address (on by default for the account email).
+3. **Integrations → Telegram**: open the link it shows, press Start in the Telegram bot, and the
+   chat is connected. Enable both integrations on all three checks.
+4. Copy each check's ping URL (`https://hc-ping.com/<uuid>`) into `/opt/sharelo/.env`:
+
+   ```sh
+   HC_BACKUP_URL=https://hc-ping.com/<uuid of sharelo backup>
+   HC_DAILY_URL=https://hc-ping.com/<uuid of sharelo daily job>
+   HC_DEPLOY_URL=https://hc-ping.com/<uuid of sharelo deploy>
+   ```
+
+5. Apply: `sudo deploy/update.sh` (recreates the containers with the new values; `HC_DEPLOY_URL`
+   is read by auto-deploy on its next run). Test: `sudo $COMPOSE exec cron /app/deploy/backup.sh`
+   → the backup check turns green with a "start" and a "success" event.
+
+Each job sends `/start`, then success or `/fail` with a short reason (for example
+`pg_dump failed; no backup written`, `rolled back def5678→abc1234: health check failed`). An
+empty URL sends nothing; a ping that cannot reach healthchecks.io never fails the job.
+
+**Uptime check of the site** (catches "the server or tunnel is down", which no job can report):
+[UptimeRobot](https://uptimerobot.com) free plan → **New monitor** → HTTP(s),
+URL `https://$SHARELO_HOST/api/me`, interval 5 minutes → alert contacts: your email, and Telegram
+(**My Settings → Alert Contacts → Telegram**, follow the bot link).
+
+## Google sign-in
+
+Optional; without it the Google button is simply not shown.
+
+1. [Google Cloud console](https://console.cloud.google.com) → create a project (or pick one) →
+   **APIs & Services → OAuth consent screen**: External, app name, your email.
+2. **Credentials → Create credentials → OAuth client ID** → type **Web application** →
+   **Authorised JavaScript origins**: `https://$SHARELO_HOST` (your real hostname). No redirect
+   URI is needed (the button returns an ID token to the page).
+3. Copy the client ID into `/opt/sharelo/.env`: `GOOGLE_CLIENT_ID=<id>.apps.googleusercontent.com`,
+   then `sudo deploy/update.sh`.
+
+With registration closed, Google sign-in follows the same rule as email: an existing account
+(also one made with `create_account`) always signs in; a new Google account needs an opened
+share link or open registration.
+
+## Email (Brevo)
+
+Password reset and "Verify your email" mails go through Brevo's free plan (300 emails a day).
+Without `BREVO_API_KEY` the app works and writes each email to the backend log instead, and the
+backend logs one warning per worker at start: `BREVO_API_KEY is empty: …`.
+
+1. Create a free account at [brevo.com](https://www.brevo.com) (no card needed).
+2. **Senders, Domains & Dedicated IPs → Domains → Add a domain**: your domain (the one in
+   `SHARELO_HOST`, or its parent). Brevo shows the records to add; choose to add them manually.
+3. In **Cloudflare → your domain → DNS → Records**, add exactly what Brevo shows:
+   - the **Brevo code** `TXT` record (`brevo-code:…`) on the domain;
+   - the **DKIM** record(s) (`TXT` on `mail._domainkey`, or the `CNAME`s Brevo lists) — set any
+     `CNAME` to **DNS only** (grey cloud), never proxied;
+   - **SPF**: if the domain has no `TXT` starting with `v=spf1`, add `v=spf1 include:spf.brevo.com ~all`;
+     if it has one, add `include:spf.brevo.com` into that record (a domain must have only one SPF record);
+   - the **DMARC** `TXT` on `_dmarc` that Brevo suggests (e.g. `v=DMARC1; p=none; rua=mailto:…`),
+     unless one exists.
+   Back in Brevo press **Authenticate**; wait until the domain shows **Authenticated** (minutes,
+   sometimes an hour).
+4. **Senders → Add a sender**: `no-reply@<your domain>`, name `Sharelo`.
+5. **SMTP & API → API keys → Generate a new API key**, name it `sharelo`. Copy it once.
+6. In `/opt/sharelo/.env`:
+   ```sh
+   BREVO_API_KEY=xkeysib-…
+   EMAIL_FROM=Sharelo <no-reply@your.domain>
+   ```
+   then `sudo deploy/update.sh`. A key without `EMAIL_FROM` makes the backend refuse to start (the
+   deploy rolls back and `deploy.log` says why).
+7. Send a test (the logo and link use `https://<SHARELO_HOST>`; `--origin https://…` overrides):
+   ```sh
+   sudo $COMPOSE exec backend python manage.py send_test_email you@example.com
+   ```
+   It prints `sent via brevo, message id <…>`. A Brevo refusal prints its status and reason
+   (`401` = wrong key, `400 … sender` = sender not added or domain not authenticated) and exits 1.
+
+Limits: 5 reset mails per hour per address and per visitor, and separately 5 verification mails;
+the 6th gets "Too many requests. Try again in an hour." To rotate the key: generate a new one in
+Brevo, put it in `.env`, `sudo deploy/update.sh`, then delete the old key in Brevo.
+
+## Push notifications
+
+Push is off until the three `VAPID_*` keys are set; without them Settings shows no
+"Notifications" section. One of them set without the others, a subject that is not `mailto:` or
+`https://`, or a public key that does not belong to the private key makes the backend refuse to
+start (the deploy rolls back and `deploy.log` says why).
+
+1. Generate the key pair once (keep it: a new pair silently ends every existing subscription):
+   ```sh
+   sudo $COMPOSE run --rm backend python manage.py generate_vapid_keys
+   ```
+   It prints `VAPID_PUBLIC_KEY=…` and `VAPID_PRIVATE_KEY=…`.
+2. Put both lines in `/opt/sharelo/.env` with `VAPID_SUBJECT=mailto:<your address>` (push
+   services contact this address if something is wrong), then `sudo deploy/update.sh`.
+3. On each phone: open Sharelo → Settings → Notifications → **Enable on this device**.
+   **iPhone:** push works only in the installed app — Safari → Share → **Add to Home Screen**
+   (iOS 16.4 or later), open Sharelo from the Home Screen, then enable. In a Safari tab the
+   section shows that hint instead of the button.
+
+What is sent: an expense someone else adds through the app (not imports, bank review or
+recurring rules), a payment involving you that someone else records, budget alerts (80 % and
+over, once each per budget per month) and the Monday summary (off by default). The cron line
+`0 8 * * * python manage.py send_notifications` sends the scheduled ones at 08:00 Rome.
+
+### How to tell it works (expected values)
+
+| Check | Command | Expected |
+|---|---|---|
+| Keys loaded | `sudo $COMPOSE exec backend python manage.py shell -c "from django.conf import settings; print(settings.PUSH_ENABLED)"` | `True` |
+| Job ran | `sudo $COMPOSE exec backend python manage.py shell -c "from ledger.models import JobRun; print(JobRun.objects.get(name='send_notifications').last_run_at)"` | today, a few seconds after 08:00 Rome (07:00/06:00 UTC) |
+| A push reached a phone | Enable on phone A, add an expense from phone B, then `sudo $COMPOSE exec backend python manage.py shell -c "from accounts.models import PushSubscription as P; [print(s.profile_id, s.user_agent[:40], s.last_success_at) for s in P.objects.all()]"` | A's row has `last_success_at` within the last minute; A's phone shows "B added … 12.34" |
+| Weekly summary | after a Monday, `… shell -c "from accounts.models import NotificationSent as N; print(N.objects.filter(key__startswith='weekly:').count())"` | one row per person with the weekly summary on and a device, per Monday since deploy |
+
+A device that uninstalled the app or revoked permission disappears by itself (the push service
+answers 404/410 and the row is deleted). Signing out deletes this device's subscription first.
+
+**When a scheduled push fails (ticket 044).** A budget alert or weekly summary is recorded in
+`accounts_notificationsent` only for a person at least one of whose devices accepted it. If every
+device failed (push service down, 5xx), the record is removed again and the next run retries:
+- a **budget alert** is retried the next morning, for the state the budget is in then, within the
+  same month; once the month ends, last month's unsent alert is dropped;
+- the **weekly summary** runs on Monday and again on Tuesday for whoever Monday did not reach (same
+  week, same text); from Wednesday nothing is sent for that week. A device first enabled on a
+  Tuesday morning therefore gets the previous week's summary that day.
+A group whose figures cannot be computed (for example `no_rate` for a linked foreign trip) is
+skipped and logged; every other group still gets its pushes, and the job ends with an error that
+names the skipped groups (cron log, `JobRun` is still written).
+
+**Who gets a push.** Expense and payment pushes go to the group's members who have an account,
+whatever their Home link says: an inactive link only takes the trip out of that person's Home
+figures. A deleted account gets nothing (its member stays as a guest; its devices are gone).
+
+**Email off banner.** Settings shows "Email is off on this server…" in red when the site is served
+over https and `BREVO_API_KEY` is empty (`/api/me` `email_enabled: false`): password reset and
+verification links then go to the log only.
+
+## Time zone
+
+The containers run in `Europe/Rome` (`TIME_ZONE` in `.env`, default `Europe/Rome`): the daily job
+runs at 06:00, push notifications at 08:00 and the backup at 03:30 Rome time, and "today" for recurring expenses is the Rome
+date. Check with `sudo $COMPOSE exec backend date` (shows `CET` or `CEST`).
+
+## Production checks after deploying ticket 025 (expected values)
+
+Run these once after the release that brings sign-up control, alerts and the Rome time zone.
+`$SHARELO_HOST` is your hostname; `$COMPOSE` as at the top of this page.
+
+| Check | Command | Expected |
+|---|---|---|
+| Sign-up closed for strangers | `curl -s https://$SHARELO_HOST/api/me` (fresh, no cookies) | `"registration_open": false, "can_register": false` |
+| Register refused without a link | In a private browser window, open the sign-in page | No **Create account**; a forced `POST /api/auth/register` answers `403` with `"code": "registration_closed"` |
+| Register allowed with a link | Same private window: open a group's share link, then the sign-in page | **Create account** is shown; creating the account answers `201` |
+| Rate limit per visitor | Phone on mobile data: 11 wrong passwords in a minute; then home Wi-Fi (another IP): the right password | 11th attempt `429` ("throttled") on the phone; home Wi-Fi signs in at once |
+| Time zone | `sudo $COMPOSE exec backend date` and `sudo $COMPOSE exec cron date` | Both print `CET` (winter) or `CEST` (summer) |
+| Log limits | `sudo docker inspect --format '{{json .HostConfig.LogConfig}}' $(sudo $COMPOSE ps -q)` | 4 lines, each `{"Type":"json-file","Config":{"max-file":"3","max-size":"10m"}}` |
+| Alerts | healthchecks.io after the first night | `sharelo backup`: 2 events (start + success) at ~03:30 Rome; `sharelo daily job`: 2 events at ~06:00 Rome; `sharelo deploy`: events only after a merge to `main` |
+| Pre-deploy dump | After the next deploy: `ls -l /var/backups/sharelo/predeploy.*` and `cat /var/backups/sharelo/predeploy.sha` | `predeploy.dump` and `predeploy.sha` with today's date; the sha is the deployed commit (`git -C /opt/sharelo rev-parse HEAD`) |
+| No leftover rollback databases | `sudo $COMPOSE exec db psql -U sharelo -l` | No `sharelo_failed_*` row, unless `deploy.log` reports a rollback that restored the database |
+
+## Production checks after deploying ticket 028 (expected values)
+
+Run these after the release that brings email. `$SHARELO_HOST` and `$COMPOSE` as above. Checks 3
+and 6 use this helper (it gets a CSRF cookie first, as the app does), pasted once into the shell:
+
+```sh
+reset_req() {  # usage: reset_req you@example.com  → prints the HTTP status
+  curl -s -c /tmp/sharelo.jar -o /dev/null "https://$SHARELO_HOST/api/me"
+  curl -s -b /tmp/sharelo.jar -o /dev/null -w '%{http_code}\n' \
+    -H "X-CSRFToken: $(awk '/csrftoken/ {print $7}' /tmp/sharelo.jar)" \
+    -H "Origin: https://$SHARELO_HOST" -H "Referer: https://$SHARELO_HOST/" \
+    -H 'Content-Type: application/json' -d "{\"email\": \"$1\"}" \
+    "https://$SHARELO_HOST/api/auth/password-reset"
+}
+```
+
+| # | Check | Command | Expected |
+|---|---|---|---|
+| 1 | Test mail through Brevo | `sudo $COMPOSE exec backend python manage.py send_test_email <your address>` | Prints `sent via brevo, message id <…>`, exit 0; the mail arrives within a minute, **not in spam**, **the logo is visible** (image from `https://$SHARELO_HOST/icons/icon-192.png`) and its button opens the sign-in page; Gmail → ⋮ → **Show original** shows `SPF: PASS`, `DKIM: PASS` with your domain, `DMARC: PASS` |
+| 2 | Warning while no key is set (before step 6 of "Email (Brevo)") | `sudo $COMPOSE logs backend \| grep -c 'BREVO_API_KEY is empty'` right after a deploy | `2` (one per gunicorn worker, `--workers 2`); `0` once the key is set and redeployed |
+| 3 | Same answer, mail only for real accounts | `reset_req nobody-<random>@example.com`, then `reset_req <your address>`; look at Brevo **Transactional → Logs** after each | `200` and **0** new log entries; then `200` and exactly **1** new entry (to your address) |
+| 4 | The link works and ends other sessions | Open the mail from check 3 on the laptop; set a new password; then refresh the app on your phone (signed in before) | The link is `https://$SHARELO_HOST/reset/…`; saving lands on **Groups** signed in; the phone shows the sign-in page |
+| 5 | Single use | Open the same link again and save a password | "This link has expired or was already used." |
+| 6 | Limit | `reset_req <a second address of yours>` six times in a row (a fresh address, so check 3's request does not count) | `200 200 200 200 200 429` |
+| 7 | Old limit rows are cleaned | `sudo $COMPOSE exec db psql -U sharelo -tAc "SELECT count(*) FROM accounts_emailrequest WHERE created_at < now() - interval '1 hour'"` right after any request | `0` |
+| 8 | Google accounts count as verified | `sudo $COMPOSE exec db psql -U sharelo -tAc "SELECT count(*) FROM accounts_profile WHERE google_sub IS NOT NULL AND email_verified_at IS NULL"` | `0` |
+| 9 | Verify banner | Sign in with an email-only account → any group's **Settings** → **Send link** → open the mail's link | Banner "Verify your email address." until the link is opened, then "Email verified" and no banner; Brevo's daily count stays far under 300 |
+
+## Production checks after deploying ticket 030 (expected values)
+
+The 030 release runs one data migration (`importers/0004_learn_merchants`): every bank row
+already decided Shared or Personal is replayed into the new merchant memory. Run this once right
+after the deploy, **before** anyone uses Forget (a Forget makes the first number smaller, which
+is correct). The equality holds only right after the migration: any later Forget leaves more
+decided keys than live memories, so this is a one-time check, not a recurring one. `$COMPOSE` as
+at the top of this page.
+
+| Check | Command | Expected |
+|---|---|---|
+| Every decided shop was learned | `sudo $COMPOSE exec backend python manage.py shell -c 'from importers.models import PendingBankRow as R; from importers.banks.shop_rules import row_text as t; from ledger.models import Group as G, MerchantMemory as M; from ledger.services.merchants import merchant_key as k; [print(g.id, g.name, M.objects.filter(group=g).count(), len({k(t(r)) for r in R.objects.filter(group=g, status__in=["shared","personal"], expense__deleted_at__isnull=True)})) for g in G.objects.order_by("id")]'` | One line per group: `<id> <name> <a> <b>` with **a = b** on every line (`0 0` for a group where no bank row was ever decided) |
+| Learned shops are visible | Open a group's **Settings** | Under **Shop rules**, **Learned shops** lists as many entries as `a` above for that group |
+
+The migration's reverse is a no-op: a rollback past it keeps the memories until
+`importers/0003` (link columns) and `ledger/0011` (the table) are reversed; nothing else changes.
+
+## Production checks after deploying ticket 031 (expected values)
+
+No migration. These checks compare the new Insights cards with the pages they summarise.
+`$COMPOSE` as at the top of this page. `<home id>` is the main group's id (the number in
+`/g/<id>/` when Home is open).
+
+| Check | Command / where | Expected |
+|---|---|---|
+| Subscriptions = Recurring page by hand | Open **Recurring** in Home and in every linked trip. For each rule that is not paused and has not ended, take amount × 12 (monthly) or × 1 (yearly), then our part of it under the rule's split (a flatmate's or guest's part is not ours; both partners' parts are). Add them up | Equals the **Subscriptions** card's "… / year" on Insights to the cent. "… / month" is that ÷ 12, rounded half-even. A foreign trip's rule is converted at today's rate, so compare that line on its own |
+| Same figure from the server | `sudo $COMPOSE exec backend python manage.py shell -c 'from django.utils import timezone; from ledger.models import Group; from ledger.services import subscriptions; from ledger.services.insights import Scope; rows = subscriptions.subscriptions(Scope(Group.objects.get(pk=<home id>), home=True), timezone.localdate()); [print(r.description, r.frequency, r.cents) for r in rows]; print("total", sum(r.cents for r in rows))'` | One line per active rule, then `total <cents>` = the card's yearly figure × 100. No paused rule is listed |
+| A shop's visits = its list | On Insights, note **Top shops**' first shop and "N visits", then tap it | The Expenses page opens in Home with a "Shop: …" chip and lists exactly N expenses, every one dated inside the period shown on the chip |
+
+## Production checks after deploying ticket 032 (expected values)
+
+Migration `ledger 0012` installs the `unaccent` and `pg_trgm` extensions, two SQL functions, the
+`Expense.merchant_key` column (backfilled) and two indexes. `$COMPOSE` as at the top of this page.
+
+| Check | Command / where | Expected |
+|---|---|---|
+| Extensions installed | `sudo $COMPOSE exec db psql -U sharelo -tAc "SELECT extname FROM pg_extension ORDER BY 1"` | lists `pg_trgm` and `unaccent` (and `plpgsql`) |
+| Every expense has its shop key | `sudo $COMPOSE exec db psql -U sharelo -tAc "SELECT count(*) FROM ledger_expense WHERE merchant_key = '' AND description <> ''"` | `0` |
+| The index survives a restore | after the next nightly backup, `deploy/restore.sh` into a scratch database (see Backups), then `psql -tAc "SELECT indexname FROM pg_indexes WHERE indexname = 'expense_search_trgm'"` there | `expense_search_trgm` (a restore runs with an empty `search_path`; the functions are schema-qualified for this) |
+| Search is fast on the real history | Expenses in Home, type "esselunga" | the list and the result bar answer in well under a second (target < 300 ms for the request; not measurable before deploy) |
+| A search total by hand | Search a shop you know, set This year | "N expenses · total" equals the rows below added up; "our share" equals the Insights category figure only when the filter is a category and dates (a shop search is not a category) |
+
+## Production checks after deploying ticket 035 (expected values)
+
+The Splitwise CSV import was built against the layout described in ticket 035 and hand-written
+fixtures (`backend/tests/fixtures/splitwise_csv/`). Nobody has run it on a real export yet
+(issue #49). Before relying on it, with a real export of one group:
+
+1. Create a **test group** in the export's currency. Upload the file and match the people. On
+   the preview, the "Splitwise" column must equal, to the cent, the balances the Splitwise app
+   shows for that group. For example, "Sam owes you €356.25" means you +356.25 and Sam −356.25.
+   Every person must show ✓ Equal.
+2. Counts: new expenses + new payments + skipped = the file's data lines (all lines minus the
+   header, blank lines and the `Total balance` lines). "Skipped" must equal the personal
+   expenses you know of (rows that are 0.00 for everyone).
+3. Import. The Balances page must show the same amounts as step 1. In the database,
+   `ImportBatch.rows_seen` must equal the data lines of step 2.
+4. Upload the same file again: "0 new rows: nothing new in this file", and Import disabled.
+5. Next month, upload a fresh export: new rows = the rows added in Splitwise since then, and
+   every person still shows ✓.
+
+If step 1 shows ✗ or a format error, keep the test group and attach the anonymised file to
+issue #49. `check_splitwise` (026) compares only **API** imports. On a CSV-imported group it
+reports every row as `only ours`, which is expected.
+
+## Production checks after deploying ticket 036 (expected values)
+
+Solo groups are computed from the member count, so the deploy switches every existing
+one-member group to the solo UI with no migration and nothing rewritten (ADR 007).
+
+1. **Before** the deploy, count the groups that will turn solo:
+   ```sh
+   sudo $COMPOSE exec db psql -U sharelo -d sharelo -c "SELECT count(*) FROM ledger_group g WHERE (SELECT count(*) FROM ledger_member m WHERE m.group_id = g.id) = 1"
+   ```
+   Write the number down (Home and the shared trips have 2+ members, so they are not in it).
+2. **After** the deploy, the same query gives the same number, and the groups list of the
+   people concerned shows "just you" on exactly those groups. Home shows no "just you" and keeps
+   its Balances tab.
+3. Nothing was rewritten: `SELECT split_type, count(*) FROM ledger_expense GROUP BY 1` is the same
+   before and after the deploy (only a later amount edit in a solo group turns a row `personal`).
+
+## Production checks after deploying ticket 040 (expected values)
+
+Migration `importers 0005` only widens the bank-row status check (adds `linked`) and adds a
+partial unique index; no row is rewritten. "Possibly added by hand" is computed on each read
+(ADR 009), so nothing is backfilled.
+
+1. **Before and after** the deploy, the row counts per status are identical and there is no
+   `linked` row yet:
+   ```sh
+   sudo $COMPOSE exec db psql -U sharelo -d sharelo -c "SELECT status, count(*) FROM importers_pendingbankrow GROUP BY 1 ORDER BY 1"
+   ```
+2. Open Bank import as the person who uploaded the statements. The chips must agree with
+   check 1 for that person's rows: **To review** = their `pending`, **Done** = `shared` +
+   `personal` (+ `linked`, 0 today), **Skipped** = `skipped`; **Suggested** + **Possibly added**
+   ≤ **To review**.
+3. Pick one purchase that was typed by hand on the phone and is also still pending from a
+   Revolut/Wise file. It shows "Looks like … you added by hand". Before tapping Link, note
+   `GET /api/groups/<id>/balances/`; tap **Link**: the balances are identical to the cent and
+   the Expenses list has the same number of rows. Undo puts the row back and leaves the
+   hand-typed expense in the list.
+4. **Bulk on a real month:** the button's total equals the sum of the amounts on the
+   **Suggested** chip. After Add, the Expenses list has exactly "N added" new rows and every
+   member's balance moved by the split each row's rule or history shows; refused rows are still
+   on **To review**.
+
+## Production checks after deploying ticket 041 (expected values)
+
+Migration `ledger 0013` adds two nullable/blank columns and an index to `ImportBatch`; no row is
+rewritten and no bank row is re-keyed. Mapped formats arrive with 042, so these checks use
+Revolut/Wise only.
+
+0. **Before** the deploy, note the number of pending Revolut rows the new "maybe imported
+   before" flag will mark (N):
+   ```sh
+   sudo $COMPOSE exec db psql -U sharelo -d sharelo -c "SELECT count(DISTINCT r.id) FROM importers_pendingbankrow r JOIN importers_pendingbankrow e ON e.group_id = r.group_id AND e.uploaded_by_id = r.uploaded_by_id AND e.source = r.source AND e.date = r.date AND e.amount_cents = r.amount_cents AND e.currency = r.currency AND e.import_batch_id < r.import_batch_id AND e.id <> r.id WHERE r.status = 'pending' AND r.external_id LIKE 'rv:%'"
+   ```
+   and the id fingerprint (F):
+   ```sh
+   sudo $COMPOSE exec db psql -U sharelo -d sharelo -c "SELECT count(*), md5(string_agg(external_id, ',' ORDER BY id)) FROM importers_pendingbankrow"
+   ```
+1. **After** the deploy, F is identical (no row was re-keyed).
+2. The **Possibly added** chip grows by exactly N minus the rows that were already flagged
+   "added by hand" (040). Any other difference is a bug.
+3. Re-upload last month's Revolut CSV that is already imported → the page says "This file was
+   already uploaded on <day of the first upload>"; `ImportBatch` count unchanged.
+4. Upload the same file with one line removed in a text editor → "0 new, … already imported".
+5. `python manage.py stage_bank_file <file> --group <g> --member <m> --dry-run` on that file →
+   `would create 0` and "this exact file was already uploaded on <date>".
+6. Upload a fresh export with **Import from** set to the 1st of the month → the line ends with
+   "N before the start date" where N = the export's money-out rows dated before it.
+
+## Production checks after deploying ticket 042 (expected values)
+
+Migrations `ledger 0014` (choices only) and `importers 0006` (new `importers_bankformat`, the
+`bankrow_source_valid` check now also allows `bank`). No row is rewritten.
+
+1. **Before and after** the deploy, the id fingerprint is identical and there is no format yet:
+   ```sh
+   sudo $COMPOSE exec db psql -U sharelo -d sharelo -c "SELECT count(*), md5(string_agg(external_id, ',' ORDER BY id)) FROM importers_pendingbankrow"
+   sudo $COMPOSE exec db psql -U sharelo -d sharelo -c "SELECT count(*) FROM importers_bankformat"   # 0
+   ```
+2. Upload one real export of your Italian bank: the wizard opens. Note which fields were guessed;
+   expected: all of them (a miss → note the header text and file a vocabulary follow-up).
+   If the export ends with a line that has an amount but no date (e.g. "Saldo finale"), the
+   preview marks it `not a date in this format` and Save stays off (plan Q2): delete that line in
+   a text editor, upload again, and file a follow-up with the line's exact text.
+3. In the preview, the summary's money-out total must equal the statement's own
+   "Totale uscite"/"Total out" for the period **to the cent**, and the payment count must equal
+   the number of money-out lines in the file (count them in a spreadsheet).
+4. Save and import: the line reads "<count> new, 0 already imported, …"; then
+   ```sh
+   sudo $COMPOSE exec db psql -U sharelo -d sharelo -c "SELECT count(*), sum(amount_cents) FROM importers_pendingbankrow WHERE import_batch_id = (SELECT max(id) FROM ledger_importbatch WHERE source = 'bank')"
+   ```
+   = (the count, the total in cents) from step 3.
+5. Upload the same file again → "This file was already uploaded on <today>". Next month, upload
+   that month's export → "Read as <name> · change", no wizard, `<n> new` = that month's
+   money-out lines; days covered by both exports give no duplicate:
+   ```sh
+   sudo $COMPOSE exec db psql -U sharelo -d sharelo -c "SELECT external_id, count(*) FROM importers_pendingbankrow WHERE source = 'bank' GROUP BY 1 HAVING count(*) > 1"   # 0 rows
+   ```
+6. Every mapped row has a mapped id:
+   ```sh
+   sudo $COMPOSE exec db psql -U sharelo -d sharelo -c "SELECT count(*) FROM importers_pendingbankrow WHERE source = 'bank' AND external_id NOT LIKE 'bk:%' AND external_id NOT LIKE 'bkref:%'"   # 0
+   ```
+
+## Production checks after deploying ticket 044 (expected values)
+
+1. `curl -s -o /dev/null -w '%{http_code}' https://$SHARELO_HOST/api/health` → `200`;
+   `curl -s "https://$SHARELO_HOST/api/health?db=1"` → `{"ok": true, "db": true}`.
+2. A wrong Host still reaches health but nothing else. The `web` image has no `curl`, so use
+   Python inside it:
+   ```sh
+   sudo $COMPOSE exec backend python -c "import urllib.request as u, urllib.error as e
+   for p in ('/api/health', '/api/me'):
+       r = u.Request('http://127.0.0.1:8000' + p, headers={'Host': 'wrong.example'})
+       try: print(p, u.urlopen(r).status)
+       except e.HTTPError as x: print(p, x.code)"
+   ```
+   → `/api/health 200` and `/api/me 400`.
+3. `tail -1 /var/log/sharelo/deploy.log` for this release: `deployed <old>→<new>`, no
+   `health check failed`, no rollback.
+4. On the Tuesday after the first Monday: `sudo $COMPOSE exec backend python manage.py shell -c
+   "from accounts.models import NotificationSent as N; print(N.objects.filter(key__startswith='weekly:').count())"`
+   equals the number of people with the weekly summary on and at least one device that accepted
+   it. On the household today that is **0** (weekly is off by default) unless someone turned it
+   on; a person whose every device failed on both days has **no** row.
+5. `curl -s https://$SHARELO_HOST/api/me | python3 -c "import json,sys; print(json.load(sys.stdin)['time_zone'])"`
+   → `Europe/Rome`.
+6. Settings shows **no** "Email is off" banner (`BREVO_API_KEY` is set since 028). Amounts read
+   with thousands separators everywhere, e.g. a 1,234.00 rent shows "1,234.00" on Expenses,
+   Balances and in a push.
+
+## Production checks after deploying ticket 043 (expected values)
+
+Migration `accounts 0008` (`Profile.email_changed_at`, a new `EmailRequest.kind` choice). No row
+is rewritten. Nothing below writes to the real household group.
+
+1. Note the count of members with neither a profile nor a claim stamp, **before** the deploy and
+   right after it (this ticket adds none; the delete in step 5 must not change it either):
+   ```sh
+   sudo $COMPOSE exec db psql -U sharelo -d sharelo -c "SELECT count(*) FROM ledger_member WHERE profile_id IS NULL AND guest_claimed_at IS NULL"
+   ```
+2. Read-only "before" of the household: save `GET /api/groups/<household>/balances/` (every
+   member's `cents` in `nets`).
+3. Create a throwaway account; with it create a solo group with 2 expenses. As Kamran create a
+   disposable shared group "043 check" (EUR), turn its Home link off at once (`link_active` off,
+   so it never touches Home figures), and let the throwaway join it by link. Add one €10.00 equal
+   expense paid by Kamran there → `balances/`: Kamran +500, throwaway −500.
+4. Change the throwaway's email: the link arrives at the new inbox, the old inbox gets the notice;
+   opening the link a second time shows "This link has expired or was already used."
+5. Delete the throwaway → the confirm lists 1 solo group with 2 expenses and "You stay in 1
+   shared group". Afterwards: "043 check" `balances/` still Kamran +500, the former throwaway
+   member −500 (sum 0); its join page does not offer the throwaway's name; step 1's count is
+   unchanged; the household `balances/` is byte-identical to step 2. Leave "043 check" in place
+   (it keeps a guest member; deleting a shared group is out of scope) and rename it
+   "043 check (done)".
+6. Export from Kamran's account (Account → Download my data):
+   ```sh
+   jq '.groups | length' sharelo-export-*.json          # = the number of groups on the Groups page
+   sudo $COMPOSE exec db psql -U sharelo -d sharelo -tAc "SELECT email FROM auth_user WHERE id <> <kamran's user id>"
+   grep -F -c -- "<each email from the line above>" sharelo-export-*.json   # 0 for every one
+   ```
+

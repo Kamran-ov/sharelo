@@ -1,0 +1,699 @@
+import json
+from collections import Counter
+
+from django.db.models import Count, F
+from drf_spectacular.utils import OpenApiParameter, extend_schema
+from rest_framework.parsers import MultiPartParser
+from rest_framework.response import Response
+
+from importers.api import serializers as sz
+from importers.banks import formats, review, shop_rules, sniff, staging
+from importers.models import BankFormat, BankRowStatus, BankSource, PendingBankRow, ShopRule
+from importers.splitwise import csv_import
+from importers.splitwise.csv_mapper import CsvExpense, CsvPayment, CsvSkipped
+from ledger.api.access import GroupScopedView, require_profile
+from ledger.api.presets import to_service_preset
+from ledger.errors import LedgerError
+from ledger.models import Category, ImportBatch, Member, MerchantMemory
+from ledger.services import groups, merchants
+from sharelo import params as params_
+
+
+def _rows(batch: ImportBatch):
+    return PendingBankRow.objects.filter(import_batch=batch).order_by("date", "id")
+
+
+class BankImportListView(GroupScopedView):
+    parser_classes = [MultiPartParser]
+
+    @extend_schema(
+        request={"multipart/form-data": sz.BankUploadSerializer},
+        responses={201: sz.BankUploadResultSerializer},
+    )
+    def post(self, request, group_id):
+        upload = request.FILES.get("file")
+        if upload is None:
+            raise LedgerError("invalid_request", "send the CSV as the multipart field 'file'")
+        form = sz.BankUploadSerializer(data=request.data)
+        form.is_valid(raise_exception=True)
+        from_date = form.validated_data.get("from_date")
+        result = staging.stage_bank_file(self.group, self.me, upload, from_date)
+        body = {
+            "batch": result.batch,
+            "rows": _rows(result.batch),
+            "format": formats.format_ref(result.format) if result.format else None,
+            "ignored": result.ignored,
+            "before_start": result.before_start,
+        }
+        return Response(sz.BankUploadResultSerializer(body).data, status=201)
+
+
+class BankImportDetailView(GroupScopedView):
+    @extend_schema(responses=sz.BankImportSerializer)
+    def get(self, request, group_id, batch_id):
+        batch = ImportBatch.objects.filter(
+            pk=batch_id, group=self.group, source__in=BankSource.values
+        ).first()
+        if batch is None:
+            raise LedgerError("not_found")
+        rows = list(_rows(batch))
+        # A statement is personal: only its uploader reads it. A batch without rows carries no
+        # bank data, so its counts are visible to any member.
+        if rows and rows[0].uploaded_by_id != self.me.id:
+            raise LedgerError("not_found")
+        return Response(sz.BankImportSerializer({"batch": batch, "rows": rows}).data)
+
+
+def _category(category_id: int) -> Category:
+    category = Category.objects.filter(pk=category_id).first()
+    if category is None:
+        raise LedgerError("not_found")
+    return category
+
+
+REVIEW_STATES = ("to_review", "suggested", "possibly_added", "done", "skipped")
+DONE = (BankRowStatus.SHARED, BankRowStatus.PERSONAL, BankRowStatus.LINKED)
+
+
+def _totals(rows) -> list[dict]:
+    cents: Counter[str] = Counter()
+    for r in rows:
+        cents[r.currency] += r.amount_cents
+    return [{"currency": c, "cents": n} for c, n in sorted(cents.items())]
+
+
+class ReviewListView(GroupScopedView):
+    @extend_schema(
+        parameters=[OpenApiParameter("state", str, enum=list(REVIEW_STATES))],
+        responses=sz.ReviewListSerializer,
+    )
+    def get(self, request, group_id):
+        state = params_.choice_param(
+            request.query_params, "state", REVIEW_STATES, default="to_review"
+        )
+        mine = PendingBankRow.objects.filter(group=self.group, uploaded_by=self.me)
+        pending = list(mine.filter(status=BankRowStatus.PENDING).order_by("date", "id"))
+        for r in pending:
+            r.group = self.group
+        # One suggestion pass over every pending row: the three pending chips and the bulk
+        # summary all read it, so their counts cannot disagree with the lists.
+        suggestions = review.suggest_many(self.group, pending)
+        suggested = [r for r in pending if suggestions[r.id].bulk_eligible]
+        # "Possibly added" = anything to check before adding: typed by hand (040) or uploaded
+        # before (041).
+        flagged = [
+            r
+            for r in pending
+            if suggestions[r.id].possibly_recorded is not None
+            or suggestions[r.id].possibly_reimported is not None
+        ]
+        by_status = dict(mine.values_list("status").annotate(n=Count("id")))
+        if state == "to_review":
+            rows = pending
+        elif state == "suggested":
+            rows = suggested
+        elif state == "possibly_added":
+            rows = flagged
+        else:
+            decided = mine.filter(status__in=DONE if state == "done" else [BankRowStatus.SKIPPED])
+            rows = list(
+                decided.select_related("expense__category").order_by(
+                    F("decided_at").desc(nulls_last=True), "-id"
+                )
+            )
+        # A solo group (036) never shares, so there is no Shared split to show.
+        splits = (
+            {}
+            if groups.is_solo(self.group)
+            else review.shared_splits_for_group(self.group, self.me.id)
+        )
+        return Response(
+            {
+                "rows": sz.ReviewRowSerializer(
+                    rows, many=True, context={"suggestions": suggestions}
+                ).data,
+                "counts": {
+                    "to_review": len(pending),
+                    "suggested": len(suggested),
+                    "possibly_added": len(flagged),
+                    "done": sum(by_status.get(s, 0) for s in DONE),
+                    "skipped": by_status.get(BankRowStatus.SKIPPED, 0),
+                },
+                "bulk": {"count": len(suggested), "totals": _totals(suggested)},
+                "category_splits": {
+                    str(cid): {"preset": p, "params": params} for cid, (p, params) in splits.items()
+                },
+            }
+        )
+
+
+class ReviewRowView(GroupScopedView):
+    def row(self, rid: int) -> PendingBankRow:
+        row = (
+            PendingBankRow.objects.filter(pk=rid, group=self.group, uploaded_by=self.me)
+            .select_related("group", "uploaded_by", "import_batch")
+            .first()
+        )
+        if row is None:
+            raise LedgerError("not_found")
+        return row
+
+
+class ResolveView(ReviewRowView):
+    @extend_schema(request=sz.ResolveSerializer, responses=sz.ResolvedSerializer)
+    def post(self, request, group_id, row_id):
+        row = self.row(row_id)
+        data = sz.ResolveSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        body = data.validated_data
+        category = _category(body["category"]) if "category" in body else None
+        preset, params = body.get("preset"), body.get("params")
+        if preset is not None:
+            member_ids = sorted(self.group.members.values_list("id", flat=True))
+            preset, params = to_service_preset(preset, params, row.uploaded_by_id, member_ids)
+        done = review.resolve_row(
+            row,
+            self.me,
+            body["decision"],
+            category=category,
+            preset=preset,
+            params=params,
+            remember=body["remember"],
+            description=body.get("description"),
+        )
+        return Response(
+            sz.ResolvedSerializer(
+                {
+                    "row": done.row,
+                    "expense": done.expense.id if done.expense else None,
+                    "rule": done.rule.id if done.rule else None,
+                }
+            ).data
+        )
+
+
+class UndoView(ReviewRowView):
+    @extend_schema(request=None, responses=sz.PendingBankRowSerializer)
+    def post(self, request, group_id, row_id):
+        row = review.undo_row(self.row(row_id), self.me)
+        return Response(sz.PendingBankRowSerializer(row).data)
+
+
+class LinkView(ReviewRowView):
+    @extend_schema(request=sz.BankLinkSerializer, responses=sz.ResolvedSerializer)
+    def post(self, request, group_id, row_id):
+        row = self.row(row_id)
+        data = sz.BankLinkSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        done = review.link_row(row, self.me, data.validated_data["expense"])
+        return Response(
+            sz.ResolvedSerializer({"row": done.row, "expense": done.expense.id, "rule": None}).data
+        )
+
+
+class ResolveSuggestedView(GroupScopedView):
+    """Bulk accept (040). No transaction here on purpose: each row commits on its own."""
+
+    @extend_schema(request=sz.BulkResolveSerializer, responses=sz.BulkResultSerializer)
+    def post(self, request, group_id):
+        data = sz.BulkResolveSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        row_ids = data.validated_data.get("row_ids")
+        result = review.resolve_many(self.group, self.me, row_ids)
+        created = [d.row for d in result.created]
+        return Response(
+            sz.BulkResultSerializer(
+                {
+                    "created": [{"row": d.row.id, "expense": d.expense.id} for d in result.created],
+                    "refused": [
+                        {"row": r.row_id, "code": r.code, "detail": r.detail}
+                        for r in result.refused
+                    ],
+                    "totals": _totals(created),
+                }
+            ).data
+        )
+
+
+def _rule_values(view: GroupScopedView, data: dict) -> dict:
+    member_ids = sorted(view.group.members.values_list("id", flat=True))
+    preset, params = to_service_preset(data["preset"], data.get("params"), view.me.id, member_ids)
+    return {
+        "match_text": data["match_text"],
+        "category": _category(data["category"]),
+        "preset": preset,
+        "params": params,
+    }
+
+
+class ShopRuleListView(GroupScopedView):
+    @extend_schema(responses=sz.ShopRuleSerializer(many=True))
+    def get(self, request, group_id):
+        rules = ShopRule.objects.filter(group=self.group).select_related("category")
+        return Response(sz.ShopRuleSerializer(rules.order_by("match_text", "id"), many=True).data)
+
+    @extend_schema(request=sz.ShopRuleWriteSerializer, responses={201: sz.ShopRuleSerializer})
+    def post(self, request, group_id):
+        data = sz.ShopRuleWriteSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        values = _rule_values(self, data.validated_data)
+        rule = shop_rules.save_rule(self.group, self.me, **values)
+        return Response(sz.ShopRuleSerializer(rule).data, status=201)
+
+
+class ShopRuleDetailView(GroupScopedView):
+    def rule(self, rid: int) -> ShopRule:
+        rule = ShopRule.objects.filter(pk=rid, group=self.group).first()
+        if rule is None:
+            raise LedgerError("not_found")
+        return rule
+
+    @extend_schema(request=sz.ShopRuleWriteSerializer, responses=sz.ShopRuleSerializer)
+    def patch(self, request, group_id, rule_id):
+        rule = self.rule(rule_id)
+        data = sz.ShopRuleWriteSerializer(data=request.data, partial=True)
+        data.is_valid(raise_exception=True)
+        changes = dict(data.validated_data)
+        if "category" in changes:
+            changes["category"] = _category(changes["category"])
+        member_ids = sorted(self.group.members.values_list("id", flat=True))
+        rule = shop_rules.patch_rule(
+            rule,
+            self.me,
+            changes,
+            to_service=lambda preset, params: to_service_preset(
+                preset, params, self.me.id, member_ids
+            ),
+        )
+        rule.refresh_from_db()
+        return Response(sz.ShopRuleSerializer(rule).data)
+
+    @extend_schema(responses={204: None})
+    def delete(self, request, group_id, rule_id):
+        shop_rules.delete_rule(self.rule(rule_id))
+        return Response(status=204)
+
+
+class MerchantListView(GroupScopedView):
+    """Learned shops of the group (030). `?text=` returns the one memory for that text's key."""
+
+    @extend_schema(
+        parameters=[OpenApiParameter("text", str)],
+        responses=sz.MerchantMemorySerializer(many=True),
+    )
+    def get(self, request, group_id):
+        query = sz.MerchantQuerySerializer(data=request.query_params)
+        query.is_valid(raise_exception=True)
+        rows = MerchantMemory.objects.filter(group=self.group).select_related("category")
+        if "text" in query.validated_data:
+            rows = rows.filter(merchant_key=merchants.merchant_key(query.validated_data["text"]))
+        rows = rows.order_by("-times_used", "merchant_key", "id")
+        return Response(sz.MerchantMemorySerializer(rows, many=True).data)
+
+
+class MerchantView(GroupScopedView):
+    def memory(self, mid: int) -> MerchantMemory:
+        memory = MerchantMemory.objects.filter(pk=mid, group=self.group).first()
+        if memory is None:
+            raise LedgerError("not_found")
+        return memory
+
+
+class MerchantDetailView(MerchantView):
+    @extend_schema(responses={204: None})
+    def delete(self, request, group_id, merchant_id):
+        merchants.forget(self.memory(merchant_id))
+        return Response(status=204)
+
+
+class MerchantMakeRuleView(MerchantView):
+    @extend_schema(request=None, responses={201: sz.ShopRuleSerializer})
+    def post(self, request, group_id, merchant_id):
+        rule = shop_rules.rule_from_memory(self.memory(merchant_id), self.me)
+        return Response(sz.ShopRuleSerializer(rule).data, status=201)
+
+
+# ---- Splitwise CSV import (035) ----
+
+PREVIEW_ROWS = 20
+
+
+def _csv_request(request) -> dict:
+    upload = request.FILES.get("file")
+    if upload is None:
+        raise LedgerError("invalid_request", "send the CSV as the multipart field 'file'")
+    raw_people = request.data.get("people")
+    people = None
+    if raw_people not in (None, ""):
+        try:
+            people = json.loads(raw_people)
+        except (TypeError, ValueError) as exc:
+            raise LedgerError("invalid_request", "people must be a JSON object") from exc
+        if not isinstance(people, dict):
+            raise LedgerError("invalid_request", "people must be a JSON object")
+    date_order = request.data.get("date_order") or None
+    if date_order not in (None, "dmy", "mdy"):
+        raise LedgerError("invalid_request", "date_order is dmy or mdy")
+    data, name = csv_import.read_upload(upload)
+    accept = str(request.data.get("accept_deleted", "")).lower() in ("true", "1", "on")
+    return {
+        "data": data,
+        "name": name,
+        "people": people,
+        "date_order": date_order,
+        "accept_deleted": accept,
+    }
+
+
+def _shares(shares: dict[int, int], names: dict[int, str]) -> list[dict]:
+    return [{"name": names.get(m, f"#{m}"), "cents": c} for m, c in sorted(shares.items())]
+
+
+def _row_body(row, names: dict[int, str], gc: str) -> dict:
+    mapped = row.row if isinstance(row, CsvSkipped) else row
+    flags: list[str] = []
+    body = {
+        "line": row.line,
+        "date": row.date,
+        "description": row.description,
+        "category": "",
+        "amount_cents": getattr(row, "cost_cents", 0),
+        "currency": row.currency,
+        "original_amount_cents": None,
+        "original_currency": None,
+        "payers": [],
+        "splits": [],
+    }
+    if isinstance(row, CsvSkipped) and mapped is None:
+        body.update(kind="skipped", status=row.reason)
+    else:
+        body["status"] = row.reason if isinstance(row, CsvSkipped) else "new"
+        body["amount_cents"] = mapped.amount_cents
+        body["currency"] = gc
+        if mapped.adjustments:
+            flags.append("adjusted")
+        if mapped.currency != gc:
+            flags.append("foreign")
+            body["original_currency"] = mapped.currency
+        if isinstance(mapped, CsvPayment):
+            body.update(
+                kind="payment",
+                category="Payment",
+                payers=_shares({mapped.from_member_id: mapped.amount_cents}, names),
+                splits=_shares({mapped.to_member_id: mapped.amount_cents}, names),
+            )
+        else:
+            body.update(
+                kind="expense",
+                category=mapped.category_name,
+                payers=_shares(mapped.payers, names),
+                splits=_shares(mapped.splits, names),
+                original_amount_cents=mapped.original_amount_cents,
+            )
+            if mapped.unknown_category:
+                flags.append("unknown_category")
+    body["flags"] = flags
+    return body
+
+
+def _preview_body(pre: csv_import.Preview, group) -> dict:
+    file = pre.file
+    dates = [r.date for r in file.rows]
+    to_create = pre.to_create
+    known = set(Member.objects.filter(group=group).values_list("id", flat=True))
+    names = dict(pre.names)
+    return {
+        "file": {
+            "rows": len(file.rows),
+            "date_from": min(dates) if dates else None,
+            "date_to": max(dates) if dates else None,
+            "currencies": file.currencies,
+            "decimal": file.decimal,
+            "date_format": file.date_format,
+            "date_ambiguous": file.date_ambiguous,
+            "people": [vars(p) for p in pre.people],
+        },
+        "mapped": pre.mapped,
+        "counts": {
+            "expenses": sum(isinstance(r, CsvExpense) for r in to_create),
+            "payments": sum(isinstance(r, CsvPayment) for r in to_create),
+            "skipped": pre.skipped,
+            "adjusted": sum(bool(r.adjustments) for r in to_create),
+            "foreign": sum(r.currency != group.currency for r in to_create),
+            "unknown_categories": sum(
+                bool(getattr(r, "unknown_category", None)) for r in to_create
+            ),
+        },
+        "rows": [_row_body(r, names, group.currency) for r in pre.rows[:PREVIEW_ROWS]],
+        "balances": [
+            {**vars(b), "member_id": b.member_id if b.member_id in known else None}
+            for b in pre.balances
+        ],
+        "only_ours": [vars(h) for h in pre.only_ours],
+        "deleted_here": [vars(h) for h in pre.deleted_here],
+        "errors": [{"line": ln, "code": c, "detail": d} for ln, c, d in pre.errors],
+        "can_import": pre.can_import,
+        "refusal_code": pre.refusal_code,
+        "refusal": pre.refusal,
+    }
+
+
+class SplitwiseCsvPreviewView(GroupScopedView):
+    parser_classes = [MultiPartParser]
+
+    @extend_schema(
+        request={"multipart/form-data": sz.SplitwiseCsvRequestSerializer},
+        responses={200: sz.SplitwiseCsvPreviewSerializer},
+    )
+    def post(self, request, group_id):
+        require_profile(request)
+        args = _csv_request(request)
+        pre = csv_import.prepare(
+            self.group,
+            args["data"],
+            people=args["people"],
+            date_order=args["date_order"],
+            accept_deleted=args["accept_deleted"],
+        )
+        return Response(sz.SplitwiseCsvPreviewSerializer(_preview_body(pre, self.group)).data)
+
+
+class SplitwiseCsvImportView(GroupScopedView):
+    parser_classes = [MultiPartParser]
+
+    @extend_schema(
+        request={"multipart/form-data": sz.SplitwiseCsvRequestSerializer},
+        responses={201: sz.SplitwiseCsvImportResultSerializer},
+    )
+    def post(self, request, group_id):
+        require_profile(request)
+        args = _csv_request(request)
+        if args["people"] is None:
+            raise LedgerError("unmapped_person", "match the people in the file first")
+        outcome = csv_import.import_file(
+            self.group,
+            self.me,
+            args["data"],
+            args["name"],
+            people=args["people"],
+            date_order=args["date_order"],
+            accept_deleted=args["accept_deleted"],
+        )
+        body = {
+            "batch_id": outcome.batch.pk,
+            "created_expenses": outcome.created_expenses,
+            "created_payments": outcome.created_payments,
+            "skipped": outcome.skipped,
+            "adjusted": outcome.adjusted,
+            "members_created": [
+                {"id": m.pk, "display_name": m.display_name} for m in outcome.members_created
+            ],
+        }
+        return Response(sz.SplitwiseCsvImportResultSerializer(body).data, status=201)
+
+
+# --- Bank formats (042) ---
+
+
+def _upload_bytes(request) -> bytes:
+    upload = request.FILES.get("file")
+    if upload is None:
+        raise LedgerError("invalid_request", "send the CSV as the multipart field 'file'")
+    return staging.read_upload(upload)
+
+
+def _mapping(text: str):
+    try:
+        return json.loads(text)
+    except ValueError as exc:
+        raise LedgerError("mapping_invalid", "mapping must be JSON") from exc
+
+
+def _format_preview_body(result: formats.PreviewResult) -> dict:
+    columns = result.file.columns
+    rows = []
+    for r in result.shown():
+        row = r.row
+        rows.append(
+            {
+                "line": r.line.number,
+                "kind": r.kind,
+                "date": row.date if row else None,
+                "amount_cents": row.amount_cents if row else None,
+                "currency": row.currency if row else None,
+                "description": row.description if row else None,
+                "merchant": row.merchant if row else None,
+                "errors": [
+                    {
+                        "column": formats.display_column(p.column, columns),
+                        "value": p.value,
+                        "code": p.code,
+                    }
+                    for p in r.problems
+                ],
+            }
+        )
+    return {
+        "header_row": result.file.header_row,
+        "columns": columns,
+        "clean": result.clean,
+        "counts": result.counts(),
+        "totals": [{"currency": c, "cents": n} for c, n in result.cents_by_currency().items()],
+        "file_errors": [{"code": c, "message": m} for c, m in result.preview.file_errors],
+        "rows": rows,
+    }
+
+
+class BankFormatSniffView(GroupScopedView):
+    parser_classes = [MultiPartParser]
+
+    @extend_schema(
+        request={"multipart/form-data": sz.BankSniffRequestSerializer},
+        responses=sz.BankSniffSerializer,
+    )
+    def post(self, request, group_id):
+        data = _upload_bytes(request)
+        form = sz.BankSniffRequestSerializer(data=request.data)
+        form.is_valid(raise_exception=True)
+        opts = form.validated_data
+        found = sniff.sniff(
+            data, opts.get("encoding"), opts.get("delimiter"), opts.get("header_row")
+        )
+        g = found.guesses
+        cols = found.columns
+
+        def show(name):
+            return formats.display_column(name, cols)
+
+        guesses = {
+            "date_column": show(g.date_column),
+            "date_format": g.date_format,
+            "amount_mode": g.amount_mode,
+            "amount_column": show(g.amount_column),
+            "debit_column": show(g.debit_column),
+            "credit_column": show(g.credit_column),
+            "money_out": g.money_out,
+            "decimal": g.decimal,
+            "thousands": g.thousands,
+            "description_columns": [show(c) for c in g.description_columns],
+            "merchant_column": show(g.merchant_column),
+            "reference_column": show(g.reference_column),
+            "currency_column": show(g.currency_column),
+        }
+        body = {
+            "encoding": found.encoding,
+            "delimiter": found.delimiter,
+            "header_row": found.header_row,
+            "columns": cols,
+            "guesses": guesses,
+            "lines": [{"line": r.number, "cells": r.cells} for r in found.lines],
+        }
+        return Response(sz.BankSniffSerializer(body).data)
+
+
+class BankFormatPreviewView(GroupScopedView):
+    parser_classes = [MultiPartParser]
+
+    @extend_schema(
+        request={"multipart/form-data": sz.BankPreviewRequestSerializer},
+        responses=sz.BankPreviewSerializer,
+    )
+    def post(self, request, group_id):
+        data = _upload_bytes(request)
+        form = sz.BankPreviewRequestSerializer(data=request.data)
+        form.is_valid(raise_exception=True)
+        opts = form.validated_data
+        result = formats.preview_file(
+            self.group, data, _mapping(opts["mapping"]), opts.get("header_row")
+        )
+        return Response(sz.BankPreviewSerializer(_format_preview_body(result)).data)
+
+
+class BankFormatListView(GroupScopedView):
+    parser_classes = [MultiPartParser]
+
+    @extend_schema(responses=sz.BankFormatSerializer(many=True))
+    def get(self, request, group_id):
+        rows = BankFormat.objects.filter(group=self.group).select_related("created_by")
+        return Response(sz.BankFormatSerializer(rows.order_by("name", "id"), many=True).data)
+
+    @extend_schema(
+        request={"multipart/form-data": sz.FormatSaveRequestSerializer},
+        responses={201: sz.BankFormatSerializer},
+    )
+    def post(self, request, group_id):
+        data = _upload_bytes(request)
+        form = sz.FormatSaveRequestSerializer(data=request.data)
+        form.is_valid(raise_exception=True)
+        opts = form.validated_data
+        fmt = formats.create_format(
+            self.group,
+            self.me,
+            opts["name"],
+            data,
+            _mapping(opts["mapping"]),
+            opts.get("header_row"),
+        )
+        return Response(sz.BankFormatSerializer(fmt).data, status=201)
+
+
+class _BankFormatView(GroupScopedView):
+    def fmt(self, fid: int) -> BankFormat:
+        fmt = BankFormat.objects.filter(pk=fid, group=self.group).first()
+        if fmt is None:
+            raise LedgerError("not_found")
+        return fmt
+
+
+class BankFormatDetailView(_BankFormatView):
+    @extend_schema(request=sz.BankFormatRenameSerializer, responses=sz.BankFormatSerializer)
+    def patch(self, request, group_id, format_id):
+        fmt = self.fmt(format_id)
+        form = sz.BankFormatRenameSerializer(data=request.data)
+        form.is_valid(raise_exception=True)
+        formats.rename_format(fmt, form.validated_data["name"])
+        return Response(sz.BankFormatSerializer(self.fmt(format_id)).data)
+
+    @extend_schema(responses={204: None})
+    def delete(self, request, group_id, format_id):
+        formats.delete_format(self.fmt(format_id))
+        return Response(status=204)
+
+
+class BankFormatRemapView(_BankFormatView):
+    parser_classes = [MultiPartParser]
+
+    @extend_schema(
+        request={"multipart/form-data": sz.FormatRemapRequestSerializer},
+        responses=sz.BankFormatSerializer,
+    )
+    def post(self, request, group_id, format_id):
+        fmt = self.fmt(format_id)
+        data = _upload_bytes(request)
+        form = sz.FormatRemapRequestSerializer(data=request.data)
+        form.is_valid(raise_exception=True)
+        opts = form.validated_data
+        formats.remap_format(
+            fmt, data, _mapping(opts["mapping"]), opts.get("name"), opts.get("header_row")
+        )
+        return Response(sz.BankFormatSerializer(self.fmt(format_id)).data)

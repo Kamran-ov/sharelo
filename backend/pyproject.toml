@@ -1,0 +1,22 @@
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "sharelo.settings_test"
+python_files = ["test_*.py"]
+testpaths = ["tests"]
+# whitenoise warns when STATIC_ROOT is not collected yet; only the container build collects it.
+filterwarnings = ["ignore:No directory at:UserWarning"]
+# `make test-backend` runs `-n auto -m "not serial"`, then `-m serial` alone (docs/testing.md).
+markers = [
+  "serial: cannot share the machine with other xdist workers; say why at the mark",
+  # 037: audited by sharelo/pytest_docs_audit.py; CI's docs job runs only these.
+  "reads_docs: opens a docs-only path (docs/** except docs/design, tickets/**, root *.md)",
+  # 044 class 20: run once per frozen "today" in tests/conftest.py CALENDAR_DAYS.
+  "calendar_matrix: reads today through the code; run at seven frozen dates (tick=False)",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+extend-exclude = ["migrations"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]

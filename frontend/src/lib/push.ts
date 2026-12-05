@@ -1,0 +1,65 @@
+import { api } from "../api";
+
+/** Web Push on this device (ticket 033). The server never sees anything but the subscription. */
+
+export function pushSupported(): boolean {
+  return typeof window !== "undefined" && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+}
+
+/** VAPID public key (base64url) → the bytes `pushManager.subscribe` wants. */
+export function urlBase64ToUint8Array(base64url: string): Uint8Array {
+  const padded = (base64url + "=".repeat((4 - (base64url.length % 4)) % 4)).replace(/-/g, "+").replace(/_/g, "/");
+  const raw = atob(padded);
+  return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+}
+
+async function registration(): Promise<ServiceWorkerRegistration | null> {
+  if (!pushSupported()) return null;
+  return (await navigator.serviceWorker.getRegistration()) ?? null;
+}
+
+export async function currentSubscription(): Promise<PushSubscription | null> {
+  const reg = await registration();
+  return reg ? reg.pushManager.getSubscription() : null;
+}
+
+export type EnableResult = "enabled" | "denied" | "unsupported";
+
+export async function enableOnThisDevice(publicKey: string): Promise<EnableResult> {
+  if (!pushSupported()) return "unsupported";
+  const permission = await Notification.requestPermission();
+  if (permission !== "granted") return "denied";
+  const reg = await navigator.serviceWorker.ready;
+  const sub =
+    (await reg.pushManager.getSubscription()) ??
+    (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(publicKey) as BufferSource }));
+  const json = sub.toJSON();
+  await api("POST", "/push/subscriptions", { endpoint: sub.endpoint, keys: { p256dh: json.keys?.p256dh ?? "", auth: json.keys?.auth ?? "" } });
+  return "enabled";
+}
+
+/** Stop this device: server row first (so no push is sent to it), then the browser's own. */
+export async function forgetDevice(): Promise<void> {
+  const sub = await currentSubscription();
+  if (!sub) return;
+  // 038: only after the server agreed. A refused DELETE keeps the browser subscribed, so the
+  // toggle and the server still tell the same story and the user can retry.
+  await api("DELETE", "/push/subscriptions", { endpoint: sub.endpoint });
+  await sub.unsubscribe();
+}
+
+/** Sign-out never fails because of push: offline, no worker or a refused DELETE still signs out. */
+export async function signOut(): Promise<void> {
+  try {
+    await forgetDevice();
+  } catch {
+    // The subscribe upsert moves the endpoint to whoever registers it next; leaving the device
+    // still drops the browser's own subscription.
+    try {
+      await (await currentSubscription())?.unsubscribe();
+    } catch {
+      // no worker / already gone
+    }
+  }
+  await api("POST", "/auth/logout");
+}
