@@ -705,3 +705,11 @@ One entry per review verdict, newest last. The Reviewer reads this first on ever
 
 - Ticket 044: result review round 2, head a341b1d. Verdict: ACCEPT — merge (posted as COMMENT). All round-1 items are closed: class 10 run_daily/adoption tests are named or added with red proofs, every new test has a red-table row (plant, pair or self-test), and class 13 covers percentages and `rate_used`.
 - Worth remembering: a "Scope item absent" row needs a test name like any fixed row, and pairs and self-tests must be labelled, not left out. When a REVISE round only reruns the changed tests, full-suite proof moves to CI on the final head at preflight.
+
+- Ticket 045: plan review round 1, head d572750. Verdict: ACCEPT PLAN (posted as COMMENT). Build items: test (or drop) the exemption of deleted personal rows from `accept_deleted`; show the 50/50 pair is refused by the check on the mapped rows; post the #49 closing comment.
+- Worth remembering: an Edge cases line that says a refusal no longer applies ("never needs the accept") changes behaviour. It needs a test pair like any new rule, or it ships unguarded.
+
+- Ticket 045: result review round 1, head 8874aac. Verdict: ACCEPT — merge (posted as COMMENT). KEY red shown (035 `no_effect` skip planted → personal total 0 ≠ 3), `make test` green, local e2e 121 passed, all three plan watch points closed with tests. Owed: CI green on 8874aac, #49 closing comment, optional note on the `skip_personal` test-wrapper default.
+- Worth remembering: when a new rule makes old fixtures need a decision, a test helper that defaults that decision ("skip every zero-net row") can quietly hide future cases. Prefer naming the exact rows the old tests decide (line 8), so a new one fails loudly.
+
+- Ticket 045 (Author note at merge, per result-review item c): the 035 test wrappers (`skip_personal` in `test_importers_splitwise_csv_import.py` and the `post` helper in `test_api_splitwise_csv.py`) skip EVERY zero-net row of the uploaded file by default, not only Haircut (line 8). Today Haircut is the only such row in `home*.csv`, so nothing else is skipped. A future zero-net row added to those fixtures would be skipped silently by these tests; narrow the default to `{"8": "skip"}` when such a row is added (or earlier, in a follow-up).

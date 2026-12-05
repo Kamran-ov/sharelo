@@ -1,7 +1,7 @@
 ---
 id: 045
 title: Splitwise CSV — real export format, "paid for themselves" rows, name prefixes
-status: in-review
+status: done
 risk: risky
 depends_on: [044]
 pr: 61
