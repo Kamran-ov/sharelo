@@ -229,6 +229,7 @@ MAIN = ("push", "refs/heads/main")
         (["deploy/backup.sh"], PR, (False, True, False)),
         (["backend/ledger/models.py"], PR, (False, False, False)),
         (["Makefile"], PR, (False, False, True)),
+        (["scripts/cron-smoke.sh"], PR, (False, True, True)),
         (["frontend/package-lock.json"], PR, (False, True, True)),
         (["backend/requirements.txt"], PR, (False, True, True)),
         (["backend/Dockerfile", "compose.prod.yml"], PR, (False, True, False)),

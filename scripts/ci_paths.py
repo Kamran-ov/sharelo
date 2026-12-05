@@ -27,6 +27,8 @@ IMAGE_FILES = {
     "frontend/package.json",
     "frontend/package-lock.json",
     "frontend/vite.config.ts",
+    # Ticket 047: editing the cron smoke test runs it (job `cron-smoke` follows `images`).
+    "scripts/cron-smoke.sh",
 }
 
 SELFTEST_PREFIXES = ("scripts/", ".github/workflows/")

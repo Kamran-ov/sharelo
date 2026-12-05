@@ -1105,3 +1105,19 @@ def test_app_image_installs_tzdata():
     app_stage = (ROOT / "Dockerfile").read_text().split("FROM python:3.12-slim AS app", 1)[1]
     app_stage = app_stage.split("FROM app AS cron", 1)[0]
     assert re.search(r"apt-get install -y --no-install-recommends tzdata", app_stage)
+
+
+SMOKE = ROOT / "scripts" / "cron-smoke.sh"
+
+
+def test_cron_smoke_refuses_outside_ci(tmp_path):
+    """It creates and bind-mounts /var/backups/sharelo on the host: never outside CI (047)."""
+    log = tmp_path / "calls.log"
+    env = with_stubs(stub_bin(tmp_path, "docker", "sudo"), clean_env(), log)
+    env.pop("CI", None)
+
+    result = subprocess.run([str(SMOKE)], env=env, capture_output=True, text=True, timeout=30)
+
+    assert result.returncode == 2
+    assert "runs only in CI" in result.stderr
+    assert calls(log) == []
