@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useOutletContext } from "react-router-dom";
 
 import { api, ApiError, type GroupDetail, type SplitwiseCsvImportResult, type SplitwiseCsvPreview } from "../api";
@@ -8,13 +8,28 @@ import Icon from "../components/Icon";
 import { Button, Card, ErrorText } from "../components/ui";
 import { formatMoney } from "../lib/money";
 import { groupKey } from "./GroupShell";
-import { canGoToPreview, choiceFromSelect, csvForm, importLine, initialMatches, peoplePayload, type Matches } from "../lib/splitwiseImport";
+import {
+  canGoToPreview,
+  choiceFromSelect,
+  chooseAll,
+  choosablePeople,
+  csvForm,
+  importLine,
+  initialMatches,
+  markersPayload,
+  peoplePayload,
+  personalValue,
+  type Markers,
+  type Matches,
+  type PersonalChoices,
+} from "../lib/splitwiseImport";
 
 const errorText = (e: unknown) => (e instanceof ApiError ? e.detail || e.code : "Something went wrong");
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const signed = (cents: number) => (cents > 0 ? "+" : "") + formatMoney(cents);
 
-type Step = "upload" | "match" | "preview" | "done";
+type Step = "upload" | "match" | "advanced" | "preview" | "done";
+type PersonalCounts = SplitwiseCsvPreview["counts"]["personal"];
 type Balance = SplitwiseCsvPreview["balances"][number];
 type Held = SplitwiseCsvPreview["only_ours"][number];
 
@@ -67,9 +82,45 @@ export default function SplitwiseImport() {
   const [matches, setMatches] = useState<Matches>({});
   const [dateOrder, setDateOrder] = useState<"dmy" | "mdy">("dmy");
   const [acceptDeleted, setAcceptDeleted] = useState(false);
+  const [acceptOther, setAcceptOther] = useState(false);
   const [result, setResult] = useState<SplitwiseCsvImportResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [personal, setPersonal] = useState<PersonalChoices>({});
+  const [markersOn, setMarkersOn] = useState(false);
+  const [markers, setMarkers] = useState<Markers>({});
+  const [markerCounts, setMarkerCounts] = useState<PersonalCounts | null>(null);
+  const [markerError, setMarkerError] = useState<string | null>(null);
+  const [bulkName, setBulkName] = useState("");
+
+  const people = summary?.file.people ?? [];
+  const peopleJson = JSON.stringify(peoplePayload(people, matches));
+  const markersJson = JSON.stringify(markersPayload(markersOn, markers) ?? null);
+
+  // Live counter of the Advanced step: the server matches the markers; nothing is decided here.
+  useEffect(() => {
+    setMarkerCounts(null);
+    setMarkerError(null);
+    if (step !== "advanced" || !file || !markersOn) return;
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      try {
+        const form = csvForm(file, {
+          people: JSON.parse(peopleJson),
+          dateOrder,
+          markers: JSON.parse(markersJson) ?? undefined,
+        });
+        const res = await api<SplitwiseCsvPreview>("POST", `/groups/${group.id}/splitwise-csv/preview`, form);
+        if (!cancelled) setMarkerCounts(res.counts.personal);
+      } catch (e) {
+        if (!cancelled) setMarkerError(errorText(e));
+      }
+    }, 400);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [step, file, markersOn, peopleJson, markersJson, dateOrder, group.id]);
 
   if (me && !me.profile) {
     return (
@@ -100,20 +151,35 @@ export default function SplitwiseImport() {
     }
   };
 
+  const choosePersonal = async (choices: PersonalChoices) => {
+    setPersonal(choices);
+    await loadPreview(acceptDeleted, choices);
+  };
+
   const onFile = async (f: File | undefined) => {
     if (!f) return;
     setFile(f);
     setPreview(null);
+    setPersonal({});
+    setMarkers({});
+    setMarkersOn(false);
     setResult(null);
     setStep("upload");
     await loadSummary(f, dateOrder);
   };
 
-  const people = summary?.file.people ?? [];
-  const body = (accept: boolean) => csvForm(file as File, { people: peoplePayload(people, matches), dateOrder, acceptDeleted: accept });
+  const body = (accept: boolean, choices: PersonalChoices = personal, other: boolean = acceptOther) =>
+    csvForm(file as File, {
+      acceptOtherRoute: other,
+      people: peoplePayload(people, matches),
+      dateOrder,
+      acceptDeleted: accept,
+      personal: choices,
+      markers: markersPayload(markersOn, markers),
+    });
 
-  const loadPreview = async (accept = acceptDeleted) => {
-    const res = await run(() => api<SplitwiseCsvPreview>("POST", `/groups/${group.id}/splitwise-csv/preview`, body(accept)));
+  const loadPreview = async (accept = acceptDeleted, choices: PersonalChoices = personal, other: boolean = acceptOther) => {
+    const res = await run(() => api<SplitwiseCsvPreview>("POST", `/groups/${group.id}/splitwise-csv/preview`, body(accept, choices, other)));
     if (res) {
       setPreview(res);
       setStep("preview");
@@ -151,9 +217,23 @@ export default function SplitwiseImport() {
         <p className="text-sm text-muted">
           In Splitwise, open the group, then Settings → Export as spreadsheet. Upload that CSV here; uploading it again later adds only new rows.
         </p>
+        <p className="text-sm text-muted" data-testid="splitwise-api-hint">
+          Importing with your{" "}
+          <Link to="/import/splitwise" className="text-primary">
+            Splitwise API key
+          </Link>{" "}
+          keeps who paid for every row; the CSV loses it for personal expenses.
+        </p>
         <label className="block space-y-1">
           <span className="text-sm font-medium">Splitwise export (CSV)</span>
-          <input type="file" accept=".csv,text/csv" disabled={busy} className="block w-full text-sm" data-testid="splitwise-file" onChange={(e) => onFile(e.target.files?.[0])} />
+          <input
+            type="file"
+            accept=".csv,text/csv"
+            disabled={busy}
+            className="block w-full text-sm"
+            data-testid="splitwise-file"
+            onChange={(e) => onFile(e.target.files?.[0])}
+          />
         </label>
       </Card>
 
@@ -196,8 +276,13 @@ export default function SplitwiseImport() {
                 aria-label={`Match ${p.name}`}
                 value={matches[p.name] === undefined ? "" : String(matches[p.name])}
                 onChange={(e) => {
-                  setMatches((m) => ({ ...m, [p.name]: choiceFromSelect(e.target.value) }));
+                  setMatches((m) => ({
+                    ...m,
+                    [p.name]: choiceFromSelect(e.target.value),
+                  }));
                   setPreview(null);
+                  setPersonal({});
+                  setMarkers({});
                   setStep("match");
                 }}
               >
@@ -213,7 +298,79 @@ export default function SplitwiseImport() {
             </label>
           ))}
           {step === "match" && (
-            <Button variant="primary" className="w-full" disabled={busy || !canGoToPreview(people, matches)} onClick={() => loadPreview()}>
+            <Button variant="primary" className="w-full" disabled={busy || !canGoToPreview(people, matches)} onClick={() => setStep("advanced")}>
+              Next
+            </Button>
+          )}
+        </Card>
+      )}
+
+      {f && (step === "advanced" || step === "preview") && (
+        <Card className="space-y-3" data-testid="splitwise-advanced">
+          <h3 className="font-semibold">Advanced: description markers</h3>
+          <p className="text-sm text-muted">
+            Splitwise's export does not say who paid an expense they kept for themselves. If you marked those in the description (like "Kami- coffee" or "Coffee
+            (K)"), type each person's marker and they are assigned automatically, the marker removed. Off by default.
+          </p>
+          <label className="flex min-h-11 items-center gap-3">
+            <input
+              type="checkbox"
+              className="size-5"
+              checked={markersOn}
+              data-testid="splitwise-markers-on"
+              onChange={(e) => {
+                setMarkersOn(e.target.checked);
+                setPreview(null);
+                setStep("advanced");
+              }}
+            />
+            <span>Use description markers</span>
+          </label>
+          {markersOn &&
+            choosablePeople(people, matches).map((name) => {
+              const m = markers[name] ?? { text: "", at: "start" as const };
+              const set = (next: Partial<typeof m>) => {
+                setMarkers((all) => ({ ...all, [name]: { ...m, ...next } }));
+                setPreview(null);
+                setStep("advanced");
+              };
+              return (
+                <div key={name} className="space-y-1">
+                  <span className="text-sm font-medium break-words">{name}</span>
+                  <div className="flex gap-2">
+                    <input
+                      className="min-h-11 min-w-0 flex-1 rounded-md border border-line bg-card px-3"
+                      aria-label={`Marker for ${name}`}
+                      maxLength={50}
+                      value={m.text}
+                      onChange={(e) => set({ text: e.target.value })}
+                    />
+                    <select
+                      className="min-h-11 rounded-md border border-line bg-card px-2"
+                      aria-label={`Where ${name}'s marker sits`}
+                      value={m.at}
+                      onChange={(e) => set({ at: e.target.value as "start" | "end" })}
+                    >
+                      <option value="start">at the start</option>
+                      <option value="end">at the end</option>
+                    </select>
+                  </div>
+                </div>
+              );
+            })}
+          {markersOn && (
+            <p className="text-sm" aria-live="polite" data-testid="splitwise-marker-count">
+              {markerError !== null
+                ? `Could not count the matches: ${markerError}`
+                : markerCounts === null
+                  ? "Counting…"
+                  : markerCounts.total === 0 // load-state: reached only after a successful count; failures show above
+                    ? "No rows someone paid for themselves in this file"
+                    : `Markers matched ${markerCounts.by_marker} of ${markerCounts.total} personal rows`}
+            </p>
+          )}
+          {step === "advanced" && (
+            <Button variant="primary" className="w-full" disabled={busy} onClick={() => loadPreview()}>
               Preview
             </Button>
           )}
@@ -224,13 +381,84 @@ export default function SplitwiseImport() {
         <Card className="space-y-3" data-testid="splitwise-preview">
           <h3 className="font-semibold">Preview</h3>
           <p className="text-sm" data-testid="splitwise-counts">
-            {plural(preview.counts.expenses, "new expense")}, {plural(preview.counts.payments, "new payment")} · {preview.counts.skipped.existing} already imported ·{" "}
-            {preview.counts.skipped.no_effect + preview.counts.skipped.zero_cost} skipped
+            {plural(preview.counts.expenses, "new expense")}, {plural(preview.counts.payments, "new payment")} · {preview.counts.skipped.existing} already
+            imported · {preview.counts.skipped.no_effect + preview.counts.skipped.zero_cost + preview.counts.skipped.personal_skipped} skipped
             {preview.counts.adjusted ? ` · ${preview.counts.adjusted} with a 1-cent rounding fix` : ""}
             {preview.counts.foreign ? ` · ${preview.counts.foreign} converted from another currency` : ""}
           </p>
-          {preview.counts.skipped.no_effect > 0 && (
-            <p className="text-sm text-muted">Rows with no effect on anyone (personal expenses) are skipped: the export does not say whose they are.</p>
+          {preview.counts.personal.total > 0 && (
+            <p className="text-sm" data-testid="splitwise-personal-counts">
+              {plural(preview.counts.personal.by_marker + preview.counts.personal.by_hand, "personal expense")} ({preview.counts.personal.by_marker} by marker,{" "}
+              {preview.counts.personal.by_hand} chosen by hand) · {preview.counts.personal.skipped} skipped · {preview.counts.personal.unresolved} still to
+              decide
+            </p>
+          )}
+          {preview.personal_rows.length > 0 && (
+            <div className="space-y-2" data-testid="splitwise-personal">
+              <h3 className="font-semibold">
+                {plural(preview.personal_rows.length, "expense")} someone paid for themselves — Splitwise's export doesn't say who
+              </h3>
+              <p className="text-sm text-muted">
+                Choose who paid each one, or skip it. Balances do not change either way; a chosen row counts in that person's spending.
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  className="min-h-11 rounded-md border border-line bg-card px-2"
+                  aria-label="Assign all to"
+                  value={bulkName}
+                  onChange={(e) => setBulkName(e.target.value)}
+                >
+                  <option value="">Assign all to…</option>
+                  {choosablePeople(people, matches).map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+                <Button variant="ghost" disabled={busy || bulkName === ""} onClick={() => choosePersonal(chooseAll(preview.personal_rows, bulkName, personal))}>
+                  Assign all
+                </Button>
+                <Button variant="ghost" disabled={busy} onClick={() => choosePersonal(chooseAll(preview.personal_rows, "skip", personal))}>
+                  Skip these rows
+                </Button>
+              </div>
+              <ul className="space-y-2">
+                {preview.personal_rows.map((r) => (
+                  <li key={r.line} className="space-y-1 rounded-md bg-sunken p-2 text-sm" data-testid={`splitwise-personal-${r.line}`}>
+                    <div className="flex justify-between gap-2">
+                      <span className="break-words">
+                        {r.date} · {r.stored_description}
+                      </span>
+                      <span className="tabular-nums">
+                        {formatMoney(r.amount_cents)} {r.currency}
+                      </span>
+                    </div>
+                    {r.how === "marker" && <div className="text-muted">By marker · was "{r.description}"</div>}
+                    {r.ambiguous.length > 0 && <div className="text-owe">Matches the markers of {r.ambiguous.join(" and ")}</div>}
+                    <select
+                      className="min-h-11 w-full rounded-md border border-line bg-card px-3"
+                      aria-label={`Who paid ${r.description}`}
+                      value={personalValue(r)}
+                      disabled={busy}
+                      onChange={(e) => {
+                        const next = { ...personal };
+                        if (e.target.value === "") delete next[String(r.line)];
+                        else next[String(r.line)] = e.target.value;
+                        void choosePersonal(next);
+                      }}
+                    >
+                      <option value="">Choose…</option>
+                      {choosablePeople(people, matches).map((name) => (
+                        <option key={name} value={name}>
+                          {name}
+                        </option>
+                      ))}
+                      <option value="skip">Skip</option>
+                    </select>
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
           <div className="overflow-x-auto">
             <table className="w-full text-sm" data-testid="splitwise-balances">
@@ -277,6 +505,23 @@ export default function SplitwiseImport() {
               <span>I deleted these on purpose</span>
             </label>
           )}
+          {preview.other_route_present && (
+            <label className="flex items-start gap-3" data-testid="splitwise-other-route">
+              <input
+                type="checkbox"
+                className="mt-1 size-5"
+                checked={acceptOther}
+                onChange={async (e) => {
+                  setAcceptOther(e.target.checked);
+                  await loadPreview(acceptDeleted, personal, e.target.checked);
+                }}
+              />
+              <span className="text-sm">
+                This group already holds this Splitwise history imported with an API key. Importing the CSV too counts every expense twice.
+                Import anyway.
+              </span>
+            </label>
+          )}
           {preview.errors.length > 0 && (
             <ul className="space-y-1 text-sm text-danger" data-testid="splitwise-errors">
               {preview.errors.map((e, i) => (
@@ -286,7 +531,10 @@ export default function SplitwiseImport() {
               ))}
             </ul>
           )}
-          {preview.refusal && preview.refusal_code !== "deleted_rows_not_accepted" && (
+          {preview.refusal &&
+            preview.refusal_code !== "deleted_rows_not_accepted" &&
+            preview.refusal_code !== "personal_rows_unresolved" &&
+            preview.refusal_code !== "splitwise_api_import_present" && (
             <p role="alert" className="break-words text-sm text-danger" data-testid="splitwise-refusal">
               {preview.refusal}
             </p>
@@ -302,11 +550,17 @@ export default function SplitwiseImport() {
                   <span className="tabular-nums">{r.kind === "skipped" ? "" : formatMoney(r.amount_cents)}</span>
                 </div>
                 <div className="text-muted">
-                  {r.kind === "skipped"
-                    ? "Skipped: no effect on anyone"
-                    : r.kind === "payment"
-                      ? `Payment ${r.payers[0]?.name} → ${r.splits[0]?.name}`
-                      : `${r.category} · paid by ${r.payers.map((p) => p.name).join(", ")}`}
+                  {r.status === "unassigned"
+                    ? "Paid for themselves: choose who above"
+                    : r.status === "personal_skipped"
+                      ? "Skipped by you"
+                      : r.kind === "skipped" && r.flags.includes("personal")
+                        ? "Paid for themselves"
+                        : r.kind === "skipped"
+                          ? "Skipped: no effect on anyone"
+                          : r.kind === "payment"
+                            ? `Payment ${r.payers[0]?.name} → ${r.splits[0]?.name}`
+                            : `${r.category} · ${r.flags.includes("personal") ? "personal, " : ""}paid by ${r.payers.map((p) => p.name).join(", ")}`}
                   {r.status === "existing" ? " · already imported" : ""}
                   {r.flags.includes("foreign") ? ` · converted from ${r.original_currency}` : ""}
                   {r.flags.includes("adjusted") ? " · 1-cent rounding fix" : ""}

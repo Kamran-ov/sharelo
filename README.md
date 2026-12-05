@@ -46,7 +46,16 @@ rule failed. Example cron line (scheduling it on a server is the release step):
 
 ## Import from Splitwise
 
-**From the app (CSV, the main path).**
+**From the app with your Splitwise API key (exact, recommended; 046).** Settings → *Import from
+Splitwise* → *With your Splitwise API key*. Get the key at secure.splitwise.com/apps (register an
+application and copy its API key). Paste it, choose *Fetch my groups*, tick the groups and pick a
+target for each (a new Sharelo group, linked to your Home, or an existing group). Then go through
+each group in turn: match the people, check the preview, and import. Import is enabled only when
+the balances after the import equal Splitwise's own balances for that group. The key is used for
+those requests only and never stored (`docs/adr/013-splitwise-key-per-request.md`). Re-importing
+a group creates nothing new. API: `docs/api.md` "Splitwise API import".
+
+**From the app (CSV export).**
 1. In Splitwise, open the group and choose Settings → *Export as spreadsheet*.
 2. In this app, go to the group's Settings → *Import from Splitwise*. The link is also on an
    empty group's expense list. Upload the CSV.
@@ -56,11 +65,20 @@ rule failed. Example cron line (scheduling it on a server is the release step):
    equals the file's "Total balance" row.
 
 Uploading a newer export later adds only the new rows. Rows edited or deleted in Splitwise after
-an import are listed and must be deleted here first. Personal expenses (no effect on anyone) are
-skipped, because the export does not say whose they are. Details: `docs/api.md` "Splitwise CSV
-import" and `docs/adr/006-splitwise-csv-row-ids.md`.
+an import are listed and must be deleted here first.
 
-**Through the API (backup, for power users).** A one-off import of a Splitwise group's history (`backend/importers/splitwise/`). Every expense
+Expenses someone paid for themselves are exported with every person at 0.00, so the CSV does not
+say who paid them (045). The preview lists them under "N expenses someone paid for themselves":
+choose a person per row, *Assign all* to one person, or *Skip these rows*; Import stays disabled
+until each one is decided. A chosen row becomes that person's `personal` expense (no effect on
+balances, full effect on their spending). If you marked such rows in the description ("Kami-
+coffee", "Coffee (K)"), turn on *Advanced: description markers*, type each person's marker and
+where it sits, and those rows are assigned automatically and stored without the marker. Nothing
+is assumed while the step is off. The API import below has no such gap: Splitwise's API keeps
+who paid every row. Details: `docs/api.md` "Splitwise CSV import" and
+`docs/adr/006-splitwise-csv-row-ids.md`.
+
+**From the server shell (scripted, for power users).** A one-off import of a Splitwise group's history (`backend/importers/splitwise/`). Every expense
 comes in with its real paid and owed shares, payments become settlements, and categories map one
 to one. Re-running it creates nothing new.
 

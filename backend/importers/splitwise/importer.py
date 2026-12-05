@@ -175,28 +175,52 @@ def prepare(
 ) -> Prepared:
     """Fetch and map every row, collecting every refusal. Reads only; the import and the check
     both start here so they see Splitwise through exactly the same mapping."""
+    fetched = fetch(client, splitwise_group_id)
+    _check_map(group, user_map)
+    return map_fetched(fetched, currency=group.currency, user_map=user_map, dry_run=dry_run)
+
+
+@dataclass(frozen=True)
+class Fetched:
+    """Everything one import reads from Splitwise, held in memory (046: fetched before any
+    transaction opens, so no lock is held while Splitwise answers)."""
+
+    sw_group_id: int
+    sw_group: dict[str, Any]
+    categories_json: list[dict[str, Any]]
+    raw_expenses: list[dict[str, Any]]
+
+
+def fetch(client: SplitwiseClient, splitwise_group_id: int) -> Fetched:
+    """Network only; no database access."""
     sw_group = client.get_group(splitwise_group_id)
     categories_json = client.get_categories()
     raw_expenses = client.get_expenses(splitwise_group_id)
+    return Fetched(splitwise_group_id, sw_group, categories_json, raw_expenses)
+
+
+def map_fetched(
+    fetched: Fetched, *, currency: str, user_map: Mapping[int, int], dry_run: bool = True
+) -> Prepared:
+    """Map every fetched row for a group in `currency`; reads categories and rates only."""
+    sw_group, raw_expenses = fetched.sw_group, fetched.raw_expenses
     result = ImportResult(
-        sw_group_id=splitwise_group_id,
+        sw_group_id=fetched.sw_group_id,
         sw_group_name=str(sw_group.get("name") or ""),
         dry_run=dry_run,
         seen=len(raw_expenses),
     )
-
-    _check_map(group, user_map)
     prepared = Prepared(result=result, sw_group=sw_group)
     result.unmapped_users = _unmapped_users(sw_group, raw_expenses, user_map)
     if result.unmapped_users:
         return prepared
 
     categories = CategoryMap.build(
-        categories_json, Category.objects.values_list("id", "parent__name", "name")
+        fetched.categories_json, Category.objects.values_list("id", "parent__name", "name")
     )
 
-    def rate_for(day: datetime.date, currency: str):
-        return rates.rate(day, currency, group.currency)
+    def rate_for(day: datetime.date, from_currency: str):
+        return rates.rate(day, from_currency, currency)
 
     for raw in raw_expenses:
         try:
@@ -205,7 +229,7 @@ def prepare(
                     raw,
                     user_map=user_map,
                     categories=categories,
-                    group_currency=group.currency,
+                    group_currency=currency,
                     rate_for=rate_for,
                 )
             )
@@ -266,6 +290,7 @@ def _write(result: ImportResult, group: Group) -> None:
             group=group,
             source=SOURCE,
             label=f"splitwise group {result.sw_group_id} {result.sw_group_name}"[:200],
+            splitwise_group_id=result.sw_group_id,
         )
         _write_rows(group, result.to_write, batch)
         batch.rows_seen = result.seen
@@ -316,6 +341,20 @@ def _write_rows(group: Group, rows: Iterable[Any], batch: ImportBatch) -> None:
                 import_batch=batch,
                 notes=row.notes,
             )
+
+
+def row_nets(row: MappedExpense | MappedSettlement) -> dict[int, int]:
+    """One mapped row's effect on each member's net, the same signs as `_imported_nets`."""
+    nets: dict[int, int] = {}
+    if isinstance(row, MappedSettlement):
+        nets[row.from_member_id] = row.amount_cents
+        nets[row.to_member_id] = nets.get(row.to_member_id, 0) - row.amount_cents
+        return nets
+    for member, cents in row.payers.items():
+        nets[member] = nets.get(member, 0) + cents
+    for member, cents in row.splits.items():
+        nets[member] = nets.get(member, 0) - cents
+    return nets
 
 
 def _imported_nets(group: Group, external_ids: list[str]) -> dict[int, int]:
@@ -376,13 +415,46 @@ def balance_rows(
     cent-adjustment deltas (Splitwise keeps its unadjusted shares) must equal ours.
     """
     names = dict(Member.objects.filter(group=group).values_list("id", "display_name"))
+    return planned_balance_rows(
+        group.currency, names, sw_group, currency_by_sw_id, adjustments, user_map, held=group
+    )
+
+
+def planned_balance_rows(
+    currency: str,
+    names: Mapping[int, str],
+    sw_group: Mapping[str, Any],
+    currency_by_sw_id: Mapping[int, str],
+    adjustments: Iterable[CentAdjustment],
+    user_map: Mapping[int, int],
+    *,
+    held: Group | None,
+    pending: Iterable[MappedExpense | MappedSettlement] = (),
+) -> list[BalanceRow]:
+    """`balance_rows` for what a group WILL hold (046): the live rows `held` already has with
+    these Splitwise ids, plus the `pending` rows not written yet. `held=None` is a group that
+    does not exist yet; `names` may then carry temporary member ids. After writing, the import
+    calls it with no pending rows, so the check before and the check after are one function."""
+    gc = currency
+    pending_nets: dict[str, dict[int, int]] = {}
+    for row in pending:
+        per = pending_nets.setdefault(row.sw_currency, {})
+        for member, cents in row_nets(row).items():
+            per[member] = per.get(member, 0) + cents
+
+    def ours_for(cur: str, ids: list[str]) -> dict[int, int]:
+        nets = dict(_imported_nets(held, ids)) if held is not None else {}
+        for member, cents in pending_nets.get(cur, {}).items():
+            nets[member] = nets.get(member, 0) + cents
+        return nets
+
     ids_by_currency: dict[str, list[str]] = {}
-    for sw_id, currency in currency_by_sw_id.items():
-        ids_by_currency.setdefault(currency, []).append(str(sw_id))
+    for sw_id, row_currency in currency_by_sw_id.items():
+        ids_by_currency.setdefault(row_currency, []).append(str(sw_id))
     delta: dict[int, int] = {}
     delta_ids: dict[int, list[int]] = {}
     for adj in adjustments:
-        if adj.currency == group.currency:
+        if adj.currency == gc:
             delta[adj.member_id] = delta.get(adj.member_id, 0) + adj.delta
             delta_ids.setdefault(adj.member_id, []).append(adj.sw_id)
 
@@ -391,16 +463,15 @@ def balance_rows(
     for m in sw_group.get("members") or []:
         for entry in m.get("balance") or []:
             cents = parse_signed_cents(entry.get("amount") or "0")
-            currency = str(entry.get("currency_code"))
+            code = str(entry.get("currency_code"))
             if int(m["id"]) in user_map:
-                sw_balances.setdefault(user_map[int(m["id"])], {})[currency] = cents
+                sw_balances.setdefault(user_map[int(m["id"])], {})[code] = cents
             elif cents:
-                unmapped_balances.append((int(m["id"]), _user_name(m), currency, cents))
+                unmapped_balances.append((int(m["id"]), _user_name(m), code, cents))
 
     rows: list[BalanceRow] = []
-    gc = group.currency
     member_ids = sorted(set(user_map.values()))
-    ours = _imported_nets(group, ids_by_currency.get(gc, []))
+    ours = ours_for(gc, ids_by_currency.get(gc, []))
     for member_id in member_ids:
         sw = sw_balances.get(member_id, {}).get(gc, 0)
         mine = ours.get(member_id, 0)
@@ -412,17 +483,17 @@ def balance_rows(
         else:
             status = "diff"
         rows.append(BalanceRow(gc, names[member_id], sw, mine, status, member_id, None, adjusted))
-    for sw_user, name, currency, cents in unmapped_balances:
-        rows.append(BalanceRow(currency, name, cents, 0, "diff", None, sw_user))
+    for sw_user, name, code, cents in unmapped_balances:
+        rows.append(BalanceRow(code, name, cents, 0, "diff", None, sw_user))
 
     foreign = sorted(({c for b in sw_balances.values() for c in b} | set(ids_by_currency)) - {gc})
-    for currency in foreign:
-        ours_foreign = _imported_nets(group, ids_by_currency.get(currency, []))
+    for other in foreign:
+        ours_foreign = ours_for(other, ids_by_currency.get(other, []))
         for member_id in member_ids:
-            sw = sw_balances.get(member_id, {}).get(currency, 0)
+            sw = sw_balances.get(member_id, {}).get(other, 0)
             rows.append(
                 BalanceRow(
-                    currency,
+                    other,
                     names[member_id],
                     sw,
                     ours_foreign.get(member_id, 0),

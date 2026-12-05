@@ -1,0 +1,507 @@
+"""Splitwise API import (046), below and around the views: the real `SplitwiseClient` behind a
+stubbed `_open` (no network), so the key travels the real Authorization path; the key is
+looked for everywhere it must never be; transactions, races, the migration backfill."""
+
+import dataclasses
+import datetime
+import email.message
+import importlib
+import io
+import json
+import logging
+import threading
+import urllib.error
+import urllib.parse
+from decimal import Decimal
+
+import pytest
+from django.apps import apps
+from django.contrib.sessions.models import Session
+from django.db import connection
+from django.test import RequestFactory
+from django.views.debug import SafeExceptionReporterFilter
+
+from importers.splitwise import api_import, importer
+from importers.splitwise import client as client_module
+from importers.splitwise.client import SplitwiseClient, client_for, retry_after_seconds
+from ledger.errors import LedgerError
+from ledger.models import ExchangeRate, Expense, Group, ImportBatch, Member, Settlement
+from tests.splitwise_fakes import (
+    ALICE,
+    BEA,
+    CARL,
+    SW_GROUP_ID,
+    TRIP_ID,
+    MultiFakeClient,
+    load,
+)
+
+pytestmark = pytest.mark.django_db
+
+KEY = "sw-live-key-0c1d2e3f4a5b6c7d8e9f"
+
+
+class Splitwise:
+    """Serves `MultiFakeClient`'s data by URL, the way secure.splitwise.com would."""
+
+    def __init__(self, key: str = KEY):
+        self.data = MultiFakeClient()
+        self.key = key
+        self.fail: dict[str, tuple[int, str | None]] = {}  # path prefix -> (status, Retry-After)
+        self.on_request = None
+        self.requests: list[str] = []
+
+    def __call__(self, request) -> str:
+        url = urllib.parse.urlparse(request.full_url)
+        path = url.path.removeprefix("/api/v3.0/")
+        query = urllib.parse.parse_qs(url.query)
+        self.requests.append(path + ("?" + url.query if url.query else ""))
+        if self.on_request is not None:
+            self.on_request(path, query)
+        for prefix, (status, retry) in self.fail.items():
+            if (path + "?" + url.query).startswith(prefix):
+                raise http_error(request.full_url, status, retry)
+        if request.get_header("Authorization") != f"Bearer {self.key}":
+            raise http_error(request.full_url, 401, None)
+        d = self.data
+        if path == "get_current_user":
+            return json.dumps({"user": d.user})
+        if path == "get_groups":
+            return json.dumps({"groups": d.get_groups()})
+        if path.startswith("get_group/"):
+            return json.dumps({"group": d.get_group(int(path.split("/")[1]))})
+        if path == "get_categories":
+            return json.dumps({"categories": d.get_categories()})
+        if path == "get_expenses":
+            rows = d.get_expenses(int(query["group_id"][0]))
+            offset, limit = int(query["offset"][0]), int(query["limit"][0])
+            return json.dumps({"expenses": rows[offset : offset + limit]})
+        raise AssertionError(path)
+
+
+def http_error(url: str, status: int, retry: str | None) -> urllib.error.HTTPError:
+    headers = email.message.Message()
+    if retry is not None:
+        headers["Retry-After"] = retry
+    return urllib.error.HTTPError(url, status, "error", headers, io.BytesIO(b"{}"))
+
+
+@pytest.fixture
+def splitwise(monkeypatch):
+    server = Splitwise()
+    monkeypatch.setattr(client_module, "_open", server)
+    return server
+
+
+@pytest.fixture
+def usd_rate():
+    ExchangeRate.objects.create(
+        date=datetime.date(2021, 8, 10), currency="USD", rate_to_eur=Decimal("1.25")
+    )
+
+
+def call(client, route: str, body: dict | None = None, key: str = KEY):
+    return client.post(
+        f"/api/splitwise/{route}/", body or {}, format="json", HTTP_X_SPLITWISE_KEY=key
+    )
+
+
+def casa_new() -> dict:
+    return {
+        "splitwise_group_id": SW_GROUP_ID,
+        "target": {"new": {"name": "Casa", "currency": "EUR"}},
+        "people": {str(ALICE): "me", str(BEA): "new", str(CARL): "new"},
+    }
+
+
+def trip_new(name: str = "Lisbon") -> dict:
+    return {
+        "splitwise_group_id": TRIP_ID,
+        "target": {"new": {"name": name, "currency": "EUR"}},
+        "people": {str(ALICE): "me", str(BEA): "new"},
+    }
+
+
+def written() -> tuple[int, ...]:
+    return (
+        Group.objects.count(),
+        Member.objects.count(),
+        ImportBatch.objects.count(),
+        Expense.all_objects.count(),
+        Settlement.all_objects.count(),
+    )
+
+
+# ---- Splitwise's errors ----
+
+
+def test_invalid_key_is_400_with_clear_message_and_writes_nothing(world, api_a, splitwise):
+    before = written()
+    for route, body in (("groups", {}), ("preview", trip_new()), ("import", trip_new())):
+        res = call(api_a, route, body, key="not-the-key")
+        assert res.status_code == 400, res.content
+        assert res.json()["code"] == "splitwise_key_invalid"
+        assert "Splitwise did not accept this API key" in res.json()["detail"]
+    assert written() == before
+
+
+@pytest.mark.parametrize(
+    ("retry", "seconds"),
+    [("30", 30), ("Thu, 01 Jan 2099 00:00:00 GMT", None), (None, None), ("soon", None)],
+)
+def test_rate_limit_is_429_with_retry_after_and_writes_nothing(
+    world, api_a, splitwise, retry, seconds
+):
+    splitwise.fail["get_group"] = (429, retry)
+    before = written()
+    res = call(api_a, "import", trip_new())
+    assert res.status_code == 429, res.content
+    body = res.json()
+    assert body["code"] == "splitwise_rate_limited"
+    if retry and retry.startswith("Thu"):
+        assert body["data"]["retry_after_seconds"] > 0  # an HTTP date, converted to seconds
+    else:
+        assert body["data"] == {"retry_after_seconds": seconds}
+    assert written() == before
+
+
+def test_retry_after_http_date_is_seconds_from_now():
+    now = datetime.datetime(2026, 12, 5, 12, 0, tzinfo=datetime.UTC)
+    assert retry_after_seconds("Sat, 05 Dec 2026 12:01:30 GMT", now) == 90
+    assert retry_after_seconds("Sat, 05 Dec 2026 11:00:00 GMT", now) == 0
+    assert retry_after_seconds("120", now) == 120
+    assert retry_after_seconds("", now) is None
+
+
+def test_splitwise_down_is_502(world, api_a, splitwise):
+    splitwise.fail["get_groups"] = (503, None)
+    res = call(api_a, "groups")
+    assert res.status_code == 502 and res.json()["code"] == "splitwise_unavailable"
+
+
+def test_unknown_splitwise_group_is_404(world, api_a, splitwise):
+    splitwise.fail["get_group"] = (404, None)
+    res = call(api_a, "stats", {"splitwise_group_id": 999})
+    assert res.status_code == 404 and res.json()["code"] == "splitwise_group_not_found"
+
+
+def test_network_error_is_502(world, api_a, monkeypatch):
+    def down(request):
+        raise urllib.error.URLError("connection refused")
+
+    monkeypatch.setattr(client_module, "_open", down)
+    res = call(api_a, "groups")
+    assert res.status_code == 502 and res.json()["code"] == "splitwise_unavailable"
+
+
+# ---- the key is never kept ----
+
+
+def _text_columns() -> list[tuple[str, str]]:
+    with connection.cursor() as cur:
+        cur.execute(
+            """SELECT table_name, column_name FROM information_schema.columns
+               WHERE table_schema = 'public'
+                 AND data_type IN ('text', 'character varying', 'json', 'jsonb')"""
+        )
+        return cur.fetchall()
+
+
+def _db_hits(needle: str) -> list[str]:
+    hits = []
+    with connection.cursor() as cur:
+        for table, column in _text_columns():
+            cur.execute(
+                f'SELECT count(*) FROM "{table}" WHERE "{column}"::text LIKE %s',  # noqa: S608
+                [f"%{needle}%"],
+            )
+            if cur.fetchone()[0]:
+                hits.append(f"{table}.{column}")
+    for session in Session.objects.all():
+        if needle in json.dumps(session.get_decoded()):
+            hits.append(f"django_session {session.session_key}")
+    return hits
+
+
+def _assert_key_nowhere(key: str, responses, caplog) -> None:
+    assert _text_columns(), "the scan must see the schema"
+    assert _db_hits(key) == []
+    assert key not in caplog.text
+    for res in responses:
+        assert key.encode() not in res.content
+        assert all(key not in str(v) for v in res.headers.values())
+
+
+def test_key_never_reaches_db_logs_or_responses_after_full_import(
+    world, api_a, splitwise, usd_rate, caplog
+):
+    caplog.set_level(logging.DEBUG)
+    responses = [
+        call(api_a, "groups"),
+        call(api_a, "stats", {"splitwise_group_id": SW_GROUP_ID}),
+        call(api_a, "preview", casa_new()),
+        call(api_a, "import", casa_new()),
+    ]
+    assert [r.status_code for r in responses] == [200, 200, 200, 201]
+    assert Expense.objects.filter(source="splitwise").count() > 0
+    _assert_key_nowhere(KEY, responses, caplog)
+
+
+def test_key_never_reaches_db_logs_or_responses_after_failed_import(
+    world, api_a, splitwise, caplog
+):
+    caplog.set_level(logging.DEBUG)
+    wrong = "sw-wrong-key-aa11bb22cc33dd44"
+    responses = [call(api_a, "import", trip_new(), key=wrong)]
+    # And a refusal with the right key: no USD rate, so the Casa import stops on its rows.
+    responses.append(call(api_a, "import", casa_new()))
+    assert [r.status_code for r in responses] == [400, 400]
+    _assert_key_nowhere(wrong, responses, caplog)
+    _assert_key_nowhere(KEY, responses, caplog)
+
+
+def test_error_report_masks_the_key_header():
+    request = RequestFactory().post("/api/splitwise/import/", HTTP_X_SPLITWISE_KEY=KEY)
+    meta = SafeExceptionReporterFilter().get_safe_request_meta(request)
+    assert meta["HTTP_X_SPLITWISE_KEY"] != KEY
+    assert KEY not in str(meta)
+
+
+def test_client_repr_hides_key():
+    assert KEY not in repr(SplitwiseClient(KEY))
+    assert repr(SplitwiseClient(KEY)) == "SplitwiseClient(<key hidden>)"
+
+
+def test_client_for_is_real_outside_e2e(settings):
+    settings.E2E = False
+    assert type(client_for(KEY)) is SplitwiseClient
+
+
+def test_client_for_is_fake_under_e2e(settings):
+    settings.E2E = True
+    client = client_for("e2e-good")
+    assert type(client).__name__ == "E2EFakeClient"
+    assert [g["name"] for g in client.get_groups()] == ["Non-group expenses", "Casa", "Lisbon trip"]
+    with pytest.raises(LedgerError) as err:
+        client_for("e2e-bad").get_groups()
+    assert err.value.code == "splitwise_key_invalid"
+    with pytest.raises(LedgerError) as err:
+        client_for("e2e-busy").get_groups()
+    assert err.value.data == {"retry_after_seconds": 60}
+
+
+def test_e2e_fixture_groups_import_with_matching_balances(world, settings):
+    """The recorded e2e data must itself pass the check the e2e journey relies on."""
+    settings.E2E = True
+    for sw_id, people in ((7100, {"9001": "me", "9002": "new"}), (7200, None)):
+        people = people or {"9001": "me", "9002": "new", "9003": "new"}
+        pre = api_import.preview(
+            client_for("e2e-good"),
+            world.a,
+            sw_id,
+            {"new": {"name": f"g{sw_id}", "currency": "EUR"}},
+            people,
+        )
+        assert pre.can_import, pre.refusal
+
+
+# ---- transactions ----
+
+
+@pytest.mark.serial  # needs a committed database: inside a test transaction every call is atomic
+@pytest.mark.django_db(transaction=True, serialized_rollback=True)
+def test_import_fetches_splitwise_before_opening_a_transaction(world, api_a, splitwise):
+    seen: list[bool] = []
+    splitwise.on_request = lambda path, query: seen.append(connection.in_atomic_block)
+    res = call(api_a, "import", trip_new())
+    assert res.status_code == 201, res.content
+    assert seen and not any(seen), "a Splitwise request ran inside a transaction"
+
+
+def test_rate_limit_midway_through_paging_writes_nothing(world, api_a, splitwise, monkeypatch):
+    monkeypatch.setattr(client_module, "PAGE_SIZE", 3)
+    splitwise.fail["get_expenses?group_id=555&limit=3&offset=3"] = (429, "10")
+    before = written()
+    res = call(api_a, "import", casa_new())
+    assert res.status_code == 429, res.content
+    assert written() == before
+    assert any("offset=0" in r for r in splitwise.requests)  # page 1 was read
+
+
+def test_failed_write_check_rolls_back_the_new_group(world, api_a, splitwise, monkeypatch):
+    real = importer.balance_rows
+
+    def broken(*args, **kw):
+        # As if the rows written differed from the rows checked before writing.
+        return [dataclasses.replace(r, status="diff") for r in real(*args, **kw)]
+
+    monkeypatch.setattr(importer, "balance_rows", broken)
+    before = written()
+    res = call(api_a, "import", trip_new())
+    assert res.status_code == 400 and res.json()["code"] == "import_write_mismatch"
+    assert written() == before
+
+
+def test_temporary_ids_give_the_same_cent_rounding_as_real_ids(world, api_a, splitwise, usd_rate):
+    """The USD row (10.00 USD -> 8.00 EUR over three people) leaves a cent that goes to the
+    lowest member id: preview's temporary ids must hand it to the same person."""
+    pre = call(api_a, "preview", casa_new()).json()
+    planned = {b["name"]: b["ours_cents"] for b in pre["balances"] if b["currency"] == "USD"}
+    out = call(api_a, "import", casa_new()).json()
+    group = Group.objects.get(pk=out["group_id"])
+    names = dict(Member.objects.filter(group=group).values_list("id", "display_name"))
+    actual = {names[m]: c for m, c in importer._imported_nets(group, ["8"]).items()}
+    assert actual == {n: c for n, c in planned.items() if c}
+    assert sum(actual.values()) == 0 and len(set(map(abs, actual.values()))) > 1
+
+
+@pytest.mark.serial  # two threads, each its own connection, on a committed database
+@pytest.mark.django_db(transaction=True, serialized_rollback=True)
+def test_concurrent_import_of_same_group_is_one_success(world, splitwise):
+    clients = [world.login(world.a), world.login(world.a)]
+    barrier = threading.Barrier(2)
+    outcomes: list = []
+
+    def worker(c, name):
+        try:
+            barrier.wait(timeout=10)
+            res = call(c, "import", trip_new(name))
+            outcomes.append((res.status_code, res.json().get("code")))
+        except Exception as exc:  # surfaced in the assertion, not lost in the thread
+            outcomes.append(("crashed", repr(exc)))
+        finally:
+            connection.close()
+
+    threads = [threading.Thread(target=worker, args=(c, f"L{i}")) for i, c in enumerate(clients)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=60)
+    ok = [o for o in outcomes if o[0] == 201]
+    lost = [o for o in outcomes if o[0] != 201]
+    assert len(ok) == 1, outcomes
+    assert lost[0] in [(409, "import_conflict"), (400, "rows_in_other_group")], outcomes
+    assert Group.objects.filter(name__in=["L0", "L1"]).count() == 1
+    assert Expense.objects.filter(source="splitwise").count() == 2
+
+
+# ---- client ----
+
+
+def test_get_groups_reads_groups(splitwise):
+    groups = SplitwiseClient(KEY).get_groups()
+    assert [g["id"] for g in groups] == [0, SW_GROUP_ID, TRIP_ID]
+
+
+def test_http_401_is_key_invalid(splitwise):
+    with pytest.raises(LedgerError) as err:
+        SplitwiseClient("nope").get_current_user()
+    assert err.value.code == "splitwise_key_invalid"
+    assert err.value.__cause__ is None and err.value.__suppress_context__
+
+
+def test_http_429_carries_retry_after(splitwise):
+    splitwise.fail["get_current_user"] = (429, "42")
+    with pytest.raises(LedgerError) as err:
+        SplitwiseClient(KEY).get_current_user()
+    assert (err.value.code, err.value.data) == (
+        "splitwise_rate_limited",
+        {"retry_after_seconds": 42},
+    )
+
+
+@pytest.mark.parametrize("status", [400, 500, 503])
+def test_other_http_errors_are_unavailable(splitwise, status):
+    splitwise.fail["get_current_user"] = (status, None)
+    with pytest.raises(LedgerError) as err:
+        SplitwiseClient(KEY).get_current_user()
+    assert err.value.code == "splitwise_unavailable"
+    assert KEY not in str(err.value)
+
+
+# ---- migration ledger 0015 ----
+
+
+def _backfill():
+    return importlib.import_module("ledger.migrations.0015_importbatch_splitwise_group_id").backfill
+
+
+def test_backfill_reads_splitwise_group_id_from_label(world):
+    batch = ImportBatch.objects.create(
+        group=world.home, source="splitwise", label=f"splitwise group {SW_GROUP_ID} Casa"
+    )
+    _backfill()(apps, None)
+    batch.refresh_from_db()
+    assert batch.splitwise_group_id == SW_GROUP_ID
+
+
+def test_backfill_ignores_other_labels_and_sources(world):
+    csv = ImportBatch.objects.create(
+        group=world.home, source="splitwise", label="splitwise csv home.csv"
+    )
+    bank = ImportBatch.objects.create(
+        group=world.home, source="revolut", label="splitwise group 7 x"
+    )
+    _backfill()(apps, None)
+    for batch in (csv, bank):
+        batch.refresh_from_db()
+        assert batch.splitwise_group_id is None
+
+
+def test_command_import_records_the_splitwise_group(world, monkeypatch):
+    group = Group.objects.create(name="Casa", currency="EUR")
+    a, b, c = (Member.objects.create(group=group, display_name=n) for n in ("A", "B", "C"))
+    ExchangeRate.objects.create(
+        date=datetime.date(2021, 8, 10), currency="USD", rate_to_eur=Decimal("1.25")
+    )
+    fake = MultiFakeClient()
+    result = importer.import_group(
+        fake,
+        splitwise_group_id=SW_GROUP_ID,
+        group=group,
+        user_map={ALICE: a.pk, BEA: b.pk, CARL: c.pk},
+        dry_run=False,
+    )
+    assert result.batch.splitwise_group_id == SW_GROUP_ID
+    assert load("group.json")["group"]["id"] == SW_GROUP_ID
+
+
+# ---- the commands (019/026) with the new error codes (result review 046 point 2) ----
+
+
+@pytest.mark.parametrize("command", ["import_splitwise", "check_splitwise"])
+@pytest.mark.parametrize(
+    ("status", "code"),
+    [
+        (401, "splitwise_key_invalid"),
+        (429, "splitwise_rate_limited"),
+        (503, "splitwise_unavailable"),
+    ],
+)
+def test_command_stops_before_writing_on_splitwise_error(
+    world, splitwise, monkeypatch, command, status, code
+):
+    """No pre-046 test asserted `splitwise_http`, so nothing was re-aimed; this guards the
+    property plan 046 §2 names: a Splitwise failure stops either command before anything is
+    written, and the message carries the new code."""
+    from django.core.management import call_command
+    from django.core.management.base import CommandError
+
+    group = Group.objects.create(name="Casa", currency="EUR")
+    a, b, c = (Member.objects.create(group=group, display_name=n) for n in ("A", "B", "C"))
+    monkeypatch.setenv("SPLITWISE_API_KEY", KEY)
+    splitwise.fail["get_group"] = (status, "5")
+    before = written()
+    with pytest.raises(CommandError) as err:
+        call_command(
+            command,
+            f"--group={SW_GROUP_ID}",
+            f"--into={group.pk}",
+            f"--map={ALICE}={a.pk}",
+            f"--map={BEA}={b.pk}",
+            f"--map={CARL}={c.pk}",
+            stdout=io.StringIO(),
+        )
+    assert code in str(err.value)
+    assert KEY not in str(err.value)
+    assert written() == before

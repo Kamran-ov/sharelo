@@ -4,6 +4,8 @@ from pathlib import Path
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 
+from importers.splitwise.csv import parse_csv
+from importers.splitwise.csv_mapper import is_zero_net
 from ledger.models import Expense, ImportBatch, Settlement
 from ledger.services.balances import net_balances
 
@@ -20,10 +22,17 @@ def home_csv(**replace: str) -> bytes:
     return text.encode()
 
 
+def skip_personal(payload: bytes) -> str:
+    """Skip every row someone paid for themselves (045; home.csv's Haircut): these tests guard
+    035's properties, which that row does not affect."""
+    return json.dumps({str(r.line): "skip" for r in parse_csv(payload).rows if is_zero_net(r)})
+
+
 def post(client, group, action: str, payload: bytes, people=None, **extra):
     body = {"file": SimpleUploadedFile("home.csv", payload, content_type="text/csv"), **extra}
     if people is not None:
         body["people"] = json.dumps(people)
+        body.setdefault("personal", skip_personal(payload))
     return client.post(f"/api/groups/{group.id}/splitwise-csv/{action}", body, format="multipart")
 
 
@@ -71,7 +80,8 @@ def test_preview_with_people_returns_rows_counts_balances(world, api_a):
     assert body["counts"] == {
         "expenses": 4,
         "payments": 1,
-        "skipped": {"existing": 0, "zero_cost": 0, "no_effect": 1},
+        "skipped": {"existing": 0, "zero_cost": 0, "no_effect": 0, "personal_skipped": 1},
+        "personal": {"total": 1, "by_marker": 0, "by_hand": 0, "skipped": 1, "unresolved": 0},
         "adjusted": 0,
         "foreign": 0,
         "unknown_categories": 0,
@@ -103,7 +113,11 @@ def test_preview_with_people_returns_rows_counts_balances(world, api_a):
         [{"name": "Ann", "cents": 10000}],
         [{"name": "Bea", "cents": 10000}],
     )
-    assert (haircut["kind"], haircut["status"]) == ("skipped", "no_effect")
+    assert (haircut["kind"], haircut["status"], haircut["flags"]) == (
+        "skipped",
+        "personal_skipped",
+        ["personal"],
+    )
 
 
 def test_guest_refused_profile_member_allowed(world, api_a):
@@ -129,6 +143,7 @@ def test_import_returns_201_with_counts_and_batch(world, api_a):
         "created_payments": 1,
         "skipped": 1,
         "adjusted": 0,
+        "created_personal": 0,
         "members_created": [],
     }
     assert batch.label == "splitwise csv home.csv"
@@ -199,3 +214,92 @@ def test_import_conflict_is_409(world, api_a, monkeypatch):
     monkeypatch.setattr(csv_import, "import_file", conflict)
     res = post(api_a, world.home, "import", home_csv(), people_of(world))
     assert (res.status_code, res.json()["code"]) == (409, "import_conflict")
+
+
+def real_csv() -> bytes:
+    """The real export (045) with Sam -> Ann and Alex -> Bea, the World's Home members."""
+    text = (FIXTURES / "real_anonymised.csv").read_text()
+    return text.replace("Sam", "Ann").replace("Alex", "Bea").encode()
+
+
+MARKERS = json.dumps(
+    {"Ann": {"text": "Ann-", "at": "start"}, "Bea": {"text": "bea-", "at": "start"}}
+)
+
+
+def test_preview_lists_personal_rows_and_counts(world, api_a):
+    res = post(api_a, world.home, "preview", real_csv(), people_of(world), personal="{}")
+    body = res.json()
+    assert res.status_code == 200, body
+    assert body["refusal_code"] == "personal_rows_unresolved" and body["can_import"] is False
+    assert body["counts"]["expenses"] == 66 and body["counts"]["payments"] == 1
+    assert body["counts"]["unknown_categories"] == 0
+    assert body["counts"]["personal"] == {
+        "total": 3,
+        "by_marker": 0,
+        "by_hand": 0,
+        "skipped": 0,
+        "unresolved": 3,
+    }
+    assert body["personal_rows"][0] == {
+        "line": 3,
+        "date": "2026-06-17",
+        "description": "Ann- flight a-b",
+        "stored_description": "Ann- flight a-b",
+        "amount_cents": 2948,
+        "currency": "EUR",
+        "category": "Plane",
+        "assigned_to": None,
+        "how": None,
+        "skipped": False,
+        "ambiguous": [],
+    }
+    first = body["rows"][0]
+    assert (first["line"], first["kind"], first["status"], first["flags"]) == (
+        3,
+        "skipped",
+        "unassigned",
+        ["personal"],
+    )
+
+    res = post(
+        api_a, world.home, "preview", real_csv(), people_of(world), personal="{}", markers=MARKERS
+    )
+    body = res.json()
+    assert body["can_import"] is True, body["refusal"]
+    assert body["counts"]["personal"]["by_marker"] == 3
+    assert [
+        (p["assigned_to"], p["how"], p["stored_description"]) for p in body["personal_rows"]
+    ] == [
+        ("Ann", "marker", "flight a-b"),
+        ("Bea", "marker", "bachata"),
+        ("Bea", "marker", "coffee"),
+    ]
+    assert body["rows"][0]["payers"] == [{"name": "Ann", "cents": 2948}]
+    assert body["rows"][0]["flags"] == ["personal"]
+
+
+def test_import_reports_created_personal(world, api_a):
+    res = post(
+        api_a, world.home, "import", real_csv(), people_of(world), personal="{}", markers=MARKERS
+    )
+    assert res.status_code == 201, res.content
+    body = res.json()
+    assert (body["created_expenses"], body["created_payments"], body["created_personal"]) == (
+        66,
+        1,
+        3,
+    )
+    assert body["skipped"] == 0
+    assert Expense.objects.filter(group=world.home, description="coffee").count() == 1
+
+
+def test_personal_and_markers_must_be_json_objects(world, api_a):
+    for field in ("personal", "markers"):
+        for bad in ("[1]", "nope", '"skip"'):
+            res = post(api_a, world.home, "preview", real_csv(), people_of(world), **{field: bad})
+            assert res.status_code == 400, (field, bad)
+            assert res.json()["code"] == "invalid_request"
+    res = post(api_a, world.home, "import", real_csv(), people_of(world), personal='{"50": 3}')
+    assert (res.status_code, res.json()["code"]) == (400, "invalid_request")
+    assert not Expense.objects.filter(group=world.home, description__contains="coffee").exists()

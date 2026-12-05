@@ -34,15 +34,23 @@ from ledger.services.balances import net_balances
 from ledger.services.groups import add_placeholder_member
 
 from . import importer
-from .csv import CsvFile, parse_csv
+from .csv import CsvFile, CsvRow, parse_csv
 from .csv_mapper import (
+    HOW_HAND,
+    HOW_MARKER,
     ID_PREFIX,
+    SKIP,
     CsvExpense,
     CsvMapped,
     CsvPayment,
     CsvSkipped,
+    CsvUnassigned,
+    Marker,
+    PersonalChoice,
     assign_external_ids,
+    is_zero_net,
     map_row,
+    match_marker,
 )
 from .mapper import CategoryMap, format_cents
 
@@ -51,8 +59,11 @@ MAX_BYTES = 2 * 1024 * 1024
 NEW = "new"
 IGNORE = "ignore"
 NAME_MAX = 100
+MARKER_MAX = 50
+MARKER_POSITIONS = ("start", "end")
 
 People = Mapping[str, int | str]
+Decision = PersonalChoice | str | None
 
 
 @dataclass(frozen=True)
@@ -86,6 +97,23 @@ class HeldRow:
     external_id: str
 
 
+@dataclass(frozen=True)
+class PersonalRow:
+    """A zero-net row of this upload that is not already imported (045)."""
+
+    line: int
+    date: datetime.date
+    description: str  # as in the file
+    stored_description: str  # what an import stores (marker removed)
+    amount_cents: int  # in the row's currency
+    currency: str
+    category: str
+    assigned_to: str | None  # Splitwise name
+    how: str | None  # marker | hand
+    skipped: bool
+    ambiguous: tuple[str, ...]
+
+
 @dataclass
 class Preview:
     file: CsvFile
@@ -98,17 +126,35 @@ class Preview:
     deleted_here: list[HeldRow] = field(default_factory=list)
     refusal_code: str | None = None
     refusal: str | None = None
+    other_route_present: bool = False
     names: dict[int, str] = field(default_factory=dict)
     new_names: list[str] = field(default_factory=list)
     real_people: dict[str, int] = field(default_factory=dict)
+    personal_rows: list[PersonalRow] = field(default_factory=list)
 
     @property
     def to_create(self) -> list[CsvExpense | CsvPayment]:
-        return [r for r in self.rows if not isinstance(r, CsvSkipped)]
+        return [r for r in self.rows if isinstance(r, CsvExpense | CsvPayment)]
+
+    @property
+    def personal(self) -> dict[str, int]:
+        """Zero-net rows of this upload not imported before: how each was decided."""
+        out = {"total": 0, "by_marker": 0, "by_hand": 0, "skipped": 0, "unresolved": 0}
+        for r in self.personal_rows:
+            out["total"] += 1
+            if r.skipped:
+                out["skipped"] += 1
+            elif r.how == HOW_MARKER:
+                out["by_marker"] += 1
+            elif r.how == HOW_HAND:
+                out["by_hand"] += 1
+            else:
+                out["unresolved"] += 1
+        return out
 
     @property
     def skipped(self) -> dict[str, int]:
-        out = {"existing": 0, "zero_cost": 0, "no_effect": 0}
+        out = {"existing": 0, "zero_cost": 0, "no_effect": 0, "personal_skipped": 0}
         for r in self.rows:
             if isinstance(r, CsvSkipped):
                 out[r.reason] += 1
@@ -131,6 +177,7 @@ class ImportOutcome:
     skipped: int
     adjusted: int
     members_created: list[Member]
+    created_personal: int = 0
 
 
 def read_upload(upload: Any) -> tuple[bytes, str]:
@@ -143,17 +190,17 @@ def _signed(cents: int) -> str:
     return ("+" if cents > 0 else "") + format_cents(cents)
 
 
+def api_import_present(group: Group) -> bool:
+    """The group holds rows of a Splitwise import made with an API key (019/046)."""
+    return any(
+        model.all_objects.filter(group=group, source=SOURCE)
+        .exclude(external_id__startswith=ID_PREFIX)
+        .exists()
+        for model in (Expense, Settlement)
+    )
+
+
 def _guard_group(group: Group, file: CsvFile) -> None:
-    for model in (Expense, Settlement):
-        api_rows = model.all_objects.filter(group=group, source=SOURCE).exclude(
-            external_id__startswith=ID_PREFIX
-        )
-        if api_rows.exists():
-            raise LedgerError(
-                "splitwise_api_import_present",
-                "this group already holds a Splitwise import made through the API; "
-                "importing the CSV too would count every row twice",
-            )
     if group.currency not in file.currencies:
         raise LedgerError(
             "currency_mismatch",
@@ -211,6 +258,106 @@ def _resolve_people(group: Group, file: CsvFile, people: People, preview: Previe
         preview.names[choice] = members[choice]
     if len(set(chosen)) != len(chosen):
         preview.refuse("map_not_one_to_one", "two Splitwise people are matched to one member")
+
+
+def _decisions(
+    file: CsvFile,
+    preview: Preview,
+    personal: Mapping[str, Any] | None,
+    markers: Mapping[str, Any] | None,
+) -> tuple[dict[int, Decision], dict[int, tuple[str | None, tuple[str, ...]]]]:
+    """line -> decision for every zero-net row, and line -> (chosen Splitwise name, people
+    whose markers matched when ambiguous). An explicit choice wins over a marker; nothing is
+    decided otherwise (045: never guess)."""
+    zero = {r.line: r for r in file.rows if is_zero_net(r)}
+    choosable = set(preview.real_people)
+    if personal is not None and not isinstance(personal, Mapping):
+        raise LedgerError("invalid_request", "personal must be a JSON object")
+    if markers is not None and not isinstance(markers, Mapping):
+        raise LedgerError("invalid_request", "markers must be a JSON object")
+    chosen: dict[int, str] = {}
+    for key, value in (personal or {}).items():
+        line = int(key) if isinstance(key, str) and key.isascii() and key.isdigit() else None
+        if line not in zero:
+            raise LedgerError(
+                "invalid_request", f"personal: line {key} is not a row someone paid for themselves"
+            )
+        if value != SKIP and (not isinstance(value, str) or value not in choosable):
+            raise LedgerError(
+                "invalid_request", f"personal: line {key}: expected a matched person or 'skip'"
+            )
+        chosen[line] = value
+    parsed: dict[str, Marker] = {}
+    for name, raw in (markers or {}).items():
+        if name not in choosable:
+            raise LedgerError("invalid_request", f"markers: {name!r} is not a matched person")
+        if not isinstance(raw, Mapping):
+            raise LedgerError("invalid_request", f"markers: {name}: expected {{text, at}}")
+        text, at = raw.get("text", ""), raw.get("at")
+        if not isinstance(text, str) or len(text) > MARKER_MAX:
+            raise LedgerError("invalid_request", f"markers: {name}: text of 0 to 50 characters")
+        if at not in MARKER_POSITIONS:
+            raise LedgerError("invalid_request", f"markers: {name}: at is 'start' or 'end'")
+        parsed[name] = Marker(text, at)
+
+    out: dict[int, Decision] = {}
+    info: dict[int, tuple[str | None, tuple[str, ...]]] = {}
+    for line, row in zero.items():
+        if line in chosen:
+            value = chosen[line]
+            if value == SKIP:
+                out[line] = SKIP
+                info[line] = (None, ())
+            else:
+                member = preview.real_people[value]
+                out[line] = PersonalChoice(member, row.description, HOW_HAND)
+                info[line] = (value, ())
+            continue
+        match = match_marker(row.description, parsed)
+        if match.name is not None:
+            member = preview.real_people[match.name]
+            out[line] = PersonalChoice(member, match.description, HOW_MARKER)
+            info[line] = (match.name, ())
+        else:
+            out[line] = None
+            info[line] = (None, match.ambiguous)
+    return out, info
+
+
+def _personal_rows(
+    file: CsvFile,
+    rows: Iterable[CsvMapped],
+    info: Mapping[int, tuple[str | None, tuple[str, ...]]],
+) -> list[PersonalRow]:
+    by_line: dict[int, CsvRow] = {r.line: r for r in file.rows}
+    out: list[PersonalRow] = []
+    for r in rows:
+        if isinstance(r, CsvExpense) and r.personal_how:
+            stored, skipped, how = r.description, False, r.personal_how
+        elif isinstance(r, CsvSkipped) and r.reason == "personal_skipped":
+            stored, skipped, how = r.description, True, None
+        elif isinstance(r, CsvUnassigned):
+            stored, skipped, how = r.description, False, None
+        else:
+            continue
+        src = by_line[r.line]
+        name, ambiguous = info.get(r.line, (None, ()))
+        out.append(
+            PersonalRow(
+                line=r.line,
+                date=src.date,
+                description=src.description,
+                stored_description=stored,
+                amount_cents=src.cost_cents,
+                currency=src.currency,
+                category=src.category,
+                assigned_to=name,
+                how=how,
+                skipped=skipped,
+                ambiguous=ambiguous,
+            )
+        )
+    return out
 
 
 def _held(group: Group, ids: Iterable[str] | None = None, *, live: bool) -> dict[str, Any]:
@@ -273,7 +420,9 @@ def _add(into: dict[int, int], nets: Mapping[int, int]) -> None:
         into[member] = into.get(member, 0) + cents
 
 
-def _map_rows(group: Group, file: CsvFile, preview: Preview) -> None:
+def _map_rows(
+    group: Group, file: CsvFile, preview: Preview, decisions: Mapping[int, Decision]
+) -> None:
     categories = CategoryMap.by_name(Category.objects.values_list("id", "parent__name", "name"))
 
     def rate_for(day: datetime.date, currency: str):
@@ -290,27 +439,30 @@ def _map_rows(group: Group, file: CsvFile, preview: Preview) -> None:
                     group_id=group.pk,
                     group_currency=group.currency,
                     rate_for=rate_for,
+                    personal=decisions.get(row.line),
                 )
             )
         except LedgerError as exc:
             preview.errors.append((row.line, exc.code, exc.message))
-    assign_external_ids(r for r in rows if not isinstance(r, CsvSkipped))
+    # Zero-net rows (decided or not) take part, so no decision ever moves an id; their keys
+    # have an empty people part and never collide with 035's rows (ADR 006 addendum 045).
+    assign_external_ids(r for r in rows if not isinstance(r, CsvSkipped) or r.key)
     held_any = _held(group, [r.external_id for r in rows if r.external_id], live=False)
-    preview.rows = [
-        CsvSkipped(
+
+    def existing(r: CsvMapped) -> CsvSkipped:
+        amount = r.amount_cents if isinstance(r, CsvExpense | CsvPayment) else r.cost_cents
+        return CsvSkipped(
             r.line,
             r.date,
             r.description,
             r.currency,
-            getattr(r, "amount_cents", 0),
+            amount,
             "existing",
             r.external_id,
-            r,
+            None if isinstance(r, CsvSkipped) else r,
         )
-        if not isinstance(r, CsvSkipped) and r.external_id in held_any
-        else r
-        for r in rows
-    ]
+
+    preview.rows = [existing(r) if r.external_id and r.external_id in held_any else r for r in rows]
     deleted = {i for i, h in held_any.items() if h.deleted_at is not None}
     file_ids = {r.external_id for r in rows if r.external_id}
     held_live = _held(group, live=True)
@@ -325,7 +477,7 @@ def _map_rows(group: Group, file: CsvFile, preview: Preview) -> None:
     )
 
 
-def _mapped_of(r: CsvMapped) -> CsvExpense | CsvPayment | None:
+def _mapped_of(r: CsvMapped) -> CsvExpense | CsvPayment | CsvUnassigned | None:
     if isinstance(r, CsvSkipped):
         return r.row
     return r
@@ -452,19 +604,33 @@ def prepare(
     people: People | None,
     date_order: str | None = None,
     accept_deleted: bool = False,
+    personal: Mapping[str, Any] | None = None,
+    markers: Mapping[str, Any] | None = None,
+    accept_other_route: bool = False,
 ) -> Preview:
     """Steps 1–6 of plan 035 section 3. Raises LedgerError only for a file it cannot use at
     all; every other problem is a refusal on the returned preview."""
     file = parse_csv(data, date_order)
     _guard_group(group, file)
     preview = Preview(file=file, people=_people_info(group, file), errors=list(file.errors))
+    preview.other_route_present = api_import_present(group)
     if people is None:
         return preview
+    if preview.other_route_present and not accept_other_route:
+        # 046: a warning the user confirms, no longer a hard stop. Ids of the two routes differ,
+        # so nothing else would stop the same history being counted twice.
+        preview.refuse(
+            "splitwise_api_import_present",
+            "This group already holds this Splitwise history imported with an API key. "
+            "Importing the CSV too counts every expense twice.",
+        )
     _resolve_people(group, file, people, preview)
     if preview.refusal_code is not None:
         return preview
+    decisions, info = _decisions(file, preview, personal, markers)
     preview.mapped = True
-    _map_rows(group, file, preview)
+    _map_rows(group, file, preview, decisions)
+    preview.personal_rows = _personal_rows(file, preview.rows, info)
     if preview.errors:
         preview.refuse(
             "bad_splitwise_rows",
@@ -481,6 +647,13 @@ def prepare(
                 f"{len(preview.deleted_here)} row(s) of this file were deleted here after an "
                 "earlier import; confirm that you deleted them on purpose",
             )
+    unresolved = preview.personal["unresolved"]
+    if unresolved:
+        preview.refuse(
+            "personal_rows_unresolved",
+            f"{unresolved} expense(s) someone paid for themselves need a person or Skip: "
+            "Splitwise's export does not say who paid them",
+        )
     return preview
 
 
@@ -493,14 +666,27 @@ def import_file(
     people: People,
     date_order: str | None = None,
     accept_deleted: bool = False,
+    personal: Mapping[str, Any] | None = None,
+    markers: Mapping[str, Any] | None = None,
+    accept_other_route: bool = False,
 ) -> ImportOutcome:
+    choices = {
+        "personal": personal,
+        "markers": markers,
+        "accept_other_route": accept_other_route,
+    }
     try:
         with transaction.atomic():
             # Serialises two imports into one group (two tabs, a double tap): the second waits
             # here, then sees the first one's rows as `existing`.
             group = Group.objects.select_for_update().get(pk=group.pk)
             pre = prepare(
-                group, data, people=people, date_order=date_order, accept_deleted=accept_deleted
+                group,
+                data,
+                people=people,
+                date_order=date_order,
+                accept_deleted=accept_deleted,
+                **choices,
             )
             if pre.refusal_code is not None:
                 raise LedgerError(pre.refusal_code, pre.refusal or "")
@@ -510,7 +696,12 @@ def import_file(
                 for name, member in zip(pre.new_names, created, strict=True):
                     real[name] = member.pk
                 pre = prepare(
-                    group, data, people=real, date_order=date_order, accept_deleted=accept_deleted
+                    group,
+                    data,
+                    people=real,
+                    date_order=date_order,
+                    accept_deleted=accept_deleted,
+                    **choices,
                 )
                 if pre.refusal_code is not None:
                     raise LedgerError(pre.refusal_code, pre.refusal or "")
@@ -536,6 +727,7 @@ def import_file(
                 people={**people, **pre.real_people},
                 date_order=date_order,
                 accept_deleted=accept_deleted,
+                **choices,
             )
             bad = [b for b in after.balances if b.status == "diff"]
             if bad or after.only_ours or after.to_create or after.refusal_code is not None:
@@ -553,9 +745,10 @@ def import_file(
         raise
     return ImportOutcome(
         batch=batch,
-        created_expenses=sum(isinstance(r, CsvExpense) for r in to_create),
+        created_expenses=sum(isinstance(r, CsvExpense) and not r.personal_how for r in to_create),
         created_payments=sum(isinstance(r, CsvPayment) for r in to_create),
         skipped=skipped,
         adjusted=sum(bool(r.adjustments) for r in to_create),
         members_created=created,
+        created_personal=sum(isinstance(r, CsvExpense) and bool(r.personal_how) for r in to_create),
     )

@@ -8,7 +8,9 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
 
 from importers.splitwise import csv_import
-from importers.splitwise.csv_import import import_file, prepare, read_upload
+from importers.splitwise.csv import parse_csv
+from importers.splitwise.csv_import import read_upload
+from importers.splitwise.csv_mapper import is_zero_net
 from ledger.errors import LedgerError
 from ledger.models import (
     Category,
@@ -31,6 +33,22 @@ TRIP_TOTAL = {"Alex": 28500, "Sam": -8833, "Robin": -11834, "Kim": -7833}
 
 def data(name: str) -> bytes:
     return (FIXTURES / name).read_bytes()
+
+
+def skip_personal(payload: bytes) -> dict[str, str]:
+    """Skip every row someone paid for themselves (045). These tests guard 035's properties;
+    the Haircut row of `home*.csv` has no effect on balances either way."""
+    return {str(r.line): "skip" for r in parse_csv(payload).rows if is_zero_net(r)}
+
+
+def prepare(group, payload, **kw):
+    kw.setdefault("personal", skip_personal(payload))
+    return csv_import.prepare(group, payload, **kw)
+
+
+def import_file(group, me, payload, name, **kw):
+    kw.setdefault("personal", skip_personal(payload))
+    return csv_import.import_file(group, me, payload, name, **kw)
 
 
 def make_group(*names: str, currency: str = "EUR") -> tuple[Group, dict[str, Member]]:
@@ -440,9 +458,7 @@ def test_multi_currency_file_converts_foreign_rows():
     assert balances_by_name(group) == {"Alex": 2500 - 800, "Sam": -2500 + 800}
 
 
-def test_group_with_api_splitwise_rows_refused(category):
-    group, members = make_group("Alex", "Sam")
-    a = members["Alex"]
+def _api_row(group, member, category) -> None:
     expenses_service.create_expense(
         group,
         description="From API",
@@ -450,15 +466,43 @@ def test_group_with_api_splitwise_rows_refused(category):
         currency="EUR",
         date=datetime.date(2026, 1, 1),
         category=category,
-        payers={a.pk: 100},
-        splits={a.pk: 100},
+        payers={member.pk: 100},
+        splits={member.pk: 100},
         split_type="personal",
         source="splitwise",
         external_id="12345",
     )
+
+
+def test_csv_upload_into_api_imported_group_needs_confirmation(category):
+    """Re-aimed by 046 (was `test_group_with_api_splitwise_rows_refused`, a hard LedgerError):
+    the guarded property stays — a CSV upload into an API-imported group never imports
+    without the user's confirmation — but it is now a preview refusal the page can show."""
+    group, members = make_group("Alex", "Sam")
+    _api_row(group, members["Alex"], category)
+    pre = prepare(group, data("home.csv"), people=matched(members))
+    assert pre.other_route_present is True
+    assert pre.refusal_code == "splitwise_api_import_present" and pre.can_import is False
     with pytest.raises(LedgerError) as exc:
-        prepare(group, data("home.csv"), people=matched(members))
+        import_file(group, members["Alex"], data("home.csv"), "home.csv", people=matched(members))
     assert exc.value.code == "splitwise_api_import_present"
+    assert not ImportBatch.objects.filter(group=group).exists()
+
+
+def test_csv_upload_into_api_imported_group_with_confirmation_imports(category):
+    group, members = make_group("Alex", "Sam")
+    _api_row(group, members["Alex"], category)
+    pre = prepare(group, data("home.csv"), people=matched(members), accept_other_route=True)
+    assert pre.other_route_present is True and pre.can_import is True
+    outcome = import_file(
+        group,
+        members["Alex"],
+        data("home.csv"),
+        "home.csv",
+        people=matched(members),
+        accept_other_route=True,
+    )
+    assert outcome.created_expenses > 0
 
 
 def test_group_with_manual_expenses_accepted(category):

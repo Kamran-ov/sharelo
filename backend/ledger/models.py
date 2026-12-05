@@ -120,6 +120,9 @@ class ImportBatch(models.Model):
     # the unique (source, external_id, group) on bank rows stays the duplicate guard).
     file_sha256 = models.CharField(max_length=64, blank=True, default="")
     from_date = models.DateField(null=True, blank=True)
+    # Splitwise API imports only (046): which Splitwise group the batch came from, so the import
+    # page can say "imported before into <group>". UX only; (source, external_id) stays the guard.
+    splitwise_group_id = models.BigIntegerField(null=True, blank=True)
 
     class Meta:
         indexes = [models.Index(fields=["group", "file_sha256"], name="importbatch_group_sha")]

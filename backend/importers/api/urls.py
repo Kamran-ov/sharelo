@@ -1,5 +1,6 @@
 from django.urls import path
 
+from importers.api import splitwise_api_views as swapi
 from importers.api import views
 
 urlpatterns = [
@@ -37,4 +38,8 @@ urlpatterns = [
     ),
     path("groups/<int:group_id>/splitwise-csv/preview", views.SplitwiseCsvPreviewView.as_view()),
     path("groups/<int:group_id>/splitwise-csv/import", views.SplitwiseCsvImportView.as_view()),
+    path("splitwise/groups/", swapi.SplitwiseGroupsView.as_view()),
+    path("splitwise/stats/", swapi.SplitwiseStatsView.as_view()),
+    path("splitwise/preview/", swapi.SplitwisePreviewView.as_view()),
+    path("splitwise/import/", swapi.SplitwiseImportView.as_view()),
 ]

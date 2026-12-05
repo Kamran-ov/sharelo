@@ -277,6 +277,12 @@ Run these after the first start and after any change to the server:
 
 ## Notes
 
+- gunicorn runs with `--timeout 120` (ticket 046) so that a long Splitwise import is not killed at
+  the default 30 s. Cloudflare still cuts any proxied request at about **100 s** (524), so the
+  import page treats a lost answer as "may have finished" and offers Preview again. The 046
+  production check in `docs/ops.md` times the household import and expects it to stay under
+  60 s.
+
 - The database password inside compose is the fixed internal `sharelo`. No port of the
   database (or of anything else) is reachable from outside the server.
 - The app trusts the `X-Forwarded-Proto` header only because nothing but cloudflared can

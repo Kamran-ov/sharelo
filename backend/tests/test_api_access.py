@@ -251,6 +251,11 @@ NON_GROUP_ROUTES = [
     ("home/analytics/", "GET", 401, 401, 200),
     ("home/expenses/", "GET", 401, 401, 200),
     ("home/analytics/trip/{g}/", "GET", 401, 401, 200),
+    # Splitwise API import (046): profile only; signed in without a key header = 400.
+    ("splitwise/groups/", "POST", 401, 401, 400),
+    ("splitwise/stats/", "POST", 401, 401, 400),
+    ("splitwise/preview/", "POST", 401, 401, 400),
+    ("splitwise/import/", "POST", 401, 401, 400),
 ]
 NON_GROUP_IDS = [f"{m} {t}" for t, m, *_ in NON_GROUP_ROUTES]
 PROFILE_ONLY = {(t, m) for t, m, anon, guest, _ in NON_GROUP_ROUTES if guest == 401}
