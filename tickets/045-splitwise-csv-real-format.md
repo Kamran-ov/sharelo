@@ -4,7 +4,7 @@ title: Splitwise CSV — real export format, "paid for themselves" rows, name pr
 status: in-review
 risk: risky
 depends_on: [044]
-pr:
+pr: 61
 ---
 
 ## Goal
