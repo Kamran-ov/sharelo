@@ -34,6 +34,8 @@ STATUS = {
     "splitwise_group_not_found": 404,
     "splitwise_rate_limited": 429,
     "splitwise_unavailable": 502,
+    # 048: Splitwise itself refused (403); an upstream refusal, not "not allowed in Sharelo".
+    "splitwise_forbidden": 502,
 }
 
 log = logging.getLogger("sharelo.api.errors")

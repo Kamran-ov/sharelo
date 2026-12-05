@@ -46,6 +46,8 @@ services:
     restart: unless-stopped
   cron:
     build: {context: ., target: cron}
+    # Docker's init is PID 1 and reaps zombies; supercronic then keeps its own reaper off (047).
+    init: true
     environment: *app-env
     depends_on:
       backend:
