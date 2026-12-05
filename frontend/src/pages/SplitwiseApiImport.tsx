@@ -17,8 +17,10 @@ import {
 } from "../api";
 import { useMe } from "../auth";
 import Icon from "../components/Icon";
+import { HomeRatesNote, RatePrompt } from "../components/RatePrompt";
 import { Button, Card, ErrorText, INPUT, LoadFailure } from "../components/ui";
 import { formatMoney } from "../lib/money";
+import { manualRatesFor, type ManualRate } from "../lib/rates";
 import {
   balanceStatusLabel,
   canStart,
@@ -73,6 +75,9 @@ export default function SplitwiseApiImport() {
   const [people, setPeople] = useState<People>({});
   const [preview, setPreview] = useState<SplitwiseApiPreview | null>(null);
   const [acceptOther, setAcceptOther] = useState(false);
+  // 049: rates typed after a `rates_missing` refusal; the same list goes with the import.
+  const [typedRates, setTypedRates] = useState<Record<string, string>>({});
+  const [manualRates, setManualRates] = useState<ManualRate[]>([]);
   const [result, setResult] = useState<SplitwiseApiImportResult | null>(null);
   const [outcomes, setOutcomes] = useState<Record<number, Outcome>>({});
   const [busy, setBusy] = useState(false);
@@ -157,6 +162,8 @@ export default function SplitwiseApiImport() {
     setResult(null);
     setLostAnswer(false);
     setAcceptOther(false);
+    setTypedRates({});
+    setManualRates([]);
     try {
       const s = stats[id];
       let personList = s?.state === "ok" ? s.stats.people : null;
@@ -193,24 +200,32 @@ export default function SplitwiseApiImport() {
     await openGroup(ordered, 0);
   };
 
-  const requestBody = (accept: boolean) => ({
+  const requestBody = (accept: boolean, rates: ManualRate[] = manualRates) => ({
     splitwise_group_id: currentId,
     target: target ? targetBody(target) : null,
     people,
     accept_other_route: accept,
+    ...(rates.length > 0 ? { manual_rates: rates } : {}),
   });
 
-  const runPreview = async (accept = acceptOther) => {
+  const runPreview = async (accept = acceptOther, rates: ManualRate[] = manualRates) => {
     setBusy(true);
     setError(null);
     setLostAnswer(false);
     try {
-      setPreview(await api<SplitwiseApiPreview>("POST", "/splitwise/preview/", requestBody(accept), headers));
+      setPreview(await api<SplitwiseApiPreview>("POST", "/splitwise/preview/", requestBody(accept, rates), headers));
     } catch (e) {
       setError(splitwiseErrorText(e));
     } finally {
       setBusy(false);
     }
+  };
+
+  const checkRates = () => {
+    const rates = preview ? manualRatesFor(preview.rates_missing ?? [], typedRates, manualRates) : null;
+    if (rates === null) return;
+    setManualRates(rates);
+    void runPreview(acceptOther, rates);
   };
 
   const runImport = async () => {
@@ -534,9 +549,19 @@ export default function SplitwiseApiImport() {
                 </label>
               )}
 
+              <HomeRatesNote missing={preview.home_rates_missing ?? []} />
               {preview.refusal && (
                 <div className="space-y-2">
                   <ErrorText>{preview.refusal}</ErrorText>
+                  {preview.refusal_code === "rates_missing" && (
+                    <RatePrompt
+                      missing={preview.rates_missing ?? []}
+                      typed={typedRates}
+                      onType={(currency, text) => setTypedRates((prev) => ({ ...prev, [currency]: text }))}
+                      onCheck={checkRates}
+                      busy={busy}
+                    />
+                  )}
                   {preview.imported_into && (
                     <Button variant="secondary" className="w-full" disabled={busy} data-testid="sw-use-imported-into" onClick={() => switchToImportedInto(preview.imported_into!.group_id)}>
                       Use {preview.imported_into.name}

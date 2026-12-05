@@ -248,30 +248,41 @@ def resolve_foreign_amount(
 
 def store_manual(rates: ManualRates) -> int:
     """Typed rates fill only days nothing holds (ON CONFLICT DO NOTHING); returns rows written."""
-    rows = [
-        ExchangeRate(date=d, currency=c, rate_to_eur=quantize_rate(v), source=RateSource.MANUAL)
-        for (c, d), v in sorted(rates.items())
-    ]
-    created = ExchangeRate.objects.bulk_create(rows, ignore_conflicts=True)
-    return len(created)
+    if not rates:
+        return 0
+    return _insert(
+        [(d, c, v, RateSource.MANUAL) for (c, d), v in sorted(rates.items())],
+        "DO NOTHING",
+        [],
+    )
 
 
-def store_secondary(currency: str, values: Mapping[datetime.date, Decimal]) -> None:
-    """Provider values fill gaps and replace a `manual` row, never an `ecb` one (ADR 014)."""
-    if not values:
-        return
+def _insert(rows: list[tuple], on_conflict: str, extra: list) -> int:
     table = ExchangeRate._meta.db_table
     params: list = []
-    for date, value in sorted(values.items()):
-        params += [date, currency, quantize_rate(value), RateSource.SECONDARY]
-    placeholders = ", ".join(["(%s, %s, %s, %s)"] * len(values))
+    for date, currency, value, source in rows:
+        params += [date, currency, quantize_rate(value), source]
+    placeholders = ", ".join(["(%s, %s, %s, %s)"] * len(rows))
     with connection.cursor() as cursor:
         cursor.execute(
             f"INSERT INTO {table} (date, currency, rate_to_eur, source) VALUES {placeholders} "  # noqa: S608 - table name from the model, values bound
-            f"ON CONFLICT (date, currency) DO UPDATE SET rate_to_eur = EXCLUDED.rate_to_eur, "
-            f"source = EXCLUDED.source WHERE {table}.source = %s",
-            [*params, RateSource.MANUAL],
+            f"ON CONFLICT (date, currency) {on_conflict}",
+            [*params, *extra],
         )
+        return cursor.rowcount
+
+
+def store_secondary(currency: str, values: Mapping[datetime.date, Decimal]) -> int:
+    """Provider values fill gaps and replace a `manual` row, never an `ecb` one (ADR 014)."""
+    if not values:
+        return 0
+    table = ExchangeRate._meta.db_table
+    return _insert(
+        [(d, currency, v, RateSource.SECONDARY) for d, v in sorted(values.items())],
+        "DO UPDATE SET rate_to_eur = EXCLUDED.rate_to_eur, source = EXCLUDED.source "
+        f"WHERE {table}.source = %s",
+        [RateSource.MANUAL],
+    )
 
 
 def parse_ecb_xml(text: str) -> dict[datetime.date, dict[str, Decimal]]:
@@ -412,7 +423,10 @@ def ensure_rates(
         fetchable = [d for d in _unanswered(rows, currency, scope) if d <= today]
         if fetchable:
             try:
-                fetch_ecb_rates(since=fetchable[0], deadline=deadline)
+                # From a week earlier: the row that carries to the first missing day (a weekend)
+                # is older than that day, and `since` drops everything before it.
+                since = fetchable[0] - datetime.timedelta(days=MAX_RATE_AGE_DAYS)
+                fetch_ecb_rates(since=since, deadline=deadline)
             except DeadlinePassed:
                 result.failed = True
             except Exception:

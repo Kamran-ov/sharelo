@@ -126,7 +126,7 @@ need the CSRF token (see above), guests included.
 | `categories/` | GET | two-level tree |
 | `groups/{id}/category-defaults/` | GET, PUT | PUT replaces the whole set: `{"<category id>": {preset, params}}`; `half` is stored and returned as `equal`; the OpenAPI schema declares this object (it said "array" before 039) |
 | `groups/{id}/expenses/` | GET, POST | list: `from`, `to`, `category` (id or parent id), `member`, `merchant` (031, see Analytics › Subscriptions and top shops), `page`; 50 per page, newest first; a page past the end is 404; the page carries `month_totals` (`"YYYY-MM"` → cents, `amount_cents` summed over the whole filtered set for the months on the page, `personal` rows included, computed by `services.expenses.month_totals`); every expense row carries `recurring_rule` (the rule id for an expense a recurring rule created, else `null`) |
-| `groups/{id}/rate/` | GET | `?currency=USD&date=YYYY-MM-DD` → `{currency, date, rate}` (group units per 1 foreign unit, string); 400 `no_rate` when there is none within 7 days; 400 `invalid_request` for the group's own currency; preview only, the POST stays the authority |
+| `groups/{id}/rate/` | GET | `?currency=USD&date=YYYY-MM-DD` → `{currency, date, rate, source}` (group units per 1 foreign unit, string; `source` of the expense currency's rate: `ecb`, `secondary`, `manual` or `fixed`, 049); 400 `no_rate` when there is none within 7 days; 400 `invalid_request` for the group's own currency; preview only, the POST stays the authority |
 | `groups/{id}/expenses/{eid}/` | PATCH, DELETE | DELETE is soft and idempotent (204) |
 | `groups/{id}/balances/` | GET | `nets`, `transfers` (`from_member` pays `to_member`; each carries `to_profile`, the creditor's profile id or null for a guest, and `can_move_to_home`, a display hint that is true only for the debtor's own session when the group is not their main group, both members have profiles, both profiles share that main group and the currencies match; `move-to-home` stays the authority), per-member `paid/owed_share/net` |
 | `groups/{id}/summary/` | GET | the shareable summary (018): `group {id, name}`, `currency`, `total_spent_cents` (every live expense, `personal` included; equals the sum of `owed_share`), `per_member [{member_id, display_name, paid, owed_share, net}]`, `transfers [{from_member, to_member, amount_cents}]` (same as `balances`, without the Move-to-Home hints), `recent_expenses` (last 10 live, `-date, -id`, each `{id, date, description, amount_cents, paid_by: [member_id]}`); built only from `services/summary.py:group_summary`, constant queries; guests 200, outsiders 404 |
@@ -696,16 +696,28 @@ adjusted}, unknown_category_names, rows (first 20 to create, oldest first: sw_id
 description, category, unknown_category, amount_cents, currency, original_amount_cents,
 original_currency, paid_by, paid_to), balances [{name, currency, splitwise_cents, ours_cents,
 status: ok|ok_adjusted|diff|not_compared}], errors (first 20), other_route_present, can_import,
-nothing_new, refusal_code, refusal, imported_into}`.
+nothing_new, refusal_code, refusal, imported_into, rates_missing, home_rates_missing}`.
+
+**Rates (049).** Before mapping, the preview and the import download the rates their rows lack
+(at most 30 s per request, `docs/adr/014-rate-sources.md`). Still missing → refusal
+`rates_missing` (checked once the people choices are valid, before the rows are mapped) with
+`rates_missing` / the error's `data.missing` = `[{currency, from, to, days}]`. Answer it by
+sending `manual_rates: [{currency, from, to, rate}]` with the preview and the import: `rate` is
+units of that currency per 1 EUR as a decimal string (≤ 8 decimals, > 0, < 10^10), `currency`
+not EUR, `from <= to`; anything else is 400 `invalid_manual_rate` naming the entry. A typed rate
+applies only to the missing days inside its range; the import stores them as `manual` rows in
+its transaction. `home_rates_missing` (same shape) lists days of a non-EUR group currency that
+Home analytics will lack; it never blocks the import. The CSV route (`splitwise-csv/preview|import`)
+has the same fields; there `manual_rates` is a JSON-list form field.
 
 `ours_cents` is what the target **will** hold over this Splitwise group's rows: the rows it already
 holds plus the rows about to be created. Lines in currencies other than the target's are
-`not_compared` (converted at ECB rates).
+`not_compared` (converted at that day's rate).
 
 Refusals, in order; the first one wins, and any of them makes `can_import` false. The import
 answers the same code as a 400.
 `unmapped_person`, `map_not_one_to_one`, `member_not_in_group`, `name_taken`,
-`invalid_display_name`, `bad_splitwise_rows` (e.g. `no_rate`), `rows_in_other_group` (another
+`invalid_display_name`, `rates_missing` (049), `bad_splitwise_rows`, `rows_in_other_group` (another
 Sharelo group holds rows of this Splitwise group; when it is one of yours, the message says
 "Already imported into <name>" and `imported_into` / the error's `data.imported_into` name it),
 `csv_import_present` (the target holds a CSV import; send `accept_other_route: true` to import

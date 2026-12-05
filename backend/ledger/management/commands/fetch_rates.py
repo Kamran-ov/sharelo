@@ -3,7 +3,8 @@ import datetime
 from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
-from ledger.services.rates import ensure_rates, fetch_ecb_rates
+# Through the module, so a test's patch of `rates.fetch_ecb_rates` holds whenever this was imported.
+from ledger.services import rates
 
 
 def _date(options, name: str) -> datetime.date | None:
@@ -32,7 +33,7 @@ class Command(BaseCommand):
         if not currency:
             if until is not None:
                 raise CommandError("--until needs --currency")
-            self.stdout.write(f"{fetch_ecb_rates(since)} rates written")
+            self.stdout.write(f"{rates.fetch_ecb_rates(since)} rates written")
             return
         if len(currency) != 3 or not currency.isalpha() or not currency.isascii():
             raise CommandError(f"invalid --currency {options['currency']!r}")
@@ -41,7 +42,7 @@ class Command(BaseCommand):
         until = until or timezone.localdate()
         if since > until:
             raise CommandError("--since is after --until")
-        result = ensure_rates(currency, since, until)
+        result = rates.ensure_rates(currency, since, until)
         self.stdout.write(
             f"{result.fetched_days} days fetched, {len(result.still_missing)} still missing"
         )
