@@ -88,3 +88,29 @@ test("test_connect_choose_match_preview_import_summary", async ({ page }, testIn
   await page.goto("/groups");
   await expect(page.getByText("Lisbon trip")).toBeVisible();
 });
+
+// Ticket 049. "Hanoi" (7300) has a VND row; under E2E no rate source is reached, so the preview
+// asks for one rate, and the import stores it.
+test("test_missing_rate_prompt_then_import_with_typed_rate", async ({ page }, testInfo) => {
+  await openFromSettings(page);
+  await connect(page, "e2e-good");
+  await expect(page.getByTestId("sw-stats-7300")).toContainText("2 expenses");
+  await page.getByTestId("sw-tick-7300").check();
+  await page.getByTestId("sw-start").click();
+  await page.getByTestId("sw-preview").click();
+
+  const prompt = page.getByTestId("rate-prompt");
+  await expect(prompt).toContainText("VND · 1 day, 10 Apr 2026");
+  await expect(page.getByTestId("sw-import")).toBeDisabled();
+  await page.getByTestId("rate-input-VND").fill("30000");
+  await expectNoHorizontalScroll(page);
+  await page.getByTestId("sw-preview-card").evaluate((el) => el.scrollIntoView({ block: "start" }));
+  await shot(page, testInfo, "049", "-rates-missing");
+  await page.getByTestId("rate-check").click();
+
+  await expect(page.getByTestId("rate-prompt")).toHaveCount(0);
+  await expect(page.getByTestId("sw-import")).toBeEnabled();
+  await page.getByTestId("sw-import").click();
+  await expect(page.getByTestId("sw-result")).toContainText("Imported 2 expenses and 0 payments into Hanoi.");
+  await shot(page, testInfo, "049", "-imported");
+});
