@@ -463,11 +463,17 @@ def test_foreign_rows_keep_original_amount_and_rate_used(world, api_a, sw, usd_r
     assert hotel.rate_used == Decimal("0.8")  # USD -> EUR at 1 EUR = 1.25 USD
 
 
-def test_missing_rate_refuses_with_no_rate(world, api_a, sw):
+def test_missing_rate_refuses_with_rates_missing(world, api_a, sw):
+    # 049 re-aimed this test (was `..._with_no_rate`, code `bad_splitwise_rows`): the property
+    # "a row without a rate refuses the import" is unchanged; the refusal now names the
+    # currency and days so the page can ask for a rate.
     pre = call(api_a, "preview", casa_new()).json()
-    assert pre["refusal_code"] == "bad_splitwise_rows"
-    assert [e["code"] for e in pre["errors"]] == ["no_rate"]
-    assert call(api_a, "import", casa_new()).status_code == 400
+    assert pre["refusal_code"] == "rates_missing"
+    assert pre["can_import"] is False
+    assert [m["currency"] for m in pre["rates_missing"]] == ["USD"]
+    res = call(api_a, "import", casa_new())
+    assert res.status_code == 400
+    assert res.json()["code"] == "rates_missing"
 
 
 # ---- CSV <-> API ----

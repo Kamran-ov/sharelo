@@ -33,7 +33,7 @@ from ledger.services import rates
 from ledger.services.balances import net_balances
 from ledger.services.groups import add_placeholder_member
 
-from . import importer
+from . import importer, rates_needed
 from .csv import CsvFile, CsvRow, parse_csv
 from .csv_mapper import (
     HOW_HAND,
@@ -131,6 +131,11 @@ class Preview:
     new_names: list[str] = field(default_factory=list)
     real_people: dict[str, int] = field(default_factory=dict)
     personal_rows: list[PersonalRow] = field(default_factory=list)
+    refusal_data: dict[str, Any] | None = None
+    # 049: see api_import.Preview.
+    rates_missing: list[rates_needed.MissingRates] = field(default_factory=list)
+    home_rates_missing: list[rates_needed.MissingRates] = field(default_factory=list)
+    manual: dict = field(default_factory=dict)
 
     @property
     def to_create(self) -> list[CsvExpense | CsvPayment]:
@@ -164,9 +169,9 @@ class Preview:
     def can_import(self) -> bool:
         return self.mapped and self.refusal_code is None and bool(self.to_create)
 
-    def refuse(self, code: str, message: str) -> None:
+    def refuse(self, code: str, message: str, data: dict[str, Any] | None = None) -> None:
         if self.refusal_code is None:
-            self.refusal_code, self.refusal = code, message
+            self.refusal_code, self.refusal, self.refusal_data = code, message, data
 
 
 @dataclass
@@ -426,7 +431,7 @@ def _map_rows(
     categories = CategoryMap.by_name(Category.objects.values_list("id", "parent__name", "name"))
 
     def rate_for(day: datetime.date, currency: str):
-        return rates.rate(day, currency, group.currency)
+        return rates.rate(day, currency, group.currency, preview.manual)
 
     rows: list[CsvMapped] = []
     for row in file.rows:
@@ -597,6 +602,20 @@ def _balances(group: Group, file: CsvFile, preview: Preview) -> None:
         preview.refuse("balance_mismatch", "Balances differ for " + "; ".join(diffs))
 
 
+def _needed(group: Group, file: CsvFile) -> rates_needed.Needed:
+    return rates_needed.needed_days(((r.currency, r.date) for r in file.rows), group.currency)
+
+
+def fill_rates(group: Group, data: bytes, date_order: str | None) -> None:
+    """049: network, before any transaction, under the request's rate budget. A file that does
+    not parse fetches nothing; `prepare` then reports why."""
+    try:
+        file = parse_csv(data, date_order)
+    except LedgerError:
+        return
+    rates_needed.ensure_all(_needed(group, file), rates_needed.request_deadline())
+
+
 def prepare(
     group: Group,
     data: bytes,
@@ -607,6 +626,7 @@ def prepare(
     personal: Mapping[str, Any] | None = None,
     markers: Mapping[str, Any] | None = None,
     accept_other_route: bool = False,
+    manual: list[rates_needed.ManualEntry] | None = None,
 ) -> Preview:
     """Steps 1–6 of plan 035 section 3. Raises LedgerError only for a file it cannot use at
     all; every other problem is a refusal on the returned preview."""
@@ -626,6 +646,17 @@ def prepare(
         )
     _resolve_people(group, file, people, preview)
     if preview.refusal_code is not None:
+        return preview
+    needed = _needed(group, file)
+    preview.manual = rates_needed.overlay(needed, manual or [])
+    preview.home_rates_missing = rates_needed.missing(needed.for_home, preview.manual)
+    preview.rates_missing = rates_needed.missing(needed.for_import, preview.manual)
+    if preview.rates_missing:
+        preview.refuse(
+            "rates_missing",
+            rates_needed.message(preview.rates_missing),
+            {"missing": [m.data() for m in preview.rates_missing]},
+        )
         return preview
     decisions, info = _decisions(file, preview, personal, markers)
     preview.mapped = True
@@ -669,11 +700,13 @@ def import_file(
     personal: Mapping[str, Any] | None = None,
     markers: Mapping[str, Any] | None = None,
     accept_other_route: bool = False,
+    manual: list[rates_needed.ManualEntry] | None = None,
 ) -> ImportOutcome:
     choices = {
         "personal": personal,
         "markers": markers,
         "accept_other_route": accept_other_route,
+        "manual": manual,
     }
     try:
         with transaction.atomic():
@@ -689,7 +722,7 @@ def import_file(
                 **choices,
             )
             if pre.refusal_code is not None:
-                raise LedgerError(pre.refusal_code, pre.refusal or "")
+                raise LedgerError(pre.refusal_code, pre.refusal or "", pre.refusal_data)
             created = [add_placeholder_member(group, name, me) for name in pre.new_names]
             if created:
                 real = {k: v for k, v in people.items()}
@@ -704,7 +737,8 @@ def import_file(
                     **choices,
                 )
                 if pre.refusal_code is not None:
-                    raise LedgerError(pre.refusal_code, pre.refusal or "")
+                    raise LedgerError(pre.refusal_code, pre.refusal or "", pre.refusal_data)
+            rates_needed.store_typed(pre.manual)
             batch = ImportBatch.objects.create(
                 group=group, source=SOURCE, label=f"splitwise csv {file_name}"[:200]
             )

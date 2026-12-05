@@ -25,7 +25,9 @@ SUN = datetime.date(2026, 3, 1)
 @pytest.fixture
 def hist_rates(monkeypatch):
     monkeypatch.setattr(
-        rates, "_download", lambda url: (FIXTURES / "ecb_hist_snippet.xml").read_text()
+        rates,
+        "_download",
+        lambda url, deadline=None: (FIXTURES / "ecb_hist_snippet.xml").read_text(),
     )
     rates.fetch_ecb_rates()
 
@@ -132,18 +134,22 @@ def test_parse_ecb_fixture_real_format():
 
 def test_fetch_is_idempotent_and_updates_changed_rates(monkeypatch):
     text = (FIXTURES / "ecb_daily.xml").read_text()
-    monkeypatch.setattr(rates, "_download", lambda url: text)
+    monkeypatch.setattr(rates, "_download", lambda url, deadline=None: text)
     assert rates.fetch_ecb_rates() == 5
     assert rates.fetch_ecb_rates() == 5
     assert ExchangeRate.objects.count() == 5
-    monkeypatch.setattr(rates, "_download", lambda url: text.replace("1.1000", "1.2000"))
+    monkeypatch.setattr(
+        rates, "_download", lambda url, deadline=None: text.replace("1.1000", "1.2000")
+    )
     rates.fetch_ecb_rates()
     assert ExchangeRate.objects.get(date=MON, currency="USD").rate_to_eur == Decimal("1.2")
 
 
 def test_fetch_since_drops_earlier_days(monkeypatch):
     monkeypatch.setattr(
-        rates, "_download", lambda url: (FIXTURES / "ecb_hist_snippet.xml").read_text()
+        rates,
+        "_download",
+        lambda url, deadline=None: (FIXTURES / "ecb_hist_snippet.xml").read_text(),
     )
     assert rates.fetch_ecb_rates(since=FRI) == 10
     assert not ExchangeRate.objects.filter(date__lt=FRI).exists()

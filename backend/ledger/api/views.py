@@ -417,7 +417,9 @@ class RateView(GroupScopedView):
         if currency == self.group.currency:
             raise LedgerError("invalid_request", "the expense currency is the group currency")
         value = rates.rate(date, currency, self.group.currency)
-        return Response({"currency": currency, "date": date, "rate": str(value)})
+        # EUR is the base of every stored rate: 1 by definition, so it reports as fixed.
+        source = rates.rate_source(date, currency) if currency != "EUR" else "fixed"
+        return Response({"currency": currency, "date": date, "rate": str(value), "source": source})
 
 
 def _expense_body(expense: Expense) -> dict:

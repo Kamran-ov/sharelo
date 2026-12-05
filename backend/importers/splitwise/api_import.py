@@ -34,7 +34,7 @@ from ledger.models import (
 )
 from ledger.services import groups
 
-from . import importer
+from . import importer, rates_needed
 from .client import SplitwiseClient
 from .csv_mapper import ID_PREFIX as CSV_ID_PREFIX
 from .mapper import MappedExpense, MappedSettlement, Skipped, parse_cents, rome_date
@@ -244,6 +244,11 @@ class Preview:
     resolved: Resolved = field(default_factory=Resolved)
     currency_by_sw_id: dict[int, str] = field(default_factory=dict)
     adjustments: list = field(default_factory=list)
+    # 049: rates the import still lacks (blocking), and a trip currency's days Home will lack
+    # (reported only); `manual` is the typed overlay on the needed days.
+    rates_missing: list[rates_needed.MissingRates] = field(default_factory=list)
+    home_rates_missing: list[rates_needed.MissingRates] = field(default_factory=list)
+    manual: dict = field(default_factory=dict)
 
     def refuse(self, code: str, message: str, data: dict[str, Any] | None = None) -> None:
         if self.refusal_code is None:
@@ -383,6 +388,7 @@ def evaluate(
     *,
     accept_other_route: bool,
     me_sw_id: int,
+    manual_entries: list[rates_needed.ManualEntry] | None = None,
 ) -> Preview:
     """Every check of the plan's §4 step 2, in its order; reads only."""
     preview = Preview(target=target, sw_group_name=str(fetched.sw_group.get("name") or ""))
@@ -391,7 +397,20 @@ def evaluate(
     if preview.refusal_code is not None:
         return preview
     res = preview.resolved
-    prepared = importer.map_fetched(fetched, currency=target.currency, user_map=res.user_map)
+    needed = rates_needed.needed_days(importer.rate_pairs(fetched), target.currency)
+    preview.manual = rates_needed.overlay(needed, manual_entries or [])
+    preview.home_rates_missing = rates_needed.missing(needed.for_home, preview.manual)
+    preview.rates_missing = rates_needed.missing(needed.for_import, preview.manual)
+    if preview.rates_missing:
+        preview.refuse(
+            "rates_missing",
+            rates_needed.message(preview.rates_missing),
+            {"missing": [m.data() for m in preview.rates_missing]},
+        )
+        return preview
+    prepared = importer.map_fetched(
+        fetched, currency=target.currency, user_map=res.user_map, manual=preview.manual
+    )
     result = prepared.result
     if result.unmapped_users:
         preview.refuse(
@@ -475,11 +494,14 @@ def preview(
     people_raw: Any,
     *,
     accept_other_route: bool = False,
+    manual_raw: Any = None,
 ) -> Preview:
     target = parse_target(profile, target_raw)
     people = parse_people(people_raw)
+    manual_entries = rates_needed.parse_manual_rates(manual_raw)
     me_sw_id = int(client.get_current_user()["id"])
     fetched = importer.fetch(client, sw_group_id)
+    _fill_rates(fetched, target.currency)
     return evaluate(
         fetched,
         profile,
@@ -488,7 +510,14 @@ def preview(
         people,
         accept_other_route=accept_other_route,
         me_sw_id=me_sw_id,
+        manual_entries=manual_entries,
     )
+
+
+def _fill_rates(fetched: importer.Fetched, currency: str) -> None:
+    """049: network, before any transaction, under the request's rate budget."""
+    needed = rates_needed.needed_days(importer.rate_pairs(fetched), currency)
+    rates_needed.ensure_all(needed, rates_needed.request_deadline())
 
 
 # ---- import ----
@@ -513,13 +542,16 @@ def import_group(
     people_raw: Any,
     *,
     accept_other_route: bool = False,
+    manual_raw: Any = None,
 ) -> ImportOutcome:
     target = parse_target(profile, target_raw)
     people = parse_people(people_raw)
-    # Phase 1, outside any transaction: every Splitwise page into memory. A 429 or a dropped
-    # connection here leaves nothing to roll back.
+    manual_entries = rates_needed.parse_manual_rates(manual_raw)
+    # Phase 1, outside any transaction: every Splitwise page into memory, then the missing
+    # rates (049). A 429 or a dropped connection here leaves nothing to roll back.
     me_sw_id = int(client.get_current_user()["id"])
     fetched = importer.fetch(client, sw_group_id)
+    _fill_rates(fetched, target.currency)
     # Validate once with temporary ids so a refusal never creates a group or a person.
     first = evaluate(
         fetched,
@@ -529,6 +561,7 @@ def import_group(
         people,
         accept_other_route=accept_other_route,
         me_sw_id=me_sw_id,
+        manual_entries=manual_entries,
     )
     if first.refusal_code is not None:
         raise LedgerError(first.refusal_code, first.refusal or "", first.refusal_data)
@@ -556,6 +589,7 @@ def import_group(
                 real_people,
                 accept_other_route=accept_other_route,
                 me_sw_id=me_sw_id,
+                manual_entries=manual_entries,
             )
             if target.is_new and pre.refusal_code is None and not pre.to_create:
                 pre.refuse("nothing_to_import", "This Splitwise group has nothing to import.")
@@ -563,6 +597,7 @@ def import_group(
                 raise LedgerError(pre.refusal_code, pre.refusal or "", pre.refusal_data)
             result = pre.result
             assert result is not None
+            rates_needed.store_typed(pre.manual)
             importer._write(result, group)
             after = importer.balance_rows(
                 group,
