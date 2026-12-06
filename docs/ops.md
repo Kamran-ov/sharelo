@@ -688,3 +688,22 @@ Kamran, with the real Splitwise key, on the server, after `deploy.log` shows the
    → `0` after your imports (every day came from a source; any other number means a rate was
    typed — compare it with the provider before keeping it).
 8. Next morning `sudo $COMPOSE logs cron | grep 'secondary rate fetch failed'` → nothing.
+
+## Production checks after deploying ticket 051 (expected values)
+
+### Splitwise Home group: why the BGN line differs
+
+1. Import from Splitwise → the real Home group (EUR) → Preview (a dry run; nothing is written).
+   The BGN line shows **"Splitwise 0.00 BGN · after import −4.99 EUR"** and, under it, "Why it
+   differs" with `in_currency_cents = +9.76 BGN` and **"Rates and rounding 0.00 EUR"**.
+2. Expected, from plan 051 §3(a): **`unexplained_cents = +9.76 BGN`** ("Not in any BGN expense:
+   +9.76 BGN": no BGN-coded row carries it) AND **at least one listed conversion row**
+   (EUR-coded, `x_cents` null: "amount in BGN not given by Splitwise"). This deliberately
+   replaces the round-1 "expect 0": with one `currency_code` per API row, 0 unexplained is
+   possible only if a BGN-coded row the target does not hold carries the 9.76, which §3(a)
+   rules out for the real group.
+3. Failure = no conversion row listed (the marker `creation_method == "conversion"` is wrong, or
+   the conversion is not in the expense list) or `unexplained` ≠ 9.76 BGN: record in
+   `docs/REVIEW-LOG.md` each listed row's raw `id`, `currency_code`, `cost`, `creation_method`,
+   and the member's `paid_share`/`owed_share`, plus the raw `members[].balance` entries, and open
+   a ticket. Only `importers/splitwise/mapper.py:is_conversion` changes if the marker differs.

@@ -765,6 +765,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/groups/{group_id}/make-main": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description The signed-in person's main group (Home) becomes this group (051, ADR 016). */
+        post: operations["groups_make_main_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/groups/{group_id}/members/": {
         parameters: {
             query?: never;
@@ -1423,15 +1440,18 @@ export interface components {
         Analytics: {
             currency: string;
             /** Format: date */
-            from: string;
+            from: string | null;
             /** Format: date */
-            to: string;
+            to: string | null;
             rows: components["schemas"]["AnalyticsRow"][];
             total_cents?: number;
             projection_cents?: number | null;
             per_month_cents?: number | null;
             compare?: components["schemas"]["AnalyticsCompare"];
             changes?: components["schemas"]["AnalyticsRow"][];
+            days?: number;
+            per_day_cents?: number | null;
+            tallest?: string[];
         };
         AnalyticsCompare: {
             /** Format: date */
@@ -1959,6 +1979,9 @@ export interface components {
             email: string;
             password: string;
         };
+        MakeMainResult: {
+            main_group_id: number;
+        };
         ManualRate: {
             /** @description three-letter code, not EUR */
             currency: string;
@@ -2391,11 +2414,16 @@ export interface components {
         };
         SplitwiseApiBalance: {
             name: string;
+            /** @description the currency of splitwise_cents */
             currency: string;
             splitwise_cents: number;
             /** @description what the group holds after the import */
             ours_cents: number;
+            /** @description the currency of ours_cents: the group's */
+            ours_currency: string;
             status: components["schemas"]["SplitwiseApiBalanceStatusEnum"];
+            /** @description not_compared lines that differ only (051) */
+            explain: components["schemas"]["SplitwiseExplain"] | null;
         };
         /**
          * @description * `ok` - ok
@@ -2669,6 +2697,34 @@ export interface components {
             no_effect: number;
             personal_skipped: number;
         };
+        SplitwiseExplain: {
+            /** @description ours − splitwise at the latest rate, in the group currency */
+            shown_diff_cents: number;
+            /** @description Splitwise − the rows the group will hold, in the line's currency */
+            in_currency_cents: number;
+            /** @description rates and rounding, in the group currency */
+            rates_cents: number;
+            /** @description in_currency − the listed rows' x_cents, in the line's currency */
+            unexplained_cents: number;
+            rows: components["schemas"]["SplitwiseExplainRow"][];
+        };
+        SplitwiseExplainRow: {
+            sw_id: number;
+            /** Format: date */
+            date: string;
+            description: string;
+            /** @description the row's own currency */
+            currency_code: string;
+            /** @description in currency_code */
+            cost_cents: number;
+            /** @description this person's paid − owed, in currency_code */
+            own_cents: number;
+            /** @description the part in the line's currency; null for a row in another currency */
+            x_cents: number | null;
+            why: components["schemas"]["WhyEnum"];
+            /** @description with held_elsewhere: your group that holds the row */
+            held_by: components["schemas"]["SplitwiseHeldBy"] | null;
+        };
         SplitwiseGroupList: {
             me: components["schemas"]["SplitwisePersonRef"];
             groups: components["schemas"]["SplitwiseGroupRow"][];
@@ -2681,6 +2737,10 @@ export interface components {
             imported_into: components["schemas"]["SplitwiseImportedInto"][];
             /** @description also imported into a group you are not in (never named) */
             imported_elsewhere: boolean;
+        };
+        SplitwiseHeldBy: {
+            group_id: number;
+            name: string;
         };
         SplitwiseImportRequest: {
             splitwise_group_id: number;
@@ -2840,6 +2900,13 @@ export interface components {
             commit: string | null;
             deployed_at: string | null;
         };
+        /**
+         * @description * `held_elsewhere` - held_elsewhere
+         *     * `deleted_here` - deleted_here
+         *     * `conversion` - conversion
+         * @enum {string}
+         */
+        WhyEnum: "held_elsewhere" | "deleted_here" | "conversion";
     };
     responses: never;
     parameters: never;
@@ -3260,8 +3327,8 @@ export interface operations {
     groups_analytics_retrieve: {
         parameters: {
             query?: {
-                /** @description default: category */
-                by?: "category" | "fixed_flexible" | "member" | "member_category" | "month" | "subscriptions" | "top_expenses" | "top_merchants" | "year";
+                /** @description default: category; by=day ignores from/to (the whole span) */
+                by?: "category" | "day" | "fixed_flexible" | "member" | "member_category" | "month" | "subscriptions" | "top_expenses" | "top_merchants" | "year";
                 /** @description a level-1 category id: that category only */
                 category?: number;
                 /** @description by=category over a whole month or year only */
@@ -3986,6 +4053,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LinkResult"];
+                };
+            };
+        };
+    };
+    groups_make_main_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MakeMainResult"];
                 };
             };
         };

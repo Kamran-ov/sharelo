@@ -1,8 +1,9 @@
 """Home analytics: the main group's spending plus every linked sub-group, in Home's currency.
 
 Who contributes: a profile that has a Member in the main group, whose `main_group` it is (051),
-AND an active `GroupLink` from a sub-group into it. Only that profile's own Member in the sub-group counts, so trip guests,
-inactive links, and members whose link points at another main group never appear here.
+AND an active `GroupLink` from a sub-group into it. Only that profile's own Member in the
+sub-group counts, so trip guests, inactive links, and members whose link points at another main
+group never appear here.
 Settlements are never queried: a Move-to-Home pair is not spending.
 
 Rounding rule (cell level): each sub-group is read as cells of (expense date, member, category),

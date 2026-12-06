@@ -135,9 +135,7 @@ def test_changing_main_group_keeps_each_links_active_flag(w):
 
 def _assert_lock_before_link_write(queries) -> None:
     sqls = [q["sql"] for q in queries]
-    locks = [
-        i for i, s in enumerate(sqls) if 'FROM "accounts_profile"' in s and "FOR UPDATE" in s
-    ]
+    locks = [i for i, s in enumerate(sqls) if 'FROM "accounts_profile"' in s and "FOR UPDATE" in s]
     writes = [
         i
         for i, s in enumerate(sqls)
@@ -254,7 +252,9 @@ def test_making_the_current_main_group_main_writes_nothing(w):
     with CaptureQueriesContext(connection) as ctx:
         result = groups.set_main_group(w.kamran, w.h)
     writes = [
-        q["sql"] for q in ctx.captured_queries if q["sql"].startswith(("INSERT", "UPDATE", "DELETE"))
+        q["sql"]
+        for q in ctx.captured_queries
+        if q["sql"].startswith(("INSERT", "UPDATE", "DELETE"))
     ]
     assert writes == []
     assert result.main_group_id == w.h.id

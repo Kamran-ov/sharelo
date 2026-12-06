@@ -296,12 +296,14 @@ def test_client_for_is_fake_under_e2e(settings):
     settings.E2E = True
     client = client_for("e2e-good")
     assert type(client).__name__ == "E2EFakeClient"
-    # 049 added "Hanoi" to the E2E fixture (its VND row drives the manual-rate journey).
+    # 049 added "Hanoi" to the E2E fixture (its VND row drives the manual-rate journey), 051
+    # "Sofia" (a currency conversion behind the preview's "Why it differs").
     assert [g["name"] for g in client.get_groups()] == [
         "Non-group expenses",
         "Casa",
         "Lisbon trip",
         "Hanoi",
+        "Sofia",
     ]
     with pytest.raises(LedgerError) as err:
         client_for("e2e-bad").get_groups()
@@ -314,7 +316,11 @@ def test_client_for_is_fake_under_e2e(settings):
 def test_e2e_fixture_groups_import_with_matching_balances(world, settings):
     """The recorded e2e data must itself pass the check the e2e journey relies on."""
     settings.E2E = True
-    for sw_id, people in ((7100, {"9001": "me", "9002": "new"}), (7200, None)):
+    for sw_id, people in (
+        (7100, {"9001": "me", "9002": "new"}),
+        (7200, None),
+        (7400, {"9001": "me", "9002": "new"}),
+    ):
         people = people or {"9001": "me", "9002": "new", "9003": "new"}
         pre = api_import.preview(
             client_for("e2e-good"),
@@ -772,3 +778,19 @@ def test_foreign_balance_explanation_never_refuses_the_import(world, api_a, monk
     res = call(api_a, "import", body)
     assert res.status_code == 201, res.content
     assert res.json()["created_expenses"] == 3
+
+
+def test_e2e_fixture_conversion_group_explains_its_bgn_line(world, settings):
+    """The E2E "Sofia" group gives the e2e journey the K3 numbers on Ann's BGN line."""
+    settings.E2E = True
+    pre = api_import.preview(
+        client_for("e2e-good"),
+        world.a,
+        7400,
+        {"new": {"name": "Sofia", "currency": "EUR"}},
+        {"9001": "me", "9002": "new"},
+    )
+    e = line(pre, "BGN", "Ann")["explain"]
+    assert [(r["sw_id"], r["why"]) for r in e["rows"]] == [(74003, "conversion")]
+    assert (e["shown_diff_cents"], e["in_currency_cents"], e["unexplained_cents"]) == (-499, 976, 976)
+    assert e["rates_cents"] == 0
