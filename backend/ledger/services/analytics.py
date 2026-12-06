@@ -140,6 +140,20 @@ def spending_by_month(
     return {month.strftime("%Y-%m"): total for month, total in rows}
 
 
+def spending_by_day(
+    group: Group, date_from: datetime.date, date_to: datetime.date
+) -> dict[datetime.date, int]:
+    """Owed shares per expense date (every member, like every group report); days without
+    spending are left out. The By-day card (051) fills the gaps."""
+    rows = (
+        _splits_in_range(group, date_from, date_to, None)
+        .values("expense__date")
+        .annotate(total=Sum("owed_cents"))
+        .values_list("expense__date", "total")
+    )
+    return dict(rows)
+
+
 def spending_by_member_and_category(
     group: Group,
     date_from: datetime.date,

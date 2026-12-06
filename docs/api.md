@@ -121,6 +121,7 @@ need the CSRF token (see above), guests included.
 | `groups/{id}/` | GET | members (with `profile_id`, `is_guest`, `status`: `joined` \| `guest` \| `unclaimed`), `my_member_id`, `is_main`, `link_active`, `share_token` |
 | `groups/{id}/members/` | POST | `{display_name}` → 201 member row (`status: unclaimed`); any member, guests included; `name_taken`, `invalid_display_name` |
 | `groups/{id}/link` | POST | `{active}`; profiles only (guest → 401) |
+| `groups/{id}/make-main` | POST | no body → `{main_group_id}`; ticket 051, ADR 016. Profiles only (guest session → 401 `not_authenticated`), non-member → 404; a session whose only member here is a guest → 400 `member_not_in_group`. Already the main group → nothing written, same 200. Changes only the caller's `main_group` and links: no main group yet → every other group of the caller is linked to it; otherwise every link of the caller (active or not, flag kept) moves to the new main group, and the link from the new main group is turned around into an active link from the old one. Other people's Home never changes. Budgets stay with their group: after a change the caller sees the new main group's budgets |
 | `join/{token}/` | GET, POST | GET is public, sets the CSRF cookie and records the group in the session as an invite to register (`invite_group_ids`, last 20), returns `group_name, currency, member_names, unclaimed_members: [{id, display_name}]`; POST `{display_name}` ("I'm new"); a guest who joins again gets the same member |
 | `join/{token}/claim` | POST | `{member_id}` → `{group_id, member_id}`; takes an unclaimed member: with a profile the member gets it (and the 006 link rule), otherwise the session holds it as a guest. 400 `member_already_claimed`, `profile_already_in_group`, `already_in_group` (the session already holds a member of this group); 404 unknown token or member of another group |
 | `categories/` | GET | two-level tree |
@@ -406,6 +407,7 @@ Built in `ledger/services/insights.py` from the same `analytics`/`home` reads; a
 | `category=<level-1 id>` | `by=category\|month\|member\|member_category\|fixed_flexible\|top_expenses` | that category and its children only; with `level=2` the labels are the child names only. In Home `trips=lines` mode trips are left out (there a trip is its own line, so the figures match the category's bar); `trips=spread` includes the trips' expenses of that category. A child or unknown id → 400 `invalid_category` |
 | `by=fixed_flexible` | group, Home | rows `fixed` (expenses with a `recurring_rule`) and `flexible` = total − fixed. **How `fixed` is converted in Home:** the trip cells are read again with only rule-created expenses and each such cell is converted at its date, half-even. A foreign-trip cell that mixes a rule-created and a manual expense on the same (date, member, category) is therefore rounded twice: the whole cell for the total, the rule part alone for `fixed`. `flexible` is the difference, so `fixed + flexible = total` always, but `flexible` can differ by a cent per mixed cell from converting the manual part on its own |
 | `by=year` | group, Home | rows `YYYY` (years with spending), from 1 Jan of the first live expense's year (Home: main group and linked trips) to 31 Dec of today's year; `from`/`to` are ignored and the response echoes the computed range. Exempt from the 5-year limit (the Splitwise history spans six calendar years) |
+| `by=day` (ticket 051) | group only (Home and trip drill-down → 400 `invalid_by`) | the group's WHOLE span, like `by=year` `from`/`to` are ignored: `from`/`to` = first and last live expense date (`null` without expenses), `days` = that span counted inclusively. When `days ≤ 60` (`insights.DAY_CARD_MAX_DAYS`) one row per day, zero days included: `key`/`label` `YYYY-MM-DD`, `cents` the owed shares of every member (guests too); `per_day_cents` = total / days half-even; `tallest` = up to 3 keys by cents desc (ties → earlier date; zero days never). Longer span: `rows: []`, `total_cents: 0`, `per_day_cents: null`, `tallest: []` (the card is not shown). `compare` → 400 `invalid_compare`, `category` → 400 `invalid_category` |
 | `by=trip` | Home only (group → 400 `invalid_by`) | per linked trip with Home spending in the range, ordered by first date: `key` `trip:<id>`, `cents`, `first`/`last` (first and last date with a Home share), `days` (inclusive), `per_day_cents` (half-even) |
 | `by=top_expenses` | group, Home, trip drill-down | the 3 biggest single expenses by our owed share: `key` `expense:<id>`, `label` description, `cents`, `date`, `category` (the expense's own category name). Home: trip expenses only with `trips=spread`. Each trip expense is converted once at its date, so these are not cells and need not sum to a category figure; no `total_cents` |
 | trip drill-down `by=member_category\|category\|top_expenses` | `home/analytics/trip/{id}/` | default `member_category` (the 022 nested shape); `category` sums the members per category |
@@ -699,7 +701,7 @@ personal, payments, foreign, deleted_skipped, zero_cost_skipped, existing, unkno
 adjusted}, unknown_category_names, rows (first 20 to create, oldest first: sw_id, kind, date,
 description, category, unknown_category, amount_cents, currency, original_amount_cents,
 original_currency, paid_by, paid_to), balances [{name, currency, splitwise_cents, ours_cents,
-status: ok|ok_adjusted|diff|not_compared}], errors (first 20), other_route_present, can_import,
+ours_currency, status: ok|ok_adjusted|diff|not_compared, explain}], errors (first 20), other_route_present, can_import,
 nothing_new, refusal_code, refusal, imported_into, rates_missing, home_rates_missing}`.
 
 **Rates (049).** Before mapping, the preview and the import download the rates their rows lack
@@ -716,7 +718,30 @@ has the same fields; there `manual_rates` is a JSON-list form field.
 
 `ours_cents` is what the target **will** hold over this Splitwise group's rows: the rows it already
 holds plus the rows about to be created. Lines in currencies other than the target's are
-`not_compared` (converted at that day's rate).
+`not_compared` (converted at that day's rate). `splitwise_cents` is in `currency`; `ours_cents` is
+always in `ours_currency`, the target's currency (051).
+
+**Why a foreign line differs (051).** `explain` is null on compared lines and on a
+`not_compared` line whose shown difference is 0; otherwise, for member m and line currency X
+(group currency G), with `ref(c)` = c converted at X's rate on the latest date of any Splitwise
+row in X:
+- `shown_diff_cents` (G) = `ours_cents − ref(splitwise_cents)`;
+- `in_currency_cents` (X) = `splitwise_cents` − m's Splitwise `paid_share − owed_share` over the
+  X rows the target will hold;
+- `rows` [{sw_id, date, description, currency_code, cost_cents, own_cents, x_cents, why,
+  held_by}], oldest first: X rows touching m that the target will not hold (`why`
+  `held_elsewhere`, `held_by` = your group that holds it or null for someone else's;
+  `deleted_here` = held by the target but deleted there), `x_cents` = `own_cents` = m's paid −
+  owed; and rows in another currency that Splitwise marks as a currency conversion
+  (`creation_method == "conversion"`, held or pending), `why` `conversion`, `own_cents` in the
+  row's currency, `x_cents` null (Splitwise gives no X amount). Deleted and zero-cost rows are
+  never listed (they are in neither balance);
+- `unexplained_cents` (X) = `in_currency_cents − Σ x_cents`, always;
+- `rates_cents` (G) = `shown_diff_cents + ref(in_currency_cents)`.
+
+So `Σ x_cents + unexplained_cents == in_currency_cents` and
+`shown_diff_cents == rates_cents − ref(in_currency_cents)`. The explanation never refuses: the
+line stays `not_compared` and the import is unchanged (the CLI checks print as before).
 
 Refusals, in order; the first one wins, and any of them makes `can_import` false. The import
 answers the same code as a 400.

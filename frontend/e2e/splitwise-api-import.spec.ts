@@ -163,3 +163,27 @@ test("test_second_and_third_imports_are_prematched_to_accounts", async ({ page }
   await expect(page.getByText("Lisbon trip")).toBeVisible();
   await shot(page, testInfo, "050", "-3-bea-groups");
 });
+
+test("test_preview_explains_a_foreign_balance_difference", async ({ page }) => {
+  // Ticket 051: "Sofia" (7400) has BGN rows Ann −9.76 BGN and a EUR-coded conversion entry;
+  // Splitwise says 0.00 BGN, the import holds −4.99 EUR from the BGN rows.
+  await openFromSettings(page);
+  await connect(page, "e2e-good");
+  await page.getByTestId("sw-tick-7400").check();
+  await page.getByTestId("sw-target-new-7400").check();
+  await page.getByTestId("sw-currency-7400").fill("EUR");
+  await page.getByTestId("sw-start").click();
+  await page.getByTestId("sw-preview").click();
+  const balances = page.getByTestId("sw-balances");
+  await expect(balances).toContainText("Splitwise 0.00 BGN · after import −4.99 EUR");
+  const why = page.getByTestId("sw-why-BGN-Alice");
+  await expect(why).toContainText("Not in any BGN expense: +9.76 BGN");
+  await expect(why).toContainText("Converted 9.76 BGN to 4.99 EUR: −4.99 EUR, 12 Mar · amount in BGN not given by Splitwise");
+  await expect(why).toContainText("Rates and rounding: 0.00 EUR");
+  await expectNoHorizontalScroll(page);
+  await why.scrollIntoViewIfNeeded();
+  for (const mode of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: mode });
+    await page.screenshot({ path: `../docs/screenshots/051/splitwise-why-it-differs-${mode}.png` });
+  }
+});

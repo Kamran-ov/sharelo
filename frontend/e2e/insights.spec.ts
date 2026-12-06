@@ -3,7 +3,10 @@ import path from "node:path";
 import type { Page } from "@playwright/test";
 
 import { expect, test } from "./fixtures";
-import { expectNoHorizontalScroll, HOME, loginAsFixtureUser, resetFixture } from "./helpers";
+import { expectNoHorizontalScroll, HOME, homeScope, loginAsFixtureUser, resetFixture } from "./helpers";
+
+// 051: these journeys are Home Insights; the tab now opens "This group" by default.
+test.beforeEach(({ page }) => homeScope(page));
 
 // Figures from `e2e_reset --with-insights` (literal dates; see backend e2e_reset.INSIGHTS_HOME).
 test.beforeEach(() => resetFixture("--with-insights"));

@@ -84,6 +84,8 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(2026, 10, 28, 12));
   window.localStorage.clear();
+  // 051: Insights here are the Home scope (budgets and trips are Home cards).
+  window.localStorage.setItem("sharelo.insights.scope", "home");
 });
 afterEach(() => {
   vi.useRealTimers();

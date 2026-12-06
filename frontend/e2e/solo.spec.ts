@@ -3,7 +3,10 @@ import path from "node:path";
 import type { Page } from "@playwright/test";
 
 import { expect, test } from "./fixtures";
-import { expectNoHorizontalScroll, loginAs, resetFixture } from "./helpers";
+import { expectNoHorizontalScroll, homeScope, loginAs, resetFixture } from "./helpers";
+
+// 051: these journeys are Home Insights; the tab now opens "This group" by default.
+test.beforeEach(({ page }) => homeScope(page));
 
 // Ticket 036. Sol has no group yet, so the "Just me" group made here becomes Sol's main group
 // (Home) and Insights speak of "my spending".

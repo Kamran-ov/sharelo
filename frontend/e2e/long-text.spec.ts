@@ -1,7 +1,10 @@
 // Ticket 044 class 32: the longest texts the data can hold, at 390 px, on every card that shows
 // them. Seed: `e2e_reset --with-long-text` (backend LONG_SHOP, LONG_CENTS, longest_category).
 import { expect, test } from "./fixtures";
-import { expectNoHorizontalScroll, HOME, loginAsFixtureUser, resetFixture, shot } from "./helpers";
+import { expectNoHorizontalScroll, HOME, homeScope, loginAsFixtureUser, resetFixture, shot } from "./helpers";
+
+// 051: these journeys are Home Insights; the tab now opens "This group" by default.
+test.beforeEach(({ page }) => homeScope(page));
 
 const LONG_SHOP = "SUPERMERCATOSUPERCONVENIENZAMEGASTOREVIALEDELLAREPUBBLICA123";
 

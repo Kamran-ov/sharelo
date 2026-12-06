@@ -11,7 +11,7 @@ from collections.abc import Hashable, Mapping
 from dataclasses import dataclass
 from typing import Literal
 
-from django.db.models import QuerySet
+from django.db.models import Max, Min, QuerySet
 
 from ledger.errors import LedgerError
 from ledger.models import Expense, ExpenseSplit, Group, MerchantMemory, Source
@@ -157,6 +157,46 @@ def trips(main_group: Group, date_from: datetime.date, date_to: datetime.date) -
             )
         )
     return out
+
+
+# The By-day card (051) shows a group whose expenses span at most this many days, counted
+# inclusively; a longer span is not a trip and gets no rows. The one place the rule lives.
+DAY_CARD_MAX_DAYS = 60
+
+
+@dataclass(frozen=True)
+class DaySpan:
+    first: datetime.date | None
+    last: datetime.date | None
+    days: int
+    rows: list[tuple[datetime.date, int]]
+    per_day_cents: int | None
+
+
+def expense_span(group: Group) -> tuple[datetime.date, datetime.date] | None:
+    """First and last live expense date of the group; None when it has none. One query."""
+    found = Expense.objects.filter(group=group).aggregate(first=Min("date"), last=Max("date"))
+    if found["first"] is None:
+        return None
+    return found["first"], found["last"]
+
+
+def days(group: Group) -> DaySpan:
+    """The group's whole span, one row per day first..last with zero days included (so the
+    tallest days and the average are honest), when it spans at most `DAY_CARD_MAX_DAYS`."""
+    span = expense_span(group)
+    if span is None:
+        return DaySpan(None, None, 0, [], None)
+    first, last = span
+    count = (last - first).days + 1
+    if count > DAY_CARD_MAX_DAYS:
+        return DaySpan(first, last, count, [], None)
+    spent = analytics.spending_by_day(group, first, last)
+    rows = [
+        (day, spent.get(day, 0))
+        for day in (first + datetime.timedelta(days=i) for i in range(count))
+    ]
+    return DaySpan(first, last, count, rows, div_half_even(sum(c for _, c in rows), count))
 
 
 def years(
