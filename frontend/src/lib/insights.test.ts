@@ -122,3 +122,48 @@ test("test_shop_link_carries_merchant_and_period", () => {
   expect(link).toBe("/g/7/expenses?merchant=bar+mario&shop=Bar+%26+Mario&from=2026-11-01&to=2026-11-30");
   expect(new URLSearchParams(link.split("?")[1]).get("merchant")).toBe("bar mario");
 });
+
+// ---- 051 ----
+import { chooseScope, daySpanText, defaultGroupPeriod, insightScopes, spansThirteenMonths } from "./insights";
+
+const profile = (main: number | null) => ({ authenticated: true, profile: { id: 7, main_group_id: main } });
+
+test("test_guest_has_only_the_group_scope_and_no_main_group_card", () => {
+  expect(insightScopes({ authenticated: false, profile: null }, { is_main: false, link_active: null })).toEqual({ options: ["group"], needsMain: false });
+});
+
+test("test_profile_without_main_group_is_asked_to_choose_one", () => {
+  expect(insightScopes(profile(null), { is_main: false, link_active: null })).toEqual({ options: ["group"], needsMain: true });
+});
+
+test("test_home_scope_only_in_the_main_group_or_an_actively_linked_group", () => {
+  expect(insightScopes(profile(1), { is_main: true, link_active: null }).options).toEqual(["group", "home"]);
+  expect(insightScopes(profile(1), { is_main: false, link_active: true }).options).toEqual(["group", "home"]);
+  expect(insightScopes(profile(1), { is_main: false, link_active: false }).options).toEqual(["group"]);
+  expect(insightScopes(profile(1), { is_main: false, link_active: null }).options).toEqual(["group"]);
+});
+
+test("test_remembered_home_scope_falls_back_to_group_where_home_is_not_offered", () => {
+  expect(chooseScope("home", ["group", "home"])).toBe("home");
+  expect(chooseScope("home", ["group"])).toBe("group");
+  expect(chooseScope(null, ["group", "home"])).toBe("group");
+  expect(chooseScope("garbage", ["group", "home"])).toBe("group");
+});
+
+test("test_a_past_trip_opens_on_the_month_of_its_last_expense", () => {
+  expect(defaultGroupPeriod("month", "2026-12-05", "2026-07-07")).toEqual({ kind: "month", year: 2026, month: 7 });
+  expect(defaultGroupPeriod("month", "2026-12-05", "2026-12-01")).toEqual({ kind: "month", year: 2026, month: 12 });
+  expect(defaultGroupPeriod("month", "2026-12-05", null)).toEqual({ kind: "month", year: 2026, month: 12 });
+  expect(defaultGroupPeriod("year", "2026-12-05", "2025-08-01")).toEqual({ kind: "year", year: 2025, month: 8 });
+});
+
+test("test_year_over_year_needs_thirteen_calendar_months", () => {
+  expect(spansThirteenMonths("2025-01-31", "2026-01-01")).toBe(true);
+  expect(spansThirteenMonths("2025-01-01", "2025-12-31")).toBe(false);
+  expect(spansThirteenMonths(null, "2026-01-01")).toBe(false);
+});
+
+test("test_day_span_text_counts_days_and_names_the_range", () => {
+  expect(daySpanText("2026-07-03", "2026-07-07", 5)).toBe("5 days · 3 Jul – 7 Jul");
+  expect(daySpanText("2026-07-03", "2026-07-03", 1)).toBe("1 day · 3 Jul");
+});
