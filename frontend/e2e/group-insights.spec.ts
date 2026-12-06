@@ -46,12 +46,14 @@ test("test_trip_group_shows_by_day_and_home_scope_does_not", async ({ page }) =>
   await snap(page, "trip-insights-by-day");
 
   await page.getByRole("group", { name: "Insights scope" }).getByRole("button", { name: "Home" }).click();
-  await expect(card(page, "Trips this year")).toBeVisible();
+  // Home keeps today's period (plan §4): its own page, with no By day card.
+  await expect(page.getByText(/Home \+ linked trips/)).toBeVisible();
+  await expect(page.getByTestId("insights-title")).toHaveCount(0);
   await expect(card(page, "By day")).toHaveCount(0);
   await snap(page, "scope-switch-home");
   // Remembered on this device.
   await page.reload();
-  await expect(card(page, "Trips this year")).toBeVisible();
+  await expect(page.getByText(/Home \+ linked trips/)).toBeVisible();
   await expect(page.getByRole("group", { name: "Insights scope" }).getByRole("button", { name: "Home" })).toHaveAttribute("aria-pressed", "true");
 });
 
