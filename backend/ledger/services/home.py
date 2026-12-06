@@ -1,7 +1,7 @@
 """Home analytics: the main group's spending plus every linked sub-group, in Home's currency.
 
-Who contributes: a profile that has a Member in the main group AND an active `GroupLink` from a
-sub-group into it. Only that profile's own Member in the sub-group counts, so trip guests,
+Who contributes: a profile that has a Member in the main group, whose `main_group` it is (051),
+AND an active `GroupLink` from a sub-group into it. Only that profile's own Member in the sub-group counts, so trip guests,
 inactive links, and members whose link points at another main group never appear here.
 Settlements are never queried: a Move-to-Home pair is not spending.
 
@@ -67,7 +67,14 @@ def _links(main_group: Group) -> list[tuple[int, str, str, int]]:
         "profile_id"
     )
     return list(
-        GroupLink.objects.filter(main_group=main_group, active=True, profile_id__in=home_profiles)
+        # profile__main_group: a link left pointing at a group that is no longer the person's
+        # Home (051) must never feed it.
+        GroupLink.objects.filter(
+            main_group=main_group,
+            active=True,
+            profile_id__in=home_profiles,
+            profile__main_group=main_group,
+        )
         .order_by("sub_group_id", "profile_id")
         .values_list("sub_group_id", "sub_group__name", "sub_group__currency", "profile_id")
     )

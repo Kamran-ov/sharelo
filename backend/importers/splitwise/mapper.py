@@ -255,6 +255,12 @@ def split_type_for(payers: Mapping[int, int], splits: Mapping[int, int], amount:
     return SplitType.EXACT
 
 
+def is_conversion(raw: Mapping[str, Any]) -> bool:
+    """Splitwise's currency-conversion entry (051). The marker is assumed (plan 051 Q1) and is
+    checked on the real data by the 051 production check; only this function changes if not."""
+    return raw.get("creation_method") == "conversion"
+
+
 def row_currency_day(raw: Mapping[str, Any]) -> tuple[str, datetime.date] | None:
     """The (currency, Rome date) `map_expense` would convert this row at (049: to fetch rates
     before mapping), or None for a row it skips or refuses."""

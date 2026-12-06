@@ -244,6 +244,10 @@ class LinkResultSerializer(serializers.Serializer):
     link_active = serializers.BooleanField()
 
 
+class MakeMainResultSerializer(serializers.Serializer):
+    main_group_id = serializers.IntegerField()
+
+
 class SubCategorySerializer(serializers.Serializer):
     id = serializers.IntegerField()
     name = serializers.CharField()
@@ -506,14 +510,19 @@ AnalyticsSerializer = type(
     (serializers.Serializer,),
     {
         "currency": serializers.CharField(),
-        "from": serializers.DateField(),
-        "to": serializers.DateField(),
+        # null only for by=day on a group without expenses (from/to = its first/last day).
+        "from": serializers.DateField(allow_null=True),
+        "to": serializers.DateField(allow_null=True),
         "rows": AnalyticsRowSerializer(many=True),
         "total_cents": serializers.IntegerField(required=False),
         "projection_cents": serializers.IntegerField(required=False, allow_null=True),
         "per_month_cents": serializers.IntegerField(required=False, allow_null=True),
         "compare": AnalyticsCompareSerializer(required=False),
         "changes": AnalyticsRowSerializer(many=True, required=False),
+        # by=day (051)
+        "days": serializers.IntegerField(required=False),
+        "per_day_cents": serializers.IntegerField(required=False, allow_null=True),
+        "tallest": serializers.ListField(child=serializers.CharField(), required=False),
     },
 )
 

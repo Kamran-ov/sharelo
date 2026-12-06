@@ -1,8 +1,9 @@
 """Recorded Splitwise answers for E2E mode only (`client_for` imports this when `settings.E2E`).
 
 Keys: `e2e-good` works; `e2e-bad` is refused like a wrong key; `e2e-busy` is rate limited for
-60 s. The two groups are "Casa" (balances that match after import), "Lisbon trip", and
-"Hanoi" (a VND row no rate source has under E2E: the manual-rate prompt, 049).
+60 s. The groups are "Casa" (balances that match after import), "Lisbon trip", "Hanoi" (a VND
+row no rate source has under E2E: the manual-rate prompt, 049) and "Sofia" (BGN rows and a
+Splitwise currency conversion: the preview's "Why it differs", 051).
 """
 
 import copy

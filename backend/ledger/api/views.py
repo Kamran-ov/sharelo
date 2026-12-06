@@ -156,6 +156,16 @@ class LinkView(GroupScopedView):
         return Response({"link_active": link.active})
 
 
+@extend_schema(request=None, responses=sz.MakeMainResultSerializer)
+class MakeMainView(GroupScopedView):
+    """The signed-in person's main group (Home) becomes this group (051, ADR 016)."""
+
+    def post(self, request, group_id):
+        profile = require_profile(request)
+        updated = groups.set_main_group(profile, self.group)
+        return Response({"main_group_id": updated.main_group_id})
+
+
 def _group_by_token(token: str) -> Group:
     group = Group.objects.filter(share_token=token).first()
     if group is None:
@@ -767,7 +777,10 @@ class GroupAnalyticsView(GroupScopedView):
             *_ANALYTICS_PARAMS,
             *_INSIGHT_PARAMS,
             OpenApiParameter(
-                "by", str, enum=list(analytics_report.BY), description="default: category"
+                "by",
+                str,
+                enum=list(analytics_report.BY),
+                description="default: category; by=day ignores from/to (the whole span)",
             ),
         ],
         responses=sz.AnalyticsSerializer,

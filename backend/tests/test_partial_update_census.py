@@ -600,6 +600,7 @@ NOT_UPDATES: dict[str, str] = {
     "groups/{g}/budgets/": "creates a budget",
     "groups/{g}/settlements/": "creates a settlement",
     "groups/{g}/move-to-home": "creates a twin settlement pair",
+    "groups/{g}/make-main": "an action without a body: moves the caller's main group and links",
     "groups/{g}/recurring/": "creates a rule",
     "groups/{g}/bank-imports/": "stages rows from a file",
     "groups/{g}/bank-formats/": "creates a format from a file",

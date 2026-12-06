@@ -1,7 +1,8 @@
 """Groups, membership and the link between a profile's main group and its other groups.
 
 A profile with a main group gets an active `GroupLink` to every other group it creates or joins;
-`_auto_link` is the single place that rule lives. Guests (no profile) never get a link or a main
+`_auto_link` is the single place that rule lives. Every link write and every main-group change
+first locks the profile row (`_locked_profile`, 051). Guests (no profile) never get a link or a main
 group. `as_main` adopts a group as the profile's main group instead of linking it, which is how
 two partners end up sharing one Home.
 
@@ -21,7 +22,7 @@ import datetime
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
 from django.db.models import Exists, OuterRef
 from django.utils import timezone
 
@@ -63,20 +64,68 @@ def check_solo_body(group: Group, keys: Iterable[str], split_keys: Iterable[str]
     return member
 
 
+def _locked_profile(profile: Profile) -> Profile:
+    """The profile row, locked until the caller's transaction commits: the one lock every link
+    write and every main-group change takes (051, ADR 016), so a join racing a change of main
+    group links to whichever main group commits first. Read `main_group_id` from the returned
+    row, never from the caller's possibly stale instance."""
+    if not connection.in_atomic_block:
+        raise RuntimeError("the profile lock needs a transaction to hold it until commit")
+    return Profile.objects.select_for_update().get(pk=profile.pk)
+
+
 def _adopt_main(profile: Profile, group: Group) -> None:
-    if profile.main_group_id is not None:
+    locked = _locked_profile(profile)
+    if locked.main_group_id is not None:
         raise LedgerError("main_group_exists", f"profile {profile.pk} already has a main group")
+    locked.main_group = group
+    locked.save(update_fields=["main_group"])
     profile.main_group = group
-    profile.save(update_fields=["main_group"])
 
 
 def _auto_link(profile: Profile, group: Group) -> None:
-    if profile.main_group_id is None or profile.main_group_id == group.pk:
+    main_group_id = _locked_profile(profile).main_group_id
+    if main_group_id is None or main_group_id == group.pk:
         return
     # get_or_create: an existing, possibly deactivated, link must stay as the user left it.
     GroupLink.objects.get_or_create(
-        profile=profile, sub_group=group, defaults={"main_group_id": profile.main_group_id}
+        profile_id=profile.pk, sub_group=group, defaults={"main_group_id": main_group_id}
     )
+
+
+@transaction.atomic
+def set_main_group(profile: Profile, group: Group) -> Profile:
+    """Makes `group` the profile's main group (051, ADR 016). Only this profile's row and links
+    change; a partner who shares the old main group keeps it.
+
+    No main group yet: every other group of the profile is linked to the new one (the 006 rule).
+    Otherwise ALL of the person's links move to the new main group, each keeping its `active`
+    flag, and the link whose sub-group is the new main group is turned around into a link from
+    the old main group (active: the old Home was wholly in Home). No row is deleted, and no link
+    ever has `sub_group == main_group` of its profile.
+    """
+    locked = _locked_profile(profile)
+    if not _profile_in_group(locked, group):
+        raise LedgerError("member_not_in_group", f"profile {profile.pk} is not in group {group.pk}")
+    old = locked.main_group_id
+    if old == group.pk:
+        return locked
+    locked.main_group = group
+    locked.save(update_fields=["main_group"])
+    profile.main_group = group
+    if old is None:
+        others = Group.objects.filter(members__profile=locked).exclude(pk=group.pk).order_by("pk")
+        for other in others:
+            _auto_link(locked, other)
+        return locked
+    links = GroupLink.objects.filter(profile=locked)
+    # Turned first: moving every link while this one still has sub_group == group would break
+    # the sub_group != main_group check.
+    turned = links.filter(sub_group=group).update(sub_group_id=old, main_group=group, active=True)
+    links.update(main_group=group)
+    if not turned:
+        _auto_link(locked, Group.objects.get(pk=old))
+    return locked
 
 
 @transaction.atomic
@@ -274,7 +323,9 @@ def adopt_guest_members(profile: Profile, member_ids: list[int]) -> AdoptResult:
     return result
 
 
+@transaction.atomic
 def set_link_active(profile: Profile, group: Group, active: bool) -> GroupLink:
+    _locked_profile(profile)
     link = GroupLink.objects.filter(profile=profile, sub_group=group).first()
     if link is None:
         raise LedgerError("no_link", f"profile {profile.pk} has no link to group {group.pk}")

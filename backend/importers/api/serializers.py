@@ -789,12 +789,52 @@ class SplitwiseApiRowSerializer(serializers.Serializer):
     paid_to = serializers.CharField(allow_null=True)
 
 
+class SplitwiseHeldBySerializer(serializers.Serializer):
+    group_id = serializers.IntegerField()
+    name = serializers.CharField()
+
+
+class SplitwiseExplainRowSerializer(serializers.Serializer):
+    sw_id = serializers.IntegerField()
+    date = serializers.DateField()
+    description = serializers.CharField(allow_blank=True)
+    currency_code = serializers.CharField(help_text="the row's own currency")
+    cost_cents = serializers.IntegerField(help_text="in currency_code")
+    own_cents = serializers.IntegerField(help_text="this person's paid − owed, in currency_code")
+    x_cents = serializers.IntegerField(
+        allow_null=True,
+        help_text="the part in the line's currency; null for a row in another currency",
+    )
+    why = serializers.ChoiceField(choices=["held_elsewhere", "deleted_here", "conversion"])
+    held_by = SplitwiseHeldBySerializer(
+        allow_null=True, help_text="with held_elsewhere: your group that holds the row"
+    )
+
+
+class SplitwiseExplainSerializer(serializers.Serializer):
+    shown_diff_cents = serializers.IntegerField(
+        help_text="ours − splitwise at the latest rate, in the group currency"
+    )
+    in_currency_cents = serializers.IntegerField(
+        help_text="Splitwise − the rows the group will hold, in the line's currency"
+    )
+    rates_cents = serializers.IntegerField(help_text="rates and rounding, in the group currency")
+    unexplained_cents = serializers.IntegerField(
+        help_text="in_currency − the listed rows' x_cents, in the line's currency"
+    )
+    rows = SplitwiseExplainRowSerializer(many=True)
+
+
 class SplitwiseApiBalanceSerializer(serializers.Serializer):
     name = serializers.CharField()
-    currency = serializers.CharField()
+    currency = serializers.CharField(help_text="the currency of splitwise_cents")
     splitwise_cents = serializers.IntegerField()
     ours_cents = serializers.IntegerField(help_text="what the group holds after the import")
+    ours_currency = serializers.CharField(help_text="the currency of ours_cents: the group's")
     status = serializers.ChoiceField(choices=["ok", "ok_adjusted", "diff", "not_compared"])
+    explain = SplitwiseExplainSerializer(
+        allow_null=True, help_text="not_compared lines that differ only (051)"
+    )
 
 
 class SplitwiseApiErrorSerializer(serializers.Serializer):
