@@ -1,6 +1,7 @@
 // Splitwise API import page (046): pure helpers. The key itself never passes through here; the
 // page holds it in component state and hands it to `api()` as a header.
 import { ApiError, type SplitwiseApiPreview, type SplitwisePeople, type SplitwiseStats } from "../api";
+import { formatMoney } from "./money";
 
 export const KEY_HEADER = "X-Splitwise-Key";
 
@@ -13,6 +14,9 @@ export type Account = SplitwisePeople["accounts"][number];
 export type Remembered = SplitwisePeople["remembered"][number];
 export type Target = { kind: "new"; name: string; currency: string } | { kind: "existing"; groupId: number | null };
 export type BalanceStatus = SplitwiseApiPreview["balances"][number]["status"];
+export type BalanceLine = SplitwiseApiPreview["balances"][number];
+export type Explain = NonNullable<BalanceLine["explain"]>;
+export type ExplainRow = Explain["rows"][number];
 
 export const keyHeaders = (apiKey: string): Record<string, string> => ({ [KEY_HEADER]: apiKey.trim() });
 
@@ -179,4 +183,59 @@ export async function loadStatsQueue(
 export function dateRange(stats: SplitwiseStats): string {
   if (!stats.first_date || !stats.last_date) return "no expenses";
   return stats.first_date === stats.last_date ? stats.first_date : `${stats.first_date} to ${stats.last_date}`;
+}
+
+const signedMoney = (cents: number) => (cents > 0 ? "+" : "") + formatMoney(cents);
+const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const shortDate = (iso: string) => `${Number(iso.slice(8, 10))} ${SHORT_MONTHS[Number(iso.slice(5, 7)) - 1]}`;
+
+/** Both preview numbers with their own currency (051): Splitwise's is in the line's currency,
+ * ours always in the group's, so a foreign line never reads as two amounts of one currency. */
+export function balanceNumbers(b: BalanceLine): string {
+  return `Splitwise ${signedMoney(b.splitwise_cents)} ${b.currency} · after import ${signedMoney(b.ours_cents)} ${b.ours_currency}`;
+}
+
+export type ExplainLine = { key: string; kind: "in_currency" | "row" | "unexplained" | "conversions" | "conversion" | "rates"; text: string };
+
+function notImported(r: ExplainRow): string {
+  if (r.why === "deleted_here") return "not imported: deleted in this group";
+  if (r.held_by) return `not imported: held by ${r.held_by.name}`;
+  return "not imported: held by another Sharelo group";
+}
+
+/**
+ * "Why it differs" under a foreign balance line (051 §3): the difference in the line's own
+ * currency, the Splitwise rows not imported with their amount in it, what no row carries, then
+ * the currency conversions (their own currency; Splitwise gives no amount in X), and the
+ * rates-and-rounding part in the group currency. The server's numbers add up; nothing is
+ * computed here but the words.
+ */
+export function explainLines(b: BalanceLine): ExplainLine[] {
+  const e = b.explain;
+  if (!e) return [];
+  const x = b.currency;
+  const g = b.ours_currency;
+  const inX = e.in_currency_cents;
+  const compare = inX > 0 ? `${signedMoney(inX)} more than` : inX < 0 ? `${formatMoney(-inX)} less than` : "the same as";
+  const lines: ExplainLine[] = [{ key: "in", kind: "in_currency", text: `In ${x}: Splitwise ${compare} the ${x} expenses imported` }];
+  for (const r of e.rows) {
+    if (r.x_cents === null) continue;
+    lines.push({ key: `row-${r.sw_id}`, kind: "row", text: `${r.description}: ${signedMoney(r.x_cents)} ${x}, ${shortDate(r.date)} · ${notImported(r)}` });
+  }
+  if (e.unexplained_cents !== 0) {
+    lines.push({ key: "unexplained", kind: "unexplained", text: `Not in any ${x} expense: ${signedMoney(e.unexplained_cents)} ${x}` });
+  }
+  const conversions = e.rows.filter((r) => r.x_cents === null);
+  if (conversions.length > 0) {
+    lines.push({ key: "conversions", kind: "conversions", text: "Splitwise currency conversions on this group:" });
+    for (const r of conversions) {
+      lines.push({
+        key: `conv-${r.sw_id}`,
+        kind: "conversion",
+        text: `${r.description}: ${signedMoney(r.own_cents)} ${r.currency_code}, ${shortDate(r.date)} · amount in ${x} not given by Splitwise`,
+      });
+    }
+  }
+  lines.push({ key: "rates", kind: "rates", text: `Rates and rounding: ${signedMoney(e.rates_cents)} ${g}` });
+  return lines;
 }

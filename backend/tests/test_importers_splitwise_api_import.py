@@ -792,5 +792,9 @@ def test_e2e_fixture_conversion_group_explains_its_bgn_line(world, settings):
     )
     e = line(pre, "BGN", "Ann")["explain"]
     assert [(r["sw_id"], r["why"]) for r in e["rows"]] == [(74003, "conversion")]
-    assert (e["shown_diff_cents"], e["in_currency_cents"], e["unexplained_cents"]) == (-499, 976, 976)
+    assert (e["shown_diff_cents"], e["in_currency_cents"], e["unexplained_cents"]) == (
+        -499,
+        976,
+        976,
+    )
     assert e["rates_cents"] == 0
