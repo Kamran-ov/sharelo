@@ -143,7 +143,7 @@ function GroupCards({
   const changesCard = (
     <section key="changes" aria-label="Biggest changes" className="rounded-card border border-line bg-card">
       <h2 className="px-4 pb-1.5 pt-3.5 font-heading text-md font-semibold">Biggest changes vs {period.kind === "year" ? "last year" : compareName(period, compare)}</h2>
-      {changes.length === 0 && <p className="border-t border-line-subtle px-4 py-2.5 text-sm text-muted">No changes.</p>}
+      {cats.isSuccess && changes.length === 0 && <p className="border-t border-line-subtle px-4 py-2.5 text-sm text-muted">No changes.</p>}
       <ul>
         {changes.map((c) => (
           <li key={c.key} className="flex items-center gap-2.5 border-t border-line-subtle px-4 py-2.5 text-md" data-testid="change-row">

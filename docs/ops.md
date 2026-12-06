@@ -707,3 +707,13 @@ Kamran, with the real Splitwise key, on the server, after `deploy.log` shows the
    `docs/REVIEW-LOG.md` each listed row's raw `id`, `currency_code`, `cost`, `creation_method`,
    and the member's `paid_share`/`owed_share`, plus the raw `members[].balance` entries, and open
    a ticket. Only `importers/splitwise/mapper.py:is_conversion` changes if the marker differs.
+
+### Cami: main group from the join prompt (parts 1–2)
+
+1. Before deploying, note Kamran's links:
+   `select count(*), array_agg(distinct main_group_id) from ledger_grouplink where profile_id = <kamran>;`
+2. After deploy Cami opens Home and sees "Make Home your main group (Home)?" → **Yes**.
+3. Expected: Cami's Insights → Home for the current month shows the **same total as Kamran's**
+   (shared Home, same "our shares"); `GET /api/me` for Cami has `main_group_id` = Home's id.
+4. Expected: Kamran's query from step 1 returns the **same count and `{<Home id>}`** as before —
+   Cami's Yes moved nothing of his.
