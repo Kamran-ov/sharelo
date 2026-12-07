@@ -97,6 +97,7 @@ PARAM_ROUTES: list[tuple[str, str, tuple[str, ...], str, dict, Body, int]] = [
     ("home/analytics/trip/{g}/", "GET", ("from", "to", "by", "level"), "rome", {}, None, 200),
     ("groups/{g}/", "GET", (), "rome", {}, None, 200),
     ("groups/{g}/link", "POST", (), "rome", {}, lambda w: {"active": False}, 200),
+    ("groups/{g}/make-main", "POST", (), "rome", {}, None, 200),
     ("groups/{g}/members/", "POST", (), "rome", {}, lambda w: {"display_name": "Janet"}, 201),
     ("groups/{g}/category-defaults/", "GET", (), "rome", {}, None, 200),
     ("groups/{g}/category-defaults/", "PUT", (), "rome", {}, lambda w: {}, 200),

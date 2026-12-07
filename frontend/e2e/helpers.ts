@@ -146,3 +146,15 @@ export async function loginAs(page: Page, email: string) {
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/groups$/);
 }
+
+/** Specs written before 051 test Home Insights: open Insights in the Home scope (the default is
+ *  now "This group"). Runs before every page load of this test. */
+export async function homeScope(page: Page) {
+  await page.addInitScript(() => {
+    try {
+      window.localStorage.setItem("sharelo.insights.scope", "home");
+    } catch {
+      // storage blocked: the spec then sees the group scope and fails loudly
+    }
+  });
+}

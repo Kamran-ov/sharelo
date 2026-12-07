@@ -24,11 +24,13 @@ import { formatMoney } from "../lib/money";
 import { manualRatesFor, type ManualRate } from "../lib/rates";
 import {
   accountOptions,
+  balanceNumbers,
   balanceStatusLabel,
   canStart,
   choiceValue,
   dateRange,
   defaultPeople,
+  explainLines,
   fromSelect,
   importFailureText,
   isRemembered,
@@ -47,7 +49,6 @@ type Outcome = { kind: "imported"; result: SplitwiseApiImportResult } | { kind: 
 type Balance = SplitwiseApiPreview["balances"][number];
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
-const signed = (cents: number) => (cents > 0 ? "+" : "") + formatMoney(cents);
 
 function BalanceStatus({ b }: { b: Balance }) {
   if (b.status === "ok" || b.status === "ok_adjusted") return <span className="text-sm">{balanceStatusLabel(b.status)}</span>;
@@ -569,13 +570,26 @@ export default function SplitwiseApiImport() {
                   <ul className="divide-y divide-line">
                     {preview.balances.map((b) => (
                       <li key={`${b.currency}-${b.name}`} className="space-y-0.5 py-1">
-                        <div className="flex justify-between gap-2 text-sm">
+                        {/* 051: both numbers carry their currency now, so they get their own line instead of squeezing the name. */}
+                        <div className="flex flex-col text-sm">
                           <span className="min-w-0 break-words font-medium">{b.name}</span>
-                          <span className="shrink-0 tabular-nums">
-                            {signed(b.splitwise_cents)} / {signed(b.ours_cents)} {b.currency}
+                          <span className="min-w-0 break-words tabular-nums" data-testid="sw-balance-numbers">
+                            {balanceNumbers(b)}
                           </span>
                         </div>
                         <BalanceStatus b={b} />
+                        {b.explain && (
+                          <div className="space-y-0.5 pl-3 text-sm" data-testid={`sw-why-${b.currency}-${b.name}`}>
+                            <p className="font-medium">Why it differs</p>
+                            <ul className="space-y-0.5 text-muted">
+                              {explainLines(b).map((l) => (
+                                <li key={l.key} className={`break-words${l.kind === "conversion" ? " pl-3" : ""}`}>
+                                  {l.text}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
                       </li>
                     ))}
                   </ul>

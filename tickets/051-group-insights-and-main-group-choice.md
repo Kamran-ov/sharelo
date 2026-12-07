@@ -1,10 +1,10 @@
 ---
 id: 051
 title: Insights inside every group; each account chooses its main group in Settings
-status: ready
+status: done
 risk: normal
 depends_on: [050]
-pr:
+pr: 74
 ---
 
 ## Goal

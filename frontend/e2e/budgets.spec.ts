@@ -3,7 +3,10 @@ import path from "node:path";
 import type { Page } from "@playwright/test";
 
 import { expect, test } from "./fixtures";
-import { categoryId, expectNoHorizontalScroll, HOME, loginAsFixtureUser, resetFixture, seedExpense } from "./helpers";
+import { categoryId, expectNoHorizontalScroll, HOME, homeScope, loginAsFixtureUser, resetFixture, seedExpense } from "./helpers";
+
+// 051: these journeys are Home Insights; the tab now opens "This group" by default.
+test.beforeEach(({ page }) => homeScope(page));
 
 // Ticket 029. Budgets apply from the month they are made in, so the spec seeds its spending
 // today and opens the current month: nothing here moves with the clock.

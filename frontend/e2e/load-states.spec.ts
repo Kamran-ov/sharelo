@@ -1,7 +1,10 @@
 import path from "node:path";
 
 import { expect, test } from "./fixtures";
-import { expectNoHorizontalScroll, HOME, loginAsFixtureUser, resetFixture } from "./helpers";
+import { expectNoHorizontalScroll, HOME, homeScope, loginAsFixtureUser, resetFixture } from "./helpers";
+
+// 051: these journeys are Home Insights; the tab now opens "This group" by default.
+test.beforeEach(({ page }) => homeScope(page));
 
 // Ticket 038: a failed fetch is "Could not load … Retry", never "Nothing spent". Figures from
 // `e2e_reset --with-insights` (Food and drink in November 2026 = 486.40).

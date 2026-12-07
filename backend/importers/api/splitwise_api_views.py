@@ -2,6 +2,7 @@
 only, builds one client for this request and is dropped with it (ADR 013): it is never in a
 URL, body, session, log line or response."""
 
+import dataclasses
 from typing import Any
 
 from drf_spectacular.utils import OpenApiParameter, extend_schema
@@ -114,6 +115,18 @@ def _row_body(row, names: dict[int, str], labels: dict[int, str], currency: str)
     }
 
 
+def _explain_body(e: api_import.Explanation | None) -> dict | None:
+    if e is None:
+        return None
+    return {
+        "shown_diff_cents": e.shown_diff_cents,
+        "in_currency_cents": e.in_currency_cents,
+        "rates_cents": e.rates_cents,
+        "unexplained_cents": e.unexplained_cents,
+        "rows": [dataclasses.asdict(r) for r in e.rows],
+    }
+
+
 def preview_body(pre: api_import.Preview) -> dict:
     result = pre.result
     to_create = pre.to_create
@@ -151,7 +164,9 @@ def preview_body(pre: api_import.Preview) -> dict:
                 "currency": b.currency,
                 "splitwise_cents": b.splitwise_cents,
                 "ours_cents": b.ours_cents,
+                "ours_currency": currency,
                 "status": b.status,
+                "explain": _explain_body(pre.explanations.get((b.currency, b.member_id))),
             }
             for b in pre.balances
         ],

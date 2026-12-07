@@ -32,12 +32,20 @@ from ledger.models import (
     Settlement,
     Source,
 )
-from ledger.services import groups
+from ledger.services import groups, rates
 
 from . import importer, person_map, rates_needed
 from .client import SplitwiseClient
 from .csv_mapper import ID_PREFIX as CSV_ID_PREFIX
-from .mapper import MappedExpense, MappedSettlement, Skipped, parse_cents, rome_date
+from .mapper import (
+    MappedExpense,
+    MappedSettlement,
+    Skipped,
+    is_conversion,
+    parse_cents,
+    rome_date,
+    row_currency_day,
+)
 
 SOURCE = Source.SPLITWISE
 ME = "me"
@@ -257,6 +265,8 @@ class Preview:
     rates_missing: list[rates_needed.MissingRates] = field(default_factory=list)
     home_rates_missing: list[rates_needed.MissingRates] = field(default_factory=list)
     manual: dict = field(default_factory=dict)
+    # 051: why a `not_compared` line differs, by (currency, member id); absent = nothing shown.
+    explanations: dict[tuple[str, int], "Explanation"] = field(default_factory=dict)
 
     def refuse(self, code: str, message: str, data: dict[str, Any] | None = None) -> None:
         if self.refusal_code is None:
@@ -433,8 +443,10 @@ def evaluate(
     accept_other_route: bool,
     me_sw_id: int,
     manual_entries: list[rates_needed.ManualEntry] | None = None,
+    explain: bool = False,
 ) -> Preview:
-    """Every check of the plan's §4 step 2, in its order; reads only."""
+    """Every check of the plan's §4 step 2, in its order; reads only. `explain` (the preview
+    only, never the import) adds why each foreign line differs (051 §3)."""
     preview = Preview(target=target, sw_group_name=str(fetched.sw_group.get("name") or ""))
     persons = people_of(fetched, me_sw_id)
     _resolve(target, me, profile, persons, people, preview)
@@ -501,6 +513,19 @@ def evaluate(
         held=target.group,
         pending=result.to_write,
     )
+    if explain:
+        preview.explanations = explain_foreign(
+            fetched,
+            preview.balances,
+            currency=target.currency,
+            user_map=res.user_map,
+            held=target.group,
+            candidate_ids=[str(i) for i in preview.currency_by_sw_id],
+            pending=result.to_write,
+            existing=existing,
+            profile=profile,
+            manual=preview.manual,
+        )
     diffs = [b for b in preview.balances if b.status == "diff"]
     if diffs:
         preview.refuse(
@@ -522,6 +547,166 @@ def evaluate(
     if target.is_new and not result.to_write:
         preview.refuse("nothing_to_import", "This Splitwise group has nothing to import.")
     return preview
+
+
+# ---- why a foreign balance differs (051 §3) ----
+
+WHY_HELD_ELSEWHERE = "held_elsewhere"
+WHY_DELETED_HERE = "deleted_here"
+WHY_CONVERSION = "conversion"
+
+
+@dataclass(frozen=True)
+class ExplainRow:
+    """A Splitwise row listed next to a difference. `own_cents` is the member's paid − owed in
+    the row's own currency; `x_cents` the part of it in the line's currency X, None when the row
+    is in another currency (a conversion): Splitwise gives no X amount for it."""
+
+    sw_id: int
+    date: Any
+    description: str
+    currency_code: str
+    cost_cents: int
+    own_cents: int
+    x_cents: int | None
+    why: str
+    held_by: dict[str, Any] | None = None
+
+
+@dataclass(frozen=True)
+class Explanation:
+    """`shown_diff_cents` and `rates_cents` in the group currency, the rest in X:
+    Σ x_cents + unexplained_cents == in_currency_cents and
+    shown_diff_cents == rates_cents − ref(in_currency_cents)."""
+
+    shown_diff_cents: int
+    in_currency_cents: int
+    rates_cents: int
+    unexplained_cents: int
+    rows: list[ExplainRow]
+
+
+def _member_nets(raw: Mapping[str, Any], user_map: Mapping[int, int]) -> dict[int, int]:
+    """Splitwise's own paid − owed per our member, unconverted; only members it touches."""
+    nets: dict[int, int] = {}
+    for entry in raw.get("users") or []:
+        user_id = int(entry.get("user_id") or entry["user"]["id"])
+        paid = parse_cents(entry.get("paid_share") or "0")
+        owed = parse_cents(entry.get("owed_share") or "0")
+        if user_id in user_map and (paid or owed):
+            member = user_map[user_id]
+            nets[member] = nets.get(member, 0) + paid - owed
+    return nets
+
+
+def _held_live(group: Group | None, ids: list[str]) -> set[str]:
+    """The ids `importer._imported_nets` counts: this group's live Splitwise rows."""
+    if group is None:
+        return set()
+    out: set[str] = set()
+    for model in (Expense, Settlement):
+        rows = model.objects.filter(group=group, source=SOURCE, external_id__in=ids)
+        out.update(rows.values_list("external_id", flat=True))
+    return out
+
+
+def explain_foreign(
+    fetched: importer.Fetched,
+    balances: list[importer.BalanceRow],
+    *,
+    currency: str,
+    user_map: Mapping[int, int],
+    held: Group | None,
+    candidate_ids: list[str],
+    pending: list[MappedExpense | MappedSettlement],
+    existing: Mapping[str, int],
+    profile: Profile,
+    manual: Any,
+) -> dict[tuple[str, int], Explanation]:
+    """Per `not_compared` line whose shown difference is not 0, its exact decomposition (plan
+    051 §3(b)). Reads only and never refuses: a line it cannot price is left unexplained."""
+    target_id = held.pk if held is not None else None
+    will_hold = _held_live(held, candidate_ids) | {r.external_id for r in pending}
+    live = []  # (raw, Rome date, currency, member nets): rows that move a balance at all
+    for raw in fetched.raw_expenses:
+        if row_currency_day(raw) is None:  # deleted, zero cost: in neither balance
+            continue
+        live.append((raw, rome_date(raw.get("date"))[0], str(raw["currency_code"])))
+    nets = {str(raw["id"]): _member_nets(raw, user_map) for raw, _, _ in live}
+    latest: dict[str, Any] = {}
+    for _, day, code in live:
+        if code not in latest or day > latest[code]:
+            latest[code] = day
+    others = sorted({g for g in existing.values() if g != target_id})
+    mine = dict(
+        Group.objects.filter(pk__in=others, members__profile=profile).values_list("pk", "name")
+    )
+
+    out: dict[tuple[str, int], Explanation] = {}
+    for b in balances:
+        if b.status != "not_compared" or b.member_id is None or b.currency not in latest:
+            continue
+        x, m = b.currency, b.member_id
+        try:
+            ref_rate = rates.rate(latest[x], x, currency, manual)
+        except LedgerError:
+            continue
+
+        def ref(cents: int, ref_rate=ref_rate) -> int:
+            return rates.convert_with_rate(cents, ref_rate)
+
+        shown = b.ours_cents - ref(b.splitwise_cents)
+        if shown == 0:
+            continue
+        ours_original = 0
+        rows: list[ExplainRow] = []
+        for raw, day, code in live:
+            ext = str(raw["id"])
+            own = nets[ext].get(m)
+            if own is None:
+                continue
+            why: str | None = None
+            held_by = None
+            if code == x:
+                if ext in will_hold:
+                    ours_original += own
+                    continue
+                holder = existing.get(ext)
+                if holder is None:
+                    continue
+                if holder == target_id:  # held here but deleted: `_imported_nets` skips it
+                    why = WHY_DELETED_HERE
+                else:
+                    why = WHY_HELD_ELSEWHERE
+                    if holder in mine:  # someone else's group is never named
+                        held_by = {"group_id": holder, "name": mine[holder]}
+            elif is_conversion(raw) and ext in will_hold:
+                why = WHY_CONVERSION
+            if why is None:
+                continue
+            rows.append(
+                ExplainRow(
+                    sw_id=int(raw["id"]),
+                    date=day,
+                    description=str(raw.get("description") or ""),
+                    currency_code=code,
+                    cost_cents=parse_cents(raw.get("cost")),
+                    own_cents=own,
+                    x_cents=own if code == x else None,
+                    why=why,
+                    held_by=held_by,
+                )
+            )
+        rows.sort(key=lambda r: (r.date, r.sw_id))
+        in_currency = b.splitwise_cents - ours_original
+        listed = sum(r.x_cents for r in rows if r.x_cents is not None)
+        unexplained = in_currency - listed
+        rates_cents = shown + ref(in_currency)
+        # The two identities the page's lines rely on; a break is a bug, never a refusal.
+        if listed + unexplained != in_currency or shown != rates_cents - ref(in_currency):
+            raise AssertionError(f"051 explanation does not add up for {x} member {m}")
+        out[(x, m)] = Explanation(shown, in_currency, rates_cents, unexplained, rows)
+    return out
 
 
 def _me_in(group: Group | None, profile: Profile) -> Member | None:
@@ -555,6 +740,7 @@ def preview(
         accept_other_route=accept_other_route,
         me_sw_id=me_sw_id,
         manual_entries=manual_entries,
+        explain=True,
     )
 
 
