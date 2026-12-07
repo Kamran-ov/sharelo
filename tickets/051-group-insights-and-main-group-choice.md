@@ -1,7 +1,7 @@
 ---
 id: 051
 title: Insights inside every group; each account chooses its main group in Settings
-status: in-review
+status: done
 risk: normal
 depends_on: [050]
 pr: 74
