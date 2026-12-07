@@ -570,9 +570,10 @@ export default function SplitwiseApiImport() {
                   <ul className="divide-y divide-line">
                     {preview.balances.map((b) => (
                       <li key={`${b.currency}-${b.name}`} className="space-y-0.5 py-1">
-                        <div className="flex justify-between gap-2 text-sm">
+                        {/* 051: both numbers carry their currency now, so they get their own line instead of squeezing the name. */}
+                        <div className="flex flex-col text-sm">
                           <span className="min-w-0 break-words font-medium">{b.name}</span>
-                          <span className="min-w-0 break-words text-right tabular-nums" data-testid="sw-balance-numbers">
+                          <span className="min-w-0 break-words tabular-nums" data-testid="sw-balance-numbers">
                             {balanceNumbers(b)}
                           </span>
                         </div>
