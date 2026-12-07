@@ -50,6 +50,8 @@ def test_by_day_rows_only_when_expenses_span_at_most_60_days(world, api_a):
     assert body["rows"] == []
     assert body["per_day_cents"] is None
     assert body["tallest"] == []
+    # No rows, but the span did spend: the total is the real one, never a plausible 0.
+    assert body["total_cents"] == 3500
 
 
 def test_home_analytics_refuses_by_day(world, api_a):

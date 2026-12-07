@@ -244,6 +244,8 @@ def _day_report(group: Group, compare: str | None, category: int | None) -> dict
         span.first,
         span.last,
         rows,
+        totals=False,
+        total_cents=span.total_cents,
         days=span.days,
         per_day_cents=span.per_day_cents,
         tallest=[r["key"] for r in tallest],

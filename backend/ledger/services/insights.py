@@ -171,6 +171,8 @@ class DaySpan:
     days: int
     rows: list[tuple[datetime.date, int]]
     per_day_cents: int | None
+    # The span's real total in every case: a span over the limit has no rows but did spend.
+    total_cents: int = 0
 
 
 def expense_span(group: Group) -> tuple[datetime.date, datetime.date] | None:
@@ -190,13 +192,14 @@ def days(group: Group) -> DaySpan:
     first, last = span
     count = (last - first).days + 1
     if count > DAY_CARD_MAX_DAYS:
-        return DaySpan(first, last, count, [], None)
+        return DaySpan(first, last, count, [], None, analytics.spending_total(group, first, last))
     spent = analytics.spending_by_day(group, first, last)
     rows = [
         (day, spent.get(day, 0))
         for day in (first + datetime.timedelta(days=i) for i in range(count))
     ]
-    return DaySpan(first, last, count, rows, div_half_even(sum(c for _, c in rows), count))
+    total = sum(c for _, c in rows)
+    return DaySpan(first, last, count, rows, div_half_even(total, count), total)
 
 
 def years(
