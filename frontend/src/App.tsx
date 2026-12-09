@@ -1,7 +1,10 @@
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Outlet, Route, Routes } from "react-router-dom";
 
 import { RequireAccess } from "./auth";
 import InstallHint from "./components/InstallHint";
+import DesktopGroupFrame from "./desktop/DesktopGroupFrame";
+import DesktopShell from "./desktop/DesktopShell";
+import { useIsDesktop } from "./desktop/useIsDesktop";
 import Account from "./pages/Account";
 import BankImport from "./pages/BankImport";
 import Balances from "./pages/Balances";
@@ -22,9 +25,15 @@ import SplitwiseApiImport from "./pages/SplitwiseApiImport";
 import SplitwiseImport from "./pages/SplitwiseImport";
 import VerifyEmail from "./pages/VerifyEmail";
 
+// Ticket 052: one route tree for both layouts, so crossing 1024 px keeps the page (the URL);
+// only the frame changes. The phone markup is exactly what it was before 052.
+const PHONE_ROOT = "mx-auto min-h-dvh w-full max-w-[480px] bg-ground text-ink";
+const DESKTOP_ROOT = "min-h-dvh w-full bg-ground text-ink";
+
 export default function App() {
+  const desktop = useIsDesktop();
   return (
-    <div className="mx-auto min-h-dvh w-full max-w-[480px] bg-ground text-ink">
+    <div className={desktop ? DESKTOP_ROOT : PHONE_ROOT} data-layout={desktop ? "desktop" : "phone"}>
       <InstallHint />
       <Routes>
         <Route path="/login" element={<Login />} />
@@ -34,10 +43,11 @@ export default function App() {
         <Route path="/verify/:token" element={<VerifyEmail />} />
         <Route path="/confirm-email/:token" element={<ConfirmEmail />} />
         <Route element={<RequireAccess />}>
+          <Route element={desktop ? <DesktopShell /> : <Outlet />}>
           <Route path="/groups" element={<Groups />} />
           <Route path="/account" element={<Account />} />
           <Route path="/import/splitwise" element={<SplitwiseApiImport />} />
-          <Route path="/g/:id" element={<GroupShell />}>
+          <Route path="/g/:id" element={desktop ? <DesktopGroupFrame /> : <GroupShell />}>
             <Route index element={<Navigate to="expenses" replace />} />
             <Route path="expenses" element={<Expenses />} />
             <Route path="bank-import" element={<BankImport />} />
@@ -48,6 +58,7 @@ export default function App() {
             <Route path="recurring" element={<Recurring />} />
             <Route path="settings" element={<Settings />} />
             <Route path="splitwise-import" element={<SplitwiseImport />} />
+          </Route>
           </Route>
         </Route>
         <Route path="*" element={<Navigate to="/groups" replace />} />

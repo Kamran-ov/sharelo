@@ -55,7 +55,7 @@ function BottomNav({ id, solo }: { id: string | undefined; solo: boolean }) {
   );
 }
 
-function GuestBanner({ googleEnabled, canRegister }: { googleEnabled: boolean; canRegister: boolean }) {
+export function GuestBanner({ googleEnabled, canRegister }: { googleEnabled: boolean; canRegister: boolean }) {
   const [sheet, setSheet] = useState<"account" | "signout" | null>(null);
   return (
     <Card variant="soft" className="mx-5 mb-3 space-y-2" role="region" aria-label="Guest">
@@ -75,7 +75,7 @@ function GuestBanner({ googleEnabled, canRegister }: { googleEnabled: boolean; c
 }
 
 /** One-time "Make <group> your main group (Home)?" for a profile without one (051). */
-function MainGroupPrompt({ group, me }: { group: GroupDetail; me: Me }) {
+export function MainGroupPrompt({ group, me }: { group: GroupDetail; me: Me }) {
   const client = useQueryClient();
   const [hidden, setHidden] = useState(false);
   const yes = useMutation({
