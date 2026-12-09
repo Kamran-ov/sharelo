@@ -60,20 +60,24 @@ export default function InsightsCategory() {
   const { cat = "" } = useParams();
   const [params] = useSearchParams();
   const [period, , today] = usePeriod();
-  const trips = params.get("trips") === "spread" ? "spread" : "lines";
+  // 051: opened from a group's own Insights (`scope=group`) the figures are that group's.
+  const inGroup = params.get("scope") === "group";
+  const path = inGroup ? `/groups/${group.id}/analytics/` : HOME;
+  const trips = !inGroup && params.get("trips") === "spread" ? "spread" : "lines";
+  const extra: Record<string, string> = inGroup ? {} : { trips };
   const compare: Compare = period.kind === "year" ? "prev" : readPref(PREF_COMPARE, ["prev", "last_year"] as const, "prev");
   const range = periodRange(period);
   const span = monthSpan(period);
 
-  const level1 = useReport(HOME, { ...range, compare, trips });
-  const subs = useReport(HOME, { ...range, trips, level: "2", category: cat });
-  const months = useReport(HOME, { ...span, by: "month", trips, category: cat });
-  const top = useReport(HOME, { ...range, by: "top_expenses", trips, category: cat });
-  const budgetStatus = useBudgetStatus(monthParam(range.from), period.kind === "month");
-  const budget = period.kind === "month" ? budgetStatus.data?.rows.filter((r) => String(r.category_id) === cat) : undefined;
+  const level1 = useReport(path, { ...range, compare, ...extra });
+  const subs = useReport(path, { ...range, ...extra, level: "2", category: cat });
+  const months = useReport(path, { ...span, by: "month", ...extra, category: cat });
+  const top = useReport(path, { ...range, by: "top_expenses", ...extra, category: cat });
+  const budgetStatus = useBudgetStatus(monthParam(range.from), !inGroup && period.kind === "month");
+  const budget = !inGroup && period.kind === "month" ? budgetStatus.data?.rows.filter((r) => String(r.category_id) === cat) : undefined;
 
   const me = useMe();
-  const mainGroupId = me.data?.profile?.main_group_id ?? group.id;
+  const mainGroupId = inGroup ? group.id : (me.data?.profile?.main_group_id ?? group.id);
   const listLink = (category: string) => categoryListLink(mainGroupId, category, range, trips);
   const row = level1.data?.rows.find((r) => r.key === cat);
   const total = row?.cents ?? 0;
@@ -101,7 +105,7 @@ export default function InsightsCategory() {
 
   return (
     <section className="space-y-3.5 px-5 pb-6" aria-label={name}>
-      <DrillHeader title={name} sub={`${periodLabel(period)} · ${sharesWord(homeIsSolo)} · ${level1.data?.currency ?? group.currency}`} back={back} />
+      <DrillHeader title={name} sub={`${periodLabel(period)} · ${sharesWord(inGroup ? group.is_solo : homeIsSolo)} · ${level1.data?.currency ?? group.currency}`} back={back} />
       <QueryState
         query={level1}
         retryAlso={[subs, months, top]}

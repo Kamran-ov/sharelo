@@ -691,6 +691,7 @@
                             "type": "string",
                             "enum": [
                                 "category",
+                                "day",
                                 "fixed_flexible",
                                 "member",
                                 "member_category",
@@ -701,7 +702,7 @@
                                 "year"
                             ]
                         },
-                        "description": "default: category"
+                        "description": "default: category; by=day ignores from/to (the whole span)"
                     },
                     {
                         "in": "query",
@@ -2229,6 +2230,43 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/LinkResult"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/groups/{group_id}/make-main": {
+            "post": {
+                "operationId": "groups_make_main_create",
+                "description": "The signed-in person's main group (Home) becomes this group (051, ADR 016).",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MakeMainResult"
                                 }
                             }
                         },
@@ -4062,6 +4100,43 @@
                 }
             }
         },
+        "/api/splitwise/people/": {
+            "get": {
+                "operationId": "splitwise_people_retrieve",
+                "description": "050: the accounts an import may add, and my remembered matches resolved against `group`\n(omitted = a new group). No Splitwise key: nothing here reaches Splitwise.",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "group",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "the target group (one of yours); omit for a new group"
+                    }
+                ],
+                "tags": [
+                    "splitwise"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SplitwisePeople"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/splitwise/preview/": {
             "post": {
                 "operationId": "splitwise_preview_create",
@@ -4187,11 +4262,13 @@
                     },
                     "from": {
                         "type": "string",
-                        "format": "date"
+                        "format": "date",
+                        "nullable": true
                     },
                     "to": {
                         "type": "string",
-                        "format": "date"
+                        "format": "date",
+                        "nullable": true
                     },
                     "rows": {
                         "type": "array",
@@ -4217,6 +4294,19 @@
                         "type": "array",
                         "items": {
                             "$ref": "#/components/schemas/AnalyticsRow"
+                        }
+                    },
+                    "days": {
+                        "type": "integer"
+                    },
+                    "per_day_cents": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "tallest": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
                         }
                     }
                 },
@@ -6055,6 +6145,44 @@
                     "password"
                 ]
             },
+            "MakeMainResult": {
+                "type": "object",
+                "properties": {
+                    "main_group_id": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "main_group_id"
+                ]
+            },
+            "ManualRate": {
+                "type": "object",
+                "properties": {
+                    "currency": {
+                        "type": "string",
+                        "description": "three-letter code, not EUR"
+                    },
+                    "to": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "rate": {
+                        "type": "string",
+                        "description": "units of `currency` per 1 EUR as a decimal string, at most 8 decimals"
+                    },
+                    "from": {
+                        "type": "string",
+                        "format": "date"
+                    }
+                },
+                "required": [
+                    "currency",
+                    "from",
+                    "rate",
+                    "to"
+                ]
+            },
             "Me": {
                 "type": "object",
                 "properties": {
@@ -6250,6 +6378,34 @@
                     "last_used_at",
                     "merchant_key",
                     "preset"
+                ]
+            },
+            "MissingRates": {
+                "type": "object",
+                "properties": {
+                    "currency": {
+                        "type": "string"
+                    },
+                    "to": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "last day without a rate"
+                    },
+                    "days": {
+                        "type": "integer",
+                        "description": "days without a rate between from and to"
+                    },
+                    "from": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "first day without a rate"
+                    }
+                },
+                "required": [
+                    "currency",
+                    "days",
+                    "from",
+                    "to"
                 ]
             },
             "ModeEnum": {
@@ -6702,13 +6858,27 @@
                     },
                     "rate": {
                         "type": "string"
+                    },
+                    "source": {
+                        "$ref": "#/components/schemas/RateOutSourceEnum"
                     }
                 },
                 "required": [
                     "currency",
                     "date",
-                    "rate"
+                    "rate",
+                    "source"
                 ]
+            },
+            "RateOutSourceEnum": {
+                "enum": [
+                    "ecb",
+                    "secondary",
+                    "manual",
+                    "fixed"
+                ],
+                "type": "string",
+                "description": "* `ecb` - ecb\n* `secondary` - secondary\n* `manual` - manual\n* `fixed` - fixed"
             },
             "RecurringStatus": {
                 "type": "object",
@@ -7385,6 +7555,26 @@
                 "type": "string",
                 "description": "* `equal` - Equal\n* `personal` - Personal\n* `full_for_other` - Full For Other\n* `percentage` - Percentage\n* `exact` - Exact\n* `shares` - Shares"
             },
+            "SplitwiseAccount": {
+                "type": "object",
+                "properties": {
+                    "profile_id": {
+                        "type": "integer"
+                    },
+                    "display_name": {
+                        "type": "string"
+                    },
+                    "via_group": {
+                        "type": "string",
+                        "description": "one group you share with this person"
+                    }
+                },
+                "required": [
+                    "display_name",
+                    "profile_id",
+                    "via_group"
+                ]
+            },
             "SplitwiseApiBalance": {
                 "type": "object",
                 "properties": {
@@ -7392,7 +7582,8 @@
                         "type": "string"
                     },
                     "currency": {
-                        "type": "string"
+                        "type": "string",
+                        "description": "the currency of splitwise_cents"
                     },
                     "splitwise_cents": {
                         "type": "integer"
@@ -7401,14 +7592,29 @@
                         "type": "integer",
                         "description": "what the group holds after the import"
                     },
+                    "ours_currency": {
+                        "type": "string",
+                        "description": "the currency of ours_cents: the group's"
+                    },
                     "status": {
                         "$ref": "#/components/schemas/SplitwiseApiBalanceStatusEnum"
+                    },
+                    "explain": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SplitwiseExplain"
+                            }
+                        ],
+                        "nullable": true,
+                        "description": "not_compared lines that differ only (051)"
                     }
                 },
                 "required": [
                     "currency",
+                    "explain",
                     "name",
                     "ours_cents",
+                    "ours_currency",
                     "splitwise_cents",
                     "status"
                 ]
@@ -7518,9 +7724,17 @@
                         "items": {
                             "$ref": "#/components/schemas/SplitwiseMemberCreated"
                         }
+                    },
+                    "accounts_added": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SplitwiseMemberCreated"
+                        },
+                        "description": "members added for existing accounts (050)"
                     }
                 },
                 "required": [
+                    "accounts_added",
                     "adjusted",
                     "batch_id",
                     "created_expenses",
@@ -7592,6 +7806,20 @@
                         ],
                         "nullable": true,
                         "description": "with rows_in_other_group: your group that holds the rows"
+                    },
+                    "rates_missing": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/MissingRates"
+                        },
+                        "description": "with refusal rates_missing: the days to type a rate for"
+                    },
+                    "home_rates_missing": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/MissingRates"
+                        },
+                        "description": "the group currency's days Home analytics will lack; not blocking"
                     }
                 },
                 "required": [
@@ -7599,9 +7827,11 @@
                     "can_import",
                     "counts",
                     "errors",
+                    "home_rates_missing",
                     "imported_into",
                     "nothing_new",
                     "other_route_present",
+                    "rates_missing",
                     "refusal",
                     "refusal_code",
                     "rows",
@@ -7917,9 +8147,17 @@
                         "items": {
                             "$ref": "#/components/schemas/SplitwiseCsvMember"
                         }
+                    },
+                    "accounts_added": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SplitwiseCsvMember"
+                        },
+                        "description": "members added for existing accounts (050)"
                     }
                 },
                 "required": [
+                    "accounts_added",
                     "adjusted",
                     "batch_id",
                     "created_expenses",
@@ -7956,12 +8194,28 @@
                     "suggested_member_id": {
                         "type": "integer",
                         "nullable": true
+                    },
+                    "suggested_profile_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "a remembered account not yet in this group (050)"
+                    },
+                    "suggested_new": {
+                        "type": "boolean",
+                        "description": "remembered as a person with no account and no member of that name here"
+                    },
+                    "remembered": {
+                        "type": "boolean",
+                        "description": "the suggestion comes from an earlier import"
                     }
                 },
                 "required": [
                     "has_amounts",
                     "name",
-                    "suggested_member_id"
+                    "remembered",
+                    "suggested_member_id",
+                    "suggested_new",
+                    "suggested_profile_id"
                 ]
             },
             "SplitwiseCsvPersonalCounts": {
@@ -8125,6 +8379,20 @@
                     "other_route_present": {
                         "type": "boolean",
                         "description": "the group holds a Splitwise import made with an API key (046)"
+                    },
+                    "rates_missing": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/MissingRates"
+                        },
+                        "description": "with refusal rates_missing: the days to type a rate for"
+                    },
+                    "home_rates_missing": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/MissingRates"
+                        },
+                        "description": "the group currency's days Home analytics will lack; not blocking"
                     }
                 },
                 "required": [
@@ -8134,10 +8402,12 @@
                     "deleted_here",
                     "errors",
                     "file",
+                    "home_rates_missing",
                     "mapped",
                     "only_ours",
                     "other_route_present",
                     "personal_rows",
+                    "rates_missing",
                     "refusal",
                     "refusal_code",
                     "rows"
@@ -8152,7 +8422,7 @@
                     },
                     "people": {
                         "type": "string",
-                        "description": "JSON object {\"<Splitwise name>\": <member id> | \"new\" | \"ignore\"}; omit it to get the file summary and suggested matches only"
+                        "description": "JSON object {\"<Splitwise name>\": <member id> | {\"profile\": <profile id>} | \"new\" | \"ignore\"}; omit it to get the file summary and suggested matches only"
                     },
                     "date_order": {
                         "$ref": "#/components/schemas/DateOrderEnum"
@@ -8173,6 +8443,10 @@
                     "markers": {
                         "type": "string",
                         "description": "JSON object {\"<Splitwise name>\": {\"text\": \"<marker>\", \"at\": \"start\" | \"end\"}}; omit it to leave the marker rule off"
+                    },
+                    "manual_rates": {
+                        "type": "string",
+                        "description": "JSON list [{\"currency\", \"from\", \"to\", \"rate\"}]; 049: one typed rate per currency and date range, used only for days no source has; send it after a `rates_missing` refusal"
                     }
                 },
                 "required": [
@@ -8298,6 +8572,95 @@
                     "zero_cost"
                 ]
             },
+            "SplitwiseExplain": {
+                "type": "object",
+                "properties": {
+                    "shown_diff_cents": {
+                        "type": "integer",
+                        "description": "ours − splitwise at the latest rate, in the group currency"
+                    },
+                    "in_currency_cents": {
+                        "type": "integer",
+                        "description": "Splitwise − the rows the group will hold, in the line's currency"
+                    },
+                    "rates_cents": {
+                        "type": "integer",
+                        "description": "rates and rounding, in the group currency"
+                    },
+                    "unexplained_cents": {
+                        "type": "integer",
+                        "description": "in_currency − the listed rows' x_cents, in the line's currency"
+                    },
+                    "rows": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SplitwiseExplainRow"
+                        }
+                    }
+                },
+                "required": [
+                    "in_currency_cents",
+                    "rates_cents",
+                    "rows",
+                    "shown_diff_cents",
+                    "unexplained_cents"
+                ]
+            },
+            "SplitwiseExplainRow": {
+                "type": "object",
+                "properties": {
+                    "sw_id": {
+                        "type": "integer"
+                    },
+                    "date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "description": {
+                        "type": "string"
+                    },
+                    "currency_code": {
+                        "type": "string",
+                        "description": "the row's own currency"
+                    },
+                    "cost_cents": {
+                        "type": "integer",
+                        "description": "in currency_code"
+                    },
+                    "own_cents": {
+                        "type": "integer",
+                        "description": "this person's paid − owed, in currency_code"
+                    },
+                    "x_cents": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "the part in the line's currency; null for a row in another currency"
+                    },
+                    "why": {
+                        "$ref": "#/components/schemas/WhyEnum"
+                    },
+                    "held_by": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SplitwiseHeldBy"
+                            }
+                        ],
+                        "nullable": true,
+                        "description": "with held_elsewhere: your group that holds the row"
+                    }
+                },
+                "required": [
+                    "cost_cents",
+                    "currency_code",
+                    "date",
+                    "description",
+                    "held_by",
+                    "own_cents",
+                    "sw_id",
+                    "why",
+                    "x_cents"
+                ]
+            },
             "SplitwiseGroupList": {
                 "type": "object",
                 "properties": {
@@ -8351,6 +8714,21 @@
                     "name"
                 ]
             },
+            "SplitwiseHeldBy": {
+                "type": "object",
+                "properties": {
+                    "group_id": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "group_id",
+                    "name"
+                ]
+            },
             "SplitwiseImportRequest": {
                 "type": "object",
                 "properties": {
@@ -8364,12 +8742,19 @@
                     "people": {
                         "type": "object",
                         "additionalProperties": {},
-                        "description": "{\"<Splitwise user id>\": <member id> | \"me\" | \"new\" | \"ignore\"}"
+                        "description": "{\"<Splitwise user id>\": <member id> | {\"profile\": <profile id>} | \"me\" | \"new\" | \"ignore\"}"
                     },
                     "accept_other_route": {
                         "type": "boolean",
                         "default": false,
                         "description": "import although the group already holds a CSV import of Splitwise"
+                    },
+                    "manual_rates": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ManualRate"
+                        },
+                        "description": "049: one typed rate per currency and date range, used only for days no source has; send it after a `rates_missing` refusal"
                     }
                 },
                 "required": [
@@ -8425,6 +8810,27 @@
                     "name"
                 ]
             },
+            "SplitwisePeople": {
+                "type": "object",
+                "properties": {
+                    "accounts": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SplitwiseAccount"
+                        }
+                    },
+                    "remembered": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SplitwiseRemembered"
+                        }
+                    }
+                },
+                "required": [
+                    "accounts",
+                    "remembered"
+                ]
+            },
             "SplitwisePerson": {
                 "type": "object",
                 "properties": {
@@ -8461,6 +8867,34 @@
                 "required": [
                     "id",
                     "name"
+                ]
+            },
+            "SplitwiseRemembered": {
+                "type": "object",
+                "properties": {
+                    "splitwise_user_id": {
+                        "type": "integer"
+                    },
+                    "member_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "a member of `group`"
+                    },
+                    "profile_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "an account to add"
+                    },
+                    "new": {
+                        "type": "boolean",
+                        "description": "a new person"
+                    }
+                },
+                "required": [
+                    "member_id",
+                    "new",
+                    "profile_id",
+                    "splitwise_user_id"
                 ]
             },
             "SplitwiseStats": {
@@ -8801,6 +9235,15 @@
                     "commit",
                     "deployed_at"
                 ]
+            },
+            "WhyEnum": {
+                "enum": [
+                    "held_elsewhere",
+                    "deleted_here",
+                    "conversion"
+                ],
+                "type": "string",
+                "description": "* `held_elsewhere` - held_elsewhere\n* `deleted_here` - deleted_here\n* `conversion` - conversion"
             }
         },
         "securitySchemes": {

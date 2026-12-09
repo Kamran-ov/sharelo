@@ -97,6 +97,7 @@ PARAM_ROUTES: list[tuple[str, str, tuple[str, ...], str, dict, Body, int]] = [
     ("home/analytics/trip/{g}/", "GET", ("from", "to", "by", "level"), "rome", {}, None, 200),
     ("groups/{g}/", "GET", (), "rome", {}, None, 200),
     ("groups/{g}/link", "POST", (), "rome", {}, lambda w: {"active": False}, 200),
+    ("groups/{g}/make-main", "POST", (), "rome", {}, None, 200),
     ("groups/{g}/members/", "POST", (), "rome", {}, lambda w: {"display_name": "Janet"}, 201),
     ("groups/{g}/category-defaults/", "GET", (), "rome", {}, None, 200),
     ("groups/{g}/category-defaults/", "PUT", (), "rome", {}, lambda w: {}, 200),
@@ -194,6 +195,8 @@ PARAM_ROUTES: list[tuple[str, str, tuple[str, ...], str, dict, Body, int]] = [
     ("splitwise/stats/", "POST", (), "rome", {}, lambda w: {}, 400),
     ("splitwise/preview/", "POST", (), "rome", {}, lambda w: {}, 400),
     ("splitwise/import/", "POST", (), "rome", {}, lambda w: {}, 400),
+    # 050: no key, a plain read; `group` omitted = a new group.
+    ("splitwise/people/", "GET", ("group",), "rome", {}, None, 200),
 ]
 ROW_IDS = [f"{m} {t}" for t, m, *_ in PARAM_ROUTES]
 

@@ -1,20 +1,44 @@
 // Request building and initial selections for the Splitwise CSV page (035). Every number the
 // page shows comes from the server; nothing here decides money.
 import type { SplitwiseCsvPreview } from "../api";
+import type { ManualRate } from "./rates";
 
 export type Person = SplitwiseCsvPreview["file"]["people"][number];
-/** A member id, "new" (add as a placeholder person) or "ignore" (only for all-zero people). */
-export type Choice = number | "new" | "ignore";
+/** A member id, an existing account (050), "new" (add as a placeholder person) or "ignore"
+ * (only for all-zero people). */
+export type Choice = number | { profile: number } | "new" | "ignore";
 export type Matches = Record<string, Choice | undefined>;
 
-/** Exact name matches are pre-selected; nobody else is. */
+/** The server's suggestion: an earlier import's match (050), else an exact name match. */
+function suggestion(p: Person): Choice | undefined {
+  if (p.suggested_member_id !== null) return p.suggested_member_id;
+  if (p.suggested_profile_id !== null) return { profile: p.suggested_profile_id };
+  if (p.suggested_new) return "new";
+  return undefined;
+}
+
+/** Suggestions are pre-selected; nobody else is, except all-zero people, who are left out. */
 export function initialMatches(people: Person[]): Matches {
   const out: Matches = {};
   for (const p of people) {
-    if (p.suggested_member_id !== null) out[p.name] = p.suggested_member_id;
+    const s = suggestion(p);
+    if (s !== undefined) out[p.name] = s;
     else if (!p.has_amounts) out[p.name] = "ignore";
   }
   return out;
+}
+
+/** True while a person's choice is still the one remembered from an earlier import: the page
+ * marks it, so a remembered account never looks like a plain default (050). */
+export function isRememberedMatch(p: Person, choice: Choice | undefined): boolean {
+  if (!p.remembered || choice === undefined) return false;
+  return matchValue(choice) === matchValue(suggestion(p));
+}
+
+/** `<select>` value: member ids as digits, accounts as `p:<profile id>`. */
+export function matchValue(c: Choice | undefined): string {
+  if (c === undefined) return "";
+  return typeof c === "object" ? `p:${c.profile}` : String(c);
 }
 
 export function canGoToPreview(people: Person[], matches: Matches): boolean {
@@ -72,6 +96,7 @@ export function csvForm(
     acceptOtherRoute?: boolean;
     personal?: PersonalChoices;
     markers?: Markers;
+    manualRates?: ManualRate[];
   },
 ): FormData {
   const form = new FormData();
@@ -82,12 +107,14 @@ export function csvForm(
   if (opts.dateOrder) form.append("date_order", opts.dateOrder);
   if (opts.acceptDeleted) form.append("accept_deleted", "true");
   if (opts.acceptOtherRoute) form.append("accept_other_route", "true");
+  if (opts.manualRates && opts.manualRates.length) form.append("manual_rates", JSON.stringify(opts.manualRates));
   return form;
 }
 
 export function choiceFromSelect(value: string): Choice | undefined {
   if (value === "") return undefined;
   if (value === "new" || value === "ignore") return value;
+  if (value.startsWith("p:")) return { profile: Number(value.slice(2)) };
   return Number(value);
 }
 

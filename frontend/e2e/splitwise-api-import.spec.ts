@@ -1,7 +1,7 @@
 import type { Page, TestInfo } from "@playwright/test";
 
 import { expect, test } from "./fixtures";
-import { expectNoHorizontalScroll, HOME, loginAsFixtureUser, resetFixture, shot } from "./helpers";
+import { expectNoHorizontalScroll, HOME, loginAs, loginAsFixtureUser, resetFixture, shot } from "./helpers";
 
 // Ticket 046. Splitwise is stubbed at the backend client (E2E mode: importers/splitwise/e2e_fake.py):
 // key "e2e-good" serves "Casa" (7100) and "Lisbon trip" (7200), "e2e-bad" is refused.
@@ -87,4 +87,103 @@ test("test_connect_choose_match_preview_import_summary", async ({ page }, testIn
   // The imported trip opens like any group.
   await page.goto("/groups");
   await expect(page.getByText("Lisbon trip")).toBeVisible();
+});
+
+// Ticket 049. "Hanoi" (7300) has a VND row; under E2E no rate source is reached, so the preview
+// asks for one rate, and the import stores it.
+test("test_missing_rate_prompt_then_import_with_typed_rate", async ({ page }, testInfo) => {
+  await openFromSettings(page);
+  await connect(page, "e2e-good");
+  await expect(page.getByTestId("sw-stats-7300")).toContainText("2 expenses");
+  await page.getByTestId("sw-tick-7300").check();
+  await page.getByTestId("sw-start").click();
+  await page.getByTestId("sw-preview").click();
+
+  const prompt = page.getByTestId("rate-prompt");
+  await expect(prompt).toContainText("VND · 1 day, 10 Apr 2026");
+  await expect(page.getByTestId("sw-import")).toBeDisabled();
+  await page.getByTestId("rate-input-VND").fill("30000");
+  await expectNoHorizontalScroll(page);
+  await page.getByTestId("sw-preview-card").evaluate((el) => el.scrollIntoView({ block: "start" }));
+  await shot(page, testInfo, "049", "-rates-missing");
+  await page.getByTestId("rate-check").click();
+
+  await expect(page.getByTestId("rate-prompt")).toHaveCount(0);
+  await expect(page.getByTestId("sw-import")).toBeEnabled();
+  await page.getByTestId("sw-import").click();
+  await expect(page.getByTestId("sw-result")).toContainText("Imported 2 expenses and 0 payments into Hanoi.");
+  await shot(page, testInfo, "049", "-imported");
+});
+
+// Ticket 050. Bea already shares Home with Alice. Casa (7100) is imported into a new group with
+// Bea matched to her account; Lisbon trip (7200), the next group, opens with Bea pre-matched from
+// that memory. (Neither group needs a typed rate, so the test does not depend on what another
+// test stored in this worker's rate table.)
+test("test_second_and_third_imports_are_prematched_to_accounts", async ({ page }, testInfo) => {
+  await openFromSettings(page);
+  await connect(page, "e2e-good");
+  await expect(page.getByTestId("sw-stats-7200")).toContainText("2 expenses");
+  await page.getByTestId("sw-tick-7100").check();
+  await page.getByTestId("sw-tick-7200").check();
+  await page.getByTestId("sw-start").click();
+
+  // Casa: nothing remembered yet, so Bea starts as a new person; choose her account.
+  await expect(page.getByTestId("sw-group")).toContainText("Group 1 of 2");
+  const beaSelect = page.getByLabel("Match Bea Bianchi");
+  await expect(beaSelect.locator("option:checked")).toHaveText("Add as new person");
+  await expect(beaSelect.locator("optgroup option")).toHaveText(["Bea (account · Home)"]);
+  await beaSelect.selectOption({ label: "Bea (account · Home)" });
+  await expect(page.getByTestId("sw-remembered-9002")).toHaveCount(0);
+  await shot(page, testInfo, "050", "-1-choose-account");
+  await page.getByTestId("sw-preview").click();
+  await expect(page.getByTestId("sw-balances")).toContainText("✓ Equal");
+  await expect(page.getByTestId("sw-balances")).not.toContainText("✗");
+  await page.getByTestId("sw-import").click();
+  await expect(page.getByTestId("sw-result")).toContainText("Imported 3 expenses and 1 payment into Casa.");
+  await expect(page.getByTestId("sw-accounts-added")).toHaveText("Added with their account: Bea");
+  await page.getByTestId("sw-next").click();
+
+  // Lisbon trip: Bea is pre-matched to her account and marked as remembered; Luca is new.
+  await expect(page.getByTestId("sw-group")).toContainText("Group 2 of 2");
+  await expect(page.getByLabel("Match Bea Bianchi").locator("option:checked")).toHaveText("Bea (account · Home)");
+  await expect(page.getByTestId("sw-remembered-9002")).toHaveText("remembered from an earlier import");
+  await expect(page.getByLabel("Match Luca Verdi").locator("option:checked")).toHaveText("Add as new person");
+  await expectNoHorizontalScroll(page);
+  await shot(page, testInfo, "050", "-2-prematched");
+  await page.getByTestId("sw-preview").click();
+  await expect(page.getByTestId("sw-balances")).not.toContainText("✗");
+  await page.getByTestId("sw-import").click();
+  await expect(page.getByTestId("sw-result")).toContainText("Imported 2 expenses and 0 payments into Lisbon trip.");
+  await expect(page.getByTestId("sw-accounts-added")).toHaveText("Added with their account: Bea");
+
+  // Both groups are in Bea's own list.
+  await loginAs(page, "b@example.com");
+  await page.goto("/groups");
+  await expect(page.getByText("Casa")).toBeVisible();
+  await expect(page.getByText("Lisbon trip")).toBeVisible();
+  await shot(page, testInfo, "050", "-3-bea-groups");
+});
+
+test("test_preview_explains_a_foreign_balance_difference", async ({ page }) => {
+  // Ticket 051: "Sofia" (7400) has BGN rows Ann −9.76 BGN and a EUR-coded conversion entry;
+  // Splitwise says 0.00 BGN, the import holds −4.99 EUR from the BGN rows.
+  await openFromSettings(page);
+  await connect(page, "e2e-good");
+  await page.getByTestId("sw-tick-7400").check();
+  await page.getByTestId("sw-target-new-7400").check();
+  await page.getByTestId("sw-currency-7400").fill("EUR");
+  await page.getByTestId("sw-start").click();
+  await page.getByTestId("sw-preview").click();
+  const balances = page.getByTestId("sw-balances");
+  await expect(balances).toContainText("Splitwise 0.00 BGN · after import −4.99 EUR");
+  const why = page.getByTestId("sw-why-BGN-Alice");
+  await expect(why).toContainText("Not in any BGN expense: +9.76 BGN");
+  await expect(why).toContainText("Converted 9.76 BGN to 4.99 EUR: −4.99 EUR, 12 Mar · amount in BGN not given by Splitwise");
+  await expect(why).toContainText("Rates and rounding: 0.00 EUR");
+  await expectNoHorizontalScroll(page);
+  await why.scrollIntoViewIfNeeded();
+  for (const mode of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: mode });
+    await page.screenshot({ path: `../docs/screenshots/051/splitwise-why-it-differs-${mode}.png` });
+  }
 });

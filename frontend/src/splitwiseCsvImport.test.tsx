@@ -77,19 +77,20 @@ const preview = (confirmed: boolean) => ({
 
 type Call = { path: string; form: FormData | null };
 
-function mockApi() {
+function mockApi(previews: object[] = [{ ...preview(false), mapped: false }, preview(false), preview(true)]) {
   const calls: Call[] = [];
-  const previews = [{ ...preview(false), mapped: false }, preview(false), preview(true)];
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
       const path = url.replace(/^\/api/, "");
       if (path === "/me") return new Response(JSON.stringify(ME), { status: 200 });
+      // 050: accounts and remembered matches; nobody to add, nothing remembered.
+      if (path.startsWith("/splitwise/people/")) return new Response(JSON.stringify({ accounts: [], remembered: [] }), { status: 200 });
       calls.push({ path, form: init?.body instanceof FormData ? init.body : null });
       if (path.endsWith("/splitwise-csv/preview")) return new Response(JSON.stringify(previews.shift() ?? preview(true)), { status: 200 });
       if (path.endsWith("/splitwise-csv/import"))
         return new Response(
-          JSON.stringify({ batch_id: 1, created_expenses: 2, created_payments: 0, skipped: 0, adjusted: 0, created_personal: 0, members_created: [] }),
+          JSON.stringify({ batch_id: 1, created_expenses: 2, created_payments: 0, skipped: 0, adjusted: 0, created_personal: 0, members_created: [], accounts_added: [] }),
           { status: 201 },
         );
       return new Response("[]", { status: 200 });
@@ -144,4 +145,36 @@ test("confirming sends accept_other_route=true with the preview and the import",
   fireEvent.click(screen.getByRole("button", { name: "Import" }));
   await waitFor(() => expect(calls.some((c) => c.path.endsWith("/import"))).toBe(true));
   expect(calls.find((c) => c.path.endsWith("/import"))?.form?.get("accept_other_route")).toBe("true");
+});
+
+// ---- 049: rates no source has ----
+
+test("a rates_missing preview asks for the rate; Check again and Import send the typed string", async () => {
+  const missing = { currency: "VND", from: "2026-04-10", to: "2026-04-10", days: 1 };
+  const ratesMissing = {
+    ...preview(false),
+    other_route_present: false,
+    refusal_code: "rates_missing",
+    refusal: "No exchange rate for VND on 1 day(s) between 10 Apr 2026 and 10 Apr 2026. Enter one rate for those days.",
+    rates_missing: [missing],
+    home_rates_missing: [],
+  };
+  const clean = { ...preview(true), other_route_present: false, rates_missing: [], home_rates_missing: [] };
+  const calls = mockApi([{ ...preview(false), mapped: false }, ratesMissing, clean]);
+  renderPage();
+  const file = new File(["Date,Description\n"], "home.csv", { type: "text/csv" });
+  fireEvent.change(await screen.findByTestId("splitwise-file"), { target: { files: [file] } });
+  fireEvent.click(await screen.findByRole("button", { name: "Match people" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Next" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Preview" }));
+  expect(await screen.findByTestId("rate-prompt")).toHaveTextContent("VND · 1 day, 10 Apr 2026");
+  expect(screen.getByRole("button", { name: "Import" })).toBeDisabled();
+  fireEvent.change(screen.getByTestId("rate-input-VND"), { target: { value: "30788.57" } });
+  fireEvent.click(screen.getByTestId("rate-check"));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Import" })).toBeEnabled());
+  const typed = JSON.stringify([{ currency: "VND", from: "2026-04-10", to: "2026-04-10", rate: "30788.57" }]);
+  expect(calls.filter((c) => c.path.endsWith("/preview")).at(-1)?.form?.get("manual_rates")).toBe(typed);
+  fireEvent.click(screen.getByRole("button", { name: "Import" }));
+  await waitFor(() => expect(calls.some((c) => c.path.endsWith("/import"))).toBe(true));
+  expect(calls.find((c) => c.path.endsWith("/import"))?.form?.get("manual_rates")).toBe(typed);
 });

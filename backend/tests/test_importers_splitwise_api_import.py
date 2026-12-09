@@ -21,19 +21,25 @@ from django.db import connection
 from django.test import RequestFactory
 from django.views.debug import SafeExceptionReporterFilter
 
+from importers.api import splitwise_api_views
 from importers.splitwise import api_import, importer
 from importers.splitwise import client as client_module
 from importers.splitwise.client import SplitwiseClient, client_for, retry_after_seconds
 from ledger.errors import LedgerError
 from ledger.models import ExchangeRate, Expense, Group, ImportBatch, Member, Settlement
+from ledger.services import rates as rates_service
 from tests.splitwise_fakes import (
     ALICE,
     BEA,
     CARL,
+    CONVERSION_ID,
     SW_GROUP_ID,
     TRIP_ID,
     MultiFakeClient,
+    conversion_group,
     load,
+    sw_expense,
+    sw_user,
 )
 
 pytestmark = pytest.mark.django_db
@@ -290,7 +296,15 @@ def test_client_for_is_fake_under_e2e(settings):
     settings.E2E = True
     client = client_for("e2e-good")
     assert type(client).__name__ == "E2EFakeClient"
-    assert [g["name"] for g in client.get_groups()] == ["Non-group expenses", "Casa", "Lisbon trip"]
+    # 049 added "Hanoi" to the E2E fixture (its VND row drives the manual-rate journey), 051
+    # "Sofia" (a currency conversion behind the preview's "Why it differs").
+    assert [g["name"] for g in client.get_groups()] == [
+        "Non-group expenses",
+        "Casa",
+        "Lisbon trip",
+        "Hanoi",
+        "Sofia",
+    ]
     with pytest.raises(LedgerError) as err:
         client_for("e2e-bad").get_groups()
     assert err.value.code == "splitwise_key_invalid"
@@ -302,7 +316,11 @@ def test_client_for_is_fake_under_e2e(settings):
 def test_e2e_fixture_groups_import_with_matching_balances(world, settings):
     """The recorded e2e data must itself pass the check the e2e journey relies on."""
     settings.E2E = True
-    for sw_id, people in ((7100, {"9001": "me", "9002": "new"}), (7200, None)):
+    for sw_id, people in (
+        (7100, {"9001": "me", "9002": "new"}),
+        (7200, None),
+        (7400, {"9001": "me", "9002": "new"}),
+    ):
         people = people or {"9001": "me", "9002": "new", "9003": "new"}
         pre = api_import.preview(
             client_for("e2e-good"),
@@ -515,3 +533,268 @@ def test_command_stops_before_writing_on_splitwise_error(
     assert code in str(err.value)
     assert KEY not in str(err.value)
     assert written() == before
+
+
+# ---- why a foreign balance differs (051 §3) ----
+
+CONV_PEOPLE = {str(ALICE): "me", str(BEA): "new"}
+
+
+def conv_preview(profile, group_data, target=None, people=None) -> api_import.Preview:
+    client = MultiFakeClient({CONVERSION_ID: group_data})
+    return api_import.preview(
+        client,
+        profile,
+        CONVERSION_ID,
+        target or {"new": {"name": "Home SW", "currency": "EUR"}},
+        people or CONV_PEOPLE,
+    )
+
+
+def line(pre: api_import.Preview, currency: str, name: str) -> dict:
+    body = splitwise_api_views.preview_body(pre)
+    return next(b for b in body["balances"] if b["currency"] == currency and b["name"] == name)
+
+
+def x_rate(currency: str, day: datetime.date) -> Decimal:
+    return rates_service.rate(day, currency, "EUR")
+
+
+def assert_identities(b: dict, rate: Decimal) -> None:
+    """`rate` is X -> EUR on the latest day of an X row; recomputed here, not read back."""
+    e = b["explain"]
+    listed = sum(r["x_cents"] for r in e["rows"] if r["x_cents"] is not None)
+    assert listed + e["unexplained_cents"] == e["in_currency_cents"]
+    ref_in = rates_service.convert_with_rate(e["in_currency_cents"], rate)
+    assert e["shown_diff_cents"] == e["rates_cents"] - ref_in
+    shown = b["ours_cents"] - rates_service.convert_with_rate(b["splitwise_cents"], rate)
+    assert e["shown_diff_cents"] == shown
+
+
+def test_preview_lists_the_rows_behind_a_foreign_balance_difference(world):
+    pre = conv_preview(world.a, conversion_group())
+    b = line(pre, "BGN", "Ann")
+    assert (b["splitwise_cents"], b["currency"]) == (0, "BGN")
+    assert (b["ours_cents"], b["ours_currency"]) == (-499, "EUR")
+    e = b["explain"]
+    assert e["shown_diff_cents"] == -499
+    assert e["in_currency_cents"] == 976
+    assert e["rows"] == [
+        {
+            "sw_id": 9103,
+            "date": datetime.date(2026, 3, 12),
+            "description": "Converted 9.76 BGN to 4.99 EUR",
+            "currency_code": "EUR",
+            "cost_cents": 499,
+            "own_cents": -499,
+            "x_cents": None,
+            "why": "conversion",
+            "held_by": None,
+        }
+    ]
+    assert e["unexplained_cents"] == 976
+    assert e["rates_cents"] == 0
+    assert_identities(b, x_rate("BGN", datetime.date(2026, 3, 11)))
+    # The group-currency line is compared as before and carries no explanation.
+    eur = line(pre, "EUR", "Ann")
+    assert (eur["status"], eur["explain"], eur["ours_currency"]) == ("ok", None, "EUR")
+
+
+def test_preview_lists_conversions_already_held_by_the_target(world):
+    group_data = conversion_group()
+    first = api_import.import_group(
+        MultiFakeClient({CONVERSION_ID: group_data}),
+        world.a,
+        CONVERSION_ID,
+        {"new": {"name": "Home SW", "currency": "EUR"}},
+        CONV_PEOPLE,
+    )
+    sw_group, rows = group_data
+    rows.append(
+        sw_expense(
+            9105,
+            "10.00",
+            [sw_user(ALICE, "10.00", "5.00"), sw_user(BEA, "0", "5.00")],
+            date="2026-03-20T10:00:00Z",
+        )
+    )
+    sw_group["members"][0]["balance"][0]["amount"] = "0.01"
+    sw_group["members"][1]["balance"][0]["amount"] = "-0.01"
+    bea = Member.objects.get(group=first.group, display_name="Bea Bianchi")
+    pre = conv_preview(
+        world.a,
+        (sw_group, rows),
+        target={"group_id": first.group.pk},
+        people={str(ALICE): "me", str(BEA): bea.pk},
+    )
+    assert [r.sw_id for r in pre.to_create] == [9105]  # the conversion row is held, not pending
+    e = line(pre, "BGN", "Ann")["explain"]
+    assert [(r["sw_id"], r["why"], r["x_cents"]) for r in e["rows"]] == [(9103, "conversion", None)]
+    assert (e["in_currency_cents"], e["unexplained_cents"], e["rates_cents"]) == (976, 976, 0)
+
+
+def test_preview_listed_rows_cover_part_and_the_rest_is_unexplained(world):
+    from ledger.services.expenses import create_expense
+
+    held = sw_expense(
+        9104,
+        "6.00",
+        [sw_user(ALICE, "6.00", "3.00"), sw_user(BEA, "0", "3.00")],
+        currency_code="BGN",
+        date="2026-03-13T10:00:00Z",
+        description="Taxi Varna",
+    )
+    a, b = world.member(world.a, world.rome), world.member(world.b, world.rome)
+    create_expense(
+        world.rome,
+        description="Taxi Varna",
+        amount_cents=307,
+        currency="EUR",
+        date=datetime.date(2026, 3, 13),
+        category=world.groceries,
+        payers={a.pk: 307},
+        splits={a.pk: 154, b.pk: 153},
+        split_type="exact",
+        source="splitwise",
+        external_id="9104",
+    )
+    pre = conv_preview(world.a, conversion_group(extra=[held]))
+    assert pre.refusal_code == "rows_in_other_group"  # still explained alongside the refusal
+    bl = line(pre, "BGN", "Ann")
+    e = bl["explain"]
+    assert [(r["sw_id"], r["why"], r["x_cents"]) for r in e["rows"]] == [
+        (9103, "conversion", None),
+        (9104, "held_elsewhere", 300),
+    ]
+    assert e["rows"][1]["held_by"] == {"group_id": world.rome.pk, "name": "Rome"}
+    assert e["in_currency_cents"] == 976
+    assert e["unexplained_cents"] == 676
+    assert e["rates_cents"] == 0
+    assert_identities(bl, x_rate("BGN", datetime.date(2026, 3, 13)))
+
+
+def test_preview_lists_nothing_when_a_foreign_balance_agrees_in_its_own_currency(world):
+    # Splitwise's BGN balance equals the BGN rows; the conversion row exists but explains nothing.
+    group_data = conversion_group(bgn_balances=("-9.76", "9.76"))
+    pre = conv_preview(world.a, group_data)
+    for name in ("Ann", "Bea Bianchi"):
+        b = line(pre, "BGN", name)
+        assert b["status"] == "not_compared"
+        assert b["ours_cents"] == rates_service.convert_with_rate(
+            b["splitwise_cents"], x_rate("BGN", datetime.date(2026, 3, 11))
+        )
+        assert b["explain"] is None
+
+
+def test_preview_puts_the_difference_on_unexplained_when_no_row_is_listed(world):
+    pre = conv_preview(world.a, conversion_group(conversion=False))
+    b = line(pre, "BGN", "Ann")
+    e = b["explain"]
+    assert e["rows"] == []
+    assert (e["shown_diff_cents"], e["in_currency_cents"]) == (-499, 976)
+    assert e["unexplained_cents"] == 976
+    assert e["rates_cents"] == 0
+    assert_identities(b, x_rate("BGN", datetime.date(2026, 3, 11)))
+
+
+def test_deleted_and_zero_cost_rows_are_never_listed(world):
+    deleted = sw_expense(
+        9106,
+        "20.00",
+        [sw_user(ALICE, "20.00", "10.00"), sw_user(BEA, "0", "10.00")],
+        currency_code="BGN",
+        date="2026-03-14T10:00:00Z",
+        deleted_at="2026-03-15T10:00:00Z",
+    )
+    zero = sw_expense(
+        9107,
+        "0.00",
+        [sw_user(ALICE, "0.00", "0.00"), sw_user(BEA, "0.00", "0.00")],
+        currency_code="BGN",
+        date="2026-03-14T10:00:00Z",
+    )
+    deleted_conversion = sw_expense(
+        9108,
+        "4.99",
+        [sw_user(BEA, "4.99", "0.00"), sw_user(ALICE, "0", "4.99")],
+        date="2026-03-16T10:00:00Z",
+        creation_method="conversion",
+        deleted_at="2026-03-17T10:00:00Z",
+    )
+    pre = conv_preview(world.a, conversion_group(extra=[deleted, zero, deleted_conversion]))
+    b = line(pre, "BGN", "Ann")
+    e = b["explain"]
+    assert [r["sw_id"] for r in e["rows"]] == [9103]
+    assert (e["in_currency_cents"], e["unexplained_cents"], e["rates_cents"]) == (976, 976, 0)
+    assert_identities(b, x_rate("BGN", datetime.date(2026, 3, 11)))
+
+
+def test_preview_rates_line_carries_per_row_conversion_rounding(world):
+    """USD floats: two rows at 1.25 and 1.10 USD per EUR. Splitwise agrees in USD, so the whole
+    shown difference is rates and rounding (each row at its own day vs the latest day)."""
+    for day, rate in ((datetime.date(2026, 3, 10), "1.25"), (datetime.date(2026, 3, 11), "1.10")):
+        ExchangeRate.objects.create(date=day, currency="USD", rate_to_eur=Decimal(rate))
+    group = {
+        "id": CONVERSION_ID,
+        "name": "Trip",
+        "members": [
+            {"id": ALICE, "first_name": "Alice", "last_name": "Rossi",
+             "balance": [{"currency_code": "USD", "amount": "-20.02"}]},
+            {"id": BEA, "first_name": "Bea", "last_name": "Bianchi",
+             "balance": [{"currency_code": "USD", "amount": "20.02"}]},
+        ],
+    }  # fmt: skip
+    rows = [
+        sw_expense(
+            9201 + i,
+            "10.01",
+            [sw_user(BEA, "10.01", "0.00"), sw_user(ALICE, "0", "10.01")],
+            currency_code="USD",
+            date=f"2026-03-1{i}T10:00:00Z",
+        )
+        for i in range(2)
+    ]
+    pre = conv_preview(world.a, (group, rows))
+    b = line(pre, "USD", "Ann")
+    assert (b["splitwise_cents"], b["ours_cents"]) == (-2002, -801 - 910)
+    e = b["explain"]
+    assert e["shown_diff_cents"] == -1711 - (-1820)
+    assert (e["in_currency_cents"], e["unexplained_cents"], e["rows"]) == (0, 0, [])
+    assert e["rates_cents"] == 109
+    assert_identities(b, x_rate("USD", datetime.date(2026, 3, 11)))
+
+
+def test_foreign_balance_explanation_never_refuses_the_import(world, api_a, monkeypatch):
+    client = MultiFakeClient({CONVERSION_ID: conversion_group()})
+    monkeypatch.setattr(splitwise_api_views, "_client", lambda request: client)
+    body = {
+        "splitwise_group_id": CONVERSION_ID,
+        "target": {"new": {"name": "Home SW", "currency": "EUR"}},
+        "people": CONV_PEOPLE,
+    }
+    pre = call(api_a, "preview", body).json()
+    assert pre["can_import"] and pre["refusal_code"] is None
+    assert any(b["explain"] for b in pre["balances"])
+    res = call(api_a, "import", body)
+    assert res.status_code == 201, res.content
+    assert res.json()["created_expenses"] == 3
+
+
+def test_e2e_fixture_conversion_group_explains_its_bgn_line(world, settings):
+    """The E2E "Sofia" group gives the e2e journey the K3 numbers on Ann's BGN line."""
+    settings.E2E = True
+    pre = api_import.preview(
+        client_for("e2e-good"),
+        world.a,
+        7400,
+        {"new": {"name": "Sofia", "currency": "EUR"}},
+        {"9001": "me", "9002": "new"},
+    )
+    e = line(pre, "BGN", "Ann")["explain"]
+    assert [(r["sw_id"], r["why"]) for r in e["rows"]] == [(74003, "conversion")]
+    assert (e["shown_diff_cents"], e["in_currency_cents"], e["unexplained_cents"]) == (
+        -499,
+        976,
+        976,
+    )
+    assert e["rates_cents"] == 0

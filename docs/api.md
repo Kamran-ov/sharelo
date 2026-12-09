@@ -121,12 +121,13 @@ need the CSRF token (see above), guests included.
 | `groups/{id}/` | GET | members (with `profile_id`, `is_guest`, `status`: `joined` \| `guest` \| `unclaimed`), `my_member_id`, `is_main`, `link_active`, `share_token` |
 | `groups/{id}/members/` | POST | `{display_name}` → 201 member row (`status: unclaimed`); any member, guests included; `name_taken`, `invalid_display_name` |
 | `groups/{id}/link` | POST | `{active}`; profiles only (guest → 401) |
+| `groups/{id}/make-main` | POST | no body → `{main_group_id}`; ticket 051, ADR 016. Profiles only (guest session → 401 `not_authenticated`), non-member → 404; a session whose only member here is a guest → 400 `member_not_in_group`. Already the main group → nothing written, same 200. Changes only the caller's `main_group` and links: no main group yet → every other group of the caller is linked to it; otherwise every link of the caller (active or not, flag kept) moves to the new main group, and the link from the new main group is turned around into an active link from the old one. Other people's Home never changes. Budgets stay with their group: after a change the caller sees the new main group's budgets |
 | `join/{token}/` | GET, POST | GET is public, sets the CSRF cookie and records the group in the session as an invite to register (`invite_group_ids`, last 20), returns `group_name, currency, member_names, unclaimed_members: [{id, display_name}]`; POST `{display_name}` ("I'm new"); a guest who joins again gets the same member |
 | `join/{token}/claim` | POST | `{member_id}` → `{group_id, member_id}`; takes an unclaimed member: with a profile the member gets it (and the 006 link rule), otherwise the session holds it as a guest. 400 `member_already_claimed`, `profile_already_in_group`, `already_in_group` (the session already holds a member of this group); 404 unknown token or member of another group |
 | `categories/` | GET | two-level tree |
 | `groups/{id}/category-defaults/` | GET, PUT | PUT replaces the whole set: `{"<category id>": {preset, params}}`; `half` is stored and returned as `equal`; the OpenAPI schema declares this object (it said "array" before 039) |
 | `groups/{id}/expenses/` | GET, POST | list: `from`, `to`, `category` (id or parent id), `member`, `merchant` (031, see Analytics › Subscriptions and top shops), `page`; 50 per page, newest first; a page past the end is 404; the page carries `month_totals` (`"YYYY-MM"` → cents, `amount_cents` summed over the whole filtered set for the months on the page, `personal` rows included, computed by `services.expenses.month_totals`); every expense row carries `recurring_rule` (the rule id for an expense a recurring rule created, else `null`) |
-| `groups/{id}/rate/` | GET | `?currency=USD&date=YYYY-MM-DD` → `{currency, date, rate}` (group units per 1 foreign unit, string); 400 `no_rate` when there is none within 7 days; 400 `invalid_request` for the group's own currency; preview only, the POST stays the authority |
+| `groups/{id}/rate/` | GET | `?currency=USD&date=YYYY-MM-DD` → `{currency, date, rate, source}` (group units per 1 foreign unit, string; `source` of the expense currency's rate: `ecb`, `secondary`, `manual` or `fixed`, 049); 400 `no_rate` when there is none within 7 days; 400 `invalid_request` for the group's own currency; preview only, the POST stays the authority |
 | `groups/{id}/expenses/{eid}/` | PATCH, DELETE | DELETE is soft and idempotent (204) |
 | `groups/{id}/balances/` | GET | `nets`, `transfers` (`from_member` pays `to_member`; each carries `to_profile`, the creditor's profile id or null for a guest, and `can_move_to_home`, a display hint that is true only for the debtor's own session when the group is not their main group, both members have profiles, both profiles share that main group and the currencies match; `move-to-home` stays the authority), per-member `paid/owed_share/net` |
 | `groups/{id}/summary/` | GET | the shareable summary (018): `group {id, name}`, `currency`, `total_spent_cents` (every live expense, `personal` included; equals the sum of `owed_share`), `per_member [{member_id, display_name, paid, owed_share, net}]`, `transfers [{from_member, to_member, amount_cents}]` (same as `balances`, without the Move-to-Home hints), `recent_expenses` (last 10 live, `-date, -id`, each `{id, date, description, amount_cents, paid_by: [member_id]}`); built only from `services/summary.py:group_summary`, constant queries; guests 200, outsiders 404 |
@@ -406,6 +407,7 @@ Built in `ledger/services/insights.py` from the same `analytics`/`home` reads; a
 | `category=<level-1 id>` | `by=category\|month\|member\|member_category\|fixed_flexible\|top_expenses` | that category and its children only; with `level=2` the labels are the child names only. In Home `trips=lines` mode trips are left out (there a trip is its own line, so the figures match the category's bar); `trips=spread` includes the trips' expenses of that category. A child or unknown id → 400 `invalid_category` |
 | `by=fixed_flexible` | group, Home | rows `fixed` (expenses with a `recurring_rule`) and `flexible` = total − fixed. **How `fixed` is converted in Home:** the trip cells are read again with only rule-created expenses and each such cell is converted at its date, half-even. A foreign-trip cell that mixes a rule-created and a manual expense on the same (date, member, category) is therefore rounded twice: the whole cell for the total, the rule part alone for `fixed`. `flexible` is the difference, so `fixed + flexible = total` always, but `flexible` can differ by a cent per mixed cell from converting the manual part on its own |
 | `by=year` | group, Home | rows `YYYY` (years with spending), from 1 Jan of the first live expense's year (Home: main group and linked trips) to 31 Dec of today's year; `from`/`to` are ignored and the response echoes the computed range. Exempt from the 5-year limit (the Splitwise history spans six calendar years) |
+| `by=day` (ticket 051) | group only (Home and trip drill-down → 400 `invalid_by`) | the group's WHOLE span, like `by=year` `from`/`to` are ignored: `from`/`to` = first and last live expense date (`null` without expenses), `days` = that span counted inclusively. When `days ≤ 60` (`insights.DAY_CARD_MAX_DAYS`) one row per day, zero days included: `key`/`label` `YYYY-MM-DD`, `cents` the owed shares of every member (guests too); `per_day_cents` = total / days half-even; `tallest` = up to 3 keys by cents desc (ties → earlier date; zero days never). `total_cents` is always the span's real total (owed shares first..last). Longer span: `rows: []`, `total_cents` still the real total (never 0 for a span that spent), `per_day_cents: null`, `tallest: []` (the card is not shown). `compare` → 400 `invalid_compare`, `category` → 400 `invalid_category` |
 | `by=trip` | Home only (group → 400 `invalid_by`) | per linked trip with Home spending in the range, ordered by first date: `key` `trip:<id>`, `cents`, `first`/`last` (first and last date with a Home share), `days` (inclusive), `per_day_cents` (half-even) |
 | `by=top_expenses` | group, Home, trip drill-down | the 3 biggest single expenses by our owed share: `key` `expense:<id>`, `label` description, `cents`, `date`, `category` (the expense's own category name). Home: trip expenses only with `trips=spread`. Each trip expense is converted once at its date, so these are not cells and need not sum to a category figure; no `total_cents` |
 | trip drill-down `by=member_category\|category\|top_expenses` | `home/analytics/trip/{id}/` | default `member_category` (the 022 nested shape); `category` sums the members per category |
@@ -582,7 +584,11 @@ call (2 MiB at most: `file_too_large`).
 
 Fields:
 - `file`: the CSV.
-- `people` (optional): a JSON string `{"<Splitwise name>": <member id> | "new" | "ignore"}`.
+- `people` (optional): a JSON string `{"<Splitwise name>": <member id> | {"profile": <id>} |
+  "new" | "ignore"}` (accounts: see "Matching people to accounts (050)" below). Without
+  `people`, `file.people[]` is `{name, has_amounts, suggested_member_id, suggested_profile_id,
+  suggested_new, remembered}`: an earlier import's match (`remembered: true`) wins over the
+  exact-name member match.
 - `date_order` (optional): `dmy` or `mdy`, used only when the file's dates are ambiguous
   (default `dmy`).
 - `accept_deleted` (optional): `true`.
@@ -680,32 +686,67 @@ stores it (`docs/adr/013-splitwise-key-per-request.md`). A missing or blank head
 | `POST splitwise/groups/` | `{}` | 200 `{me: {id, name}, groups: [{id, name, members: [{id, name}], imported_into: [{group_id, name}], imported_elsewhere}]}`. Group 0 ("Non-group expenses") is left out. `imported_into` lists only your own groups; `imported_elsewhere` never names the other group |
 | `POST splitwise/stats/` | `{splitwise_group_id}` | 200 `{id, expenses, payments, deleted, first_date, last_date, currencies: {code: rows}, suggested_currency, people: [{sw_user_id, name, has_amounts, is_me}]}` |
 | `POST splitwise/preview/` | see below | 200 preview; never writes |
-| `POST splitwise/import/` | see below | 201 `{group_id, group_name, batch_id, created_expenses, created_payments, skipped, adjusted, members_created: [{id, display_name}]}` |
+| `POST splitwise/import/` | see below | 201 `{group_id, group_name, batch_id, created_expenses, created_payments, skipped, adjusted, members_created: [{id, display_name}], accounts_added: [{id, display_name}]}` |
 
 Preview and import body: `{splitwise_group_id, target, people, accept_other_route?}`.
 - `target` is `{"group_id": n}` (one of your groups; anything else is 404 `not_found`) or
   `{"new": {"name": 1–100 chars, "currency": "EUR"}}`. A new group is created by the import and
   linked to your Home (006), unless you have no Home.
 - `people` maps each Splitwise user id (as a string) to `"me"`, a member id of the target,
-  `"new"` (adds a placeholder with the Splitwise name, 017) or `"ignore"` (only for someone
-  without amounts).
+  `{"profile": <id>}` (an existing account, 050, below), `"new"` (adds a placeholder with the
+  Splitwise name, 017) or `"ignore"` (only for someone without amounts).
 
 Preview body: `{splitwise_group_name, target {group_id|null, name, currency}, counts {expenses,
 personal, payments, foreign, deleted_skipped, zero_cost_skipped, existing, unknown_categories,
 adjusted}, unknown_category_names, rows (first 20 to create, oldest first: sw_id, kind, date,
 description, category, unknown_category, amount_cents, currency, original_amount_cents,
 original_currency, paid_by, paid_to), balances [{name, currency, splitwise_cents, ours_cents,
-status: ok|ok_adjusted|diff|not_compared}], errors (first 20), other_route_present, can_import,
-nothing_new, refusal_code, refusal, imported_into}`.
+ours_currency, status: ok|ok_adjusted|diff|not_compared, explain}], errors (first 20), other_route_present, can_import,
+nothing_new, refusal_code, refusal, imported_into, rates_missing, home_rates_missing}`.
+
+**Rates (049).** Before mapping, the preview and the import download the rates their rows lack
+(at most 30 s per request, `docs/adr/014-rate-sources.md`). Still missing → refusal
+`rates_missing` (checked once the people choices are valid, before the rows are mapped) with
+`rates_missing` / the error's `data.missing` = `[{currency, from, to, days}]`. Answer it by
+sending `manual_rates: [{currency, from, to, rate}]` with the preview and the import: `rate` is
+units of that currency per 1 EUR as a decimal string (≤ 8 decimals, > 0, < 10^10), `currency`
+not EUR, `from <= to`; anything else is 400 `invalid_manual_rate` naming the entry. A typed rate
+applies only to the missing days inside its range; the import stores them as `manual` rows in
+its transaction. `home_rates_missing` (same shape) lists days of a non-EUR group currency that
+Home analytics will lack; it never blocks the import. The CSV route (`splitwise-csv/preview|import`)
+has the same fields; there `manual_rates` is a JSON-list form field.
 
 `ours_cents` is what the target **will** hold over this Splitwise group's rows: the rows it already
 holds plus the rows about to be created. Lines in currencies other than the target's are
-`not_compared` (converted at ECB rates).
+`not_compared` (converted at that day's rate). `splitwise_cents` is in `currency`; `ours_cents` is
+always in `ours_currency`, the target's currency (051).
+
+**Why a foreign line differs (051).** `explain` is null on compared lines and on a
+`not_compared` line whose shown difference is 0; otherwise, for member m and line currency X
+(group currency G), with `ref(c)` = c converted at X's rate on the latest date of any Splitwise
+row in X:
+- `shown_diff_cents` (G) = `ours_cents − ref(splitwise_cents)`;
+- `in_currency_cents` (X) = `splitwise_cents` − m's Splitwise `paid_share − owed_share` over the
+  X rows the target will hold;
+- `rows` [{sw_id, date, description, currency_code, cost_cents, own_cents, x_cents, why,
+  held_by}], oldest first: X rows touching m that the target will not hold (`why`
+  `held_elsewhere`, `held_by` = your group that holds it or null for someone else's;
+  `deleted_here` = held by the target but deleted there), `x_cents` = `own_cents` = m's paid −
+  owed; and rows in another currency that Splitwise marks as a currency conversion
+  (`creation_method == "conversion"`, held or pending), `why` `conversion`, `own_cents` in the
+  row's currency, `x_cents` null (Splitwise gives no X amount). Deleted and zero-cost rows are
+  never listed (they are in neither balance);
+- `unexplained_cents` (X) = `in_currency_cents − Σ x_cents`, always;
+- `rates_cents` (G) = `shown_diff_cents + ref(in_currency_cents)`.
+
+So `Σ x_cents + unexplained_cents == in_currency_cents` and
+`shown_diff_cents == rates_cents − ref(in_currency_cents)`. The explanation never refuses: the
+line stays `not_compared` and the import is unchanged (the CLI checks print as before).
 
 Refusals, in order; the first one wins, and any of them makes `can_import` false. The import
 answers the same code as a 400.
 `unmapped_person`, `map_not_one_to_one`, `member_not_in_group`, `name_taken`,
-`invalid_display_name`, `bad_splitwise_rows` (e.g. `no_rate`), `rows_in_other_group` (another
+`invalid_display_name`, `rates_missing` (049), `bad_splitwise_rows`, `rows_in_other_group` (another
 Sharelo group holds rows of this Splitwise group; when it is one of yours, the message says
 "Already imported into <name>" and `imported_into` / the error's `data.imported_into` name it),
 `csv_import_present` (the target holds a CSV import; send `accept_other_route: true` to import
@@ -734,6 +775,35 @@ on any other call it is 502 `splitwise_unavailable`; anything else, or no answer
 Behind Cloudflare a request longer than about 100 s comes back as a 524 while the server may
 still commit. So the page treats a 524, a network error or a non-JSON answer to Import as "may
 have finished" and offers Preview again (`lib/splitwiseApi.ts:importFailureText`).
+
+## Matching people to accounts (050)
+
+Both Splitwise routes accept the choice `{"profile": <profile id>}`: "this Splitwise person is
+that Sharelo account". Decision: `docs/adr/015-import-adds-accounts.md`.
+
+- Only an account you already share at least one group with can be chosen. Anything else — a
+  stranger, an id nobody has — is **400 `profile_not_shared`** with the same message, on preview
+  and import alike, and nothing is written. Any other object (`{"profile": true}`,
+  `{"profile": "3"}`, an extra key, `{}`) is 400 `invalid_request`.
+- An account already in the target resolves to its member. Your own account is you.
+- Otherwise the import adds a member with that profile and its display name (a join's member,
+  006's link rule: linked into that person's Home when they have one). The name must be free in
+  the target, else the refusal `name_taken`; two people on one account is `map_not_one_to_one`.
+  The import answers `accounts_added: [{id, display_name}]`; `members_created` stays the
+  placeholders only.
+- Every successful import remembers who each person was matched to, per importing profile:
+  the API route by Splitwise user id, the CSV route by the folded Splitwise name
+  (`importers.SplitwisePersonMap`). A member with a profile is remembered as that profile, any
+  other member and every new person as the name. A refused import remembers nothing.
+
+`GET splitwise/people/[?group=<id>]` (profile only: 401 otherwise; `group` must be one of your
+groups, else 404; no Splitwise key) → `{accounts: [{profile_id, display_name, via_group}],
+remembered: [{splitwise_user_id, member_id, profile_id, new}]}`. `accounts` are the profiles you
+share a group with (never an email; `via_group` = the first group you share, to tell two people
+of one name apart). `remembered` resolves your API-route memory against `group` (omitted = a new
+group): a member there, else the account if still shared, else `new` for a remembered name;
+exactly one of `member_id`, `profile_id`, `new` is set. A memory pointing at someone you no
+longer share a group with is left out, and so is your own account outside a group.
 
 ## Unknown paths
 

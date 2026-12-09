@@ -302,6 +302,41 @@ class MerchantQuerySerializer(serializers.Serializer):
     text = serializers.CharField(required=False, max_length=300)
 
 
+# ---- Exchange rates an import needs (049) ----
+
+
+class ManualRateSerializer(serializers.Serializer):
+    currency = serializers.CharField(help_text="three-letter code, not EUR")
+    # `from` is a Python keyword, so the field is declared under another name and renamed.
+    from_ = serializers.DateField()
+    to = serializers.DateField()
+    rate = serializers.CharField(
+        help_text="units of `currency` per 1 EUR as a decimal string, at most 8 decimals"
+    )
+
+    def get_fields(self):
+        fields = super().get_fields()
+        fields["from"] = fields.pop("from_")
+        return fields
+
+
+class MissingRatesSerializer(serializers.Serializer):
+    currency = serializers.CharField()
+    to = serializers.DateField(help_text="last day without a rate")
+    days = serializers.IntegerField(help_text="days without a rate between from and to")
+
+    def get_fields(self):
+        fields = super().get_fields()
+        fields["from"] = serializers.DateField(help_text="first day without a rate")
+        return fields
+
+
+MANUAL_RATES_HELP = (
+    "049: one typed rate per currency and date range, used only for days no source has; "
+    "send it after a `rates_missing` refusal"
+)
+
+
 # ---- Splitwise CSV import (035) ----
 
 
@@ -309,7 +344,8 @@ class SplitwiseCsvRequestSerializer(serializers.Serializer):
     file = serializers.FileField()
     people = serializers.CharField(
         required=False,
-        help_text='JSON object {"<Splitwise name>": <member id> | "new" | "ignore"}; '
+        help_text='JSON object {"<Splitwise name>": <member id> | {"profile": <profile id>} | '
+        '"new" | "ignore"}; '
         "omit it to get the file summary and suggested matches only",
     )
     date_order = serializers.ChoiceField(choices=["dmy", "mdy"], required=False)
@@ -329,12 +365,23 @@ class SplitwiseCsvRequestSerializer(serializers.Serializer):
         help_text='JSON object {"<Splitwise name>": {"text": "<marker>", "at": "start" | "end"}}; '
         "omit it to leave the marker rule off",
     )
+    manual_rates = serializers.CharField(
+        required=False,
+        help_text='JSON list [{"currency", "from", "to", "rate"}]; ' + MANUAL_RATES_HELP,
+    )
 
 
 class SplitwiseCsvPersonSerializer(serializers.Serializer):
     name = serializers.CharField()
     has_amounts = serializers.BooleanField()
     suggested_member_id = serializers.IntegerField(allow_null=True)
+    suggested_profile_id = serializers.IntegerField(
+        allow_null=True, help_text="a remembered account not yet in this group (050)"
+    )
+    suggested_new = serializers.BooleanField(
+        help_text="remembered as a person with no account and no member of that name here"
+    )
+    remembered = serializers.BooleanField(help_text="the suggestion comes from an earlier import")
 
 
 class SplitwiseCsvFileSerializer(serializers.Serializer):
@@ -461,6 +508,12 @@ class SplitwiseCsvPreviewSerializer(serializers.Serializer):
     other_route_present = serializers.BooleanField(
         help_text="the group holds a Splitwise import made with an API key (046)"
     )
+    rates_missing = MissingRatesSerializer(
+        many=True, help_text="with refusal rates_missing: the days to type a rate for"
+    )
+    home_rates_missing = MissingRatesSerializer(
+        many=True, help_text="the group currency's days Home analytics will lack; not blocking"
+    )
 
 
 class SplitwiseCsvMemberSerializer(serializers.Serializer):
@@ -476,6 +529,9 @@ class SplitwiseCsvImportResultSerializer(serializers.Serializer):
     adjusted = serializers.IntegerField()
     created_personal = serializers.IntegerField()
     members_created = SplitwiseCsvMemberSerializer(many=True)
+    accounts_added = SplitwiseCsvMemberSerializer(
+        many=True, help_text="members added for existing accounts (050)"
+    )
 
 
 # --- Bank formats (042) ---
@@ -695,13 +751,15 @@ class SplitwiseImportRequestSerializer(serializers.Serializer):
     target = SplitwiseTargetSerializer()
     people = serializers.DictField(
         child=serializers.JSONField(),
-        help_text='{"<Splitwise user id>": <member id> | "me" | "new" | "ignore"}',
+        help_text='{"<Splitwise user id>": <member id> | {"profile": <profile id>} | "me" | '
+        '"new" | "ignore"}',
     )
     accept_other_route = serializers.BooleanField(
         required=False,
         default=False,
         help_text="import although the group already holds a CSV import of Splitwise",
     )
+    manual_rates = ManualRateSerializer(many=True, required=False, help_text=MANUAL_RATES_HELP)
 
 
 class SplitwiseApiCountsSerializer(serializers.Serializer):
@@ -731,12 +789,52 @@ class SplitwiseApiRowSerializer(serializers.Serializer):
     paid_to = serializers.CharField(allow_null=True)
 
 
+class SplitwiseHeldBySerializer(serializers.Serializer):
+    group_id = serializers.IntegerField()
+    name = serializers.CharField()
+
+
+class SplitwiseExplainRowSerializer(serializers.Serializer):
+    sw_id = serializers.IntegerField()
+    date = serializers.DateField()
+    description = serializers.CharField(allow_blank=True)
+    currency_code = serializers.CharField(help_text="the row's own currency")
+    cost_cents = serializers.IntegerField(help_text="in currency_code")
+    own_cents = serializers.IntegerField(help_text="this person's paid − owed, in currency_code")
+    x_cents = serializers.IntegerField(
+        allow_null=True,
+        help_text="the part in the line's currency; null for a row in another currency",
+    )
+    why = serializers.ChoiceField(choices=["held_elsewhere", "deleted_here", "conversion"])
+    held_by = SplitwiseHeldBySerializer(
+        allow_null=True, help_text="with held_elsewhere: your group that holds the row"
+    )
+
+
+class SplitwiseExplainSerializer(serializers.Serializer):
+    shown_diff_cents = serializers.IntegerField(
+        help_text="ours − splitwise at the latest rate, in the group currency"
+    )
+    in_currency_cents = serializers.IntegerField(
+        help_text="Splitwise − the rows the group will hold, in the line's currency"
+    )
+    rates_cents = serializers.IntegerField(help_text="rates and rounding, in the group currency")
+    unexplained_cents = serializers.IntegerField(
+        help_text="in_currency − the listed rows' x_cents, in the line's currency"
+    )
+    rows = SplitwiseExplainRowSerializer(many=True)
+
+
 class SplitwiseApiBalanceSerializer(serializers.Serializer):
     name = serializers.CharField()
-    currency = serializers.CharField()
+    currency = serializers.CharField(help_text="the currency of splitwise_cents")
     splitwise_cents = serializers.IntegerField()
     ours_cents = serializers.IntegerField(help_text="what the group holds after the import")
+    ours_currency = serializers.CharField(help_text="the currency of ours_cents: the group's")
     status = serializers.ChoiceField(choices=["ok", "ok_adjusted", "diff", "not_compared"])
+    explain = SplitwiseExplainSerializer(
+        allow_null=True, help_text="not_compared lines that differ only (051)"
+    )
 
 
 class SplitwiseApiErrorSerializer(serializers.Serializer):
@@ -767,6 +865,12 @@ class SplitwiseApiPreviewSerializer(serializers.Serializer):
     imported_into = SplitwiseImportedIntoSerializer(
         allow_null=True, help_text="with rows_in_other_group: your group that holds the rows"
     )
+    rates_missing = MissingRatesSerializer(
+        many=True, help_text="with refusal rates_missing: the days to type a rate for"
+    )
+    home_rates_missing = MissingRatesSerializer(
+        many=True, help_text="the group currency's days Home analytics will lack; not blocking"
+    )
 
 
 class SplitwiseMemberCreatedSerializer(serializers.Serializer):
@@ -783,3 +887,27 @@ class SplitwiseApiImportResultSerializer(serializers.Serializer):
     skipped = serializers.IntegerField()
     adjusted = serializers.IntegerField()
     members_created = SplitwiseMemberCreatedSerializer(many=True)
+    accounts_added = SplitwiseMemberCreatedSerializer(
+        many=True, help_text="members added for existing accounts (050)"
+    )
+
+
+# ---- Splitwise people (050) ----
+
+
+class SplitwiseAccountSerializer(serializers.Serializer):
+    profile_id = serializers.IntegerField()
+    display_name = serializers.CharField()
+    via_group = serializers.CharField(help_text="one group you share with this person")
+
+
+class SplitwiseRememberedSerializer(serializers.Serializer):
+    splitwise_user_id = serializers.IntegerField()
+    member_id = serializers.IntegerField(allow_null=True, help_text="a member of `group`")
+    profile_id = serializers.IntegerField(allow_null=True, help_text="an account to add")
+    new = serializers.BooleanField(help_text="a new person")
+
+
+class SplitwisePeopleSerializer(serializers.Serializer):
+    accounts = SplitwiseAccountSerializer(many=True)
+    remembered = SplitwiseRememberedSerializer(many=True)

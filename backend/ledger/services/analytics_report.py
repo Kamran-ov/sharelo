@@ -28,6 +28,7 @@ BY = (
     "top_expenses",
     "subscriptions",
     "top_merchants",
+    "day",
 )
 HOME_BY = (
     "member",
@@ -42,6 +43,7 @@ HOME_BY = (
 )
 TRIP_BY = ("member_category", "category", "top_expenses")
 CHANGES = 3
+TALLEST = 3
 MAX_YEARS = 5
 
 Row = dict[str, Any]
@@ -169,8 +171,8 @@ def _with_compare(
 
 def _report(
     group: Group,
-    date_from: datetime.date,
-    date_to: datetime.date,
+    date_from: datetime.date | None,
+    date_to: datetime.date | None,
     rows: list[Row],
     today: datetime.date | None = None,
     *,
@@ -225,6 +227,29 @@ def _year_report(scope: Scope, today: datetime.date) -> dict:
         totals.get(str(today.year), 0), *this_year, today
     )
     return report
+
+
+def _day_report(group: Group, compare: str | None, category: int | None) -> dict:
+    """The whole span of the group, whatever the period (like by=year); rows only when it
+    spans at most `insights.DAY_CARD_MAX_DAYS` days."""
+    _no_compare(compare)
+    if category is not None:
+        raise LedgerError("invalid_category", "by=day takes no category")
+    span = insights.days(group)
+    rows = [{"key": d.isoformat(), "label": d.isoformat(), "cents": c} for d, c in span.rows]
+    spent = [r for r in rows if r["cents"] != 0]
+    tallest = sorted(spent, key=lambda r: (-r["cents"], r["key"]))[:TALLEST]
+    return _report(
+        group,
+        span.first,
+        span.last,
+        rows,
+        totals=False,
+        total_cents=span.total_cents,
+        days=span.days,
+        per_day_cents=span.per_day_cents,
+        tallest=[r["key"] for r in tallest],
+    )
 
 
 def _subscription_report(
@@ -299,6 +324,8 @@ def group_report(
     if by == "year":
         _no_compare(compare)
         return _year_report(scope, today or datetime.date.today())
+    if by == "day":
+        return _day_report(group, compare, category)
     check_range(date_from, date_to)
     if by != "category":
         _no_compare(compare)

@@ -176,3 +176,48 @@ export const visitsText = (count: number | undefined) => (count === 1 ? "1 visit
 
 /** The Insights subtitle word: a solo Home (036) is one person's spending. */
 export const sharesWord = (homeIsSolo: boolean) => (homeIsSolo ? "my spending" : "our shares");
+
+// ---- 051: Insights inside every group -------------------------------------------------------
+
+export type InsightScope = "group" | "home";
+export const PREF_SCOPE = "sharelo.insights.scope";
+
+type ScopeViewer = { authenticated?: boolean; profile?: { main_group_id?: number | null } | null } | undefined;
+type ScopeGroup = { is_main?: boolean; link_active?: boolean | null };
+
+/** Which Insights scopes this viewer has in this group. Home only for a profile with a main group,
+ *  inside that main group or a group actively linked to it; `needsMain` asks a profile without a
+ *  main group to choose one (guests: neither). */
+export function insightScopes(me: ScopeViewer, group: ScopeGroup): { options: InsightScope[]; needsMain: boolean } {
+  const profile = me?.authenticated ? me.profile : null;
+  if (!profile) return { options: ["group"], needsMain: false };
+  if (profile.main_group_id == null) return { options: ["group"], needsMain: true };
+  const home = group.is_main === true || group.link_active === true;
+  return { options: home ? ["group", "home"] : ["group"], needsMain: false };
+}
+
+/** The remembered scope when it is offered here, else "group". */
+export function chooseScope(saved: string | null, options: InsightScope[]): InsightScope {
+  return saved === "home" && options.includes("home") ? "home" : "group";
+}
+
+/** Group scope with no period in the URL: a group whose last expense is before the current month
+ *  opens on that month (a past trip opens on the trip, not on an empty month). */
+export function defaultGroupPeriod(kind: PeriodKind, today: string, last: string | null | undefined): Period {
+  const now = currentPeriod(kind, today);
+  if (!last || last.slice(0, 7) >= today.slice(0, 7)) return now;
+  return currentPeriod(kind, last);
+}
+
+/** Year over year needs at least 13 calendar months between the first and last expense. */
+export function spansThirteenMonths(first: string | null | undefined, last: string | null | undefined): boolean {
+  if (!first || !last) return false;
+  const months = (Number(last.slice(0, 4)) - Number(first.slice(0, 4))) * 12 + (Number(last.slice(5, 7)) - Number(first.slice(5, 7))) + 1;
+  return months >= 13;
+}
+
+/** "5 days · 3–7 Jul" for the By day card. */
+export function daySpanText(first: string, last: string, days: number): string {
+  const range = first === last ? shortDate(first) : `${shortDate(first)} – ${shortDate(last)}`;
+  return `${days} ${days === 1 ? "day" : "days"} · ${range}`;
+}

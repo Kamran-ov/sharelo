@@ -23,6 +23,8 @@ OK_STATUSES = {200, 201, 204}
 ROUTES = [
     ("groups/{g}/", "GET", None, 200),
     ("groups/{g}/link", "POST", lambda w: {"active": False}, 401),
+    # 051: a guest session has no profile and so no main group.
+    ("groups/{g}/make-main", "POST", None, 401),
     ("groups/{g}/members/", "POST", lambda w: {"display_name": "Janet"}, 201),
     ("groups/{g}/category-defaults/", "GET", None, 200),
     ("groups/{g}/category-defaults/", "PUT", lambda w: {}, 200),
@@ -256,6 +258,8 @@ NON_GROUP_ROUTES = [
     ("splitwise/stats/", "POST", 401, 401, 400),
     ("splitwise/preview/", "POST", 401, 401, 400),
     ("splitwise/import/", "POST", 401, 401, 400),
+    # 050: remembered matches and choosable accounts; profile only, no key.
+    ("splitwise/people/", "GET", 401, 401, 200),
 ]
 NON_GROUP_IDS = [f"{m} {t}" for t, m, *_ in NON_GROUP_ROUTES]
 PROFILE_ONLY = {(t, m) for t, m, anon, guest, _ in NON_GROUP_ROUTES if guest == 401}

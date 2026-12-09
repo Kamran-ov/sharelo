@@ -2,6 +2,7 @@
 only, builds one client for this request and is dropped with it (ADR 013): it is never in a
 URL, body, session, log line or response."""
 
+import dataclasses
 from typing import Any
 
 from drf_spectacular.utils import OpenApiParameter, extend_schema
@@ -9,11 +10,13 @@ from rest_framework.response import Response
 
 from accounts.api.csrf import CsrfProtectedAPIView
 from importers.api import serializers as sz
-from importers.splitwise import api_import
+from importers.splitwise import api_import, person_map
 from importers.splitwise.client import SplitwiseClient, client_for
 from importers.splitwise.mapper import MappedExpense, MappedSettlement
 from ledger.api.access import require_profile
 from ledger.errors import LedgerError
+from ledger.models import Group
+from sharelo.params import int_param
 
 KEY_HEADER = "X-Splitwise-Key"
 SW_ID_MAX = 2**63 - 1
@@ -112,6 +115,18 @@ def _row_body(row, names: dict[int, str], labels: dict[int, str], currency: str)
     }
 
 
+def _explain_body(e: api_import.Explanation | None) -> dict | None:
+    if e is None:
+        return None
+    return {
+        "shown_diff_cents": e.shown_diff_cents,
+        "in_currency_cents": e.in_currency_cents,
+        "rates_cents": e.rates_cents,
+        "unexplained_cents": e.unexplained_cents,
+        "rows": [dataclasses.asdict(r) for r in e.rows],
+    }
+
+
 def preview_body(pre: api_import.Preview) -> dict:
     result = pre.result
     to_create = pre.to_create
@@ -149,7 +164,9 @@ def preview_body(pre: api_import.Preview) -> dict:
                 "currency": b.currency,
                 "splitwise_cents": b.splitwise_cents,
                 "ours_cents": b.ours_cents,
+                "ours_currency": currency,
                 "status": b.status,
+                "explain": _explain_body(pre.explanations.get((b.currency, b.member_id))),
             }
             for b in pre.balances
         ],
@@ -163,6 +180,8 @@ def preview_body(pre: api_import.Preview) -> dict:
         "refusal_code": pre.refusal_code,
         "refusal": pre.refusal,
         "imported_into": data.get("imported_into"),
+        "rates_missing": [m.data() for m in pre.rates_missing],
+        "home_rates_missing": [m.data() for m in pre.home_rates_missing],
     }
 
 
@@ -184,6 +203,7 @@ class SplitwisePreviewView(CsrfProtectedAPIView):
             body.get("target"),
             body.get("people"),
             accept_other_route=accept,
+            manual_raw=body.get("manual_rates"),
         )
         return Response(sz.SplitwiseApiPreviewSerializer(preview_body(pre)).data)
 
@@ -206,6 +226,7 @@ class SplitwiseImportView(CsrfProtectedAPIView):
             body.get("target"),
             body.get("people"),
             accept_other_route=accept,
+            manual_raw=body.get("manual_rates"),
         )
         result = {
             "group_id": outcome.group.pk,
@@ -218,5 +239,44 @@ class SplitwiseImportView(CsrfProtectedAPIView):
             "members_created": [
                 {"id": m.pk, "display_name": m.display_name} for m in outcome.members_created
             ],
+            "accounts_added": [
+                {"id": m.pk, "display_name": m.display_name} for m in outcome.accounts_added
+            ],
         }
         return Response(sz.SplitwiseApiImportResultSerializer(result).data, status=201)
+
+
+class SplitwisePeopleView(CsrfProtectedAPIView):
+    """050: the accounts an import may add, and my remembered matches resolved against `group`
+    (omitted = a new group). No Splitwise key: nothing here reaches Splitwise."""
+
+    @extend_schema(
+        parameters=[
+            OpenApiParameter(
+                "group", int, description="the target group (one of yours); omit for a new group"
+            )
+        ],
+        responses={200: sz.SplitwisePeopleSerializer},
+    )
+    def get(self, request):
+        profile = require_profile(request)
+        group_id = int_param(request.query_params, "group", min_value=1)
+        group = None
+        if group_id is not None:
+            # The same answer as GroupScopedView: a group you are not in does not exist for you.
+            group = Group.objects.filter(pk=group_id, members__profile=profile).first()
+            if group is None:
+                raise LedgerError("not_found")
+        keys = person_map.id_keys_of(profile)
+        suggested = person_map.suggest(profile, group, keys)
+        remembered = [
+            {
+                "splitwise_user_id": int(key.removeprefix("id:")),
+                "member_id": s.member_id,
+                "profile_id": s.profile_id,
+                "new": s.new,
+            }
+            for key, s in sorted(suggested.items(), key=lambda kv: int(kv[0].removeprefix("id:")))
+        ]
+        body = {"accounts": person_map.accounts(profile), "remembered": remembered}
+        return Response(sz.SplitwisePeopleSerializer(body).data)

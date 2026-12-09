@@ -15,14 +15,21 @@ def rate_url(world, group=None):
 
 
 def seed_usd(date=DAY):
-    ExchangeRate.objects.create(date=date, currency="USD", rate_to_eur=Decimal("1.10"))
+    ExchangeRate.objects.create(
+        date=date, currency="USD", rate_to_eur=Decimal("1.10"), source="ecb"
+    )
 
 
 def test_rate_preview_returns_the_stored_rate_as_string(world, api_a):
     seed_usd()
     res = api_a.get(rate_url(world), {"currency": "USD", "date": "2026-10-01"})
     assert res.status_code == 200, res.content
-    assert res.json() == {"currency": "USD", "date": "2026-10-01", "rate": "0.90909091"}
+    assert res.json() == {
+        "currency": "USD",
+        "date": "2026-10-01",
+        "rate": "0.90909091",
+        "source": "ecb",
+    }
 
 
 def test_rate_preview_without_a_rate_is_no_rate_400(world, api_a):

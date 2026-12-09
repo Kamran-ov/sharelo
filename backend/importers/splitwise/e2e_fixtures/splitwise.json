@@ -432,6 +432,263 @@
      ]
     }
    ]
+  },
+  {
+   "id": 7300,
+   "name": "Hanoi",
+   "members": [
+    {
+     "id": 9001,
+     "first_name": "Ann",
+     "last_name": "Rossi",
+     "balance": [
+      {
+       "currency_code": "EUR",
+       "amount": "50.00"
+      },
+      {
+       "currency_code": "VND",
+       "amount": "-150000.00"
+      }
+     ]
+    },
+    {
+     "id": 9002,
+     "first_name": "Bea",
+     "last_name": "Bianchi",
+     "balance": [
+      {
+       "currency_code": "EUR",
+       "amount": "-50.00"
+      },
+      {
+       "currency_code": "VND",
+       "amount": "150000.00"
+      }
+     ]
+    }
+   ],
+   "expenses": [
+    {
+     "id": 73001,
+     "description": "Flights",
+     "details": null,
+     "payment": false,
+     "cost": "100.00",
+     "currency_code": "EUR",
+     "date": "2026-04-09T10:00:00Z",
+     "deleted_at": null,
+     "category": {
+      "id": 12,
+      "name": "Groceries"
+     },
+     "users": [
+      {
+       "user": {
+        "id": 9001,
+        "first_name": "Ann",
+        "last_name": "Rossi"
+       },
+       "user_id": 9001,
+       "paid_share": "100.00",
+       "owed_share": "50.00"
+      },
+      {
+       "user": {
+        "id": 9002,
+        "first_name": "Bea",
+        "last_name": "Bianchi"
+       },
+       "user_id": 9002,
+       "paid_share": "0.00",
+       "owed_share": "50.00"
+      }
+     ]
+    },
+    {
+     "id": 73002,
+     "description": "Hotel Hanoi",
+     "details": null,
+     "payment": false,
+     "cost": "300000.00",
+     "currency_code": "VND",
+     "date": "2026-04-10T10:00:00Z",
+     "deleted_at": null,
+     "category": {
+      "id": 12,
+      "name": "Groceries"
+     },
+     "users": [
+      {
+       "user": {
+        "id": 9002,
+        "first_name": "Bea",
+        "last_name": "Bianchi"
+       },
+       "user_id": 9002,
+       "paid_share": "300000.00",
+       "owed_share": "150000.00"
+      },
+      {
+       "user": {
+        "id": 9001,
+        "first_name": "Ann",
+        "last_name": "Rossi"
+       },
+       "user_id": 9001,
+       "paid_share": "0.00",
+       "owed_share": "150000.00"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 7400,
+   "name": "Sofia",
+   "members": [
+    {
+     "id": 9001,
+     "first_name": "Ann",
+     "last_name": "Rossi",
+     "balance": [
+      {
+       "currency_code": "EUR",
+       "amount": "-4.99"
+      },
+      {
+       "currency_code": "BGN",
+       "amount": "0.00"
+      }
+     ]
+    },
+    {
+     "id": 9002,
+     "first_name": "Bea",
+     "last_name": "Bianchi",
+     "balance": [
+      {
+       "currency_code": "EUR",
+       "amount": "4.99"
+      },
+      {
+       "currency_code": "BGN",
+       "amount": "0.00"
+      }
+     ]
+    }
+   ],
+   "expenses": [
+    {
+     "id": 74001,
+     "description": "Market Sofia",
+     "details": null,
+     "payment": false,
+     "cost": "12.00",
+     "currency_code": "BGN",
+     "date": "2026-03-10T10:00:00Z",
+     "deleted_at": null,
+     "category": {
+      "id": 12,
+      "name": "Groceries"
+     },
+     "users": [
+      {
+       "user": {
+        "id": 9002,
+        "first_name": "Bea",
+        "last_name": "Bianchi"
+       },
+       "user_id": 9002,
+       "paid_share": "12.00",
+       "owed_share": "6.00"
+      },
+      {
+       "user": {
+        "id": 9001,
+        "first_name": "Ann",
+        "last_name": "Rossi"
+       },
+       "user_id": 9001,
+       "paid_share": "0.00",
+       "owed_share": "6.00"
+      }
+     ]
+    },
+    {
+     "id": 74002,
+     "description": "Bus Plovdiv",
+     "details": null,
+     "payment": false,
+     "cost": "7.52",
+     "currency_code": "BGN",
+     "date": "2026-03-11T10:00:00Z",
+     "deleted_at": null,
+     "category": {
+      "id": 12,
+      "name": "Groceries"
+     },
+     "users": [
+      {
+       "user": {
+        "id": 9002,
+        "first_name": "Bea",
+        "last_name": "Bianchi"
+       },
+       "user_id": 9002,
+       "paid_share": "7.52",
+       "owed_share": "3.76"
+      },
+      {
+       "user": {
+        "id": 9001,
+        "first_name": "Ann",
+        "last_name": "Rossi"
+       },
+       "user_id": 9001,
+       "paid_share": "0.00",
+       "owed_share": "3.76"
+      }
+     ]
+    },
+    {
+     "id": 74003,
+     "description": "Converted 9.76 BGN to 4.99 EUR",
+     "details": null,
+     "payment": false,
+     "cost": "4.99",
+     "currency_code": "EUR",
+     "date": "2026-03-12T10:00:00Z",
+     "deleted_at": null,
+     "category": {
+      "id": 12,
+      "name": "Groceries"
+     },
+     "users": [
+      {
+       "user": {
+        "id": 9002,
+        "first_name": "Bea",
+        "last_name": "Bianchi"
+       },
+       "user_id": 9002,
+       "paid_share": "4.99",
+       "owed_share": "0.00"
+      },
+      {
+       "user": {
+        "id": 9001,
+        "first_name": "Ann",
+        "last_name": "Rossi"
+       },
+       "user_id": 9001,
+       "paid_share": "0.00",
+       "owed_share": "4.99"
+      }
+     ],
+     "creation_method": "conversion"
+    }
+   ]
   }
  ]
 }

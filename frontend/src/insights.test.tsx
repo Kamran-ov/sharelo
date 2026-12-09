@@ -2,9 +2,9 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Outlet, Route, Routes } from "react-router-dom";
 
-import type { GroupDetail, Me } from "./api";
+import type { GroupDetail } from "./api";
 import { ROUTER_FUTURE } from "./lib/router";
-import { showInsights, TABS } from "./pages/GroupShell";
+import { groupTabs, TABS } from "./pages/GroupShell";
 import Insights from "./pages/Insights";
 import InsightsCategory from "./pages/InsightsCategory";
 
@@ -61,7 +61,18 @@ const SHOPS = empty({
   ],
 });
 
+const TRIP_DAYS = empty({
+  from: "2026-11-03",
+  to: "2026-11-07",
+  rows: ["03", "04", "05", "06", "07"].map((d, i) => ({ key: `2026-11-${d}`, label: `2026-11-${d}`, cents: [4000, 0, 12000, 2500, 6000][i] })),
+  total_cents: 24500,
+  days: 5,
+  per_day_cents: 4900,
+  tallest: ["2026-11-05", "2026-11-07", "2026-11-03"],
+});
+
 function defaultRoutes(path: string): unknown {
+  if (path.includes("by=day")) return path.startsWith("/groups/7/") ? empty({ from: "2026-01-02", to: "2026-11-20", rows: [], days: 323, per_day_cents: null, tallest: [] }) : TRIP_DAYS;
   if (path === "/me") return { authenticated: true, profile: { main_group_id: 7 }, guest_memberships: [] };
   if (path.includes("/budgets/status/")) return { month: "2026-11", currency: "EUR", rows: [] };
   if (path.includes("by=subscriptions")) return SUBS;
@@ -96,6 +107,8 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(2026, 10, 28, 12));
   window.localStorage.clear();
+  // The tests above 051 are the Home scope's; the group scope has its own tests below.
+  window.localStorage.setItem("sharelo.insights.scope", "home");
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -125,7 +138,7 @@ test("test_month_view_shows_cards_in_board_order", async () => {
 
 test("test_bars_have_accessible_labels_and_trip_tag", async () => {
   renderAt("/g/7/insights");
-  expect(await screen.findByRole("link", { name: "Food and drink: 486.40" })).toHaveAttribute("href", "/g/7/insights/category/20?view=month&period=2026-11&trips=lines");
+  expect(await screen.findByRole("link", { name: "Food and drink: 486.40" })).toHaveAttribute("href", "/g/7/insights/category/20?view=month&period=2026-11&trips=lines&scope=home");
   const rome = screen.getByRole("link", { name: "Rome: 140.00" });
   expect(within(rome).getByText("trip")).toBeInTheDocument();
   expect(screen.queryByRole("link", { name: /Transportation/ })).toBeNull(); // zero this month: no bar
@@ -215,12 +228,11 @@ test("test_category_screen_shows_children_trend_and_biggest", async () => {
   expect(screen.getByRole("link", { name: "Back to Insights" })).toHaveAttribute("href", "/g/7/insights?view=month&period=2026-11");
 });
 
-test("test_insights_tab_only_for_profiles_with_a_main_group", () => {
-  const me = (over: object) => ({ authenticated: true, profile: { main_group_id: 7 }, ...over }) as unknown as Me;
-  expect(showInsights(me({}))).toBe(true);
-  expect(showInsights(me({ profile: { main_group_id: null } }))).toBe(false);
-  expect(showInsights(me({ authenticated: false, profile: null }))).toBe(false);
-  expect(showInsights(undefined)).toBe(false);
+test("test_insights_tab_in_every_group_for_everyone", () => {
+  // 051 replaces "only for profiles with a main group": guests and profiles without Home see the
+  // group's own Insights.
+  expect(groupTabs(false).map(([path]) => path)).toContain("insights");
+  expect(groupTabs(true).map(([path]) => path)).toEqual(["expenses", "insights", "recurring", "settings"]);
 });
 
 test("test_insights_tab_sits_between_balances_and_recurring", () => {
@@ -241,7 +253,7 @@ test("test_top_shops_card_shows_visits_and_links_filtered_list", async () => {
   // Opened inside a trip (/g/5): the tap still opens the MAIN group's (7) expense list.
   const calls = mockApi(defaultRoutes);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const trip = { ...group, id: 5, name: "Rome", is_main: false } as unknown as GroupDetail;
+  const trip = { ...group, id: 5, name: "Rome", is_main: false, link_active: true } as unknown as GroupDetail; // 051: Home scope needs an active link
   render(
     <QueryClientProvider client={client}>
       <MemoryRouter future={ROUTER_FUTURE} initialEntries={["/g/5/insights"]}>
@@ -265,4 +277,79 @@ test("test_cards_show_empty_text", async () => {
   renderAt("/g/7/insights", (path) => (path.includes("by=subscriptions") || path.includes("by=top_merchants") ? empty() : defaultRoutes(path)));
   expect(await screen.findByText("No active recurring rules.")).toBeInTheDocument();
   expect(await screen.findByText("No shop expenses in November 2026.")).toBeInTheDocument();
+});
+
+// ---- 051: a group's own Insights ----
+
+function renderGroup(url: string, g: object, me: object, routes = defaultRoutes) {
+  const calls = mockApi((path) => (path === "/me" ? me : routes(path)));
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter future={ROUTER_FUTURE} initialEntries={[url]}>
+        <Routes>
+          <Route path="/g/5" element={<Outlet context={{ ...group, id: 5, name: "Rome", is_main: false, link_active: true, is_solo: false, ...g }} />}>
+            <Route path="insights" element={<Insights />} />
+          </Route>
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  return calls;
+}
+const PROFILE = { authenticated: true, profile: { id: 1, main_group_id: 7 }, guest_memberships: [] };
+
+test("test_trip_group_insights_read_the_group_and_show_by_day", async () => {
+  window.localStorage.removeItem("sharelo.insights.scope");
+  const calls = renderGroup("/g/5/insights", {}, PROFILE);
+  expect(await screen.findByTestId("insights-title")).toHaveTextContent("Rome");
+  const card = await screen.findByRole("region", { name: "By day" });
+  expect(within(card).getByTestId("day-span")).toHaveTextContent("5 days · 3 Nov – 7 Nov · 49.00 / day on average");
+  expect(within(card).getAllByTestId("tallest-day").map((r) => r.textContent)).toEqual(["5 Nov120.00", "7 Nov60.00", "3 Nov40.00"]);
+  expect(calls.some((c) => c.startsWith("/groups/5/analytics/?by=day"))).toBe(true);
+  expect(calls.some((c) => c.startsWith("/home/"))).toBe(false);
+  expect(screen.queryByRole("region", { name: "Trips this year" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "Subscriptions" })).toBeNull();
+});
+
+test("test_home_scope_has_no_by_day_card_and_is_remembered", async () => {
+  window.localStorage.removeItem("sharelo.insights.scope");
+  renderGroup("/g/5/insights", {}, PROFILE);
+  await screen.findByRole("region", { name: "By day" });
+  fireEvent.click(screen.getByRole("button", { name: "Home" }));
+  expect(await screen.findByRole("region", { name: "Trips this year" })).toBeInTheDocument();
+  expect(screen.queryByRole("region", { name: "By day" })).toBeNull();
+  expect(window.localStorage.getItem("sharelo.insights.scope")).toBe("home");
+});
+
+test("test_guest_sees_the_group_scope_without_a_home_option", async () => {
+  renderGroup("/g/5/insights", { link_active: null }, { authenticated: false, profile: null, guest_memberships: [] });
+  expect(await screen.findByTestId("insights-title")).toHaveTextContent("Rome");
+  expect(screen.queryByRole("group", { name: "Insights scope" })).toBeNull();
+  expect(screen.queryByTestId("needs-main")).toBeNull();
+});
+
+test("test_profile_without_main_group_is_pointed_to_the_setting", async () => {
+  renderGroup("/g/5/insights", { link_active: null }, { authenticated: true, profile: { id: 2, main_group_id: null }, guest_memberships: [] });
+  const card = await screen.findByTestId("needs-main");
+  expect(card).toHaveTextContent("Choose your main group to see Home Insights");
+  expect(within(card).getByRole("link", { name: "Choose" })).toHaveAttribute("href", "/account#main-group");
+  expect(await screen.findByTestId("insights-title")).toHaveTextContent("Rome");
+});
+
+test("test_group_scope_hides_year_over_year_under_thirteen_months_and_folds_member_split", async () => {
+  window.localStorage.removeItem("sharelo.insights.scope");
+  const calls = renderGroup("/g/5/insights", {}, PROFILE, (path) => (path.includes("by=member_category") ? empty({ rows: [{ key: "1", label: "Kamran", cents: 100, rows: [{ key: "20", label: "Food and drink", cents: 100 }] }] }) : defaultRoutes(path)));
+  const members = await screen.findByRole("region", { name: "Who spent on what" });
+  expect(within(members).queryByTestId("member-split")).toBeNull();
+  fireEvent.click(within(members).getByRole("button", { name: "Who spent on what" }));
+  expect(within(members).getByTestId("member-split")).toHaveTextContent("Kamran1.00Food and drink1.00");
+  expect(screen.queryByRole("region", { name: "Year over year" })).toBeNull();
+  expect(calls.some((c) => c.includes("by=year"))).toBe(false);
+});
+
+test("test_solo_group_scope_says_my_spending", async () => {
+  window.localStorage.removeItem("sharelo.insights.scope");
+  renderGroup("/g/5/insights", { is_solo: true, link_active: null }, PROFILE);
+  expect(await screen.findByText(/This group · my spending · EUR/)).toBeInTheDocument();
 });

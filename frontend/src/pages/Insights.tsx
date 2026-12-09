@@ -10,6 +10,11 @@ import Icon from "../components/Icon";
 import { LoadFailure, QueryState, segItem, SEG_TRACK, type LoadableQuery } from "../components/ui";
 import { localToday } from "../lib/dates";
 import {
+  chooseScope,
+  defaultGroupPeriod,
+  insightScopes,
+  PREF_SCOPE,
+  type InsightScope,
   changePercent,
   compareName,
   compareOptions,
@@ -43,6 +48,7 @@ import {
 import { monthParam } from "../lib/budgets";
 import { formatMoney } from "../lib/money";
 import { useBudgetStatus, useHomeIsSolo } from "./budgetQueries";
+import GroupInsights from "./InsightsGroup";
 
 export type Report = Schemas["Analytics"];
 export type ReportRow = Report["rows"][number];
@@ -57,13 +63,14 @@ export function useReport(path: string, params: Record<string, string>, enabled 
 }
 
 /** The period in the URL (`?view=month&period=2026-11`), so a drill-down and Back keep it. */
-export function usePeriod(): [Period, (p: Period) => void, string] {
+export function usePeriod(lastExpense?: string | null): [Period, (p: Period) => void, string] {
   const [params, setParams] = useSearchParams();
   const today = localToday();
   const kind: PeriodKind = params.get("view") === "year" ? "year" : "month";
   const raw = params.get("period") ?? "";
   const match = /^(\d{4})(?:-(\d{2}))?$/.exec(raw);
-  const fallback = currentPeriod(kind, today);
+  // 051: a group view with no period in the URL opens where its last expense is (a past trip).
+  const fallback = lastExpense === undefined ? currentPeriod(kind, today) : defaultGroupPeriod(kind, today, lastExpense);
   const period: Period = match ? { kind, year: Number(match[1]), month: match[2] ? Number(match[2]) : fallback.month } : fallback;
   const set = (p: Period) => setParams({ view: p.kind, period: p.kind === "year" ? String(p.year) : `${p.year}-${String(p.month).padStart(2, "0")}` }, { replace: true });
   return [period, set, today];
@@ -111,8 +118,7 @@ function TripsSwitch({ value, onChange }: { value: TripsMode; onChange: (v: Trip
   );
 }
 
-export default function Insights() {
-  const group = useOutletContext<GroupDetail>();
+function HomeInsights({ group }: { group: GroupDetail }) {
   const homeIsSolo = useHomeIsSolo(group);
   const base = `/g/${group.id}`;
   const [period, setPeriod, today] = usePeriod();
@@ -121,7 +127,7 @@ export default function Insights() {
   const range = periodRange(period);
   const yearRange = periodRange({ ...period, kind: "year" });
   const span = monthSpan(period);
-  const query = `${periodQuery(period)}&trips=${trips}`;
+  const query = `${periodQuery(period)}&trips=${trips}&scope=home`;
 
   const cats = useReport(HOME, { ...range, compare, trips });
   const fixed = useReport(HOME, { ...range, by: "fixed_flexible" });
@@ -376,5 +382,52 @@ export default function Insights() {
       {cats.isSuccess && total === 0 && <p className="rounded-card border border-line bg-card p-4 text-md">Nothing spent in {label} yet.</p>}
       {cats.data && total > 0 && cards}
     </section>
+  );
+}
+
+/** Segmented "This group | Home" (051); remembered per device. */
+function ScopeSwitch({ value, onChange }: { value: InsightScope; onChange: (v: InsightScope) => void }) {
+  return (
+    <div role="group" aria-label="Insights scope" className={SEG_TRACK}>
+      {(["group", "home"] as const).map((v) => (
+        <button key={v} type="button" aria-pressed={value === v} className={segItem(value === v)} onClick={() => onChange(v)}>
+          {v === "group" ? "This group" : "Home"}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export default function Insights() {
+  const group = useOutletContext<GroupDetail>();
+  const me = useMe();
+  const { options, needsMain } = insightScopes(me.data, group);
+  const [saved, setSaved] = useState<string | null>(() => readPref(PREF_SCOPE, ["group", "home"] as const, "group"));
+  const scope = chooseScope(saved, options);
+  const change = (v: InsightScope) => {
+    setSaved(v);
+    writePref(PREF_SCOPE, v);
+  };
+  // Wait for /me: choosing a scope before it is known would fetch the wrong scope's figures first.
+  if (me.isPending) return <p className="px-5 text-muted">Loading…</p>;
+  return (
+    <div className="space-y-3.5">
+      {options.length > 1 && (
+        <div className="px-5">
+          <ScopeSwitch value={scope} onChange={change} />
+        </div>
+      )}
+      {needsMain && (
+        <div className="px-5">
+          <section aria-label="Home Insights" className="flex items-center justify-between gap-3 rounded-card border border-line bg-card px-4 py-3" data-testid="needs-main">
+            <span className="text-sm">Choose your main group to see Home Insights</span>
+            <Link to="/account#main-group" className="flex min-h-11 shrink-0 items-center font-semibold text-primary">
+              Choose
+            </Link>
+          </section>
+        </div>
+      )}
+      {scope === "home" ? <HomeInsights group={group} /> : <GroupInsights group={group} />}
+    </div>
   );
 }

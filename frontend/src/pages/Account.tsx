@@ -2,12 +2,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 
-import { api, type Me } from "../api";
+import { api, type GroupSummary, type Me } from "../api";
 import { meKey, useMe } from "../auth";
 import GoogleButton from "../components/GoogleButton";
 import Icon from "../components/Icon";
 import Sheet from "../components/Sheet";
 import { Button, Card, ErrorText, Field, LoadingBlock, QueryState } from "../components/ui";
+import { mainGroupSentence } from "../lib/mainPrompt";
 import { confirmWordTyped, deleteSummary, errorText, passwordMismatch, setLoginNotice, type DeletePreview } from "../lib/account";
 import { currentSubscription } from "../lib/push";
 
@@ -33,6 +34,7 @@ export default function Account() {
         </Link>
         <h1 className="font-heading text-xl font-semibold">Account</h1>
       </header>
+      <MainGroupCard profile={profile} />
       <Card className="space-y-2 p-4">
         <h2 className="font-heading text-lg font-semibold">Email</h2>
         <p className="break-all text-md" data-testid="account-email">
@@ -229,5 +231,57 @@ function DeleteAccountSheet({ profile, googleEnabled, onClose }: { profile: Prof
         )}
       </QueryState>
     </Sheet>
+  );
+}
+
+/** 051: each person picks their own Home; their links move with them, nobody else's do. */
+function MainGroupCard({ profile }: { profile: Profile }) {
+  const client = useQueryClient();
+  const groups = useQuery({ queryKey: ["groups"], queryFn: () => api<GroupSummary[]>("GET", "/groups/") });
+  const [chosen, setChosen] = useState<GroupSummary | null>(null);
+  const save = useMutation({
+    mutationFn: (g: GroupSummary) => api<{ main_group_id: number }>("POST", `/groups/${g.id}/make-main`),
+    onSuccess: () => {
+      setChosen(null);
+      void client.invalidateQueries();
+    },
+  });
+  const rows = Array.isArray(groups.data) ? groups.data : [];
+  const current = rows.find((g) => g.id === profile.main_group_id) ?? null;
+  return (
+    <Card className="space-y-2 p-4" id="main-group">
+      <h2 className="font-heading text-lg font-semibold">Main group (Home)</h2>
+      <QueryState query={groups} label="your groups">
+        {() => (
+          <label className="block space-y-1 text-sm">
+            <span className="text-muted">Home Insights and budgets read this group and the groups linked to it.</span>
+            <select
+              data-testid="main-group-select"
+              className="min-h-11 w-full rounded-md border border-line bg-card px-3 text-md"
+              value={profile.main_group_id ?? ""}
+              onChange={(e) => setChosen(rows.find((g) => String(g.id) === e.target.value) ?? null)}
+            >
+              {profile.main_group_id == null && <option value="">Choose a group</option>}
+              {rows.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+      </QueryState>
+      {chosen && (
+        <Sheet title="Change main group" onClose={() => setChosen(null)}>
+          <p className="text-md" data-testid="main-group-sentence">
+            {mainGroupSentence(chosen.name, current?.name ?? null)}
+          </p>
+          {save.isError && <ErrorText>{errorText(save.error)}</ErrorText>}
+          <Button variant="primary" className="w-full" disabled={save.isPending} onClick={() => save.mutate(chosen)} data-testid="main-group-confirm">
+            Make {chosen.name} my main group
+          </Button>
+        </Sheet>
+      )}
+    </Card>
   );
 }

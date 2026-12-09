@@ -3,7 +3,10 @@ import path from "node:path";
 import type { Page } from "@playwright/test";
 
 import { expect, test } from "./fixtures";
-import { expectNoHorizontalScroll, HOME, loginAsFixtureUser, resetFixture } from "./helpers";
+import { expectNoHorizontalScroll, HOME, homeScope, loginAsFixtureUser, resetFixture } from "./helpers";
+
+// 051: these journeys are Home Insights; the tab now opens "This group" by default.
+test.beforeEach(({ page }) => homeScope(page));
 
 // Ticket 031. `e2e_reset --with-subscriptions`: rent 950 monthly, Netflix 17.99 monthly,
 // insurance 240 yearly, each 50/50 with the flatmate Flo (no profile), a PAUSED gym, and shop

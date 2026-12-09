@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, NavLink, Outlet, useParams } from "react-router-dom";
 
@@ -7,6 +7,7 @@ import { useMe } from "../auth";
 import Icon from "../components/Icon";
 import Logo from "../components/Logo";
 import { Button, Card, LoadFailure } from "../components/ui";
+import { dismissPrompt, shouldPromptMain } from "../lib/mainPrompt";
 import AccountSheet from "./AccountSheet";
 import GuestSignOutSheet from "./GuestSignOutSheet";
 
@@ -28,20 +29,16 @@ export const TABS = [
   ["settings", "Settings", "settings"],
 ] as const;
 
-/** Insights are Home's: only a signed-in profile with a main group has them (else 401/404). */
-export function showInsights(me: Me | undefined): boolean {
-  return Boolean(me?.authenticated && me.profile?.main_group_id);
-}
-
 const GRID_COLS: Record<number, string> = { 3: "grid-cols-3", 4: "grid-cols-4", 5: "grid-cols-5" };
 
 /** A solo group (036) is a personal tracker: nothing to settle, so no Balances tab. */
-export function groupTabs(insights: boolean, solo: boolean) {
-  return TABS.filter(([path]) => (insights || path !== "insights") && (!solo || path !== "balances"));
+/** Every group has its own Insights (051), guests included. */
+export function groupTabs(solo: boolean) {
+  return TABS.filter(([path]) => !solo || path !== "balances");
 }
 
-function BottomNav({ id, insights, solo }: { id: string | undefined; insights: boolean; solo: boolean }) {
-  const tabs = groupTabs(insights, solo);
+function BottomNav({ id, solo }: { id: string | undefined; solo: boolean }) {
+  const tabs = groupTabs(solo);
   return (
     <nav className={`sticky bottom-0 z-10 grid border-t border-line bg-card pb-[env(safe-area-inset-bottom)] ${GRID_COLS[tabs.length]}`} aria-label="Group">
       {tabs.map(([path, label, icon]) => (
@@ -77,6 +74,40 @@ function GuestBanner({ googleEnabled, canRegister }: { googleEnabled: boolean; c
   );
 }
 
+/** One-time "Make <group> your main group (Home)?" for a profile without one (051). */
+function MainGroupPrompt({ group, me }: { group: GroupDetail; me: Me }) {
+  const client = useQueryClient();
+  const [hidden, setHidden] = useState(false);
+  const yes = useMutation({
+    mutationFn: () => api<{ main_group_id: number }>("POST", `/groups/${group.id}/make-main`),
+    onSuccess: () => {
+      void client.invalidateQueries();
+    },
+  });
+  if (hidden) return null;
+  return (
+    <Card variant="soft" className="mx-5 mb-3 space-y-2" role="region" aria-label="Main group">
+      <p className="break-words text-sm">Make {group.name} your main group (Home)?</p>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="primary" className="min-h-11" disabled={yes.isPending} onClick={() => yes.mutate()}>
+          Yes
+        </Button>
+        <Button
+          variant="ghost"
+          className="text-sm"
+          onClick={() => {
+            if (me.profile) dismissPrompt(me.profile.id, group.id);
+            setHidden(true);
+          }}
+        >
+          Not now
+        </Button>
+      </div>
+      {yes.isError && <p className="text-sm text-danger" role="alert">Could not set your main group. Try again.</p>}
+    </Card>
+  );
+}
+
 export default function GroupShell() {
   const { id } = useParams();
   const group = useGroup(id);
@@ -107,10 +138,11 @@ export default function GroupShell() {
         </Link>
       </header>
       {me && !me.authenticated && <GuestBanner googleEnabled={me.google_enabled} canRegister={me.can_register} />}
+      {shouldPromptMain(me, group.data) && <MainGroupPrompt group={group.data} me={me as Me} />}
       <div className="flex-1">
         <Outlet context={group.data} />
       </div>
-      <BottomNav id={id} insights={showInsights(me)} solo={group.data.is_solo} />
+      <BottomNav id={id} solo={group.data.is_solo} />
     </div>
   );
 }

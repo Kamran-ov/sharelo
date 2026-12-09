@@ -9,7 +9,7 @@ from rest_framework.response import Response
 from importers.api import serializers as sz
 from importers.banks import formats, review, shop_rules, sniff, staging
 from importers.models import BankFormat, BankRowStatus, BankSource, PendingBankRow, ShopRule
-from importers.splitwise import csv_import
+from importers.splitwise import csv_import, rates_needed
 from importers.splitwise.csv_mapper import CsvExpense, CsvPayment, CsvSkipped, CsvUnassigned
 from ledger.api.access import GroupScopedView, require_profile
 from ledger.api.presets import to_service_preset
@@ -351,6 +351,19 @@ def _json_object(request, field: str) -> dict | None:
     return value
 
 
+def _json_list(request, field: str) -> list | None:
+    raw = request.data.get(field)
+    if raw in (None, ""):
+        return None
+    try:
+        value = json.loads(raw)
+    except (TypeError, ValueError) as exc:
+        raise LedgerError("invalid_manual_rate", f"{field} must be a JSON list") from exc
+    if not isinstance(value, list):
+        raise LedgerError("invalid_manual_rate", f"{field} must be a JSON list")
+    return value
+
+
 def _csv_request(request) -> dict:
     upload = request.FILES.get("file")
     if upload is None:
@@ -373,6 +386,7 @@ def _csv_request(request) -> dict:
         "accept_deleted": accept,
         "personal": personal,
         "markers": markers,
+        "manual": rates_needed.parse_manual_rates(_json_list(request, "manual_rates")),
     }
 
 
@@ -479,6 +493,8 @@ def _preview_body(pre: csv_import.Preview, group) -> dict:
         "refusal_code": pre.refusal_code,
         "refusal": pre.refusal,
         "other_route_present": pre.other_route_present,
+        "rates_missing": [m.data() for m in pre.rates_missing],
+        "home_rates_missing": [m.data() for m in pre.home_rates_missing],
     }
 
 
@@ -490,8 +506,10 @@ class SplitwiseCsvPreviewView(GroupScopedView):
         responses={200: sz.SplitwiseCsvPreviewSerializer},
     )
     def post(self, request, group_id):
-        require_profile(request)
+        profile = require_profile(request)
         args = _csv_request(request)
+        if args["people"] is not None:
+            csv_import.fill_rates(self.group, args["data"], args["date_order"])
         pre = csv_import.prepare(
             self.group,
             args["data"],
@@ -501,6 +519,8 @@ class SplitwiseCsvPreviewView(GroupScopedView):
             personal=args["personal"],
             markers=args["markers"],
             accept_other_route=args["accept_other_route"],
+            manual=args["manual"],
+            owner=profile,
         )
         return Response(sz.SplitwiseCsvPreviewSerializer(_preview_body(pre, self.group)).data)
 
@@ -517,6 +537,7 @@ class SplitwiseCsvImportView(GroupScopedView):
         args = _csv_request(request)
         if args["people"] is None:
             raise LedgerError("unmapped_person", "match the people in the file first")
+        csv_import.fill_rates(self.group, args["data"], args["date_order"])
         outcome = csv_import.import_file(
             self.group,
             self.me,
@@ -528,6 +549,7 @@ class SplitwiseCsvImportView(GroupScopedView):
             personal=args["personal"],
             markers=args["markers"],
             accept_other_route=args["accept_other_route"],
+            manual=args["manual"],
         )
         body = {
             "batch_id": outcome.batch.pk,
@@ -538,6 +560,9 @@ class SplitwiseCsvImportView(GroupScopedView):
             "created_personal": outcome.created_personal,
             "members_created": [
                 {"id": m.pk, "display_name": m.display_name} for m in outcome.members_created
+            ],
+            "accounts_added": [
+                {"id": m.pk, "display_name": m.display_name} for m in outcome.accounts_added
             ],
         }
         return Response(sz.SplitwiseCsvImportResultSerializer(body).data, status=201)

@@ -8,6 +8,7 @@ import {
   csvForm,
   importLine,
   initialMatches,
+  isRememberedMatch,
   markersPayload,
   peoplePayload,
   personalValue,
@@ -15,13 +16,28 @@ import {
   type PersonalRow,
 } from "./splitwiseImport";
 
+const plain = { suggested_profile_id: null, suggested_new: false, remembered: false };
 const people: Person[] = [
-  { name: "Alex", has_amounts: true, suggested_member_id: 7 },
-  { name: "Sam", has_amounts: true, suggested_member_id: null },
-  { name: "Kim", has_amounts: false, suggested_member_id: null },
+  { name: "Alex", has_amounts: true, suggested_member_id: 7, ...plain },
+  { name: "Sam", has_amounts: true, suggested_member_id: null, ...plain },
+  { name: "Kim", has_amounts: false, suggested_member_id: null, ...plain },
 ];
 
 describe("splitwise CSV import helpers", () => {
+  it("pre-selects a remembered account or new person (050) and marks it remembered", () => {
+    const bea: Person = { name: "Bea", has_amounts: true, suggested_member_id: null, suggested_profile_id: 40, suggested_new: false, remembered: true };
+    const carl: Person = { name: "Carl", has_amounts: true, suggested_member_id: null, suggested_profile_id: null, suggested_new: true, remembered: true };
+    expect(initialMatches([bea, carl])).toEqual({ Bea: { profile: 40 }, Carl: "new" });
+    expect(isRememberedMatch(bea, { profile: 40 })).toBe(true);
+    expect(isRememberedMatch(bea, "new")).toBe(false);
+    expect(isRememberedMatch(people[0], 7)).toBe(false);
+  });
+
+  it("sends an account as {profile: id}", () => {
+    expect(choiceFromSelect("p:40")).toEqual({ profile: 40 });
+    expect(peoplePayload(people.slice(0, 1), { Alex: { profile: 40 } })).toEqual({ Alex: { profile: 40 } });
+  });
+
   it("pre-selects exact name matches only, and leaves all-zero people out", () => {
     expect(initialMatches(people)).toEqual({ Alex: 7, Kim: "ignore" });
   });
