@@ -5,7 +5,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 
 const SRC = path.resolve(__dirname, "..", "src");
-const DIRS = ["pages", "components"];
+const DIRS = ["pages", "components", "desktop"];
 
 function walk(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {

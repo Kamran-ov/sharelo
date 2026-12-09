@@ -21,8 +21,11 @@ headless shell the pinned Playwright looks for (`docs/testing.md` "Troubleshooti
 
 - **Projects (Chromium only):** `isolation` (runs first and alone: the KEY test that two
   workers on the same fixture do not interfere), `phone` (390×844, touch — every other spec),
-  `served` (`pwa.spec.ts` against the worker's Django), `desktop` (1280×800 smoke,
-  `desktop.spec.ts`).
+  `served` (`pwa.spec.ts` against the worker's Django), `desktop` (`desktop*.spec.ts`, no touch:
+  `desktop.spec.ts` the 1280×800 smoke, `desktop-shell.spec.ts` the 052 shell at 1440×900).
+  Only `desktop` renders the desktop layout (≥ 1024 px, `docs/design/desktop.md`); the other
+  projects inherit 390×844. A context a spec opens with `browser.newContext()` without a
+  viewport gets Playwright's 1280×720, which is desktop width.
 - **Databases:** one per worker, `sharelo_w<N>_e2e` (`sharelo/e2e.py:worker_database_name`;
   the worker goes before the suffix so the `_e2e` guard is unchanged). `e2e_prepare` creates
   and migrates `sharelo_e2e` (needs CREATEDB, else it prints `createdb sharelo_e2e`), then

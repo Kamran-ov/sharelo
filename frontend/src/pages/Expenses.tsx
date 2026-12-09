@@ -1,8 +1,8 @@
-import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useOutletContext, useSearchParams } from "react-router-dom";
 
-import { api, ApiError, type Balances, type Schemas, type CategoryDefaults, type CategoryNode, type ExpensePage, type ExpenseRow, type GroupDetail, type HomeExpenseRow, type ReviewList } from "../api";
+import { api, type Balances, type Schemas, type CategoryDefaults, type CategoryNode, type ExpensePage, type ExpenseRow, type GroupDetail, type HomeExpenseRow, type ReviewList } from "../api";
 import { useMe } from "../auth";
 import Icon, { categoryIcon } from "../components/Icon";
 import Toast from "../components/Toast";
@@ -14,9 +14,10 @@ import type { FormValues } from "../lib/expenseBody";
 import { formatMoney, parseAmount } from "../lib/money";
 import { shareFor } from "../lib/presets";
 import ExpenseSheet, { type SheetSubmit } from "./ExpenseSheet";
-import { groupKey } from "./GroupShell";
-import { whoFromDefault } from "../lib/presets";
 import FilterSheet from "./FilterSheet";
+import ExpensePanel from "../desktop/ExpensePanel";
+import { useIsDesktop } from "../desktop/useIsDesktop";
+import { errorText, useExpenseActions } from "./useExpenseActions";
 
 interface Pending {
   tempId: number;
@@ -33,7 +34,6 @@ type AnyRow = ExpenseRow & Partial<Pick<HomeExpenseRow, "group_id" | "group_name
 
 type SheetState = { kind: "add"; draft?: FormValues; error?: string | null } | { kind: "edit"; row: ExpenseRow } | null;
 
-const errorText = (e: unknown) => (e instanceof ApiError ? e.detail || e.code : "Something went wrong");
 
 export function shareText(row: ExpenseRow, me: number | null): string {
   if (me === null) return "";
@@ -106,11 +106,10 @@ function SpentHero({ cents, currency }: { cents: number; currency: string }) {
   );
 }
 
-export const SOLO_JOINED = "Someone joined this group — choose how to split.";
+export { SOLO_JOINED } from "./useExpenseActions";
 
 export default function Expenses() {
   const group = useOutletContext<GroupDetail>();
-  const qc = useQueryClient();
   const [sheet, setSheet] = useState<SheetState>(null);
   const [pending, setPending] = useState<Pending[]>([]);
   const [toast, setToast] = useState<{ id: number; message: string } | null>(null);
@@ -186,24 +185,8 @@ export default function Expenses() {
     localToday(),
   );
 
-  const refresh = () =>
-    Promise.all([
-      qc.invalidateQueries({ queryKey: ["expenses", group.id] }),
-      qc.invalidateQueries({ queryKey: ["balances", group.id] }),
-      qc.invalidateQueries({ queryKey: ["spent", group.id] }),
-    ]);
-
-  /** A sheet opened while solo, after someone joined elsewhere: refetch the group and, if it is
-   *  shared now, reopen the shared form with every typed field and the category's default split. */
-  const afterSoloRefusal = async (values: FormValues, e: unknown): Promise<SheetState> => {
-    if (!(solo && e instanceof ApiError && e.status === 400)) return { kind: "add", draft: values, error: errorText(e) };
-    const fresh = await qc.fetchQuery({ queryKey: groupKey(String(group.id)), queryFn: () => api<GroupDetail>("GET", `${base}/`), staleTime: 0 });
-    if (fresh.is_solo) return { kind: "add", draft: values, error: errorText(e) };
-    const ids = fresh.members.map((m) => m.id);
-    const payerId = fresh.my_member_id ?? ids[0];
-    const { who, percent } = whoFromDefault(defaults.data?.[String(values.category)], ids.length, payerId);
-    return { kind: "add", draft: { ...values, payerId, who, percent, mode: "none", subset: ids }, error: SOLO_JOINED };
-  };
+  const actions = useExpenseActions(group, defaults.data);
+  const { refresh } = actions;
 
   const add = async (s: SheetSubmit) => {
     const tempId = -++counter.current;
@@ -214,17 +197,11 @@ export default function Expenses() {
     ]);
     setSheet(null);
     try {
-      const row = await api<ExpenseRow>("POST", `${base}/expenses/`, s.body);
+      const row = await actions.create(s.body);
       setToast({ id: row.id, message: "Saved" });
       await refresh();
     } catch (e) {
-      let next: SheetState = { kind: "add", draft: values, error: errorText(e) };
-      try {
-        next = await afterSoloRefusal(values, e);
-      } catch {
-        // The group re-read failed too: still reopen with the draft and the first error.
-      }
-      setSheet(next);
+      setSheet({ kind: "add", ...(await actions.reopenAfter(values, e)) });
     } finally {
       setPending((p) => p.filter((x) => x.tempId !== tempId));
     }
@@ -234,7 +211,7 @@ export default function Expenses() {
     setBusy(true);
     setEditError(null);
     try {
-      await api("PATCH", `${base}/expenses/${row.id}/`, s.body);
+      await actions.patch(row.id, s.body);
       await refresh();
       setSheet(null);
     } catch (e) {
@@ -247,7 +224,7 @@ export default function Expenses() {
   const remove = async (row: ExpenseRow) => {
     setBusy(true);
     try {
-      await api("DELETE", `${base}/expenses/${row.id}/`);
+      await actions.destroy(row.id);
       await refresh();
       setSheet(null);
     } catch (e) {
@@ -262,7 +239,7 @@ export default function Expenses() {
     const { id } = toast;
     setToast(null);
     try {
-      await api("DELETE", `${base}/expenses/${id}/`);
+      await actions.destroy(id);
     } catch {
       // The expense still stands: say so and offer Undo again.
       setToast({ id, message: "Could not undo" });
@@ -278,6 +255,10 @@ export default function Expenses() {
     ...rows.map((r) => ({ row: r, date: r.date })),
   ].sort((a, b) => b.date.localeCompare(a.date));
   const months = [...new Set(items.map((i) => monthKey(i.date)))];
+
+  // 052: at >= 1024 px the same `open` shows the desktop side panel; the shell's top bar adds.
+  const desktop = useIsDesktop();
+  const Form = desktop ? ExpensePanel : ExpenseSheet;
 
   const open = (row: ExpenseRow) => {
     setEditError(null);
@@ -451,19 +432,21 @@ export default function Expenses() {
           Load more
         </Button>
       )}
-      <div className="pointer-events-none sticky bottom-24 flex justify-end pt-4">
-        <Fab
-          label="Add expense"
-          disabled={!tree.data || !defaults.data}
-          onClick={() => {
-            setToast(null);
-            setSheet({ kind: "add" });
-          }}
-        />
-      </div>
+      {!desktop && (
+        <div className="pointer-events-none sticky bottom-24 flex justify-end pt-4">
+          <Fab
+            label="Add expense"
+            disabled={!tree.data || !defaults.data}
+            onClick={() => {
+              setToast(null);
+              setSheet({ kind: "add" });
+            }}
+          />
+        </div>
+      )}
 
       {sheet && tree.data && defaults.data && (
-        <ExpenseSheet
+        <Form
           key={sheet.kind === "edit" ? sheet.row.id : "add"}
           group={group}
           recent={firstPage ?? []}

@@ -1,0 +1,123 @@
+# Desktop design rules
+
+Ticket 052 built the desktop frame and its building blocks; 053–055 build the screens on them.
+Every desktop screen follows this page. Decision record: `docs/adr/017-desktop-components.md`.
+
+**The rule above all:** a desktop screen is designed for a big screen, a mouse and a keyboard —
+see many rows at once, compare, sort, filter, edit in place, act on many items. Wider cards, card
+grids or a centred phone column on a big screen are a failed result.
+
+## Breakpoint and the one switch
+
+- Desktop from **1024 px** wide; below it the phone layout, unchanged.
+- `frontend/src/desktop/useIsDesktop.ts` (`DESKTOP_QUERY`) is the only place the breakpoint
+  lives. No `lg:`/`xl:` variants in phone pages; no second media query anywhere.
+- `App.tsx` keeps one route tree for both layouts; only the frame changes. Crossing 1024 px keeps
+  the URL, so the page, its URL filters and the server data stay. What a resize loses: an open
+  sheet or panel and the text typed in it (the frame re-mounts).
+- Without `matchMedia` (jsdom, old browsers) the answer is phone.
+
+## Grid
+
+| Part | Size (token in `tokens.css`) |
+|---|---|
+| Sidebar | `--sidebar-width` 248 px, collapsed `--sidebar-width-collapsed` 64 px |
+| Top bar | `--topbar-height` 56 px, sticky |
+| Main area | fills the rest, `max-width: --content-max` (1600 px), gutters `--space-6` |
+| Side panel | `--panel-width` 480 px from the right edge; while a panel is open the top bar and the main area get the same right padding (`html[data-panel-open]`), so neither is hidden under it |
+| Table row | `--table-row-height` 40 px; dense tables `--table-row-height-compact` 32 px |
+
+Sizes are tokens like colours: add a token (and mirror `docs/design/tokens.css`, then
+`make icons`) rather than a pixel literal. Use them as `w-(--token)` classes.
+
+## Sidebar
+
+- Logo; **Home** (`/groups`, the groups overview — 055 makes it the desktop Home landing); the
+  groups, main group first then by name, "Home" badge on the main group, "just you" on solo
+  groups (036); under the **current** group only, its sections: Expenses, Balances (not in a solo
+  group), Recurring, Insights, Import. Settings (current group) and Account at the bottom; a guest
+  sees "Create account".
+- Collapsible to icons; every icon keeps its name (`sr-only` label + `title`). Remembered per
+  device in `localStorage["sharelo.sidebar.collapsed"]`, every access in try/catch.
+
+## Top bar
+
+Group name with a keyboard switcher (↑/↓/Enter/Esc; keeps the section, Balances → Expenses in a
+solo group), the group currency, search (Enter opens `/g/<id>/expenses?q=…`; outside a group the
+main group's Home list with `home=1`; disabled without a main group), and the one primary button,
+**Add expense**.
+
+## Tables (`desktop/ui/DataTable.tsx`)
+
+- Sticky header. Amount columns `align: "end"`: right-aligned, `tabular-nums`. Text columns start.
+- Sort: click or Enter on a header cycles ascending → descending → none, `aria-sort` on the
+  header; numbers sort as numbers; ties keep their order. Server-sorted data passes
+  `sort`/`onSortChange`.
+- Selection: checkbox per row, header checkbox selects every row of the table; indeterminate when
+  partial. The bulk bar appears with ≥ 1 selected: "N selected", the screen's actions, Clear.
+  With server paging (`hasMore`) select-all means the **loaded rows only** and the bar says
+  "· more not loaded"; bulk actions receive only loaded rows.
+- Keyboard: one row in the Tab order (roving focus); ↑/↓ move (across pages), Home/End, Enter
+  opens, Space selects, → moves into the row's editable cells, F2 edits the first one.
+- 1,000+ rows: client pages of 100 (`pageSize`), "Rows 101–200 of 1,500"; only one page is in the
+  DOM. Server paging adds "Load more" after the last page.
+- States: the 038 rules — `LoadingBlock`, `LoadFailure` with Retry, an empty text that says what
+  would be here. Never an empty table without words.
+
+## Inline editing (`EditableCell`)
+
+Kinds `text`, `amount`, `date`, `category` (`CategoryCombo`: "Parent › Child", type to filter,
+↑/↓, Enter). Start with double-click, Enter or F2 on the cell; **Enter saves, Esc cancels, Tab
+saves and moves on**. Amounts are parsed to integer cents with `lib/money.parseAmount`; an
+unparseable amount says "Enter an amount" and saves nothing. A server error shows under the cell
+(`role="alert"`, `aria-invalid`) and the editor stays open with what was typed. An unchanged
+value closes without a request.
+
+## Panels, dialogs and sheets
+
+| Use | When |
+|---|---|
+| `SidePanel` | details, edit, add — anything the person fills in while the list stays useful. Not modal, no scrim, Esc closes, focus in on open and back to the opener on close |
+| `Dialog` | a confirmation or a short read (shortcut list). Modal, focus starts on Cancel, Tab trapped, Esc = Cancel |
+| phone `Sheet` | never on desktop for a screen that has a desktop layout |
+
+Add/edit expense is `desktop/ExpensePanel.tsx`: every field at once (amount + currency,
+description, category, date, payer, split with the phone's presets plus its three Advanced
+modes — Exact amounts, Shares, Equal among some — inline, no "Advanced" fold),
+Ctrl/⌘+Enter saves, Delete asks in a `Dialog`. Its state and request body come from
+`pages/expenseForm.ts:useExpenseForm`, the same hook as the phone sheet; its writes from
+`pages/useExpenseActions.ts`. A desktop screen never builds a request body of its own.
+
+## Filter bar (`desktop/ui/FilterBar.tsx`)
+
+One row above a table: From, To, Category, member, Search (debounced 300 ms), Clear all (only when
+something is set; keeps the `home` scope). Controlled by the 032 `Filters`; the page keeps them in
+the URL with `fromSearch`/`toSearch`.
+
+## Keyboard
+
+| Key | Does |
+|---|---|
+| `N` | Add expense (any route) |
+| `/` | Focus search |
+| `G` then `E` / `B` / `I` / `R` (within 1.5 s) | Expenses / Balances / Insights / Recurring of the open group, else the main group; `G B` in a solo group does nothing |
+| `?` | Shortcut list |
+| Esc | Close the panel or dialog on top |
+| Ctrl/⌘ + Enter | Save the expense panel |
+
+Shortcuts never fire while typing (input, textarea, select, contenteditable), with Ctrl/⌘/Alt held,
+or under a modal dialog. Everything is reachable by Tab; the focus ring is the global
+`:focus-visible` outline in `--brand-primary`.
+
+## Light and dark
+
+Only tokens (the 023 guards apply in `desktop/` too). Every screenshot is taken in both modes.
+
+## Checklist for a desktop screen (053–055)
+
+1. Separate component under `frontend/src/desktop/`; the phone page is not edited for layout.
+2. Data hooks, API calls and rules shared with the phone page (move them into a hook if needed).
+3. Tables via `DataTable`, edits via `EditableCell`/`SidePanel`, confirmations via `Dialog`.
+4. Load, failure and empty states (038); the `load-states` guard scans `desktop/` too.
+5. Keyboard: Tab order, Esc, Enter; no shortcut steals a typed letter.
+6. Screenshots light and dark at 1440×900 in `docs/screenshots/<id>/`; phone e2e unchanged.

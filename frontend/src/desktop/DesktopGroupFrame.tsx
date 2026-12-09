@@ -1,0 +1,35 @@
+import { Link, Outlet, useParams } from "react-router-dom";
+
+import { ApiError, type Me } from "../api";
+import { useMe } from "../auth";
+import { LoadFailure } from "../components/ui";
+import { shouldPromptMain } from "../lib/mainPrompt";
+import { GuestBanner, MainGroupPrompt, useGroup } from "../pages/GroupShell";
+
+/** The group route inside the desktop shell (052): the same read, banners and outlet context as
+ *  the phone GroupShell, without its header and bottom nav (the sidebar and top bar replace them). */
+export default function DesktopGroupFrame() {
+  const { id } = useParams();
+  const group = useGroup(id);
+  const { data: me } = useMe();
+  if (group.isPending) return <p className="p-6 text-muted">Loading…</p>;
+  if (group.isError) {
+    const missing = group.error instanceof ApiError && group.error.status === 404;
+    return (
+      <main className="space-y-3 p-6">
+        <h1 className="font-heading text-xl font-semibold">{missing ? "Group not found" : "Something went wrong"}</h1>
+        {!missing && <LoadFailure label="this group" error={group.error} retrying={group.isFetching} onRetry={() => void group.refetch()} />}
+        <Link to="/groups" className="inline-flex min-h-11 items-center font-medium text-primary underline">
+          Back to groups
+        </Link>
+      </main>
+    );
+  }
+  return (
+    <div className="flex flex-col pt-4" data-testid="desktop-group">
+      {me && !me.authenticated && <GuestBanner googleEnabled={me.google_enabled} canRegister={me.can_register} />}
+      {shouldPromptMain(me, group.data) && <MainGroupPrompt group={group.data} me={me as Me} />}
+      <Outlet context={group.data} />
+    </div>
+  );
+}
