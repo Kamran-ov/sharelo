@@ -1,7 +1,7 @@
 ---
 id: 054
 title: Desktop layout, part 3 — Insights as a desktop dashboard
-status: in-review
+status: done
 risk: normal
 depends_on: [052]
 pr: 79
