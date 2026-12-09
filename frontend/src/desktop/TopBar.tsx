@@ -118,7 +118,7 @@ export default function TopBar({
   const target = (t: string) => searchTarget(t, currentId, mainGroupId);
   const canSearch = target("") !== null;
   return (
-    <header className="sticky top-0 z-20 flex min-h-(--topbar-height) items-center gap-4 border-b border-line bg-ground px-6">
+    <header className="sticky top-0 z-20 flex min-h-(--topbar-height) items-center gap-4 border-b border-line bg-ground px-6 [html[data-panel-open]_&]:pr-[calc(var(--panel-width)+var(--space-6))]">
       <GroupSwitcher groups={groups} current={current} section={section} />
       {current && (
         <span data-testid="group-currency" title="Group currency" className="shrink-0 rounded-pill bg-sunken px-2.5 py-0.5 text-xs font-semibold text-muted">

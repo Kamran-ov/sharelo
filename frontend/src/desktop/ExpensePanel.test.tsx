@@ -89,6 +89,17 @@ const CASES: Case[] = [
     },
   },
   {
+    name: "equal among some (2 of 3)",
+    group: THREE,
+    fill: (ui) => {
+      drive.amount("30.00");
+      drive.description("Taxi");
+      drive.split(ui, "Equal among some");
+      // Every member starts ticked; leave out Cid.
+      fireEvent.click(screen.getByRole("checkbox", { name: "Cid" }));
+    },
+  },
+  {
     name: "foreign currency at the day's rate",
     group: TWO,
     routes: RATE,

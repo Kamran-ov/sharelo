@@ -24,7 +24,7 @@ grids or a centred phone column on a big screen are a failed result.
 | Sidebar | `--sidebar-width` 248 px, collapsed `--sidebar-width-collapsed` 64 px |
 | Top bar | `--topbar-height` 56 px, sticky |
 | Main area | fills the rest, `max-width: --content-max` (1600 px), gutters `--space-6` |
-| Side panel | `--panel-width` 480 px from the right edge; the main area gets the same right padding while a panel is open |
+| Side panel | `--panel-width` 480 px from the right edge; while a panel is open the top bar and the main area get the same right padding (`html[data-panel-open]`), so neither is hidden under it |
 | Table row | `--table-row-height` 40 px; dense tables `--table-row-height-compact` 32 px |
 
 Sizes are tokens like colours: add a token (and mirror `docs/design/tokens.css`, then
@@ -82,7 +82,8 @@ value closes without a request.
 | phone `Sheet` | never on desktop for a screen that has a desktop layout |
 
 Add/edit expense is `desktop/ExpensePanel.tsx`: every field at once (amount + currency,
-description, category, date, payer, split with Exact/Shares/Some inline — no "Advanced" fold),
+description, category, date, payer, split with the phone's presets plus its three Advanced
+modes — Exact amounts, Shares, Equal among some — inline, no "Advanced" fold),
 Ctrl/⌘+Enter saves, Delete asks in a `Dialog`. Its state and request body come from
 `pages/expenseForm.ts:useExpenseForm`, the same hook as the phone sheet; its writes from
 `pages/useExpenseActions.ts`. A desktop screen never builds a request body of its own.

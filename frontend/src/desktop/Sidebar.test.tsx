@@ -83,3 +83,11 @@ test("test_sidebar_works_when_storage_throws", () => {
   fireEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
   expect(screen.getByRole("navigation", { name: "Sidebar" })).toBeInTheDocument();
 });
+
+test("test_guest_sees_create_account_which_opens_the_account_sheet", () => {
+  const guest = { authenticated: false, google_enabled: false, can_register: true } as unknown as Me;
+  renderWith(<Sidebar groups={groups} currentId={3} me={guest} collapsed={false} onToggle={() => {}} />, "/g/3/expenses");
+  expect(screen.queryByRole("link", { name: "Account" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+  expect(screen.getByRole("dialog", { name: "Create account" })).toBeInTheDocument();
+});
