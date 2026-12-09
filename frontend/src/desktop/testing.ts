@@ -15,7 +15,7 @@ function matches(query: string): boolean {
 /** A matchMedia stub driven by a pretend window width; `resetWidth()` removes it (afterEach). */
 export function setWidth(next: number): void {
   width = next;
-  if (!("matchMedia" in window) || !(window.matchMedia as unknown as { stub?: boolean }).stub) {
+  if (typeof window.matchMedia !== "function" || !(window.matchMedia as unknown as { stub?: boolean }).stub) {
     const fn = (query: string) =>
       ({
         get matches() {
@@ -40,5 +40,5 @@ export function setWidth(next: number): void {
 export function resetWidth(): void {
   listeners.clear();
   width = 390;
-  delete (window as { matchMedia?: unknown }).matchMedia;
+  Object.defineProperty(window, "matchMedia", { configurable: true, writable: true, value: undefined });
 }

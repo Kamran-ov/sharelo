@@ -53,14 +53,14 @@ export default defineConfig<E2EOptions>({
     { name: "isolation", testMatch: "isolation.spec.ts" },
     {
       name: "phone",
-      testIgnore: ["pwa.spec.ts", "desktop.spec.ts", "isolation.spec.ts"],
+      testIgnore: ["pwa.spec.ts", "desktop*.spec.ts", "isolation.spec.ts"],
       dependencies: ["isolation"],
     },
     // Django serving the built SPA itself (no vite preview): the worker's backend port.
     { name: "served", testMatch: "pwa.spec.ts", dependencies: ["isolation"], use: { target: "backend" } },
     {
       name: "desktop",
-      testMatch: "desktop.spec.ts",
+      testMatch: "desktop*.spec.ts",
       dependencies: ["isolation"],
       use: { viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false },
     },

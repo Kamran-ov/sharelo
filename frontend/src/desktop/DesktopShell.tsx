@@ -123,7 +123,7 @@ export default function DesktopShell() {
       />
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar groups={groups.data ?? []} currentId={currentId} section={section} mainGroupId={mainGroupId} searchRef={searchRef} onAdd={openAdd} />
-        <main className="mx-auto w-full max-w-(--content-max) flex-1 px-6 pb-10">
+        <main className="mx-auto w-full max-w-(--content-max) flex-1 px-6 pb-10 [html[data-panel-open]_&]:pr-[calc(var(--panel-width)+var(--space-6))]">
           <Outlet />
         </main>
       </div>

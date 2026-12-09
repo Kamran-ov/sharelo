@@ -26,7 +26,13 @@ export default function SidePanel({ title, onClose, children, footer }: { title:
       closeRef.current();
     };
     document.addEventListener("keydown", onKey);
+    // The desktop main area makes room for the panel, so the list beside it stays fully visible.
+    const root = document.documentElement;
+    root.dataset.panelOpen = String(Number(root.dataset.panelOpen ?? 0) + 1);
     return () => {
+      const left = Number(root.dataset.panelOpen ?? 1) - 1;
+      if (left > 0) root.dataset.panelOpen = String(left);
+      else delete root.dataset.panelOpen;
       document.removeEventListener("keydown", onKey);
       if (opener && document.contains(opener)) opener.focus();
     };

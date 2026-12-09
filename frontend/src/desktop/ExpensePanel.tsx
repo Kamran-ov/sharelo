@@ -198,7 +198,7 @@ export default function ExpensePanel({
         {!solo && (
           <fieldset className="col-span-2 space-y-3">
             <legend className="mb-1 text-sm text-muted">Split</legend>
-            <div className="grid grid-cols-4 gap-1 rounded-md bg-sunken p-1" role="group" aria-label="Split">
+            <div className="grid grid-cols-4 gap-1 rounded-md bg-sunken p-1" role="group" aria-label="Split type">
               {segments.map((s) => (
                 <button key={s.key} type="button" aria-pressed={s.on} disabled={s.disabled} className={`${segItem(s.on)} min-h-10 text-sm`} onClick={s.pick}>
                   {s.label}
