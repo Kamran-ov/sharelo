@@ -235,6 +235,55 @@ class ResolveSuggestedView(GroupScopedView):
         )
 
 
+class ResolveChosenView(GroupScopedView):
+    """Desktop review Import (053): the person's choice per row. Each row commits on its own,
+    like resolve-suggested; flagged rows need `add_anyway` (re-checked under the row lock)."""
+
+    @extend_schema(request=sz.ResolveChosenSerializer, responses=sz.ChosenResultSerializer)
+    def post(self, request, group_id):
+        data = sz.ResolveChosenSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        member_ids = sorted(self.group.members.values_list("id", flat=True))
+        categories: dict[int, Category] = {}
+        items = []
+        for item in data.validated_data["items"]:
+            category = None
+            if "category" in item:
+                cid = item["category"]
+                category = categories.get(cid) or _category(cid)
+                categories[cid] = category
+            preset, params = item.get("preset"), item.get("params")
+            if preset is not None:
+                preset, params = to_service_preset(preset, params, self.me.id, member_ids)
+            items.append(
+                review.Chosen(
+                    row=item["row"],
+                    decision=item["decision"],
+                    category=category,
+                    preset=preset,
+                    params=params,
+                    description=item.get("description"),
+                    remember=item["remember"],
+                    add_anyway=item["add_anyway"],
+                )
+            )
+        result = review.resolve_chosen(self.group, self.me, items)
+        created = [d.row for d in result.created]
+        return Response(
+            sz.ChosenResultSerializer(
+                {
+                    "created": [{"row": d.row.id, "expense": d.expense.id} for d in result.created],
+                    "refused": [
+                        {"row": r.row_id, "code": r.code, "detail": r.detail}
+                        for r in result.refused
+                    ],
+                    "skipped": [d.row.id for d in result.skipped],
+                    "totals": _totals(created),
+                }
+            ).data
+        )
+
+
 def _rule_values(view: GroupScopedView, data: dict) -> dict:
     member_ids = sorted(view.group.members.values_list("id", flat=True))
     preset, params = to_service_preset(data["preset"], data.get("params"), view.me.id, member_ids)
@@ -451,6 +500,32 @@ def _row_body(row, names: dict[int, str], gc: str) -> dict:
     return body
 
 
+def _table_row(body: dict) -> dict:
+    """A `_row_body` as a desktop table row (053): one derivation, so `rows` and `table` agree."""
+    flags = body["flags"]
+    if body["kind"] == "skipped" or body["status"] != "new":
+        status, reason = "skipped", body["status"]
+    elif body["kind"] == "payment":
+        status, reason = "payment", None
+    else:
+        status, reason = ("personal" if "personal" in flags else "shared"), None
+    return {
+        "ref": str(body["line"]),
+        "date": body["date"],
+        "description": body["description"],
+        "category": body["category"],
+        "amount_cents": body["amount_cents"],
+        "currency": body["currency"],
+        "original_amount_cents": body["original_amount_cents"],
+        "original_currency": body["original_currency"],
+        "converted": "foreign" in flags,
+        "status": status,
+        "skip_reason": reason,
+        "payers": body["payers"],
+        "shares": body["splits"],
+    }
+
+
 def _preview_body(pre: csv_import.Preview, group) -> dict:
     file = pre.file
     dates = [r.date for r in file.rows]
@@ -481,6 +556,7 @@ def _preview_body(pre: csv_import.Preview, group) -> dict:
             ),
         },
         "rows": [_row_body(r, names, group.currency) for r in pre.rows[:PREVIEW_ROWS]],
+        "table": [_table_row(_row_body(r, names, group.currency)) for r in pre.rows],
         "balances": [
             {**vars(b), "member_id": b.member_id if b.member_id in known else None}
             for b in pre.balances

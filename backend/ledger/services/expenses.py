@@ -361,6 +361,37 @@ def _reproduces(
         return False
 
 
+BULK_ACTIONS = ("set_category", "delete")
+
+
+def bulk_update(
+    group: Group, ids: Collection[int], action: str, category: Category | None = None
+) -> int:
+    """Desktop bulk bar (053): one category for many expenses, or delete many. One transaction,
+    all or nothing (rule 2): an id that is not a live expense of `group` refuses the whole
+    request. Each row goes through the same function as a single edit or delete."""
+    if action not in BULK_ACTIONS:
+        raise LedgerError("invalid_request", f"action must be one of {', '.join(BULK_ACTIONS)}")
+    if action == "set_category" and category is None:
+        raise LedgerError("invalid_request", "set_category needs a category")
+    wanted = sorted(set(ids))
+    with transaction.atomic():
+        rows = list(
+            Expense.objects.select_for_update().filter(group=group, pk__in=wanted).order_by("id")
+        )
+        found = {r.id for r in rows}
+        missing = [i for i in wanted if i not in found]
+        if missing:
+            raise LedgerError("not_found", f"expense {missing[0]} is not in this group")
+        member_ids = sorted(group.members.values_list("id", flat=True))
+        for expense in rows:
+            if action == "delete":
+                delete_expense(expense)
+            else:
+                patch_expense(expense, {"category": category}, member_ids=member_ids)
+    return len(rows)
+
+
 def delete_expense(expense: Expense) -> None:
     if expense.deleted_at is not None:
         return  # keep the real deletion time

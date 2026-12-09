@@ -32,6 +32,8 @@ ROUTES = [
     ("groups/{g}/expenses/", "POST", lambda w: {}, 400),
     ("groups/{g}/expenses/{e}/", "PATCH", lambda w: {"description": "x"}, 200),
     ("groups/{g}/expenses/{e}/", "DELETE", None, 204),
+    # 053: an empty body is refused by the serializer, past the membership check.
+    ("groups/{g}/expenses/bulk/", "POST", lambda w: {}, 400),
     ("groups/{g}/rate/", "GET", None, 400),
     ("groups/{g}/balances/", "GET", None, 200),
     ("groups/{g}/summary/", "GET", None, 200),
@@ -58,6 +60,7 @@ ROUTES = [
     ("groups/{g}/bank-rows/{w}/undo", "POST", None, 400),
     ("groups/{g}/bank-rows/{w}/link", "POST", lambda w: {}, 400),
     ("groups/{g}/bank-rows/resolve-suggested", "POST", lambda w: {"all": True}, 200),
+    ("groups/{g}/bank-rows/resolve-chosen", "POST", lambda w: {}, 400),
     ("groups/{g}/shop-rules/", "GET", None, 200),
     ("groups/{g}/shop-rules/", "POST", lambda w: {}, 400),
     ("groups/{g}/shop-rules/{h}/", "PATCH", lambda w: {"match_text": "Coop"}, 200),

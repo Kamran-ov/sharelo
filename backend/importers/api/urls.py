@@ -28,6 +28,7 @@ urlpatterns = [
         "groups/<int:group_id>/bank-rows/resolve-suggested",
         views.ResolveSuggestedView.as_view(),
     ),
+    path("groups/<int:group_id>/bank-rows/resolve-chosen", views.ResolveChosenView.as_view()),
     path("groups/<int:group_id>/shop-rules/", views.ShopRuleListView.as_view()),
     path("groups/<int:group_id>/shop-rules/<int:rule_id>/", views.ShopRuleDetailView.as_view()),
     path("groups/<int:group_id>/merchants/", views.MerchantListView.as_view()),

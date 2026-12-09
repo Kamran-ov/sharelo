@@ -153,12 +153,29 @@ def _months_of(rows: list[Expense]) -> set[str]:
     return {r.date.strftime("%Y-%m") for r in rows}
 
 
+SORTS = ("-date", "date", "-amount", "amount")
+_ORDER = {
+    "-date": ("-date", "-id"),
+    "date": ("date", "id"),
+    "-amount": ("-amount_cents", "-id"),
+    "amount": ("amount_cents", "id"),
+}
+
+
+def order_rows(qs: QuerySet[Expense], sort: str = "-date") -> QuerySet[Expense]:
+    """The list order (053): ties by id in the same direction, so pages never overlap."""
+    if sort not in _ORDER:
+        raise LedgerError("invalid_parameter", f"sort={sort}: one of {', '.join(SORTS)}")
+    return qs.order_by(*_ORDER[sort])
+
+
 def home_search(
     main_group: Group,
     f: ExpenseFilters,
     page: int,
     page_size: int,
     rows_of: Callable[[QuerySet[Expense]], QuerySet[Expense]],
+    sort: str = "-date",
 ) -> HomeResult:
     """Main group plus every contributing linked sub-group, amounts in Home's currency.
 
@@ -214,7 +231,19 @@ def home_search(
 
     if page > 1 and (page - 1) * page_size >= count:
         raise LedgerError("not_found", "no such page")
-    rows = list(rows_of(qs).order_by("-date", "-id")[(page - 1) * page_size : page * page_size])
+    window = slice((page - 1) * page_size, page * page_size)
+    if sort in ("-amount", "amount"):
+        # 053: by the Home amount. Foreign rows are already converted above; local rows add one
+        # (id, cents) read. Sorted in Python over (home cents, id), so a trip in another
+        # currency sorts by what it cost in the Home currency, never by its own digits.
+        cents = dict(local.values_list("id", "amount_cents"))
+        cents.update(converted)
+        ordered = sorted(cents, key=lambda pk: (cents[pk], pk), reverse=sort == "-amount")
+        page_ids = ordered[window]
+        by_id = {r.id: r for r in rows_of(qs).filter(pk__in=page_ids)}
+        rows = [by_id[pk] for pk in page_ids]
+    else:
+        rows = list(order_rows(rows_of(qs), sort)[window])
     months = _months_of(rows)
     month_totals: dict[str, int] = {}
     if months:

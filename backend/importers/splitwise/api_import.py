@@ -267,6 +267,9 @@ class Preview:
     manual: dict = field(default_factory=dict)
     # 051: why a `not_compared` line differs, by (currency, member id); absent = nothing shown.
     explanations: dict[tuple[str, int], "Explanation"] = field(default_factory=dict)
+    # 053: the fetched rows by Splitwise id, so the desktop table can show a skipped row's
+    # date, text and cost (a `Skipped` carries only its id and reason).
+    raw_by_sw_id: dict[int, dict[str, Any]] = field(default_factory=dict)
 
     def refuse(self, code: str, message: str, data: dict[str, Any] | None = None) -> None:
         if self.refusal_code is None:
@@ -448,6 +451,9 @@ def evaluate(
     """Every check of the plan's §4 step 2, in its order; reads only. `explain` (the preview
     only, never the import) adds why each foreign line differs (051 §3)."""
     preview = Preview(target=target, sw_group_name=str(fetched.sw_group.get("name") or ""))
+    preview.raw_by_sw_id = {
+        int(raw["id"]): raw for raw in fetched.raw_expenses if str(raw.get("id", "")).isdigit()
+    }
     persons = people_of(fetched, me_sw_id)
     _resolve(target, me, profile, persons, people, preview)
     if preview.refusal_code is not None:

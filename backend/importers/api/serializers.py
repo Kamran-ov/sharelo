@@ -256,6 +256,35 @@ class BulkResultSerializer(serializers.Serializer):
     totals = CurrencyTotalSerializer(many=True, help_text="over the created rows only")
 
 
+class ChosenItemSerializer(serializers.Serializer):
+    row = StrictInt(min_value=0)
+    decision = serializers.ChoiceField(choices=["shared", "personal", "skip"])
+    category = serializers.IntegerField(required=False, min_value=0, max_value=INT_MAX)
+    preset = serializers.CharField(required=False)
+    params = serializers.DictField(required=False)
+    description = serializers.CharField(required=False, max_length=300)
+    remember = serializers.BooleanField(required=False, default=False)
+    add_anyway = serializers.BooleanField(
+        required=False,
+        default=False,
+        help_text="the person saw this row's possibly-added flag and adds it anyway",
+    )
+
+
+class ResolveChosenSerializer(serializers.Serializer):
+    items = ChosenItemSerializer(many=True, min_length=1, max_length=500)
+
+    def validate_items(self, items):
+        rows = [i["row"] for i in items]
+        if len(set(rows)) != len(rows):
+            raise serializers.ValidationError("a row appears twice")
+        return items
+
+
+class ChosenResultSerializer(BulkResultSerializer):
+    skipped = serializers.ListField(child=serializers.IntegerField(), help_text="row ids skipped")
+
+
 class ShopRuleSerializer(serializers.ModelSerializer):
     category_name = serializers.CharField(source="category.name", read_only=True)
 
@@ -490,11 +519,42 @@ class SplitwiseCsvErrorSerializer(serializers.Serializer):
     detail = serializers.CharField(allow_blank=True)
 
 
+class SplitwiseTableShareSerializer(serializers.Serializer):
+    name = serializers.CharField()
+    cents = serializers.IntegerField()
+
+
+class SplitwiseTableRowSerializer(serializers.Serializer):
+    """One row of the desktop preview table (053), the same shape for the CSV and API routes."""
+
+    ref = serializers.CharField(help_text="the CSV line number or the Splitwise expense id")
+    date = serializers.DateField(allow_null=True)
+    description = serializers.CharField(allow_blank=True)
+    category = serializers.CharField(allow_blank=True)
+    amount_cents = serializers.IntegerField(
+        help_text="group currency; a skipped row: its own cost in `currency`"
+    )
+    currency = serializers.CharField()
+    original_amount_cents = serializers.IntegerField(allow_null=True)
+    original_currency = serializers.CharField(allow_null=True)
+    converted = serializers.BooleanField(help_text="converted from another currency")
+    status = serializers.ChoiceField(choices=["shared", "personal", "payment", "skipped"])
+    skip_reason = serializers.CharField(
+        allow_null=True,
+        help_text="existing | zero_cost | no_effect | personal_skipped | unassigned | deleted",
+    )
+    payers = SplitwiseTableShareSerializer(many=True, help_text="paid, group currency")
+    shares = SplitwiseTableShareSerializer(
+        many=True, help_text="owed, group currency; a payment: who received it"
+    )
+
+
 class SplitwiseCsvPreviewSerializer(serializers.Serializer):
     file = SplitwiseCsvFileSerializer()
     mapped = serializers.BooleanField()
     counts = SplitwiseCsvCountsSerializer()
     rows = SplitwiseCsvRowSerializer(many=True, help_text="the first 20 rows of the file")
+    table = SplitwiseTableRowSerializer(many=True, help_text="every row of the file (053)")
     balances = SplitwiseCsvBalanceSerializer(many=True)
     personal_rows = SplitwiseCsvPersonalRowSerializer(
         many=True, help_text="every row someone paid for themselves, not imported before"
@@ -855,6 +915,7 @@ class SplitwiseApiPreviewSerializer(serializers.Serializer):
     counts = SplitwiseApiCountsSerializer()
     unknown_category_names = serializers.ListField(child=serializers.CharField())
     rows = SplitwiseApiRowSerializer(many=True)
+    table = SplitwiseTableRowSerializer(many=True, help_text="every Splitwise row (053)")
     balances = SplitwiseApiBalanceSerializer(many=True)
     errors = SplitwiseApiErrorSerializer(many=True)
     other_route_present = serializers.BooleanField()

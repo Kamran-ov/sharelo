@@ -144,6 +144,24 @@ class ExpenseWriteSerializer(serializers.Serializer):
         return attrs
 
 
+class ExpenseBulkSerializer(serializers.Serializer):
+    ids = serializers.ListField(
+        child=StrictInt(min_value=0), min_length=1, max_length=500, help_text="expense ids"
+    )
+    action = serializers.ChoiceField(choices=["set_category", "delete"])
+    category = serializers.PrimaryKeyRelatedField(queryset=Category.objects.all(), required=False)
+
+    def validate(self, attrs):
+        if attrs["action"] == "set_category" and "category" not in attrs:
+            raise serializers.ValidationError("set_category needs a category")
+        return attrs
+
+
+class ExpenseBulkResultSerializer(serializers.Serializer):
+    updated = serializers.IntegerField(required=False, help_text="with set_category")
+    deleted = serializers.IntegerField(required=False, help_text="with delete")
+
+
 class SettlementWriteSerializer(serializers.Serializer):
     from_member = StrictInt()
     to_member = StrictInt()
