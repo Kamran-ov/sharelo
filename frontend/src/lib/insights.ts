@@ -221,3 +221,86 @@ export function daySpanText(first: string, last: string, days: number): string {
   const range = first === last ? shortDate(first) : `${shortDate(first)} – ${shortDate(last)}`;
   return `${days} ${days === 1 ? "day" : "days"} · ${range}`;
 }
+
+// ---- 054: a free date range (desktop) and the one reader of the period in the URL -----------
+
+export type RangePeriod = { kind: "range"; from: string; to: string };
+/** What the URL can name: a month, a year, or (desktop) a free range. */
+export type AnyPeriod = Period | RangePeriod;
+
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+function validDay(s: string | null): s is string {
+  if (!s || !ISO_DAY.test(s)) return false;
+  const [y, m, d] = [Number(s.slice(0, 4)), Number(s.slice(5, 7)), Number(s.slice(8, 10))];
+  return m >= 1 && m <= 12 && d >= 1 && d <= daysIn(y, m) && y >= 1900 && y <= 2999;
+}
+
+const monthOf = (day: string): Period => ({ kind: "month", year: Number(day.slice(0, 4)), month: Number(day.slice(5, 7)) });
+
+/**
+ * The period the URL names (`view=month|year&period=…`, or `view=range&from=…&to=…`). Without
+ * one: the current month/year, or for a group view (`last` given) the month of its last expense
+ * (051). An invalid range is never replaced silently: the answer carries `invalid` (the reason)
+ * and the month of `from` (else the default), the same month the phone's range notice shows.
+ */
+export function readPeriod(params: URLSearchParams, today: string, last?: string | null): { period: AnyPeriod; invalid: string | null } {
+  const view = params.get("view");
+  const kind: PeriodKind = view === "year" ? "year" : "month";
+  const fallback = last === undefined ? currentPeriod(kind, today) : defaultGroupPeriod(kind, today, last);
+  if (view === "range") {
+    const from = params.get("from");
+    const to = params.get("to");
+    const backup = validDay(from) ? monthOf(from) : currentPeriod("month", today);
+    if (!validDay(from) || !validDay(to)) return { period: backup, invalid: "the dates are not valid" };
+    if (from > to) return { period: backup, invalid: "From is after To" };
+    // The API refuses `to` on or after `from` + 5 years (`range_too_long`).
+    if (`${Number(from.slice(0, 4)) + 5}${from.slice(4)}` <= to) return { period: backup, invalid: "a range is at most 5 years" };
+    return { period: { kind: "range", from, to }, invalid: null };
+  }
+  const raw = params.get("period") ?? "";
+  const match = /^(\d{4})(?:-(\d{2}))?$/.exec(raw);
+  const period: Period = match ? { kind, year: Number(match[1]), month: match[2] ? Number(match[2]) : fallback.month } : fallback;
+  return { period, invalid: null };
+}
+
+/** The URL query of a period (the inverse of `readPeriod`). */
+export function periodSearch(p: AnyPeriod): Record<string, string> {
+  if (p.kind === "range") return { view: "range", from: p.from, to: p.to };
+  return { view: p.kind, period: p.kind === "year" ? String(p.year) : `${p.year}-${pad(p.month)}` };
+}
+
+export function anyRange(p: AnyPeriod): { from: string; to: string } {
+  return p.kind === "range" ? { from: p.from, to: p.to } : periodRange(p);
+}
+
+/** The phone has no range controls: a range URL shows the month of `from`, with a notice. */
+export function phonePeriod(p: AnyPeriod, invalid: string | null): { period: Period; rangeNotice: boolean } {
+  if (p.kind === "range") return { period: monthOf(p.from), rangeNotice: true };
+  return { period: p, rangeNotice: invalid !== null };
+}
+
+export const rangeNoticeText = (p: Period) => `Date ranges are shown on a wide screen; showing ${periodLabel(p)}`;
+
+export function anyLabel(p: AnyPeriod): string {
+  if (p.kind !== "range") return periodLabel(p);
+  return p.from === p.to ? shortDateYear(p.from) : `${shortDateYear(p.from)} – ${shortDateYear(p.to)}`;
+}
+
+export const shortDateYear = (date: string) => `${shortDate(date)} ${date.slice(0, 4)}`;
+
+/** Month keys (YYYY-MM) from `from`'s month to `to`'s month, inclusive. */
+export function rangeMonths(from: string, to: string): { key: string; label: string }[] {
+  const out = [];
+  let y = Number(from.slice(0, 4));
+  let m = Number(from.slice(5, 7));
+  const end = Number(to.slice(0, 4)) * 12 + Number(to.slice(5, 7));
+  while (y * 12 + m <= end) {
+    out.push({ key: `${y}-${pad(m)}`, label: `${shortMonth(m)}${m === 1 || out.length === 0 ? ` ${String(y).slice(2)}` : ""}` });
+    m += 1;
+    if (m > 12) [y, m] = [y + 1, 1];
+  }
+  return out;
+}
+
+export const monthKeyName = (key: string) => `${monthName(Number(key.slice(5, 7)))} ${key.slice(0, 4)}`;

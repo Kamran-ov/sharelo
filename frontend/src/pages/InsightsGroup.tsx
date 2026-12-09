@@ -4,7 +4,7 @@
 import { useState } from "react";
 
 import { type GroupDetail } from "../api";
-import { ChartCard, Columns, HBars } from "../components/charts";
+import { ChartCard, Columns, HBars, RangeNotice } from "../components/charts";
 import Icon from "../components/Icon";
 import { LoadFailure, QueryState, segItem, SEG_TRACK } from "../components/ui";
 import {
@@ -22,6 +22,7 @@ import {
   periodEndText,
   periodLabel,
   periodRange,
+  rangeNoticeText,
   sharesWord,
   shiftPeriod,
   shortDate,
@@ -30,7 +31,7 @@ import {
   type Compare,
 } from "../lib/insights";
 import { formatMoney } from "../lib/money";
-import { categoryBars, periodQuery, usePeriod, usePrefs, useReport, type ReportRow } from "./Insights";
+import { categoryBars, periodQuery, usePeriod, usePrefs, useReport, type ReportRow } from "./useInsightsData";
 
 export default function GroupInsights({ group }: { group: GroupDetail }) {
   const path = `/groups/${group.id}/analytics/`;
@@ -62,7 +63,7 @@ function GroupCards({
   tallest: string[];
 }) {
   const base = `/g/${group.id}`;
-  const [period, setPeriod, today] = usePeriod(last);
+  const [period, setPeriod, today, rangeNotice] = usePeriod(last);
   const { compare: savedCompare, setCompare } = usePrefs();
   const compare: Compare = period.kind === "year" ? "prev" : savedCompare;
   const range = periodRange(period);
@@ -246,6 +247,7 @@ function GroupCards({
           <Icon name="chevronRight" size={20} />
         </button>
       </div>
+      {rangeNotice && <RangeNotice text={rangeNoticeText(period)} />}
       {cats.isPending && <p className="text-muted">Loading…</p>}
       {cats.isError && <LoadFailure label="insights" error={cats.error} retrying={cats.isFetching} onRetry={() => void cats.refetch()} />}
       {cats.data && (

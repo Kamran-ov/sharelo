@@ -141,6 +141,37 @@ Rules these screens add:
 - **Home scope has no selection**: bulk actions are per group.
 - Dates in tables never wrap (`whitespace-nowrap tabular-nums`).
 
+## Insights dashboard (054)
+
+| Route | Desktop component | Phone page (unchanged DOM) | Shared hook |
+|---|---|---|---|
+| `/g/:id/insights` | `desktop/screens/DesktopInsights.tsx` (+ `desktop/insights/{charts,KpiStrip,InsightsPanel}.tsx`) | `pages/Insights.tsx`, `InsightsGroup.tsx` | `pages/useInsightsData.ts` |
+
+The drill-down routes `insights/category/:cat` and `insights/trip/:trip` stay the phone pages on
+both layouts (deep links keep working); the desktop dashboard never navigates to them.
+
+- **One period reader.** `lib/insights.ts:readPeriod` is the only code that reads the period from
+  the URL and picks its default, for both layouts (`?view=month|year&period=…`, desktop also
+  `?view=range&from=…&to=…`). An invalid range shows its reason and the month of `from`; the phone
+  shows a range URL as the month of `from` with the notice "Date ranges are shown on a wide screen".
+- **Charts** (`desktop/insights/charts.tsx`): plain HTML/CSS like 027, no chart library. One
+  tooltip per chart, shown on hover **and** keyboard focus (`role="tooltip"`, `aria-describedby`);
+  every mark's `aria-label` carries the same text. Every chart card is `components/charts.tsx:
+  ChartCard` with "Show as table".
+- **Figures come from the API only.** A KPI tile that does not apply to the period says why ("Compare
+  needs a whole month or year"). The budget tile counts budgets by state, never sums limits
+  (level-1 and level-2 budgets overlap).
+- **Clickable numbers open their expenses.** Category bars, change rows, budget rows, Fixed, trips
+  and days open a `SidePanel` whose state is `?panel=` (Back closes it, reload keeps it); a month or
+  year column selects that period. The panel's table reads the expense list API; its footer is the
+  figure that equals the Insights figure (group: `summary.total_cents`; Home with trips as lines:
+  the main group's `our_share_cents`; Home spread and Fixed: `home/expenses/` `our_share_cents`; a
+  trip: the trip's own list in its currency, labelled, with the Home figure next to it when the
+  currencies differ). Fixed uses `source=recurring`, which is the rule-created set
+  (`tests/test_insights_fixed_list.py` guards it). Flexible, member figures and subscriptions are
+  not links: no list filter shows exactly those amounts.
+- Panel rows are read-only; "Open in Expenses" opens the panel's exact filter on the Expenses page.
+
 ## Checklist for a desktop screen (053–055)
 
 1. Separate component under `frontend/src/desktop/`; the phone page is not edited for layout.
