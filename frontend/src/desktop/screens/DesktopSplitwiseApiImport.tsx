@@ -25,7 +25,7 @@ export default function DesktopSplitwiseApiImport() {
   }
 
   return (
-    <section className="space-y-6" data-testid="sw-api-page">
+    <section data-desktop-screen="splitwise-api-import" className="space-y-6" data-testid="sw-api-page">
       <div className="flex items-center justify-between gap-4">
         <h1 className="font-heading text-xl font-semibold">Import from Splitwise</h1>
         <Link to="/groups" className="text-sm text-primary">

@@ -25,7 +25,7 @@ export default function DesktopSplitwiseImport() {
   }
 
   return (
-    <section className="space-y-6" data-testid="sw-desktop-csv">
+    <section data-desktop-screen="splitwise-csv-import" className="space-y-6" data-testid="sw-desktop-csv">
       <div className="flex items-center justify-between gap-4">
         <h1 className="font-heading text-xl font-semibold">Import from Splitwise (CSV)</h1>
         <Link to={`/g/${group.id}/settings`} className="text-sm text-primary">

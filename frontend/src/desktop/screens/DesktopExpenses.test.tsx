@@ -286,3 +286,20 @@ test("test_phone_width_still_renders_the_phone_list", async () => {
   expect(screen.queryByRole("table")).toBeNull();
   expect(lists(calls).every((c) => !c.path.includes("sort="))).toBe(true);
 });
+
+describe("search results (055)", () => {
+  it("DesktopExpenses with q marks the match in the description", async () => {
+    renderScreen(routes(() => page(three)), { path: "/g/1/expenses?q=PIZ" });
+    const t = await table();
+    await waitFor(() => expect(within(t).getAllByTestId("expense-description")).toHaveLength(3));
+    const marks = t.querySelectorAll("mark");
+    expect([...marks].map((m) => m.textContent)).toEqual(["Piz"]);
+  });
+
+  it("without q no description is marked", async () => {
+    renderScreen(routes(() => page(three)));
+    const t = await table();
+    await waitFor(() => expect(within(t).getAllByTestId("expense-description")).toHaveLength(3));
+    expect(t.querySelectorAll("mark")).toHaveLength(0);
+  });
+});

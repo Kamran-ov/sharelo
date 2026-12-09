@@ -1982,7 +1982,8 @@ export interface components {
             members: components["schemas"]["Member"][];
             my_member_id: number;
         };
-        GroupSummary: {
+        /** @description A `GET groups/` row (055 adds the overview columns; computed per request, never stored). */
+        GroupListRow: {
             id: number;
             name: string;
             currency: string;
@@ -1990,6 +1991,14 @@ export interface components {
             link_active: boolean | null;
             /** @description exactly one member: a personal tracker (036) */
             is_solo: boolean;
+            member_count: number;
+            /** @description the session's member's net in the group currency: + is owed, - owes */
+            my_net_cents: number;
+            /**
+             * Format: date
+             * @description latest date of a live expense or live settlement
+             */
+            last_activity: string | null;
         };
         GuestRefused: {
             member_id: number;
@@ -3395,7 +3404,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["GroupSummary"][];
+                    "application/json": components["schemas"]["GroupListRow"][];
                 };
             };
         };
