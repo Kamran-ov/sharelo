@@ -186,3 +186,100 @@ export function decidedLine(status: string, result: { description: string; categ
   const head = status === "linked" ? `Linked to ${result.description}` : `${status === "personal" ? "Personal" : "Shared"} · ${result.description} · ${result.category_name}`;
   return result.deleted ? `${head} (expense deleted since)` : head;
 }
+
+// ---- 053: the desktop review table. Choices are page state until Import. ----
+
+/** One pending row's choice on the desktop table, kept on the page until Import. */
+export interface Draft {
+  include: boolean;
+  category: number;
+  description: string;
+  decision: Decision;
+  remember: boolean;
+}
+
+interface DraftableRow {
+  suggestion: (SuggestionLike & { decision: string; description: string; basis: string }) | null;
+  possibly_recorded: unknown;
+  possibly_reimported: unknown;
+}
+
+/** Either 040 "possibly added by hand" or 041 "maybe imported before". */
+export function isFlagged(row: Pick<DraftableRow, "possibly_recorded" | "possibly_reimported">): boolean {
+  return !!row.possibly_recorded || !!row.possibly_reimported;
+}
+
+/**
+ * The starting draft: the suggestion's category, description and decision; included unless the
+ * row is flagged (a flagged row needs a conscious "include", 040). A solo group (036) only adds
+ * personal expenses. `null` for a row without a suggestion (a decided row).
+ */
+export function draftFromSuggestion(row: DraftableRow, solo = false): Draft | null {
+  const s = row.suggestion;
+  if (!s) return null;
+  return {
+    include: !isFlagged(row),
+    category: s.category,
+    description: s.description,
+    decision: solo ? "personal" : s.decision === "personal" ? "personal" : "shared",
+    remember: false,
+  };
+}
+
+/** The split a draft shows and sends: the phone's `rowChoice` on the draft's category. */
+export function draftTriple(
+  row: DraftableRow,
+  draft: Draft,
+  categorySplits: Record<string, { preset: string; params: Params }>,
+  solo = false,
+): Triple | null {
+  return row.suggestion ? rowChoice(row.suggestion, categorySplits, draft.category, solo) : null;
+}
+
+/** Why an included draft cannot be sent yet; null when it can. */
+export function draftProblem(draft: Draft, triple: Triple | null): string | null {
+  if (!draft.include || draft.decision === "skip") return null;
+  if (!triple) return "No shared split for this category";
+  if (!draft.description.trim()) return "Add a description";
+  return null;
+}
+
+/**
+ * One `resolve-chosen` item: the phone's `resolveBody` plus the row id, and `add_anyway: true`
+ * only for a row that is flagged while the person includes it to add (the server re-checks every
+ * other); a Skip adds nothing, so it never needs it.
+ */
+export function chosenItem(rowId: number, draft: Draft, triple: Triple, flagged: boolean): Record<string, unknown> {
+  const skip = draft.decision === "skip";
+  const body = resolveBody(draft.decision, triple, !skip && draft.remember, skip ? undefined : draft.description.trim());
+  return { row: rowId, ...body, ...(flagged && !skip ? { add_anyway: true } : {}) };
+}
+
+export type DraftFilter = "all" | "uncategorised" | "duplicates" | "new_shops";
+
+export const DRAFT_FILTERS: { filter: DraftFilter; label: string }[] = [
+  { filter: "all", label: "All" },
+  { filter: "uncategorised", label: "Only uncategorised" },
+  { filter: "duplicates", label: "Only duplicates" },
+  { filter: "new_shops", label: "Only new shops" },
+];
+
+/**
+ * Uncategorised = still on the server's default category (`basis: none`, unchanged); duplicates =
+ * either flag; new shops = no shop rule and no history (`basis: none`).
+ */
+export function matchesFilter(row: DraftableRow, draft: Draft, filter: DraftFilter): boolean {
+  const s = row.suggestion;
+  if (filter === "all") return true;
+  if (filter === "duplicates") return isFlagged(row);
+  if (!s) return false;
+  if (filter === "new_shops") return s.basis === "none";
+  return s.basis === "none" && draft.category === s.category;
+}
+
+/** Per-currency sums of row amounts, in first-seen order. */
+export function sumByCurrency(rows: { amount_cents: number; currency: string }[]): CurrencyTotal[] {
+  const out = new Map<string, number>();
+  for (const r of rows) out.set(r.currency, (out.get(r.currency) ?? 0) + r.amount_cents);
+  return [...out].map(([currency, cents]) => ({ currency, cents }));
+}

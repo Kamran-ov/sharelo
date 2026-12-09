@@ -1,44 +1,21 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
 import { Link, useOutletContext } from "react-router-dom";
 
-import { api, ApiError, type GroupDetail, type SplitwiseCsvImportResult, type SplitwiseCsvPreview, type SplitwisePeople } from "../api";
-import { useMe } from "../auth";
+import { type GroupDetail, type SplitwiseCsvPreview } from "../api";
 import Icon from "../components/Icon";
 import { HomeRatesNote, RatePrompt } from "../components/RatePrompt";
 import { Button, Card, ErrorText, QueryState } from "../components/ui";
 import { formatMoney } from "../lib/money";
-import { manualRatesFor, type ManualRate } from "../lib/rates";
 import { accountOptions } from "../lib/splitwiseApi";
-import { groupKey } from "./GroupShell";
-import {
-  canGoToPreview,
-  choiceFromSelect,
-  chooseAll,
-  choosablePeople,
-  csvForm,
-  importLine,
-  initialMatches,
-  isRememberedMatch,
-  matchValue,
-  markersPayload,
-  peoplePayload,
-  personalValue,
-  type Markers,
-  type Matches,
-  type PersonalChoices,
-} from "../lib/splitwiseImport";
+import { canGoToPreview, choiceFromSelect, chooseAll, choosablePeople, importLine, isRememberedMatch, matchValue, personalValue } from "../lib/splitwiseImport";
+import { useSplitwiseCsvImport } from "./useSplitwiseCsvImport";
 
-const errorText = (e: unknown) => (e instanceof ApiError ? e.detail || e.code : "Something went wrong");
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
-const signed = (cents: number) => (cents > 0 ? "+" : "") + formatMoney(cents);
+export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+export const signed = (cents: number) => (cents > 0 ? "+" : "") + formatMoney(cents);
 
-type Step = "upload" | "match" | "advanced" | "preview" | "done";
-type PersonalCounts = SplitwiseCsvPreview["counts"]["personal"];
 type Balance = SplitwiseCsvPreview["balances"][number];
 type Held = SplitwiseCsvPreview["only_ours"][number];
 
-const STATUS_TEXT: Record<Balance["status"], string> = {
+export const STATUS_TEXT: Record<Balance["status"], string> = {
   ok: "Equal",
   ok_adjusted: "Equal after a 1-cent rounding fix",
   deleted_here: "Differs by rows you deleted here",
@@ -46,7 +23,7 @@ const STATUS_TEXT: Record<Balance["status"], string> = {
   not_compared: "Other currency, not compared",
 };
 
-function StatusCell({ b }: { b: Balance }) {
+export function StatusCell({ b }: { b: Balance }) {
   if (b.status === "ok" || b.status === "ok_adjusted") return <span className="text-sm">✓ {STATUS_TEXT[b.status]}</span>;
   if (b.status === "not_compared") return <span className="text-sm text-muted">{STATUS_TEXT[b.status]}</span>;
   const tone = b.status === "diff" ? "text-danger" : "text-owe";
@@ -60,7 +37,7 @@ function StatusCell({ b }: { b: Balance }) {
   );
 }
 
-function HeldList({ title, rows, testid }: { title: string; rows: Held[]; testid: string }) {
+export function HeldList({ title, rows, testid }: { title: string; rows: Held[]; testid: string }) {
   if (rows.length === 0) return null; // load-state: props from a finished preview, not a query
   return (
     <div className="space-y-1" data-testid={testid}>
@@ -78,62 +55,49 @@ function HeldList({ title, rows, testid }: { title: string; rows: Held[]; testid
 
 export default function SplitwiseImport() {
   const group = useOutletContext<GroupDetail>();
-  const { data: me } = useMe();
-  const qc = useQueryClient();
-  // 050: accounts that can be added, offered next to the members.
-  const known = useQuery({
-    queryKey: ["splitwise-people", "csv", group.id],
-    queryFn: () => api<SplitwisePeople>("GET", `/splitwise/people/?group=${group.id}`),
-  });
-  const [step, setStep] = useState<Step>("upload");
-  const [file, setFile] = useState<File | null>(null);
-  const [summary, setSummary] = useState<SplitwiseCsvPreview | null>(null);
-  const [preview, setPreview] = useState<SplitwiseCsvPreview | null>(null);
-  const [matches, setMatches] = useState<Matches>({});
-  const [dateOrder, setDateOrder] = useState<"dmy" | "mdy">("dmy");
-  const [acceptDeleted, setAcceptDeleted] = useState(false);
-  const [acceptOther, setAcceptOther] = useState(false);
-  const [result, setResult] = useState<SplitwiseCsvImportResult | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [personal, setPersonal] = useState<PersonalChoices>({});
-  const [markersOn, setMarkersOn] = useState(false);
-  const [markers, setMarkers] = useState<Markers>({});
-  const [markerCounts, setMarkerCounts] = useState<PersonalCounts | null>(null);
-  const [markerError, setMarkerError] = useState<string | null>(null);
-  const [bulkName, setBulkName] = useState("");
-  // 049: rates typed after a `rates_missing` refusal; the same list goes with the import.
-  const [typedRates, setTypedRates] = useState<Record<string, string>>({});
-  const [manualRates, setManualRates] = useState<ManualRate[]>([]);
-
-  const people = summary?.file.people ?? [];
-  const peopleJson = JSON.stringify(peoplePayload(people, matches));
-  const markersJson = JSON.stringify(markersPayload(markersOn, markers) ?? null);
-
-  // Live counter of the Advanced step: the server matches the markers; nothing is decided here.
-  useEffect(() => {
-    setMarkerCounts(null);
-    setMarkerError(null);
-    if (step !== "advanced" || !file || !markersOn) return;
-    let cancelled = false;
-    const timer = window.setTimeout(async () => {
-      try {
-        const form = csvForm(file, {
-          people: JSON.parse(peopleJson),
-          dateOrder,
-          markers: JSON.parse(markersJson) ?? undefined,
-        });
-        const res = await api<SplitwiseCsvPreview>("POST", `/groups/${group.id}/splitwise-csv/preview`, form);
-        if (!cancelled) setMarkerCounts(res.counts.personal);
-      } catch (e) {
-        if (!cancelled) setMarkerError(errorText(e));
-      }
-    }, 400);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [step, file, markersOn, peopleJson, markersJson, dateOrder, group.id]);
+  const {
+    me,
+    known,
+    step,
+    setStep,
+    file,
+    preview,
+    setPreview,
+    matches,
+    setMatches,
+    dateOrder,
+    setDateOrder,
+    acceptDeleted,
+    setAcceptDeleted,
+    acceptOther,
+    setAcceptOther,
+    result,
+    busy,
+    error,
+    personal,
+    setPersonal,
+    markersOn,
+    setMarkersOn,
+    markers,
+    setMarkers,
+    markerCounts,
+    markerError,
+    bulkName,
+    setBulkName,
+    typedRates,
+    setTypedRates,
+    people,
+    loadSummary,
+    choosePersonal,
+    onFile,
+    loadPreview,
+    checkRates,
+    doImport,
+    f,
+    showWhole,
+    needsAccept,
+    nothingNew,
+  } = useSplitwiseCsvImport(group);
 
   if (me && !me.profile) {
     return (
@@ -142,91 +106,6 @@ export default function SplitwiseImport() {
       </section>
     );
   }
-
-  const run = async <T,>(fn: () => Promise<T>): Promise<T | null> => {
-    setBusy(true);
-    setError(null);
-    try {
-      return await fn();
-    } catch (e) {
-      setError(errorText(e));
-      return null;
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const loadSummary = async (f: File, order: "dmy" | "mdy") => {
-    const res = await run(() => api<SplitwiseCsvPreview>("POST", `/groups/${group.id}/splitwise-csv/preview`, csvForm(f, { dateOrder: order })));
-    if (res) {
-      setSummary(res);
-      setMatches(initialMatches(res.file.people));
-    }
-  };
-
-  const choosePersonal = async (choices: PersonalChoices) => {
-    setPersonal(choices);
-    await loadPreview(acceptDeleted, choices);
-  };
-
-  const onFile = async (f: File | undefined) => {
-    if (!f) return;
-    setFile(f);
-    setPreview(null);
-    setTypedRates({});
-    setManualRates([]);
-    setPersonal({});
-    setMarkers({});
-    setMarkersOn(false);
-    setResult(null);
-    setStep("upload");
-    await loadSummary(f, dateOrder);
-  };
-
-  const body = (accept: boolean, choices: PersonalChoices = personal, other: boolean = acceptOther, rates: ManualRate[] = manualRates) =>
-    csvForm(file as File, {
-      acceptOtherRoute: other,
-      people: peoplePayload(people, matches),
-      dateOrder,
-      acceptDeleted: accept,
-      personal: choices,
-      markers: markersPayload(markersOn, markers),
-      manualRates: rates,
-    });
-
-  const loadPreview = async (accept = acceptDeleted, choices: PersonalChoices = personal, other: boolean = acceptOther, rates: ManualRate[] = manualRates) => {
-    const res = await run(() => api<SplitwiseCsvPreview>("POST", `/groups/${group.id}/splitwise-csv/preview`, body(accept, choices, other, rates)));
-    if (res) {
-      setPreview(res);
-      setStep("preview");
-    }
-  };
-
-  const checkRates = () => {
-    const rates = preview ? manualRatesFor(preview.rates_missing ?? [], typedRates, manualRates) : null;
-    if (rates === null) return;
-    setManualRates(rates);
-    void loadPreview(acceptDeleted, personal, acceptOther, rates);
-  };
-
-  const doImport = async () => {
-    const res = await run(() => api<SplitwiseCsvImportResult>("POST", `/groups/${group.id}/splitwise-csv/import`, body(acceptDeleted)));
-    if (res) {
-      setResult(res);
-      setStep("done");
-      await Promise.all([
-        qc.invalidateQueries({ queryKey: ["expenses", group.id] }),
-        qc.invalidateQueries({ queryKey: ["balances", group.id] }),
-        qc.invalidateQueries({ queryKey: groupKey(String(group.id)) }),
-      ]);
-    }
-  };
-
-  const f = summary?.file;
-  const showWhole = preview?.balances.some((b) => b.whole_group_cents !== null) ?? false;
-  const needsAccept = preview?.refusal_code === "deleted_rows_not_accepted" || (acceptDeleted && (preview?.deleted_here.length ?? 0) > 0);
-  const nothingNew = preview !== null && preview.refusal_code === null && preview.counts.expenses + preview.counts.payments === 0;
-
   return (
     <section className="space-y-4 px-5 pb-6">
       <div className="flex items-center justify-between gap-2">

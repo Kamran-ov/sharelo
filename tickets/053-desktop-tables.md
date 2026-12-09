@@ -1,10 +1,10 @@
 ---
 id: 053
 title: Desktop layout, part 2 — tables for expenses, bank import review and Splitwise import
-status: ready
+status: done
 risk: normal
 depends_on: [052]
-pr:
+pr: 78
 ---
 
 ## Goal

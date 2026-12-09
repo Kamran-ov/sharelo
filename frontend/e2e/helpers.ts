@@ -42,7 +42,7 @@ export async function expectNoHorizontalScroll(page: Page) {
 }
 
 export const HOME = 1;
-const ALICE = 1;
+export const ALICE = 1;
 
 async function csrf(page: Page): Promise<string> {
   const cookie = (await page.context().cookies()).find((c) => c.name === "csrftoken");

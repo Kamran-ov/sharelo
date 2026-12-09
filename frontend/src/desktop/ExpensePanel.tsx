@@ -35,6 +35,7 @@ export default function ExpensePanel({
   onDelete,
   onClose,
   before,
+  after,
 }: {
   group: GroupDetail;
   recent: ExpenseRow[];
@@ -49,6 +50,8 @@ export default function ExpensePanel({
   onClose: () => void;
   /** Shown above the fields (the group choice when adding outside a group). */
   before?: ReactNode;
+  /** Shown below the fields (053: the table's Details block for the opened expense). */
+  after?: ReactNode;
 }) {
   const form = useExpenseForm({ group, recent, tree, defaults, editing, draft });
   const { v, set, ids, two, solo, nameOf, otherName, foreign, cents, lookup, rateQuery, noRate, preview, fromHistory, handPicked, valid, multiPayer } = form;
@@ -85,6 +88,7 @@ export default function ExpensePanel({
         <p role="note" className="rounded-md bg-sunken p-3 text-sm">
           multiple payers — edit not supported yet
         </p>
+        {after}
         {deleteDialog}
       </SidePanel>
     );
@@ -248,6 +252,7 @@ export default function ExpensePanel({
           </fieldset>
         )}
       </form>
+      {after}
       {deleteDialog}
     </SidePanel>
   );

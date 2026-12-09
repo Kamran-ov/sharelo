@@ -319,9 +319,12 @@ def resolve_row(
     remember: bool = False,
     description: str | None = None,
     require_confident: bool = False,
+    check_flags: bool = False,
 ) -> Resolved:
     """Decide one row. `require_confident` (bulk accept, 040) takes the suggested decision and
     refuses, inside the row lock, a row that is not confident or may be typed by hand already.
+    `check_flags` (053 `resolve_chosen`) refuses, inside the same lock, a row flagged as
+    possibly added or re-imported; the single resolve (the phone's "Add anyway") leaves it off.
     """
     _own_row(row, member)
     if decision is None and not require_confident:
@@ -351,15 +354,16 @@ def resolve_row(
             return Resolved(row, None, None)
 
         hint = suggest(row)
-        if require_confident:
-            if hint.basis not in CONFIDENT:
-                raise LedgerError("no_confident_suggestion", "no shop rule or history for this row")
-            # The only place bulk refuses a flagged row: checked under the row lock, so a manual
-            # expense typed after the page loaded is still caught.
+        if require_confident and hint.basis not in CONFIDENT:
+            raise LedgerError("no_confident_suggestion", "no shop rule or history for this row")
+        if require_confident or check_flags:
+            # The only place a bulk decision refuses a flagged row: checked under the row lock,
+            # so a manual expense typed (or a batch uploaded) after the page loaded is caught.
             if hint.possibly_recorded is not None:
                 raise LedgerError("possibly_recorded", "this may already be added by hand")
             if hint.possibly_reimported is not None:
                 raise LedgerError("possibly_reimported", "this may repeat a row uploaded before")
+        if require_confident:
             decision = hint.decision
         category = category or hint.category
         description = (description or hint.description)[:300]
@@ -564,6 +568,7 @@ class Refused:
 class BulkResult:
     created: list[Resolved] = field(default_factory=list)
     refused: list[Refused] = field(default_factory=list)
+    skipped: list[Resolved] = field(default_factory=list)  # resolve_chosen's Skip decisions
 
 
 def resolve_many(group: Group, member: Member, row_ids: list[int] | None) -> BulkResult:
@@ -597,4 +602,64 @@ def resolve_many(group: Group, member: Member, row_ids: list[int] | None) -> Bul
         except LedgerError as exc:
             code = "not_pending" if exc.code == "row_already_resolved" else exc.code
             result.refused.append(Refused(rid, code, exc.message))
+    return result
+
+
+@dataclass(frozen=True)
+class Chosen:
+    """One person-made decision for `resolve_chosen`; preset/params already in service form."""
+
+    row: int
+    decision: str
+    category: Category | None = None
+    preset: str | None = None
+    params: Mapping[str, Any] | None = None
+    description: str | None = None
+    remember: bool = False
+    add_anyway: bool = False
+
+
+def resolve_chosen(group: Group, member: Member, items: list[Chosen]) -> BulkResult:
+    """Decide many rows with the person's own choices (053 desktop review).
+
+    Same commit rule as `resolve_many`: each row commits on its own (`resolve_row`'s atomic()
+    is the outermost block), so one refusal never loses the other rows. A row is re-checked for
+    the 040/041 flags under its lock unless the person saw the flag and sent `add_anyway`.
+    Every refusal is per row; the caller has already refused a request naming a row twice.
+    """
+    if member.group_id != group.id:
+        raise LedgerError("not_found")
+    wanted = [c.row for c in items]
+    if len(set(wanted)) != len(wanted):
+        raise LedgerError("invalid_request", "a row appears twice")
+    mine = PendingBankRow.objects.filter(group=group, uploaded_by=member).select_related(
+        "group", "uploaded_by", "import_batch"
+    )
+    by_id = {r.id: r for r in mine.filter(pk__in=wanted)}
+    result = BulkResult()
+    for choice in sorted(items, key=lambda c: c.row):
+        row = by_id.get(choice.row)
+        if row is None:
+            result.refused.append(Refused(choice.row, "not_found", "not one of your bank rows"))
+            continue
+        try:
+            done = resolve_row(
+                row,
+                member,
+                choice.decision,
+                category=choice.category,
+                preset=choice.preset,
+                params=choice.params,
+                remember=choice.remember,
+                description=choice.description,
+                check_flags=not choice.add_anyway,
+            )
+        except LedgerError as exc:
+            code = "not_pending" if exc.code == "row_already_resolved" else exc.code
+            result.refused.append(Refused(choice.row, code, exc.message))
+            continue
+        if done.expense is not None:
+            result.created.append(done)
+        else:
+            result.skipped.append(done)
     return result

@@ -1,15 +1,15 @@
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useLocation, useOutletContext, useSearchParams } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link, useLocation, useOutletContext } from "react-router-dom";
 
-import { api, type Balances, type Schemas, type CategoryDefaults, type CategoryNode, type ExpensePage, type ExpenseRow, type GroupDetail, type HomeExpenseRow, type ReviewList } from "../api";
-import { useMe } from "../auth";
+import { api, type Balances, type Schemas, type CategoryDefaults, type ExpenseRow, type GroupDetail, type ReviewList } from "../api";
 import Icon, { categoryIcon } from "../components/Icon";
 import Toast from "../components/Toast";
 import { Amount, Button, Card, Fab, List, ListRow, LoadFailure, type Tone } from "../components/ui";
 import { topCardParts } from "../lib/balances";
 import { localToday, monthKey, monthLabel } from "../lib/dates";
-import { apiParams, chips, fromSearch, hasFilters, resultLine, toSearch, withoutChip, type Filters } from "../lib/expenseFilters";
+import { chips, fromSearch, resultLine, withoutChip } from "../lib/expenseFilters";
+import { shareText } from "../lib/expenseRows";
 import type { FormValues } from "../lib/expenseBody";
 import { formatMoney, parseAmount } from "../lib/money";
 import { shareFor } from "../lib/presets";
@@ -18,6 +18,7 @@ import FilterSheet from "./FilterSheet";
 import ExpensePanel from "../desktop/ExpensePanel";
 import { useIsDesktop } from "../desktop/useIsDesktop";
 import { errorText, useExpenseActions } from "./useExpenseActions";
+import { useExpenseList, type AnyRow } from "./useExpenseList";
 
 interface Pending {
   tempId: number;
@@ -29,28 +30,9 @@ interface Pending {
   preview: number | null;
 }
 
-/** A group-list row, or a Home-list row (032) that also names its group and Home amount. */
-type AnyRow = ExpenseRow & Partial<Pick<HomeExpenseRow, "group_id" | "group_name" | "home_amount_cents">>;
-
 type SheetState = { kind: "add"; draft?: FormValues; error?: string | null } | { kind: "edit"; row: ExpenseRow } | null;
 
-
-export function shareText(row: ExpenseRow, me: number | null): string {
-  if (me === null) return "";
-  const share = shareFor(me, row.payers, row.splits, row.split_type);
-  switch (share.kind) {
-    case "owe":
-      return `you owe ${formatMoney(share.cents)}`;
-    case "lent":
-      return `you lent ${formatMoney(share.cents)}`;
-    case "personal":
-      return "personal";
-    case "settled":
-      return "settled";
-    case "not_involved":
-      return "not involved";
-  }
-}
+export { shareText };
 
 const SHARE_TONE: Record<string, Tone> = { owe: "owe", lent: "owed" };
 
@@ -118,16 +100,8 @@ export default function Expenses() {
   const counter = useRef(0);
   const base = `/groups/${group.id}`;
   // 032: the URL is the filter state (search field, Filters sheet, chips, Insights links).
-  const [search, setSearch] = useSearchParams();
-  const me = useMe();
-  const canIncludeTrips = me.data?.profile?.main_group_id === group.id;
-  const filters = fromSearch(search);
-  const home = !!filters.home && canIncludeTrips;
-  const filtered = hasFilters(filters);
-  const filterQuery = apiParams(home ? { ...filters, payer: undefined } : filters).toString();
-  const listUrl = home ? "/home/expenses/" : `${base}/expenses/`;
+  const { me, canIncludeTrips, search, filters, filtered, setFilters, list, tree, categoryName, parentName, memberName, rows, firstPage, totals, summary } = useExpenseList(group);
   const [filterSheet, setFilterSheet] = useState(false);
-  const setFilters = useCallback((f: Filters) => setSearch(toSearch(f), { replace: true }), [setSearch]);
   const [text, setText] = useState(filters.q ?? "");
   const urlQ = filters.q ?? "";
   useEffect(() => setText(urlQ), [urlQ]);
@@ -137,27 +111,10 @@ export default function Expenses() {
     return () => clearTimeout(timer);
   }, [text, urlQ, search, setFilters]);
 
-  const list = useInfiniteQuery({
-    queryKey: ["expenses", group.id, home, filterQuery],
-    queryFn: ({ pageParam }) => api<Omit<ExpensePage, "results"> & { results: AnyRow[] }>("GET", `${listUrl}?${filterQuery ? `${filterQuery}&` : ""}page=${pageParam}`),
-    initialPageParam: 1,
-    getNextPageParam: (last, all) => (all.reduce((n, p) => n + p.results.length, 0) < last.count ? all.length + 1 : undefined),
-  });
-  const tree = useQuery({ queryKey: ["categories"], queryFn: () => api<CategoryNode[]>("GET", "/categories/") });
   const bankRows = useQuery({ queryKey: ["bank-rows", group.id], queryFn: () => api<ReviewList>("GET", `${base}/bank-rows/`) });
   const toReview = bankRows.data?.rows.length ?? 0;
   const defaults = useQuery({ queryKey: ["defaults", group.id], queryFn: () => api<CategoryDefaults>("GET", `${base}/category-defaults/`) });
 
-  const categoryName = useMemo(() => {
-    const names = new Map<number, string>();
-    for (const p of tree.data ?? []) for (const k of p.children) names.set(k.id, k.name);
-    return names;
-  }, [tree.data]);
-  const parentName = useMemo(() => {
-    const names = new Map<number, string>();
-    for (const p of tree.data ?? []) for (const k of p.children) names.set(k.id, p.name);
-    return names;
-  }, [tree.data]);
   const solo = group.is_solo;
   const balances = useQuery({ queryKey: ["balances", group.id], queryFn: () => api<Balances>("GET", `${base}/balances/`), retry: false, enabled: !solo });
   // 036: replaces the balances read in a solo group; default range = the current Rome month.
@@ -167,18 +124,11 @@ export default function Expenses() {
     retry: false,
     enabled: solo,
   });
-  const memberName = (id: number) => group.members.find((m) => m.id === id)?.display_name ?? "?";
-
-  const pages = list.data?.pages ?? [];
-  const rows = useMemo(() => pages.flatMap((p) => p.results), [pages]);
   // 033: a push opens `#expense-<id>`; scroll to that row once it is loaded (Recurring pattern).
   const { hash } = useLocation();
   useEffect(() => {
     if (rows.length > 0 && hash.startsWith("#expense-")) document.getElementById(hash.slice(1))?.scrollIntoView?.({ block: "center" });
   }, [hash, rows.length]);
-  const firstPage = pages[0]?.results;
-  const totals = useMemo(() => Object.assign({}, ...pages.map((p) => p.month_totals)) as Record<string, number>, [pages]);
-  const summary = pages[0]?.summary;
   const activeChips = chips(
     filters,
     { category: (id) => tree.data?.find((p) => p.id === id)?.name ?? categoryName.get(id), payer: (id) => group.members.find((m) => m.id === id)?.display_name },

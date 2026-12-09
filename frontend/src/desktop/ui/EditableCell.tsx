@@ -18,8 +18,12 @@ export interface CellEdit<T> {
 
 export const AMOUNT_REQUIRED = "Enter an amount";
 
+/** A save refused before any request (053 `inlineAmountBlock`): its message is shown as is. */
+export class CellRefusal extends Error {}
+
 function errorText(e: unknown): string {
   if (e instanceof ApiError) return e.detail || e.code;
+  if (e instanceof CellRefusal) return e.message;
   return "Could not save";
 }
 

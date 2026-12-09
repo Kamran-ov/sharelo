@@ -3,50 +3,16 @@ import { useMemo, useState } from "react";
 import type { CategoryNode, GroupDetail } from "../api";
 import CategoryPicker from "../components/CategoryPicker";
 import Sheet from "../components/Sheet";
-import { Button, ErrorText, INPUT, SEG_TRACK, SEG_TRACK_WRAP, segItem } from "../components/ui";
-import { localToday } from "../lib/dates";
-import { centsToInput, parseAmount } from "../lib/money";
+import { INPUT, SEG_TRACK, segItem } from "../components/ui";
 import { otherOf, type Who } from "../lib/presets";
-import { MONTH_NAMES, nextOccurrences } from "../lib/recurrence";
-import { ruleBody, rulePatchBody, scheduleOf, whoOfRule, type RuleLike, type RuleValues } from "../lib/ruleBody";
+import { MONTH_NAMES } from "../lib/recurrence";
+import type { RuleLike } from "../lib/ruleBody";
+import { useRuleForm } from "./useRuleForm";
 
 const input = INPUT;
 const seg = segItem;
 
-export function initialRuleValues(group: GroupDetail, tree: CategoryNode[], editing?: RuleLike): RuleValues {
-  const ids = group.members.map((m) => m.id);
-  if (editing) {
-    const split = whoOfRule(editing, ids.length);
-    return {
-      amountText: centsToInput(editing.amount_cents),
-      description: editing.description,
-      category: editing.category,
-      payerId: editing.payer,
-      who: split?.who ?? null,
-      percent: split?.percent ?? 50,
-      frequency: editing.frequency,
-      day: editing.day_of_month,
-      month: editing.month ?? 1,
-      startDate: editing.start_date,
-      endDate: editing.end_date ?? "",
-    };
-  }
-  const general = tree.flatMap((p) => p.children).find((k) => k.name === "General")?.id;
-  const today = localToday();
-  return {
-    amountText: "",
-    description: "",
-    category: general ?? tree[0]?.children[0]?.id ?? 0,
-    payerId: group.my_member_id ?? ids[0],
-    who: ids.length === 2 ? "half" : "equal",
-    percent: 50,
-    frequency: "monthly",
-    day: Number(today.slice(8, 10)),
-    month: Number(today.slice(5, 7)),
-    startDate: today,
-    endDate: "",
-  };
-}
+export { initialRuleValues } from "./useRuleForm";
 
 interface Props {
   group: GroupDetail;
@@ -59,37 +25,14 @@ interface Props {
 }
 
 export default function RuleSheet({ group, tree, editing, error, busy, onSubmit, onClose }: Props) {
-  const initial = useMemo(() => initialRuleValues(group, tree, editing), [group, tree, editing]);
-  const [v, setV] = useState<RuleValues>(initial);
+  const { v, set, ids, two, solo, nameOf, categoryName, cents, dayOk, endOk, valid, preview, body } = useRuleForm(group, tree, editing);
   const [picking, setPicking] = useState(false);
-  const set = (patch: Partial<RuleValues>) => setV((cur) => ({ ...cur, ...patch }));
-
-  const ids = group.members.map((m) => m.id);
-  const two = ids.length === 2;
-  const solo = group.is_solo; // 036: payer and split are fixed by the server
-
-  const nameOf = (id: number) => (id === group.my_member_id ? "Me" : (group.members.find((m) => m.id === id)?.display_name ?? "?"));
-  const categoryName = tree.flatMap((p) => p.children.map((k) => ({ ...k, parent: p.name }))).find((k) => k.id === v.category);
   const counts = useMemo(() => new Map<number, number>(), []);
-
-  const cents = parseAmount(v.amountText);
-  const dayOk = Number.isInteger(v.day) && v.day >= 1 && v.day <= 31;
-  const endOk = v.endDate === "" || v.endDate >= v.startDate;
-  const valid = cents !== null && v.description.trim() !== "" && v.category > 0 && dayOk && v.startDate !== "" && endOk;
-
-  // The server moves the cursor to the first occurrence on or after max(next_date, today) after a schedule
-  // change, and leaves it alone otherwise; a new rule starts at its start date.
-  const sched = scheduleOf(v);
-  const scheduleChanged = editing
-    ? JSON.stringify(sched) !== JSON.stringify(scheduleOf(initial)) || v.startDate !== initial.startDate
-    : true;
-  const from = !editing ? v.startDate : scheduleChanged ? (editing.next_date > localToday() ? editing.next_date : localToday()) : editing.next_date;
-  const preview = dayOk && v.startDate !== "" ? nextOccurrences(sched, from, 3) : [];
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!valid || busy) return;
-    onSubmit(editing ? rulePatchBody(v, initial, ids, solo) : ruleBody(v, ids, solo));
+    onSubmit(body());
   };
 
   return (

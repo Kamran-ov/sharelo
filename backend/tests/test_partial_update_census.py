@@ -613,6 +613,13 @@ NOT_UPDATES: dict[str, str] = {
     "groups/{g}/bank-rows/{w}/undo": "an action: reverts a decision",
     "groups/{g}/bank-rows/{w}/link": "an action: marks the row as a hand-typed expense",
     "groups/{g}/bank-rows/resolve-suggested": "an action: decides many rows at once",
+    "groups/{g}/bank-rows/resolve-chosen": "an action: decides many rows with the person's choices",
+    # 053: the body is ids + action (+ category), not an expense's fields, so the census cannot
+    # send "each writable field alone"; only `category` can change, guarded by
+    # tests/test_expense_bulk.py::test_bulk_set_category_changes_only_category.
+    "groups/{g}/expenses/bulk/": (
+        "bulk action; covered by test_bulk_set_category_changes_only_category"
+    ),
     "groups/{g}/shop-rules/": "creates a rule",
     "groups/{g}/merchants/{m}/make-rule": "creates a shop rule from a memory",
     "groups/{g}/splitwise-csv/preview": "read-only preview",

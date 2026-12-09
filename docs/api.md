@@ -333,6 +333,17 @@ route reports as 409 `row_already_resolved`), `possibly_recorded`, `no_confident
 A second decision on one row (two tabs, two people) is **409** `row_already_resolved` (was 400
 before 040), and never a second expense.
 
+`POST groups/{id}/bank-rows/resolve-chosen` (053, the desktop review's Import) `{items: [{row,
+decision: shared|personal|skip, category?, preset?, params?, description?, remember?,
+add_anyway?}]}` (1–500, a row at most once, else 400) → 200 `{created: [{row, expense}], refused:
+[{row, code, detail}], skipped: [row], totals}`. The person's own choice per row, same commit rule
+as `resolve-suggested` (each row on its own). A row flagged `possibly_recorded` /
+`possibly_reimported` is refused per row, **inside its lock**, unless its item carries
+`add_anyway: true` (the page sends it only for rows that were flagged when the person included
+them), so a row flagged after the page read is never added silently. A `shared` item in a solo
+group is refused per row (`solo_group_no_split`). The single `bank-rows/{id}/resolve` (the
+phone's "Add anyway") never checks the flags.
+
 `GET groups/{id}/shop-rules/` → live rules `{id, match_text, category, category_name, preset,
 params, created_by, last_used_at}`; `POST` → 201; `PATCH groups/{id}/shop-rules/{rule}/`;
 `DELETE` → 204 (soft). 400 `duplicate_rule` (same text, case-insensitive), `invalid_category`
@@ -455,6 +466,12 @@ indexed `Expense.merchant_key` (same meaning, same predicate, one subquery).
 | `member` | paid or owes (unchanged) |
 | `min_amount`, `max_amount` | **integer cents**, inclusive, on `amount_cents` (group currency); min > max → 400 `invalid_range` |
 | `source` | `manual`, `bank` (= revolut + wise), `splitwise`, `recurring`; anything else → 400 `invalid_source` |
+| `sort` | (053) `-date` (default), `date`, `-amount`, `amount`; ties by id in the same direction, so pages never overlap; anything else → 400 `invalid_parameter`. Home `amount` sorts by `home_amount_cents` |
+
+`POST groups/{id}/expenses/bulk/` (053, the desktop bulk bar) `{ids: [id, …] (1–500), action:
+set_category|delete, category?}` → 200 `{updated: n}` / `{deleted: n}`. One transaction, all or
+nothing: an id that is not a live expense of this group → 404 `not_found` naming it, nothing
+written. Each row goes through the single edit (category) or the soft delete.
 
 The page adds `summary: {count, total_cents, our_share_cents}` over the **whole** filtered set, not
 the page. `total_cents` sums `amount_cents` (personal rows included, as `month_totals`).
@@ -615,6 +632,8 @@ Fields:
     - `rows`: the first 20 file rows, each with `kind`, `status` (`new`, `existing`,
       `zero_cost`, `no_effect`, `personal_skipped`, `unassigned`), payers/splits by name, and
       `flags` (`foreign`, `adjusted`, `unknown_category`, `personal`);
+    - `table` (053): **every** file row in the shape shared with the API route (below), derived
+      from the same row bodies as `rows`;
     - `personal_rows`: every zero-net row not imported before, `{line, date, description,
       stored_description, amount_cents, currency, category, assigned_to, how (marker | hand |
       null), skipped, ambiguous}`;
@@ -702,7 +721,15 @@ adjusted}, unknown_category_names, rows (first 20 to create, oldest first: sw_id
 description, category, unknown_category, amount_cents, currency, original_amount_cents,
 original_currency, paid_by, paid_to), balances [{name, currency, splitwise_cents, ours_cents,
 ours_currency, status: ok|ok_adjusted|diff|not_compared, explain}], errors (first 20), other_route_present, can_import,
-nothing_new, refusal_code, refusal, imported_into, rates_missing, home_rates_missing}`.
+nothing_new, refusal_code, refusal, imported_into, rates_missing, home_rates_missing, table}`.
+
+`table` (053, both routes): every row, `{ref (CSV line or Splitwise id), date, description,
+category, amount_cents, currency, original_amount_cents, original_currency, converted, status:
+shared|personal|payment|skipped, skip_reason (existing, zero_cost, no_effect, personal_skipped,
+unassigned, deleted; null unless skipped), payers [{name, cents}], shares [{name, cents}]}`.
+Amounts are in the group currency except a skipped row's (its own cost and currency). `shares`
+are the owed cents the import writes (a payment: who received it). The desktop preview table
+reads it; the phone keeps `rows`.
 
 **Rates (049).** Before mapping, the preview and the import download the rates their rows lack
 (at most 30 s per request, `docs/adr/014-rate-sources.md`). Still missing → refusal

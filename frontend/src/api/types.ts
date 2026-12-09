@@ -564,6 +564,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/groups/{group_id}/bank-rows/resolve-chosen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Desktop review Import (053): the person's choice per row. Each row commits on its own,
+         *     like resolve-suggested; flagged rows need `add_anyway` (re-checked under the row lock).
+         */
+        post: operations["groups_bank_rows_resolve_chosen_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/groups/{group_id}/bank-rows/resolve-suggested": {
         parameters: {
             query?: never;
@@ -741,6 +761,23 @@ export interface paths {
          *     A missing group and a non-member get the same 404 so existence is not revealed.
          */
         patch: operations["groups_expenses_partial_update"];
+        trace?: never;
+    };
+    "/api/groups/{group_id}/expenses/bulk/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Desktop bulk bar (053): one transaction, all or nothing (`expenses.bulk_update`). */
+        post: operations["groups_expenses_bulk_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/groups/{group_id}/link": {
@@ -1437,6 +1474,12 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * @description * `set_category` - set_category
+         *     * `delete` - delete
+         * @enum {string}
+         */
+        ActionEnum: "set_category" | "delete";
         Analytics: {
             currency: string;
             /** Format: date */
@@ -1740,6 +1783,31 @@ export interface components {
             name: string;
             children: components["schemas"]["SubCategory"][];
         };
+        ChosenItem: {
+            row: number;
+            decision: components["schemas"]["ResolveDecisionEnum"];
+            category?: number;
+            preset?: string;
+            params?: {
+                [key: string]: unknown;
+            };
+            description?: string;
+            /** @default false */
+            remember: boolean;
+            /**
+             * @description the person saw this row's possibly-added flag and adds it anyway
+             * @default false
+             */
+            add_anyway: boolean;
+        };
+        ChosenResult: {
+            created: components["schemas"]["BulkCreated"][];
+            refused: components["schemas"]["BulkRefused"][];
+            /** @description over the created rows only */
+            totals: components["schemas"]["CurrencyTotal"][];
+            /** @description row ids skipped */
+            skipped: number[];
+        };
         Claim: {
             member_id: number;
         };
@@ -1802,6 +1870,18 @@ export interface components {
          * @enum {string}
          */
         EncodingEnum: "utf-8" | "cp1252" | "latin-1";
+        ExpenseBulk: {
+            /** @description expense ids */
+            ids: number[];
+            action: components["schemas"]["ActionEnum"];
+            category?: number;
+        };
+        ExpenseBulkResult: {
+            /** @description with set_category */
+            updated?: number;
+            /** @description with delete */
+            deleted?: number;
+        };
         ExpenseOut: {
             readonly id: number;
             description: string;
@@ -2234,6 +2314,9 @@ export interface components {
             remember: boolean;
             description?: string;
         };
+        ResolveChosen: {
+            items: components["schemas"]["ChosenItem"][];
+        };
         /**
          * @description * `shared` - shared
          *     * `personal` - personal
@@ -2471,6 +2554,8 @@ export interface components {
             counts: components["schemas"]["SplitwiseApiCounts"];
             unknown_category_names: string[];
             rows: components["schemas"]["SplitwiseApiRow"][];
+            /** @description every Splitwise row (053) */
+            table: components["schemas"]["SplitwiseTableRow"][];
             balances: components["schemas"]["SplitwiseApiBalance"][];
             errors: components["schemas"]["SplitwiseApiError"][];
             other_route_present: boolean;
@@ -2627,6 +2712,8 @@ export interface components {
             counts: components["schemas"]["SplitwiseCsvCounts"];
             /** @description the first 20 rows of the file */
             rows: components["schemas"]["SplitwiseCsvRow"][];
+            /** @description every row of the file (053) */
+            table: components["schemas"]["SplitwiseTableRow"][];
             balances: components["schemas"]["SplitwiseCsvBalance"][];
             /** @description every row someone paid for themselves, not imported before */
             personal_rows: components["schemas"]["SplitwiseCsvPersonalRow"][];
@@ -2809,6 +2896,41 @@ export interface components {
         };
         SplitwiseStatsRequest: {
             splitwise_group_id: number;
+        };
+        /** @description One row of the desktop preview table (053), the same shape for the CSV and API routes. */
+        SplitwiseTableRow: {
+            /** @description the CSV line number or the Splitwise expense id */
+            ref: string;
+            /** Format: date */
+            date: string | null;
+            description: string;
+            category: string;
+            /** @description group currency; a skipped row: its own cost in `currency` */
+            amount_cents: number;
+            currency: string;
+            original_amount_cents: number | null;
+            original_currency: string | null;
+            /** @description converted from another currency */
+            converted: boolean;
+            status: components["schemas"]["SplitwiseTableRowStatusEnum"];
+            /** @description existing | zero_cost | no_effect | personal_skipped | unassigned | deleted */
+            skip_reason: string | null;
+            /** @description paid, group currency */
+            payers: components["schemas"]["SplitwiseTableShare"][];
+            /** @description owed, group currency; a payment: who received it */
+            shares: components["schemas"]["SplitwiseTableShare"][];
+        };
+        /**
+         * @description * `shared` - shared
+         *     * `personal` - personal
+         *     * `payment` - payment
+         *     * `skipped` - skipped
+         * @enum {string}
+         */
+        SplitwiseTableRowStatusEnum: "shared" | "personal" | "payment" | "skipped";
+        SplitwiseTableShare: {
+            name: string;
+            cents: number;
         };
         SplitwiseTarget: {
             /** @description one of your groups; or send `new` instead */
@@ -3698,6 +3820,33 @@ export interface operations {
             };
         };
     };
+    groups_bank_rows_resolve_chosen_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolveChosen"];
+                "application/x-www-form-urlencoded": components["schemas"]["ResolveChosen"];
+                "multipart/form-data": components["schemas"]["ResolveChosen"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChosenResult"];
+                };
+            };
+        };
+    };
     groups_bank_rows_resolve_suggested_create: {
         parameters: {
             query?: never;
@@ -3933,6 +4082,8 @@ export interface operations {
                 payer?: number;
                 /** @description every word in description, notes or shop; case/accent-free */
                 q?: string;
+                /** @description default -date; ties by id in the same direction (053) */
+                sort?: "-amount" | "-date" | "amount" | "date";
                 source?: "bank" | "manual" | "recurring" | "splitwise";
                 to?: string;
             };
@@ -4026,6 +4177,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ExpenseOut"];
+                };
+            };
+        };
+    };
+    groups_expenses_bulk_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExpenseBulk"];
+                "application/x-www-form-urlencoded": components["schemas"]["ExpenseBulk"];
+                "multipart/form-data": components["schemas"]["ExpenseBulk"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseBulkResult"];
                 };
             };
         };
@@ -4726,6 +4904,8 @@ export interface operations {
                 payer?: number;
                 /** @description every word in description, notes or shop; case/accent-free */
                 q?: string;
+                /** @description default -date; ties by id in the same direction (053) */
+                sort?: "-amount" | "-date" | "amount" | "date";
                 source?: "bank" | "manual" | "recurring" | "splitwise";
                 to?: string;
             };

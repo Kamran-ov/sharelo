@@ -1,16 +1,8 @@
-import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
-
-import { api, ApiError, type GroupDetail, type SettlementRow } from "../api";
+import type { GroupDetail, SettlementRow } from "../api";
 import Sheet from "../components/Sheet";
-import { localToday } from "../lib/dates";
-import { centsToInput, parseAmountForSubmit } from "../lib/money";
+import { useSettleForm, type SettleDefaults } from "./useSettleForm";
 
-export interface SettleDefaults {
-  from: number;
-  to: number;
-  cents: number;
-}
+export type { SettleDefaults } from "./useSettleForm";
 
 export default function SettleSheet({
   group,
@@ -23,30 +15,7 @@ export default function SettleSheet({
   onClose: () => void;
   onSaved: (row: SettlementRow) => void;
 }) {
-  const qc = useQueryClient();
-  const [from, setFrom] = useState(defaults.from);
-  const [to, setTo] = useState(defaults.to);
-  const [amount, setAmount] = useState(centsToInput(defaults.cents));
-  const [date, setDate] = useState(localToday());
-  const [notes, setNotes] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const cents = parseAmountForSubmit(amount);
-
-  const save = async () => {
-    if (cents === null) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const row = await api<SettlementRow>("POST", `/groups/${group.id}/settlements/`, { from_member: from, to_member: to, amount_cents: cents, date, notes });
-      await Promise.all([qc.invalidateQueries({ queryKey: ["balances", group.id] }), qc.invalidateQueries({ queryKey: ["settlements", group.id] })]);
-      onSaved(row);
-    } catch (e) {
-      setError(e instanceof ApiError ? e.detail || e.code : "Something went wrong");
-    } finally {
-      setBusy(false);
-    }
-  };
+  const { from, setFrom, to, setTo, amount, setAmount, date, setDate, notes, setNotes, error, busy, cents, save } = useSettleForm(group, defaults, onSaved);
 
   const members = (
     <>

@@ -11,6 +11,10 @@ test.beforeEach(() => resetFixture());
 
 const SHOTS = path.resolve(process.cwd(), "../docs/screenshots/052");
 
+// 053: the Expenses route is the desktop table now (052 tested it through the phone list inside
+// the frame); these checks read the table's rows and keep 052's properties.
+const expenseRows = (page: Page) => page.getByRole("table", { name: "Expenses" }).locator("tbody tr[data-row]");
+
 async function expectDesktopShell(page: Page) {
   await expect(page.getByRole("navigation", { name: "Sidebar" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Add expense" })).toBeVisible();
@@ -26,7 +30,7 @@ test("test_desktop_1440_has_sidebar_top_bar_and_no_bottom_nav", async ({ page })
   await loginAsFixtureUser(page);
   await page.goto(`/g/${HOME}/expenses`);
   await expectDesktopShell(page);
-  await expect(page.getByRole("searchbox", { name: "Search", exact: true })).toBeVisible();
+  await expect(page.getByRole("banner").getByRole("searchbox", { name: "Search", exact: true })).toBeVisible();
   await expect(page.getByTestId("group-currency")).toHaveText("EUR");
   const main = await page.getByRole("main").boundingBox();
   expect(main!.width).toBeGreaterThan(480);
@@ -63,7 +67,7 @@ test("test_add_expense_with_the_keyboard_only", async ({ page }) => {
   await page.keyboard.press("Control+Enter");
   await expect(panel).toHaveCount(0);
   await expect(page.getByRole("status")).toContainText("Saved");
-  await expect(page.getByTestId("expense-row").filter({ hasText: "Desk lamp" })).toBeVisible();
+  await expect(expenseRows(page).filter({ hasText: "Desk lamp" })).toBeVisible();
 });
 
 test("test_shortcut_list_opens_with_question_mark", async ({ page }) => {
@@ -86,7 +90,7 @@ test("test_g_then_b_goes_to_balances", async ({ page }) => {
   await page.keyboard.press("b");
   await expect(page).toHaveURL(new RegExp(`/g/${HOME}/balances$`));
   // Typing in a field never triggers a shortcut.
-  await page.getByRole("searchbox", { name: "Search", exact: true }).focus();
+  await page.getByRole("banner").getByRole("searchbox", { name: "Search", exact: true }).focus();
   await page.keyboard.type("gn");
   await expect(page.getByRole("dialog", { name: "Add expense" })).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`/g/${HOME}/balances$`));
@@ -108,27 +112,27 @@ test("test_search_from_the_top_bar_opens_results_in_the_main_area", async ({ pag
   await seedExpense(page, { description: "Desk lamp", amount_cents: 2490 });
   await seedExpense(page, { description: "Groceries", amount_cents: 3120 });
   await page.goto(`/g/${HOME}/expenses`);
-  await expect(page.getByTestId("expense-row")).toHaveCount(2);
+  await expect(expenseRows(page)).toHaveCount(2);
   await page.keyboard.press("/");
-  await expect(page.getByRole("searchbox", { name: "Search", exact: true })).toBeFocused();
+  await expect(page.getByRole("banner").getByRole("searchbox", { name: "Search", exact: true })).toBeFocused();
   await page.keyboard.type("lamp");
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/expenses\?q=lamp$/);
-  await expect(page.getByTestId("expense-row")).toHaveCount(1);
-  await expect(page.getByTestId("expense-row")).toContainText("Desk lamp");
+  await expect(expenseRows(page)).toHaveCount(1);
+  await expect(expenseRows(page)).toContainText("Desk lamp");
 });
 
 test("test_row_click_opens_the_edit_panel_and_saves", async ({ page }) => {
   await loginAsFixtureUser(page);
   await seedExpense(page, { description: "Desk lamp", amount_cents: 2490 });
   await page.goto(`/g/${HOME}/expenses`);
-  await page.getByTestId("expense-row").filter({ hasText: "Desk lamp" }).getByRole("button").click();
+  await expenseRows(page).filter({ hasText: "Desk lamp" }).locator("td").nth(4).click(); // Paid by: a plain cell
   const panel = page.getByRole("dialog", { name: "Edit expense" });
   await expect(panel).toHaveAttribute("aria-modal", "false");
   await panel.getByLabel("Description").fill("Desk lamp (LED)");
   await page.keyboard.press("Control+Enter");
   await expect(panel).toHaveCount(0);
-  await expect(page.getByTestId("expense-row").filter({ hasText: "Desk lamp (LED)" })).toBeVisible();
+  await expect(expenseRows(page).filter({ hasText: "Desk lamp (LED)" })).toBeVisible();
 });
 
 for (const mode of ["light", "dark"] as const) {
@@ -143,7 +147,7 @@ for (const mode of ["light", "dark"] as const) {
     await page.evaluate(() => document.fonts.ready);
     await snap("shell-home");
     await page.goto(`/g/${HOME}/expenses`);
-    await expect(page.getByTestId("hero")).toBeVisible();
+    await expect(expenseRows(page)).toHaveCount(2);
     await snap("shell-group");
     await page.getByRole("button", { name: "Add expense" }).click();
     const panel = page.getByRole("dialog", { name: "Add expense" });

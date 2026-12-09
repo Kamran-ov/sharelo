@@ -196,3 +196,80 @@ export function previewCountsLine(p: BankPreview, format: (cents: number) => str
 
 /** A stable key for one picked file, for query keys. */
 export const fileKey = (f: File) => `${f.name}:${f.size}:${f.lastModified}`;
+
+// ---- 053: the desktop wizard maps from a role dropdown above each file column ----
+
+export type ColumnRole = "ignore" | "date" | "amount" | "debit" | "credit" | "description1" | "description2" | "description3" | "merchant" | "reference" | "currency";
+
+export const COLUMN_ROLES: { role: ColumnRole; label: string }[] = [
+  { role: "ignore", label: "Ignore" },
+  { role: "date", label: "Date" },
+  { role: "amount", label: "Amount" },
+  { role: "debit", label: "Money out (debit)" },
+  { role: "credit", label: "Money in (credit)" },
+  { role: "description1", label: "Description 1" },
+  { role: "description2", label: "Description 2" },
+  { role: "description3", label: "Description 3" },
+  { role: "merchant", label: "Shop" },
+  { role: "reference", label: "Reference" },
+  { role: "currency", label: "Currency" },
+];
+
+/** The role a file column holds in a state; a field of the inactive amount mode does not count. */
+export function roleOf(s: MappingState, column: string): ColumnRole {
+  if (!column) return "ignore";
+  if (s.dateColumn === column) return "date";
+  if (s.amountMode === "signed" && s.amountColumn === column) return "amount";
+  if (s.amountMode === "debit_credit" && s.debitColumn === column) return "debit";
+  if (s.amountMode === "debit_credit" && s.creditColumn === column) return "credit";
+  const slot = s.descriptions.indexOf(column);
+  if (slot >= 0) return `description${slot + 1}` as ColumnRole;
+  if (s.merchant === column) return "merchant";
+  if (s.reference === column) return "reference";
+  if (s.currency === column) return "currency";
+  return "ignore";
+}
+
+/**
+ * `column` takes `role`; a role is held by one column only, so the column that held it is freed,
+ * and the column loses whatever role it had. Debit or Credit switch to "money out and money in
+ * columns", Amount back to "one column with + and −".
+ */
+export function withRole(s: MappingState, column: string, role: ColumnRole): MappingState {
+  const free = (v: string) => (v === column ? "" : v);
+  const next: MappingState = {
+    ...s,
+    dateColumn: free(s.dateColumn),
+    amountColumn: free(s.amountColumn),
+    debitColumn: free(s.debitColumn),
+    creditColumn: free(s.creditColumn),
+    descriptions: s.descriptions.map(free) as MappingState["descriptions"],
+    merchant: free(s.merchant),
+    reference: free(s.reference),
+    currency: free(s.currency),
+  };
+  switch (role) {
+    case "ignore":
+      return next;
+    case "date":
+      return { ...next, dateColumn: column };
+    case "amount":
+      return { ...next, amountColumn: column, amountMode: "signed" };
+    case "debit":
+      return { ...next, debitColumn: column, amountMode: "debit_credit" };
+    case "credit":
+      return { ...next, creditColumn: column, amountMode: "debit_credit" };
+    case "merchant":
+      return { ...next, merchant: column };
+    case "reference":
+      return { ...next, reference: column };
+    case "currency":
+      return { ...next, currency: column };
+    default: {
+      const slot = Number(role.slice("description".length)) - 1;
+      const descriptions = [...next.descriptions] as MappingState["descriptions"];
+      descriptions[slot] = column;
+      return { ...next, descriptions };
+    }
+  }
+}

@@ -1,0 +1,507 @@
+// Ticket 053: the bank review on desktop — one table of the pending rows, choices kept on the page
+// as drafts until one Import. Upload, wizard, list and bulk accept are the phone page's
+// (`pages/useBankImport.ts`); every request body comes from `lib/bankImport.ts`.
+import { useMemo, useState } from "react";
+import { Link, useOutletContext } from "react-router-dom";
+
+import type { GroupDetail, ReviewRow } from "../../api";
+import { Button, Chip } from "../../components/ui";
+import {
+  bulkConfirmText,
+  chosenItem,
+  dayMonth,
+  decidedLine,
+  draftFromSuggestion,
+  draftProblem,
+  draftTriple,
+  DRAFT_FILTERS,
+  historyHint,
+  isFlagged,
+  matchesFilter,
+  refusalText,
+  splitLabel,
+  sumByCurrency,
+  totalsText,
+  type Decision,
+  type Draft,
+  type DraftFilter,
+  type ReviewState,
+  type Triple,
+} from "../../lib/bankImport";
+import { formatMoney } from "../../lib/money";
+import { errorText, shopsOf, useBankImport, type ChosenResult, type Shops } from "../../pages/useBankImport";
+import CategoryCombo, { categoryOptions } from "../ui/CategoryCombo";
+import DataTable, { type Column } from "../ui/DataTable";
+import Dialog from "../ui/Dialog";
+import DesktopBankFormatWizard from "./DesktopBankFormatWizard";
+
+const STATE_CHIPS: { state: ReviewState; label: string }[] = [
+  { state: "to_review", label: "To review" },
+  { state: "done", label: "Done" },
+  { state: "skipped", label: "Skipped" },
+];
+
+const FLAG_CODES = new Set(["possibly_recorded", "possibly_reimported"]);
+const SELECT = "h-8 rounded-sm border border-line bg-card px-2 text-sm text-ink";
+
+const shopOf = (r: ReviewRow) => r.merchant || r.description;
+const byDate = (a: ReviewRow, b: ReviewRow) => (a.date === b.date ? a.id - b.id : a.date < b.date ? -1 : 1);
+/** "0.00" rather than nothing when no row counts. */
+const money = (rows: ReviewRow[], currency: string) => totalsText(sumByCurrency(rows), currency) || formatMoney(0);
+
+export default function DesktopBankImport() {
+  const group = useOutletContext<GroupDetail>();
+  const bank = useBankImport(group);
+  const { state, tree, list, upload, wizard, opening, fromDate, setFromDate, bulk, setBulk } = bank;
+  const solo = group.is_solo;
+  const me = group.my_member_id ?? 0;
+  const memberIds = group.members.map((m) => m.id);
+  const splits = list.data?.category_splits ?? {};
+
+  const [drafts, setDrafts] = useState<Record<number, Draft>>({});
+  const [filter, setFilter] = useState<DraftFilter>("all");
+  const [reasons, setReasons] = useState<Record<number, string>>({});
+  const [importing, setImporting] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
+  const [result, setResult] = useState<{ result: ChosenResult; shops: Shops } | null>(null);
+
+  const labels = useMemo(() => new Map(categoryOptions(tree.data ?? []).map((o) => [o.id, o.label])), [tree.data]);
+  const decidedView = state === "done" || state === "skipped";
+  const all = useMemo(() => [...(list.data?.rows ?? [])].sort(byDate), [list.data]);
+  const pending = useMemo(() => all.filter((r) => r.suggestion !== null), [all]);
+
+  const draftOf = (r: ReviewRow): Draft => drafts[r.id] ?? draftFromSuggestion(r, solo)!;
+  const tripleOf = (r: ReviewRow): Triple | null => draftTriple(r, draftOf(r), splits, solo);
+  const update = (rows: ReviewRow[], patch: (d: Draft) => Partial<Draft>) =>
+    setDrafts((ds) => {
+      const next = { ...ds };
+      for (const r of rows) {
+        const d = ds[r.id] ?? draftFromSuggestion(r, solo);
+        if (d) next[r.id] = { ...d, ...patch(d) };
+      }
+      return next;
+    });
+
+  const shown = pending.filter((r) => matchesFilter(r, draftOf(r), filter));
+  const included = pending.filter((r) => draftOf(r).include);
+  const adding = included.filter((r) => draftOf(r).decision !== "skip");
+  const skipping = included.length - adding.length;
+  const duplicates = pending.filter(isFlagged).length;
+  const problems = included.filter((r) => draftProblem(draftOf(r), tripleOf(r)) !== null);
+
+  const runImport = async () => {
+    const items = included.map((r) => {
+      const d = draftOf(r);
+      // A Skip sends the decision only, so it needs no split.
+      const triple = tripleOf(r) ?? { category: d.category, preset: "personal", params: {} };
+      return chosenItem(r.id, d, triple, isFlagged(r));
+    });
+    const shops = shopsOf(pending);
+    setImporting(true);
+    setImportError(null);
+    try {
+      const res = await bank.resolveChosen(items);
+      setReasons((old) => {
+        const next = { ...old };
+        for (const c of res.created) delete next[c.row];
+        for (const id of res.skipped) delete next[id];
+        for (const r of res.refused) next[r.row] = refusalText(r.code);
+        return next;
+      });
+      // A row flagged after the page read stays, flagged and excluded, for a conscious choice.
+      const flaggedNow = new Set(res.refused.filter((r) => FLAG_CODES.has(r.code)).map((r) => r.row));
+      update(
+        pending.filter((r) => flaggedNow.has(r.id)),
+        () => ({ include: false }),
+      );
+      setResult({ result: res, shops });
+    } catch (e) {
+      setImportError(errorText(e));
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const decisions: { decision: Decision; label: string }[] = solo
+    ? [
+        { decision: "personal", label: "Personal" },
+        { decision: "skip", label: "Skip" },
+      ]
+    : [
+        { decision: "shared", label: "Shared" },
+        { decision: "personal", label: "Personal" },
+        { decision: "skip", label: "Skip" },
+      ];
+
+  const columns: Column<ReviewRow>[] = [
+    {
+      id: "include",
+      header: "Include",
+      width: "4.5rem",
+      cell: (r) => (
+        <input
+          type="checkbox"
+          className="size-4"
+          aria-label={`Include ${shopOf(r)}`}
+          checked={draftOf(r).include}
+          onClick={(e) => e.stopPropagation()}
+          onChange={(e) => update([r], () => ({ include: e.target.checked }))}
+        />
+      ),
+    },
+    { id: "date", header: "Date", width: "7rem", sortValue: (r) => r.date, cell: (r) => <span className="whitespace-nowrap tabular-nums">{r.date}</span> },
+    {
+      id: "bank",
+      header: "Bank text",
+      cell: (r) => (
+        <span className="block min-w-0">
+          <span className="block break-words">{r.description}</span>
+          {r.merchant && r.merchant !== r.description && <span className="block break-words text-xs text-muted">{r.merchant}</span>}
+        </span>
+      ),
+    },
+    {
+      id: "amount",
+      header: "Amount",
+      width: "8rem",
+      align: "end",
+      sortValue: (r) => r.amount_cents,
+      cell: (r) => (
+        <>
+          {formatMoney(r.amount_cents)}
+          {r.currency !== group.currency && <span className="ml-1 text-xs text-muted">{r.currency}</span>}
+        </>
+      ),
+    },
+    {
+      id: "category",
+      header: "Category",
+      width: "14rem",
+      edit: { kind: "category", value: (r) => draftOf(r).category, label: (r) => `Category of ${shopOf(r)}`, save: async (r, v) => update([r], () => ({ category: Number(v) })) },
+      cell: (r) => {
+        const d = draftOf(r);
+        const hint = r.suggestion && d.category === r.suggestion.category ? historyHint(r.suggestion) : null;
+        return (
+          <span className="block text-left">
+            <span className="block break-words">{labels.get(d.category) ?? r.suggestion?.category_name}</span>
+            {hint && <span className="block text-xs text-muted">{hint}</span>}
+          </span>
+        );
+      },
+    },
+    {
+      id: "description",
+      header: "Description",
+      width: "14rem",
+      edit: { kind: "text", value: (r) => draftOf(r).description, label: (r) => `Description of ${shopOf(r)}`, save: async (r, v) => update([r], () => ({ description: String(v) })) },
+      cell: (r) => <span className="block break-words text-left">{draftOf(r).description || <span className="text-muted">No description</span>}</span>,
+    },
+    {
+      id: "split",
+      header: "Split",
+      width: "12rem",
+      cell: (r) => {
+        const d = draftOf(r);
+        const triple = tripleOf(r);
+        return (
+          <span className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label={`Split for ${shopOf(r)}`}
+              className={SELECT}
+              value={d.decision}
+              onClick={(e) => e.stopPropagation()}
+              onChange={(e) => update([r], () => ({ decision: e.target.value as Decision }))}
+            >
+              {decisions.map((o) => (
+                <option key={o.decision} value={o.decision}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+            {d.decision === "shared" && (
+              <span data-testid="split-label" className={`text-xs ${triple ? "text-muted" : "text-danger"}`}>
+                {triple ? splitLabel(triple.preset, triple.params, me, memberIds) : "No shared split"}
+              </span>
+            )}
+          </span>
+        );
+      },
+    },
+    {
+      id: "flag",
+      header: "Flag",
+      width: "13rem",
+      cell: (r) => {
+        const problem = draftProblem(draftOf(r), tripleOf(r));
+        return (
+          <span className="block min-w-0 text-xs">
+            {r.possibly_recorded ? (
+              <span className="block" data-testid="flag-recorded">
+                Possibly added by hand:{" "}
+                <Link className="text-primary underline" to={`/g/${group.id}/expenses#expense-${r.possibly_recorded.expense}`} onClick={(e) => e.stopPropagation()}>
+                  {r.possibly_recorded.description} · {dayMonth(r.possibly_recorded.date)}
+                </Link>
+              </span>
+            ) : r.possibly_reimported ? (
+              <span className="block" data-testid="flag-reimported">
+                Maybe imported before · {dayMonth(r.possibly_reimported.date)}
+              </span>
+            ) : null}
+            {reasons[r.id] && (
+              <span className="block text-danger" data-testid="refused-reason">
+                Not added: {reasons[r.id]}
+              </span>
+            )}
+            {problem && <span className="block text-danger">{problem}</span>}
+          </span>
+        );
+      },
+    },
+    {
+      id: "remember",
+      header: "Remember",
+      width: "5.5rem",
+      cell: (r) => {
+        const d = draftOf(r);
+        return (
+          <input
+            type="checkbox"
+            className="size-4"
+            aria-label={`Remember ${shopOf(r)}`}
+            checked={d.remember}
+            disabled={d.decision === "skip"}
+            onClick={(e) => e.stopPropagation()}
+            onChange={(e) => update([r], () => ({ remember: e.target.checked }))}
+          />
+        );
+      },
+    },
+  ];
+
+  const decidedColumns: Column<ReviewRow>[] = [
+    { id: "date", header: "Date", width: "7rem", sortValue: (r) => r.date, cell: (r) => <span className="whitespace-nowrap tabular-nums">{r.date}</span> },
+    { id: "bank", header: "Bank text", cell: (r) => <span className="block break-words">{shopOf(r)}</span> },
+    { id: "amount", header: "Amount", width: "8rem", align: "end", sortValue: (r) => r.amount_cents, cell: (r) => `${formatMoney(r.amount_cents)}${r.currency !== group.currency ? ` ${r.currency}` : ""}` },
+    { id: "result", header: "Result", cell: (r) => <span className="block break-words">{decidedLine(r.status ?? "pending", r.result)}</span> },
+  ];
+
+  const bulkSummary = list.data?.bulk;
+  const bulkIds = pending.filter((r) => r.bulk_eligible).map((r) => r.id);
+  const showAccept = !decidedView && bulkSummary && bulkSummary.count > 0 && bulkIds.length === bulkSummary.count;
+
+  if (wizard) {
+    return (
+      <DesktopBankFormatWizard
+        group={group}
+        file={wizard.file}
+        mode={wizard.mode}
+        stage={wizard.stage}
+        fromDate={fromDate}
+        onDone={(r) => void bank.wizardDone(r)}
+        onClose={() => bank.setWizard(null)}
+      />
+    );
+  }
+
+  const loading = (list.isPending || tree.isPending) && !list.isError && !tree.isError;
+  const loadError = list.isError ? list.error : tree.isError ? tree.error : undefined;
+  const retry = () => [list, tree].filter((q) => q.isError).forEach((q) => void q.refetch());
+
+  return (
+    <section className="flex flex-col gap-4" aria-label="Import bank file">
+      <h2 className="font-heading text-lg font-semibold">Import bank file</h2>
+
+      <div role="group" aria-label="Upload" className="flex flex-wrap items-end gap-4 rounded-card border border-line bg-card p-3">
+        <label className="flex flex-col gap-1 text-xs text-muted">
+          Revolut or Wise statement, or any bank’s CSV
+          <input type="file" accept=".csv,text/csv" aria-label="Bank file" disabled={upload.busy} className="text-sm text-ink" onChange={(e) => void bank.onFile(e.target.files?.[0])} />
+        </label>
+        <label className="flex flex-col gap-1 text-xs text-muted">
+          Import from (optional)
+          <input type="date" data-testid="from-date" value={fromDate} disabled={upload.busy} className={SELECT} onChange={(e) => setFromDate(e.target.value)} />
+        </label>
+        <div className="flex min-w-0 flex-1 flex-col gap-1 text-sm">
+          {upload.busy && <span className="text-muted">Reading the file…</span>}
+          {upload.line && (
+            <span data-testid="upload-result" className="text-muted">
+              {upload.line}
+            </span>
+          )}
+          {upload.readAs && upload.file && (
+            <span data-testid="read-as" className="text-muted">
+              Read as {upload.readAs.name} ·{" "}
+              <button type="button" className="text-primary" disabled={opening} onClick={() => void bank.editFormat(upload.readAs!, upload.file!, false)}>
+                change
+              </button>
+            </span>
+          )}
+          {upload.error && (
+            <span role="alert" data-testid="upload-error" className="break-words text-danger">
+              {upload.error}
+            </span>
+          )}
+        </div>
+        {upload.editable && upload.file && (
+          <Button data-testid="edit-format" disabled={opening} onClick={() => void bank.editFormat(upload.editable!, upload.file!, true)}>
+            Edit format
+          </Button>
+        )}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <div role="group" aria-label="Filter bank rows" className="flex flex-wrap gap-2">
+          {STATE_CHIPS.map((c) => (
+            <Chip key={c.state} data-testid={`chip-${c.state}`} selected={state === c.state || (!decidedView && c.state === "to_review")} onClick={() => bank.pickState(c.state)}>
+              {c.label}
+              {list.data && <span className="text-muted">{list.data.counts[c.state]}</span>}
+            </Chip>
+          ))}
+        </div>
+        {!decidedView && list.isSuccess && (
+          <div role="group" aria-label="Show rows" className="flex flex-wrap gap-2 border-l border-line pl-3">
+            {DRAFT_FILTERS.map((f) => (
+              <Chip key={f.filter} data-testid={`filter-${f.filter}`} selected={filter === f.filter} onClick={() => setFilter(f.filter)}>
+                {f.label}
+                <span className="text-muted">{pending.filter((r) => matchesFilter(r, draftOf(r), f.filter)).length}</span>
+              </Chip>
+            ))}
+          </div>
+        )}
+        {showAccept && (
+          <Button className="ml-auto" data-testid="bulk-accept" onClick={() => bank.openBulk(bulkIds, pending)}>
+            Accept all suggestions ({bulkSummary.count})
+          </Button>
+        )}
+      </div>
+
+      {!decidedView && list.isSuccess && (
+        <div role="region" aria-label="Import summary" className="sticky top-(--topbar-height) z-20 flex flex-col gap-1 rounded-card border border-line bg-card p-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <p data-testid="import-summary" className="min-w-0 flex-1 text-sm">
+              {pending.length} rows · {money(pending, group.currency)} total · {adding.length} to import ({money(adding, group.currency)})
+              {skipping > 0 && ` · ${skipping} to skip`} · {duplicates} duplicates
+            </p>
+            <Button variant="primary" data-testid="import-chosen" disabled={importing || included.length === 0 || problems.length > 0} onClick={() => void runImport()}>
+              {importing ? "Importing…" : `Import ${included.length}`}
+            </Button>
+          </div>
+          <p className="text-xs text-muted">
+            Your choices are kept on this page until you press Import; leaving the page loses them. Excluded rows stay here for later.
+            {problems.length > 0 && <span className="text-danger"> {problems.length} included rows need a fix first.</span>}
+          </p>
+          {importError && (
+            <p role="alert" className="break-words text-sm text-danger">
+              {importError}
+            </p>
+          )}
+        </div>
+      )}
+
+      {decidedView ? (
+        <DataTable label="Decided bank rows" rows={all} rowKey={(r) => r.id} columns={decidedColumns} loading={loading} error={loadError} onRetry={retry} emptyText="Nothing here." rowLabel={shopOf} />
+      ) : (
+        <DataTable
+          label="Bank rows to review"
+          rows={shown}
+          rowKey={(r) => r.id}
+          columns={columns}
+          loading={loading}
+          error={loadError}
+          onRetry={retry}
+          emptyText={pending.length > 0 ? "No row matches this filter." : "Nothing to review."}
+          selectable
+          tree={tree.data}
+          rowLabel={(r) => `${shopOf(r)} ${r.date}`}
+          bulkActions={(selected) => (
+            <>
+              <div className="w-64">
+                <CategoryCombo tree={tree.data ?? []} value={null} label="Set category" className={`${SELECT} w-full`} onChange={(id) => update(selected, () => ({ category: id }))} />
+              </div>
+              <Button className="min-h-9 text-sm" onClick={() => update(selected, () => ({ decision: "personal" }))}>
+                Mark personal
+              </Button>
+              {!solo && (
+                <Button className="min-h-9 text-sm" onClick={() => update(selected, () => ({ decision: "shared" }))}>
+                  Mark shared
+                </Button>
+              )}
+              <Button className="min-h-9 text-sm" onClick={() => update(selected, () => ({ include: true }))}>
+                Include
+              </Button>
+              <Button className="min-h-9 text-sm" onClick={() => update(selected, () => ({ include: false }))}>
+                Exclude
+              </Button>
+              <Button className="min-h-9 text-sm" onClick={() => update(selected, () => ({ remember: true }))}>
+                Remember
+              </Button>
+              <Button className="min-h-9 text-sm" onClick={() => update(selected, () => ({ remember: false }))}>
+                Forget
+              </Button>
+            </>
+          )}
+        />
+      )}
+
+      {result && (
+        <Dialog title="Import finished" onCancel={() => setResult(null)}>
+          <div data-testid="import-result" className="space-y-2">
+            <p className="font-medium">
+              {result.result.created.length} added
+              {result.result.totals.length > 0 && ` · ${totalsText(result.result.totals, group.currency)}`}
+              {result.result.skipped.length > 0 && ` · ${result.result.skipped.length} skipped`}
+              {result.result.refused.length > 0 && ` · ${result.result.refused.length} not added`}
+            </p>
+            {result.result.refused.length > 0 && (
+              <ul className="space-y-1 text-sm">
+                {result.result.refused.map((r) => (
+                  <li key={r.row} data-testid="import-refused" className="break-words">
+                    {result.shops[r.row] ?? `Row ${r.row}`} · {refusalText(r.code)}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </Dialog>
+      )}
+
+      {bulk && bulk.step !== "result" && bulkSummary && (
+        <Dialog
+          title="Accept from your rules"
+          confirmLabel={`Add ${bulk.ids.length}`}
+          busy={bulk.step === "busy"}
+          onConfirm={() => void bank.runBulk(bulk.ids, bulk.shops)}
+          onCancel={() => bulk.step !== "busy" && setBulk(null)}
+        >
+          <div data-testid="bulk-confirm" className="space-y-2">
+            <p>{bulkConfirmText(bulk.ids.length, bulkSummary.totals, group.currency)}</p>
+            <p className="text-sm text-muted">Rows that may already be added by hand are left out. Choices you made on this page are not used for these rows.</p>
+            {bulk.step === "error" && (
+              <p role="alert" className="break-words text-sm text-danger">
+                {bulk.error}
+              </p>
+            )}
+          </div>
+        </Dialog>
+      )}
+      {bulk && bulk.step === "result" && (
+        <Dialog title="Accept from your rules" onCancel={() => setBulk(null)}>
+          <div data-testid="bulk-result" className="space-y-2">
+            <p className="font-medium">
+              {bulk.result.created.length} added
+              {bulk.result.totals.length > 0 && ` · ${totalsText(bulk.result.totals, group.currency)}`}
+            </p>
+            {bulk.result.refused.length > 0 && (
+              <ul className="space-y-1 text-sm">
+                {bulk.result.refused.map((r) => (
+                  <li key={r.row} data-testid="bulk-refused" className="break-words">
+                    {bulk.shops[r.row] ?? `Row ${r.row}`} · {refusalText(r.code)}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </Dialog>
+      )}
+    </section>
+  );
+}
