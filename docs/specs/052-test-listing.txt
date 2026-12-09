@@ -1,0 +1,162 @@
+# Ticket 052 test listing (local run, 2026-12-09, head d17ce4d + working tree)
+
+## vitest --reporter=verbose (desktop tests, the touched guard, and the phone suites that cover the refactored sheet/actions)
+
+✓ guard/load-states.test.ts > no query page renders an empty state without an error check
+✓ guard/load-states.test.ts > the scan catches an empty check without an error check
+✓ src/desktop/App.desktop.test.tsx > test_phone_width_renders_the_phone_shell_not_the_desktop_one
+✓ src/desktop/App.desktop.test.tsx > test_desktop_width_renders_sidebar_and_top_bar_without_bottom_nav
+✓ src/desktop/App.desktop.test.tsx > test_resize_keeps_the_current_route
+✓ src/desktop/ExpensePanel.test.tsx > test_panel_sends_the_same_body_as_the_phone_sheet: 'equal'
+✓ src/desktop/ExpensePanel.test.tsx > test_panel_sends_the_same_body_as_the_phone_sheet: 'equal (two people, 50/50)'
+✓ src/desktop/ExpensePanel.test.tsx > test_panel_sends_the_same_body_as_the_phone_sheet: 'personal'
+✓ src/desktop/ExpensePanel.test.tsx > test_panel_sends_the_same_body_as_the_phone_sheet: 'full_for_other'
+✓ src/desktop/ExpensePanel.test.tsx > test_panel_sends_the_same_body_as_the_phone_sheet: 'percentage'
+✓ src/desktop/ExpensePanel.test.tsx > test_panel_sends_the_same_body_as_the_phone_sheet: 'exact'
+✓ src/desktop/ExpensePanel.test.tsx > test_panel_sends_the_same_body_as_the_phone_sheet: 'shares'
+✓ src/desktop/ExpensePanel.test.tsx > test_panel_sends_the_same_body_as_the_phone_sheet: 'foreign currency at the day\'s rate'
+✓ src/desktop/ExpensePanel.test.tsx > test_panel_sends_the_same_body_as_the_phone_sheet: 'foreign currency with a typed rate'
+✓ src/desktop/ExpensePanel.test.tsx > test_panel_sends_the_same_body_as_the_phone_sheet: 'solo group'
+✓ src/desktop/ExpensePanel.test.tsx > test_panel_sends_the_same_body_as_the_phone_sheet: 'edit (PATCH)'
+✓ src/desktop/ExpensePanel.test.tsx > test_every_field_visible_at_once
+✓ src/desktop/ExpensePanel.test.tsx > test_ctrl_enter_saves
+✓ src/desktop/ExpensePanel.test.tsx > test_meta_enter_saves
+✓ src/desktop/ExpensePanel.test.tsx > test_plain_enter_in_a_field_does_not_save_an_invalid_form
+✓ src/desktop/ExpensePanel.test.tsx > test_solo_group_panel_has_four_fields
+✓ src/desktop/ExpensePanel.test.tsx > test_outside_a_group_the_panel_asks_which_group
+✓ src/desktop/ExpensePanel.test.tsx > test_server_error_shown_above_save_and_panel_stays_open
+✓ src/desktop/Sidebar.test.tsx > test_main_group_first_and_solo_marked
+✓ src/desktop/Sidebar.test.tsx > test_sections_only_under_the_current_group
+✓ src/desktop/Sidebar.test.tsx > test_no_group_open_has_no_sections_and_no_settings
+✓ src/desktop/Sidebar.test.tsx > test_solo_group_has_no_balances_section
+✓ src/desktop/Sidebar.test.tsx > test_collapsed_sidebar_keeps_every_link_named
+✓ src/desktop/Sidebar.test.tsx > test_collapse_is_remembered_per_device
+✓ src/desktop/Sidebar.test.tsx > test_sidebar_works_when_storage_throws
+✓ src/desktop/TopBar.test.tsx > test_search_enter_opens_results_in_the_group_list
+✓ src/desktop/TopBar.test.tsx > test_search_outside_a_group_uses_home_of_the_main_group
+✓ src/desktop/TopBar.test.tsx > test_search_disabled_without_main_group
+✓ src/desktop/TopBar.test.tsx > test_top_bar_shows_group_currency_and_add_button
+✓ src/desktop/TopBar.test.tsx > test_group_switcher_keyboard_navigation
+✓ src/desktop/TopBar.test.tsx > test_switching_to_a_solo_group_from_balances_opens_expenses
+✓ src/desktop/TopBar.test.tsx > test_group_switcher_escape_closes_without_navigating
+✓ src/desktop/expenses.desktop.test.tsx > test_row_click_on_desktop_opens_the_edit_panel_not_the_sheet
+✓ src/desktop/expenses.desktop.test.tsx > test_row_click_on_phone_opens_the_sheet_not_the_panel
+✓ src/desktop/expenses.desktop.test.tsx > test_edit_panel_sends_the_patch_body_of_the_phone_sheet
+✓ src/desktop/expenses.desktop.test.tsx > test_edit_panel_delete_asks_in_a_dialog_then_deletes
+✓ src/desktop/expenses.desktop.test.tsx > test_edit_panel_delete_cancel_deletes_nothing
+✓ src/desktop/expenses.desktop.test.tsx > test_fab_hidden_on_desktop_shown_on_phone
+✓ src/desktop/shortcuts.test.ts > test_n_slash_question_and_g_sequences_map_to_actions
+✓ src/desktop/shortcuts.test.ts > test_shortcuts_ignored_while_typing_in_a_field
+✓ src/desktop/shortcuts.test.ts > test_same_key_outside_a_field_fires
+✓ src/desktop/shortcuts.test.ts > test_modifier_keys_pass_through_to_browser
+✓ src/desktop/shortcuts.test.ts > test_g_sequence_expires_after_1500_ms
+✓ src/desktop/shortcuts.test.ts > test_g_b_in_a_solo_group_does_nothing
+✓ src/desktop/shortcuts.test.ts > test_g_keys_outside_a_group_use_the_main_group_or_do_nothing
+✓ src/desktop/ui/DataTable.test.tsx > test_sort_cycles_asc_desc_none_and_numbers_sort_numerically
+✓ src/desktop/ui/DataTable.test.tsx > test_sort_is_stable_for_ties
+✓ src/desktop/ui/DataTable.test.tsx > test_amount_columns_are_end_aligned_tabular
+✓ src/desktop/ui/DataTable.test.tsx > test_select_all_selects_every_row_and_shows_bulk_bar
+✓ src/desktop/ui/DataTable.test.tsx > test_bulk_bar_hidden_with_no_selection
+✓ src/desktop/ui/DataTable.test.tsx > test_select_all_is_indeterminate_when_partial
+✓ src/desktop/ui/DataTable.test.tsx > test_select_all_with_more_pages_says_more_not_loaded
+✓ src/desktop/ui/DataTable.test.tsx > test_select_all_without_more_pages_has_no_not_loaded_note
+✓ src/desktop/ui/DataTable.test.tsx > test_selection_survives_sort_and_paging
+✓ src/desktop/ui/DataTable.test.tsx > test_only_one_page_of_1500_rows_is_in_the_dom
+✓ src/desktop/ui/DataTable.test.tsx > test_arrow_keys_move_focus_and_enter_opens
+✓ src/desktop/ui/DataTable.test.tsx > test_space_toggles_selection
+✓ src/desktop/ui/DataTable.test.tsx > test_arrow_down_on_last_row_goes_to_next_page
+✓ src/desktop/ui/DataTable.test.tsx > test_loading_error_with_retry_and_empty_states
+✓ src/desktop/ui/DataTable.test.tsx > test_category_column_edits_through_the_combo
+✓ src/desktop/ui/Dialog.test.tsx > test_escape_cancels
+✓ src/desktop/ui/Dialog.test.tsx > test_focus_is_trapped_and_returned
+✓ src/desktop/ui/Dialog.test.tsx > test_confirm_calls_the_action_once
+✓ src/desktop/ui/EditableCell.test.tsx > test_enter_saves_the_edited_value
+✓ src/desktop/ui/EditableCell.test.tsx > test_escape_cancels_and_restores
+✓ src/desktop/ui/EditableCell.test.tsx > test_amount_is_saved_as_integer_cents
+✓ src/desktop/ui/EditableCell.test.tsx > test_unparseable_amount_is_refused_without_saving
+✓ src/desktop/ui/EditableCell.test.tsx > test_save_error_is_shown_on_the_cell_and_editor_stays_open
+✓ src/desktop/ui/EditableCell.test.tsx > test_date_cell_saves_iso_date
+✓ src/desktop/ui/EditableCell.test.tsx > test_category_combo_filters_by_typed_text_and_picks_with_enter
+✓ src/desktop/ui/EditableCell.test.tsx > test_unchanged_value_closes_without_saving
+✓ src/desktop/ui/FilterBar.test.tsx > test_each_filter_updates_the_filters_value
+✓ src/desktop/ui/FilterBar.test.tsx > test_clear_all_resets_every_filter
+✓ src/desktop/ui/FilterBar.test.tsx > test_clear_all_hidden_when_nothing_set
+✓ src/desktop/ui/FilterBar.test.tsx > test_search_text_is_debounced
+✓ src/desktop/ui/SidePanel.test.tsx > test_escape_closes_and_focus_returns_to_opener
+✓ src/desktop/ui/SidePanel.test.tsx > test_panel_is_not_modal_and_main_content_stays_reachable
+✓ src/desktop/ui/SidePanel.test.tsx > test_effect_runs_once_per_opening
+✓ src/desktop/ui/SidePanel.test.tsx > test_escape_is_left_to_a_modal_dialog_on_top
+✓ src/desktop/useIsDesktop.test.tsx > test_desktop_from_1024_px_phone_below
+✓ src/desktop/useIsDesktop.test.tsx > test_layout_follows_a_resize
+✓ src/desktop/useIsDesktop.test.tsx > test_no_match_media_means_phone
+✓ src/expenses.test.tsx > test_amount_sent_to_api_is_an_integer_from_the_sheet
+✓ src/expenses.test.tsx > test_undo_sends_delete_within_five_seconds
+✓ src/expenses.test.tsx > test_pending_row_is_not_tappable_and_toast_waits_for_server_id
+✓ src/expenses.test.tsx > test_toast_goes_away_after_five_seconds_without_delete
+✓ src/expenses.test.tsx > test_save_disabled_without_rate_until_manual_rate_typed
+✓ src/expenses.test.tsx > test_save_enabled_with_rate_shows_converted_preview
+✓ src/expenses.test.tsx > test_row_with_two_payers_opens_read_only_and_sends_no_patch
+✓ src/expenses.test.tsx > test_single_payer_row_edit_sends_the_patch
+✓ src/expenses.test.tsx > test_description_suggestion_fills_its_category_and_default_split
+✓ src/expenses.test.tsx > test_category_picker_orders_children_by_use_then_seed_order
+✓ src/expenses.test.tsx > test_settings_percent_default_roundtrips_percent_payer
+✓ src/expenses.test.tsx > test_settings_unmapped_default_is_preserved_in_put
+✓ src/expenses.test.tsx > test_month_total_comes_from_the_api_not_the_loaded_rows
+✓ src/expenses.test.tsx > test_default_chip_is_general_in_a_group_without_expenses
+✓ src/expenses.test.tsx > test_same_currency_row_has_no_original_amount_text_but_foreign_row_has
+✓ src/expenses.test.tsx > test_custom_split_row_amount_change_keeps_save_disabled_until_advanced_sums
+✓ src/expenses.test.tsx > test_three_member_group_falls_back_to_equal_for_percentage_default
+✓ src/expenses.test.tsx > test_three_member_group_falls_back_to_equal_for_full_for_other_default
+✓ src/expenses.test.tsx > test_settings_in_three_member_group_keeps_percentage_default_as_other_and_offers_no_custom
+✓ src/expenses.test.tsx > test_toast_is_dismissed_when_a_sheet_opens
+✓ src/expenses.test.tsx > test_repeat_icon_only_for_rule_expenses
+✓ src/expenses.test.tsx > test_settings_shows_last_run_date_or_never
+✓ src/expenses.test.tsx > test_settings_says_never_before_the_first_run
+✓ src/expenses.test.tsx > test_merchant_filter_chip_filters_and_clears
+✓ src/expenses.test.tsx > test_failed_undo_keeps_the_expense_and_offers_undo_again
+✓ src/expenses.test.tsx > test_failed_categories_show_a_notice_with_retry_not_a_dead_button
+✓ src/expenses.test.tsx > test_edit_of_one_field_sends_no_other_stored_field
+✓ src/expenses.test.tsx > test_edit_preview_converts_at_the_stored_rate_like_the_server
+✓ src/expenses.test.tsx > test_settings_last_run_is_the_server_zone_date_not_utc
+✓ src/expenses.test.tsx > test_big_amounts_are_grouped_on_expense_rows
+✓ src/expenses.test.tsx > test_one_rate_request_per_foreign_amount_and_one_more_per_date_change
+✓ src/expenses.test.tsx > test_filter_sheet_fetches_nothing_on_open_and_once_on_apply
+✓ src/solo.test.tsx > solo_create_body_writes_no_split_keys
+✓ src/solo.test.tsx > solo_patch_body_writes_no_split_keys_even_when_the_amount_changes
+✓ src/solo.test.tsx > solo_rule_body_has_no_payer_or_split
+✓ src/solo.test.tsx > solo_group_tabs_have_no_balances
+✓ src/solo.test.tsx > solo_bank_review_offers_add_and_skip_only
+✓ src/solo.test.tsx > solo_wording_says_my_spending
+✓ src/solo.test.tsx > solo_expense_rows_show_only_the_amount_and_hero_spent_this_month
+✓ src/solo.test.tsx > solo_sheet_has_four_fields_and_posts_no_split
+✓ src/solo.test.tsx > solo_sheet_switches_to_shared_form_after_a_400_and_keeps_the_fields
+✓ src/solo.test.tsx > solo_settings_add_person_shows_the_note
+✓ src/solo.test.tsx > solo_insights_subtitle_says_my_spending_when_home_is_solo
+✓ src/solo.test.tsx > groups_list_tags_solo_groups_just_you
+✓ src/solo.test.tsx > solo_balances_link_redirects_to_expenses
+✓ src/solo.test.tsx > test_solo_refusal_reopens_the_sheet_with_the_draft_when_the_group_reread_fails
+
+Test Files  15 passed (15)
+Tests  133 passed (133)
+
+## Playwright (make e2e, full run): the 052 specs and the existing desktop smoke
+
+✓ [phone] › e2e/account.spec.ts:31:1 › change-email
+✓ [phone] › e2e/account.spec.ts:60:1 › change-password
+✓ [phone] › e2e/account.spec.ts:87:1 › delete-account
+✓ [phone] › e2e/phone-shell.spec.ts:8:1 › test_phone_width_shows_the_phone_shell_not_the_desktop_one
+✓ [desktop] › e2e/desktop-shell.spec.ts:25:1 › test_desktop_1440_has_sidebar_top_bar_and_no_bottom_nav
+✓ [desktop] › e2e/desktop-shell.spec.ts:37:1 › test_resize_across_1024_keeps_the_page
+✓ [desktop] › e2e/desktop-shell.spec.ts:51:1 › test_add_expense_with_the_keyboard_only
+✓ [desktop] › e2e/desktop-shell.spec.ts:69:1 › test_shortcut_list_opens_with_question_mark
+✓ [desktop] › e2e/desktop-shell.spec.ts:81:1 › test_g_then_b_goes_to_balances
+✓ [desktop] › e2e/desktop-shell.spec.ts:95:1 › test_sidebar_collapse_survives_reload
+✓ [desktop] › e2e/desktop-shell.spec.ts:106:1 › test_search_from_the_top_bar_opens_results_in_the_main_area
+✓ [desktop] › e2e/desktop-shell.spec.ts:121:1 › test_row_click_opens_the_edit_panel_and_saves
+✓ [desktop] › e2e/desktop-shell.spec.ts:135:3 › test_desktop_screenshots (light)
+✓ [desktop] › e2e/desktop-shell.spec.ts:135:3 › test_desktop_screenshots (dark)
+✓ [desktop] › e2e/desktop.spec.ts:12:1 › test_desktop_sign_in_and_expenses_have_no_horizontal_scroll
+✓ [desktop] › e2e/desktop.spec.ts:21:1 › test_desktop_added_expense_appears_in_the_list
+
+143 passed (4.6m)
+make e2e: 294 s

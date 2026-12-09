@@ -44,21 +44,21 @@ export default function App() {
         <Route path="/confirm-email/:token" element={<ConfirmEmail />} />
         <Route element={<RequireAccess />}>
           <Route element={desktop ? <DesktopShell /> : <Outlet />}>
-          <Route path="/groups" element={<Groups />} />
-          <Route path="/account" element={<Account />} />
-          <Route path="/import/splitwise" element={<SplitwiseApiImport />} />
-          <Route path="/g/:id" element={desktop ? <DesktopGroupFrame /> : <GroupShell />}>
-            <Route index element={<Navigate to="expenses" replace />} />
-            <Route path="expenses" element={<Expenses />} />
-            <Route path="bank-import" element={<BankImport />} />
-            <Route path="balances" element={<Balances />} />
-            <Route path="insights" element={<Insights />} />
-            <Route path="insights/category/:cat" element={<InsightsCategory />} />
-            <Route path="insights/trip/:trip" element={<InsightsTrip />} />
-            <Route path="recurring" element={<Recurring />} />
-            <Route path="settings" element={<Settings />} />
-            <Route path="splitwise-import" element={<SplitwiseImport />} />
-          </Route>
+            <Route path="/groups" element={<Groups />} />
+            <Route path="/account" element={<Account />} />
+            <Route path="/import/splitwise" element={<SplitwiseApiImport />} />
+            <Route path="/g/:id" element={desktop ? <DesktopGroupFrame /> : <GroupShell />}>
+              <Route index element={<Navigate to="expenses" replace />} />
+              <Route path="expenses" element={<Expenses />} />
+              <Route path="bank-import" element={<BankImport />} />
+              <Route path="balances" element={<Balances />} />
+              <Route path="insights" element={<Insights />} />
+              <Route path="insights/category/:cat" element={<InsightsCategory />} />
+              <Route path="insights/trip/:trip" element={<InsightsTrip />} />
+              <Route path="recurring" element={<Recurring />} />
+              <Route path="settings" element={<Settings />} />
+              <Route path="splitwise-import" element={<SplitwiseImport />} />
+            </Route>
           </Route>
         </Route>
         <Route path="*" element={<Navigate to="/groups" replace />} />

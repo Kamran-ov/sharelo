@@ -1,8 +1,8 @@
-import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useOutletContext, useSearchParams } from "react-router-dom";
 
-import { api, ApiError, type Balances, type Schemas, type CategoryDefaults, type CategoryNode, type ExpensePage, type ExpenseRow, type GroupDetail, type HomeExpenseRow, type ReviewList } from "../api";
+import { api, type Balances, type Schemas, type CategoryDefaults, type CategoryNode, type ExpensePage, type ExpenseRow, type GroupDetail, type HomeExpenseRow, type ReviewList } from "../api";
 import { useMe } from "../auth";
 import Icon, { categoryIcon } from "../components/Icon";
 import Toast from "../components/Toast";
@@ -14,8 +14,6 @@ import type { FormValues } from "../lib/expenseBody";
 import { formatMoney, parseAmount } from "../lib/money";
 import { shareFor } from "../lib/presets";
 import ExpenseSheet, { type SheetSubmit } from "./ExpenseSheet";
-import { groupKey } from "./GroupShell";
-import { whoFromDefault } from "../lib/presets";
 import FilterSheet from "./FilterSheet";
 import ExpensePanel from "../desktop/ExpensePanel";
 import { useIsDesktop } from "../desktop/useIsDesktop";
@@ -112,7 +110,6 @@ export { SOLO_JOINED } from "./useExpenseActions";
 
 export default function Expenses() {
   const group = useOutletContext<GroupDetail>();
-  const qc = useQueryClient();
   const [sheet, setSheet] = useState<SheetState>(null);
   const [pending, setPending] = useState<Pending[]>([]);
   const [toast, setToast] = useState<{ id: number; message: string } | null>(null);
@@ -436,16 +433,16 @@ export default function Expenses() {
         </Button>
       )}
       {!desktop && (
-      <div className="pointer-events-none sticky bottom-24 flex justify-end pt-4">
-        <Fab
-          label="Add expense"
-          disabled={!tree.data || !defaults.data}
-          onClick={() => {
-            setToast(null);
-            setSheet({ kind: "add" });
-          }}
-        />
-      </div>
+        <div className="pointer-events-none sticky bottom-24 flex justify-end pt-4">
+          <Fab
+            label="Add expense"
+            disabled={!tree.data || !defaults.data}
+            onClick={() => {
+              setToast(null);
+              setSheet({ kind: "add" });
+            }}
+          />
+        </div>
       )}
 
       {sheet && tree.data && defaults.data && (
