@@ -133,7 +133,7 @@ function SharedBalances({ group }: { group: GroupDetail }) {
   ];
 
   const historyColumns: Column<SettlementRow>[] = [
-    { id: "date", header: "Date", width: "8rem", cell: (s) => s.date, sortValue: (s) => s.date },
+    { id: "date", header: "Date", width: "8rem", cell: (s) => <span className="whitespace-nowrap tabular-nums">{s.date}</span>, sortValue: (s) => s.date },
     { id: "from", header: "From", cell: (s) => <span className="break-words">{name(s.from_member)}</span>, sortValue: (s) => name(s.from_member) },
     { id: "to", header: "To", cell: (s) => <span className="break-words">{name(s.to_member)}</span>, sortValue: (s) => name(s.to_member) },
     { id: "amount", header: `Amount (${currency})`, align: "end", cell: (s) => formatMoney(s.amount_cents), sortValue: (s) => s.amount_cents },

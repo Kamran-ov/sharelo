@@ -149,7 +149,7 @@ export default function DesktopBankImport() {
         />
       ),
     },
-    { id: "date", header: "Date", width: "7rem", sortValue: (r) => r.date, cell: (r) => <span className="tabular-nums">{r.date}</span> },
+    { id: "date", header: "Date", width: "7rem", sortValue: (r) => r.date, cell: (r) => <span className="whitespace-nowrap tabular-nums">{r.date}</span> },
     {
       id: "bank",
       header: "Bank text",
@@ -279,7 +279,7 @@ export default function DesktopBankImport() {
   ];
 
   const decidedColumns: Column<ReviewRow>[] = [
-    { id: "date", header: "Date", width: "7rem", sortValue: (r) => r.date, cell: (r) => <span className="tabular-nums">{r.date}</span> },
+    { id: "date", header: "Date", width: "7rem", sortValue: (r) => r.date, cell: (r) => <span className="whitespace-nowrap tabular-nums">{r.date}</span> },
     { id: "bank", header: "Bank text", cell: (r) => <span className="block break-words">{shopOf(r)}</span> },
     { id: "amount", header: "Amount", width: "8rem", align: "end", sortValue: (r) => r.amount_cents, cell: (r) => `${formatMoney(r.amount_cents)}${r.currency !== group.currency ? ` ${r.currency}` : ""}` },
     { id: "result", header: "Result", cell: (r) => <span className="block break-words">{decidedLine(r.status ?? "pending", r.result)}</span> },

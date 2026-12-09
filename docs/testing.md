@@ -34,7 +34,9 @@ frontend reads must contain the local `make e2e` summary line (CLAUDE.md Definit
 - **Playwright (`frontend/e2e/`)** — user journeys through the real backend and the built
   SPA: sign-in, expenses, balances, recurring, bank import, insights, PWA. Chromium only:
   `phone` (390×844), `served` (Django serving the SPA), `desktop` (`desktop*.spec.ts`: the
-  1280×800 smoke and, since 052, the desktop shell at 1440×900),
+  1280×800 smoke and, since 052, the desktop shell at 1440×900; since 053
+  `desktop-tables.spec.ts`, whose 200-row bank file is generated in the spec by
+  `revolutCsv(200)` — distinct days and amounts so no row is flagged — and never committed),
   `isolation` (the parallel-safety KEY test). Details: `docs/e2e.md`.
 
 ## How to add a test

@@ -113,6 +113,34 @@ or under a modal dialog. Everything is reachable by Tab; the focus ring is the g
 
 Only tokens (the 023 guards apply in `desktop/` too). Every screenshot is taken in both modes.
 
+## Screens built (053)
+
+| Route | Desktop component | Phone page (unchanged DOM) | Shared hook |
+|---|---|---|---|
+| `/g/:id/expenses` (+ Home `home=1`) | `desktop/screens/DesktopExpenses.tsx` | `pages/Expenses.tsx` | `pages/useExpenseList.ts`, `useExpenseActions.ts`, `lib/expenseRows.ts` |
+| `/g/:id/bank-import` | `desktop/screens/DesktopBankImport.tsx` (+ `DesktopBankFormatWizard.tsx`) | `pages/BankImport.tsx`, `BankFormatWizard.tsx` | `pages/useBankImport.ts`, `useBankFormatWizard.ts` |
+| `/g/:id/splitwise-import` | `desktop/screens/DesktopSplitwiseImport.tsx` | `pages/SplitwiseImport.tsx` | `pages/useSplitwiseCsvImport.ts` |
+| `/import/splitwise` | `desktop/screens/DesktopSplitwiseApiImport.tsx` | `pages/SplitwiseApiImport.tsx` | `pages/useSplitwiseApiImport.ts` |
+| `/g/:id/recurring` | `desktop/screens/DesktopRecurring.tsx` (+ `RulePanel.tsx`) | `pages/Recurring.tsx`, `RuleSheet.tsx` | `pages/useRuleForm.ts` |
+| `/g/:id/balances` | `desktop/screens/DesktopBalances.tsx` (+ `BalancePanels.tsx`) | `pages/Balances.tsx`, `SettleSheet.tsx`, `MoveToHomeSheet.tsx` | `pages/useSettleForm.ts` |
+
+`App.tsx` picks the element per route with `useIsDesktop()`; the URL is the same for both.
+
+Rules these screens add:
+
+- **Server-paged lists sort only what the server sorts.** Expenses sort on Date and Amount through
+  the `sort` parameter; other columns are not sortable (a client sort would order 50 loaded rows).
+- **A totals row always says what it sums**: "All N filtered", plus "50 of 312 loaded" while more
+  pages exist. A footer figure that is not the column's sum gets its own label ("Our share" is the
+  household figure, not a sum of the My share column).
+- **Inline amount edits follow one rule** (`lib/inlineAmount.ts:inlineAmountBlock`): exact splits,
+  several payers and foreign amounts are refused in the cell with the reason, and nothing is sent.
+- **Bank review choices are page state until Import**; one request (`resolve-chosen`) sends the
+  included rows, and a row flagged as possibly added is sent with `add_anyway` only when the person
+  included it while flagged.
+- **Home scope has no selection**: bulk actions are per group.
+- Dates in tables never wrap (`whitespace-nowrap tabular-nums`).
+
 ## Checklist for a desktop screen (053–055)
 
 1. Separate component under `frontend/src/desktop/`; the phone page is not edited for layout.

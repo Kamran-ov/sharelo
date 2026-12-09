@@ -57,7 +57,7 @@ export function PreviewTable({ rows, groupCurrency }: { rows: TableRow[]; groupC
 
   const columns = useMemo<Column<TableRow>[]>(
     () => [
-      { id: "date", header: "Date", cell: (r) => r.date ?? "", sortValue: (r) => r.date ?? "", width: "7.5rem" },
+      { id: "date", header: "Date", cell: (r) => <span className="whitespace-nowrap tabular-nums">{r.date ?? ""}</span>, sortValue: (r) => r.date ?? "", width: "7.5rem" },
       { id: "description", header: "Description", cell: (r) => <span className="break-words">{r.description}</span>, sortValue: (r) => r.description },
       { id: "category", header: "Category", cell: (r) => r.category, sortValue: (r) => r.category },
       {
