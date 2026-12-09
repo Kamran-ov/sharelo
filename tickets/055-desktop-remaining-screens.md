@@ -4,7 +4,7 @@ title: Desktop layout, part 4 — settings, groups, account and the remaining sc
 status: in-review
 risk: normal
 depends_on: [053, 054]
-pr:
+pr: 80
 ---
 
 ## Goal
