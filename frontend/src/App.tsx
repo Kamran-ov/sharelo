@@ -4,6 +4,12 @@ import { RequireAccess } from "./auth";
 import InstallHint from "./components/InstallHint";
 import DesktopGroupFrame from "./desktop/DesktopGroupFrame";
 import DesktopShell from "./desktop/DesktopShell";
+import DesktopBalances from "./desktop/screens/DesktopBalances";
+import DesktopBankImport from "./desktop/screens/DesktopBankImport";
+import DesktopExpenses from "./desktop/screens/DesktopExpenses";
+import DesktopRecurring from "./desktop/screens/DesktopRecurring";
+import DesktopSplitwiseApiImport from "./desktop/screens/DesktopSplitwiseApiImport";
+import DesktopSplitwiseImport from "./desktop/screens/DesktopSplitwiseImport";
 import { useIsDesktop } from "./desktop/useIsDesktop";
 import Account from "./pages/Account";
 import BankImport from "./pages/BankImport";
@@ -26,7 +32,8 @@ import SplitwiseImport from "./pages/SplitwiseImport";
 import VerifyEmail from "./pages/VerifyEmail";
 
 // Ticket 052: one route tree for both layouts, so crossing 1024 px keeps the page (the URL);
-// only the frame changes. The phone markup is exactly what it was before 052.
+// only the frame changes. The phone markup is exactly what it was before 052. From 053 a route
+// may pick a desktop screen (`desktop/screens/`); the phone element stays the phone page.
 const PHONE_ROOT = "mx-auto min-h-dvh w-full max-w-[480px] bg-ground text-ink";
 const DESKTOP_ROOT = "min-h-dvh w-full bg-ground text-ink";
 
@@ -46,18 +53,18 @@ export default function App() {
           <Route element={desktop ? <DesktopShell /> : <Outlet />}>
             <Route path="/groups" element={<Groups />} />
             <Route path="/account" element={<Account />} />
-            <Route path="/import/splitwise" element={<SplitwiseApiImport />} />
+            <Route path="/import/splitwise" element={desktop ? <DesktopSplitwiseApiImport /> : <SplitwiseApiImport />} />
             <Route path="/g/:id" element={desktop ? <DesktopGroupFrame /> : <GroupShell />}>
               <Route index element={<Navigate to="expenses" replace />} />
-              <Route path="expenses" element={<Expenses />} />
-              <Route path="bank-import" element={<BankImport />} />
-              <Route path="balances" element={<Balances />} />
+              <Route path="expenses" element={desktop ? <DesktopExpenses /> : <Expenses />} />
+              <Route path="bank-import" element={desktop ? <DesktopBankImport /> : <BankImport />} />
+              <Route path="balances" element={desktop ? <DesktopBalances /> : <Balances />} />
               <Route path="insights" element={<Insights />} />
               <Route path="insights/category/:cat" element={<InsightsCategory />} />
               <Route path="insights/trip/:trip" element={<InsightsTrip />} />
-              <Route path="recurring" element={<Recurring />} />
+              <Route path="recurring" element={desktop ? <DesktopRecurring /> : <Recurring />} />
               <Route path="settings" element={<Settings />} />
-              <Route path="splitwise-import" element={<SplitwiseImport />} />
+              <Route path="splitwise-import" element={desktop ? <DesktopSplitwiseImport /> : <SplitwiseImport />} />
             </Route>
           </Route>
         </Route>

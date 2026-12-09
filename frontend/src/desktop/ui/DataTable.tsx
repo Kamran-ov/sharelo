@@ -74,6 +74,7 @@ export default function DataTable<T>({
   onSortChange,
   tree,
   rowLabel,
+  footer,
 }: {
   label: string;
   rows: T[];
@@ -94,6 +95,8 @@ export default function DataTable<T>({
   onSortChange?: (s: Sort | null) => void;
   tree?: CategoryNode[];
   rowLabel?: (row: T) => string;
+  /** `<tr>` rows for a `<tfoot>` (053 totals rows); cells line up with `columns` (+1 when selectable). */
+  footer?: ReactNode;
 }) {
   const [ownSort, setOwnSort] = useState<Sort | null>(null);
   const sort = controlledSort !== undefined ? controlledSort : ownSort;
@@ -300,6 +303,7 @@ export default function DataTable<T>({
               );
             })}
           </tbody>
+          {footer && <tfoot className="border-t border-line font-semibold">{footer}</tfoot>}
         </table>
       </div>
       {(pages > 1 || hasMore) && (
