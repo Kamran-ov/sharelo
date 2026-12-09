@@ -72,9 +72,9 @@ def test_group_list_my_net_equals_net_balances(busy, api_a, api_b):
             me = world.member(profile, group)
             assert rows[group.id]["my_net_cents"] == balances.net_balances(group)[me.id]
     guest_rows = _rows(world.guest_client())
-    assert guest_rows[world.rome.id]["my_net_cents"] == balances.net_balances(world.rome)[
-        world.gus.id
-    ]
+    assert (
+        guest_rows[world.rome.id]["my_net_cents"] == balances.net_balances(world.rome)[world.gus.id]
+    )
     # the second route also balances to zero over a whole group
     for group in (world.home, world.rome):
         ids = list(group.members.values_list("id", flat=True))

@@ -129,7 +129,9 @@ class GroupListView(CsrfProtectedAPIView):
         if profile is not None:
             mine_members |= Q(profile=profile)
         my_member = dict(
-            Member.objects.filter(mine_members, group__in=found.values("pk")).values_list("group_id", "id")
+            Member.objects.filter(mine_members, group__in=found.values("pk")).values_list(
+                "group_id", "id"
+            )
         )
         nets = balances.nets_for_members(list(my_member.values()))
         # One query for every row; a guest session has no profile and so no links.

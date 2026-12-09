@@ -90,9 +90,7 @@ def nets_for_members(member_ids: list[int]) -> dict[int, int]:
     if not ids:
         return {}
     paid, owed = _paid_and_owed_where({"member_id__in": ids})
-    sent, received = _settlement_flows_where(
-        {"from_member_id__in": ids}, {"to_member_id__in": ids}
-    )
+    sent, received = _settlement_flows_where({"from_member_id__in": ids}, {"to_member_id__in": ids})
     return {mid: _net(mid, paid, owed, sent, received) for mid in ids}
 
 

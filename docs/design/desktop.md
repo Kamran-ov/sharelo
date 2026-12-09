@@ -32,7 +32,7 @@ Sizes are tokens like colours: add a token (and mirror `docs/design/tokens.css`,
 
 ## Sidebar
 
-- Logo; **Home** (`/groups`, the groups overview — 055 makes it the desktop Home landing); the
+- Logo; **Home** (`/groups`, the groups overview table, 055); the
   groups, main group first then by name, "Home" badge on the main group, "just you" on solo
   groups (036); under the **current** group only, its sections: Expenses, Balances (not in a solo
   group), Recurring, Insights, Import. Settings (current group) and Account at the bottom; a guest
@@ -172,7 +172,38 @@ both layouts (deep links keep working); the desktop dashboard never navigates to
   not links: no list filter shows exactly those amounts.
 - Panel rows are read-only; "Open in Expenses" opens the panel's exact filter on the Expenses page.
 
+## Remaining screens (055)
+
+| Route | Desktop component | Phone page (unchanged DOM) | Shared code |
+|---|---|---|---|
+| `/groups` | `desktop/screens/DesktopGroups.tsx` | `pages/Groups.tsx` | `Groups.tsx:useNewGroupForm`/`NewGroupFields`, `GuestSignOutSheet.tsx:GuestSignOutBody`, `lib/push.ts:signOut` |
+| `/g/:id/settings` | `desktop/screens/DesktopSettings.tsx` (+ `desktop/settings/*`) | `pages/Settings.tsx` | `lib/defaultSplits.ts`, `ShopRules.tsx:presetBody`/`whoOf`, `BudgetSettings.tsx:ERRORS`, `pages/useAddPerson.ts` |
+| `/account` | `DesktopSettings.tsx:DesktopAccount` (account sections only) | `pages/Account.tsx` | `Account.tsx:ChangeEmailForm`/`ChangePasswordForm`/`DeleteAccountForm`/`MainGroupCard` |
+| `/g/:id/insights/category/:cat`, `…/trip/:trip` | `desktop/insights/DrillDownRedirect.tsx` → the dashboard with `?panel=` | `pages/InsightsCategory.tsx`, `InsightsTrip.tsx` | `InsightsPanel.tsx:panelParam` |
+| `/login`, `/join/:token`, `/forgot`, `/reset/…`, `/verify/…`, `/confirm-email/…` | `desktop/AuthFrame.tsx` around the unchanged page | the same pages | — |
+
+Rules these screens add:
+
+- **Every route is listed.** `desktop/routeList.ts:DESKTOP_ROUTES` names each `App.tsx` path with the
+  `data-desktop-screen` marker it must show at 1440 px, or where it redirects; `routeList.test.ts`
+  fails on a path missing from it and `e2e/desktop-routes.spec.ts` opens them all. Every desktop
+  screen root carries `data-desktop-screen="<name>"`.
+- **Settings is one screen with a section list** (`?section=<key>`; unknown key → the first). Group
+  sections inside a group, account sections with a profile, Budgets in the main group only. A
+  section's table edits inline with the phone's request body; deletes confirm in a `Dialog`.
+- **The groups overview never sums across groups**: each balance is in its group's currency, from
+  the list API (`my_net_cents`, computed per request). A solo group shows "—", not "settled up".
+- **Search marks are display only** (`lib/highlight.ts`): the folded match per character; a row the
+  server matched through notes, the shop key, or a letter `unaccent` maps differently (ø, æ, ß)
+  shows unmarked text, never a mark on the wrong letters.
+- **Public pages** sit in a centred `--auth-width` (440 px) column; the pages themselves are the
+  phone's.
+- After a desktop drill-down redirect the URL is the dashboard's (`insights?…&panel=…`); a resize to
+  the phone shows the Insights page of that period without the drill-down, with the same numbers.
+
 ## Checklist for a desktop screen (053–055)
+
+0. Add the route to `desktop/routeList.ts` and the marker `data-desktop-screen` to the screen root.
 
 1. Separate component under `frontend/src/desktop/`; the phone page is not edited for layout.
 2. Data hooks, API calls and rules shared with the phone page (move them into a hook if needed).
