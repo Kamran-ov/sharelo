@@ -36,7 +36,8 @@ test("test_bank_review_200_rows_one_table_bulk_category_import", async ({ page }
   // KEY (053): the desktop review is ONE table, never the phone cards.
   await loginAsFixtureUser(page);
   await page.goto(`/g/${HOME}/bank-import`);
-  await page.locator('input[type=file][aria-label="Bank file"]').setInputFiles(revolutCsv(200));
+  // Any file input on the page: the KEY must fail on the table/cards checks below, not here.
+  await page.locator("input[type=file]").first().setInputFiles(revolutCsv(200));
   await expect(page.getByTestId("upload-result")).toBeVisible();
   const review = table(page, "Bank rows to review");
   await expect(review).toBeVisible();
