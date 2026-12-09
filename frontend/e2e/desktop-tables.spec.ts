@@ -58,6 +58,9 @@ test("test_bank_review_200_rows_one_table_bulk_category_import", async ({ page }
   await combo.press("ArrowDown");
   await combo.press("Enter");
   await expect(review.locator("tbody tr[data-row]").filter({ hasText: "Groceries" })).toHaveCount(50);
+  // The shot shows the bulk bar with its 50 rows and the column headers: back to the top first.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(bar).toBeInViewport();
   for (const mode of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: mode });
     await shoot(page, `bank-review-200-bulk-${mode}`);

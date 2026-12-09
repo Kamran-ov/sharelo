@@ -147,7 +147,7 @@ export default function DesktopExpenses() {
           All {count(total)} filtered
           {list.hasNextPage ? <span className="font-normal text-muted"> · {count(rows.length)} of {count(L.count ?? total)} loaded</span> : null}
         </td>
-        <td className="px-3 text-right tabular-nums" data-testid="footer-total">
+        <td className="whitespace-nowrap px-3 text-right tabular-nums" data-testid="footer-total">
           Total {formatMoney(summary.total_cents)} {currency}
         </td>
         <td colSpan={3} />
@@ -156,7 +156,7 @@ export default function DesktopExpenses() {
         <td colSpan={lead} className="px-3 font-normal text-muted">
           {group.is_solo ? "My spending" : "Our share"} (the household’s share of all filtered)
         </td>
-        <td className="px-3 text-right tabular-nums" data-testid="footer-our-share">
+        <td className="whitespace-nowrap px-3 text-right tabular-nums" data-testid="footer-our-share">
           {group.is_solo ? "My spending" : "Our share"} {formatMoney(summary.our_share_cents)} {currency}
         </td>
         <td colSpan={3} />
