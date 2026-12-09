@@ -1,4 +1,4 @@
-# Ticket 052 test listing (local run, 2026-12-09, head d17ce4d + working tree)
+# Ticket 052 test listing (local run, 2026-12-09, head da3b696)
 
 ## vitest --reporter=verbose (desktop tests, the touched guard, and the phone suites that cover the refactored sheet/actions)
 
@@ -14,6 +14,7 @@
 ✓ src/desktop/ExpensePanel.test.tsx > test_panel_sends_the_same_body_as_the_phone_sheet: 'percentage'
 ✓ src/desktop/ExpensePanel.test.tsx > test_panel_sends_the_same_body_as_the_phone_sheet: 'exact'
 ✓ src/desktop/ExpensePanel.test.tsx > test_panel_sends_the_same_body_as_the_phone_sheet: 'shares'
+✓ src/desktop/ExpensePanel.test.tsx > test_panel_sends_the_same_body_as_the_phone_sheet: 'equal among some (2 of 3)'
 ✓ src/desktop/ExpensePanel.test.tsx > test_panel_sends_the_same_body_as_the_phone_sheet: 'foreign currency at the day\'s rate'
 ✓ src/desktop/ExpensePanel.test.tsx > test_panel_sends_the_same_body_as_the_phone_sheet: 'foreign currency with a typed rate'
 ✓ src/desktop/ExpensePanel.test.tsx > test_panel_sends_the_same_body_as_the_phone_sheet: 'solo group'
@@ -32,6 +33,7 @@
 ✓ src/desktop/Sidebar.test.tsx > test_collapsed_sidebar_keeps_every_link_named
 ✓ src/desktop/Sidebar.test.tsx > test_collapse_is_remembered_per_device
 ✓ src/desktop/Sidebar.test.tsx > test_sidebar_works_when_storage_throws
+✓ src/desktop/Sidebar.test.tsx > test_guest_sees_create_account_which_opens_the_account_sheet
 ✓ src/desktop/TopBar.test.tsx > test_search_enter_opens_results_in_the_group_list
 ✓ src/desktop/TopBar.test.tsx > test_search_outside_a_group_uses_home_of_the_main_group
 ✓ src/desktop/TopBar.test.tsx > test_search_disabled_without_main_group
@@ -137,12 +139,12 @@
 ✓ src/solo.test.tsx > test_solo_refusal_reopens_the_sheet_with_the_draft_when_the_group_reread_fails
 
 Test Files  15 passed (15)
-Tests  133 passed (133)
+Tests  135 passed (135)
 
-## Playwright (make e2e, full run): the 052 specs and the existing desktop smoke
+## Playwright (make e2e on da3b696, full run): the 052 specs, the existing desktop smoke, account.spec
 
-✓ [phone] › e2e/account.spec.ts:31:1 › change-email
 ✓ [phone] › e2e/account.spec.ts:60:1 › change-password
+✓ [phone] › e2e/account.spec.ts:31:1 › change-email
 ✓ [phone] › e2e/account.spec.ts:87:1 › delete-account
 ✓ [phone] › e2e/phone-shell.spec.ts:8:1 › test_phone_width_shows_the_phone_shell_not_the_desktop_one
 ✓ [desktop] › e2e/desktop-shell.spec.ts:25:1 › test_desktop_1440_has_sidebar_top_bar_and_no_bottom_nav
@@ -158,5 +160,5 @@ Tests  133 passed (133)
 ✓ [desktop] › e2e/desktop.spec.ts:12:1 › test_desktop_sign_in_and_expenses_have_no_horizontal_scroll
 ✓ [desktop] › e2e/desktop.spec.ts:21:1 › test_desktop_added_expense_appears_in_the_list
 
-143 passed (4.6m)
-make e2e: 294 s
+143 passed (4.8m)
+make e2e: 304 s
