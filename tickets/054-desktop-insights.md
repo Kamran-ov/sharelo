@@ -1,10 +1,10 @@
 ---
 id: 054
 title: Desktop layout, part 3 — Insights as a desktop dashboard
-status: ready
+status: done
 risk: normal
 depends_on: [052]
-pr:
+pr: 79
 ---
 
 ## Goal

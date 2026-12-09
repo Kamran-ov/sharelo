@@ -10,6 +10,7 @@ import DesktopExpenses from "./desktop/screens/DesktopExpenses";
 import DesktopRecurring from "./desktop/screens/DesktopRecurring";
 import DesktopSplitwiseApiImport from "./desktop/screens/DesktopSplitwiseApiImport";
 import DesktopSplitwiseImport from "./desktop/screens/DesktopSplitwiseImport";
+import DesktopInsights from "./desktop/screens/DesktopInsights";
 import { useIsDesktop } from "./desktop/useIsDesktop";
 import Account from "./pages/Account";
 import BankImport from "./pages/BankImport";
@@ -59,7 +60,7 @@ export default function App() {
               <Route path="expenses" element={desktop ? <DesktopExpenses /> : <Expenses />} />
               <Route path="bank-import" element={desktop ? <DesktopBankImport /> : <BankImport />} />
               <Route path="balances" element={desktop ? <DesktopBalances /> : <Balances />} />
-              <Route path="insights" element={<Insights />} />
+              <Route path="insights" element={desktop ? <DesktopInsights /> : <Insights />} />
               <Route path="insights/category/:cat" element={<InsightsCategory />} />
               <Route path="insights/trip/:trip" element={<InsightsTrip />} />
               <Route path="recurring" element={desktop ? <DesktopRecurring /> : <Recurring />} />

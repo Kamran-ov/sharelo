@@ -23,6 +23,12 @@ export function sortFromSearch(p: URLSearchParams): ExpenseSort {
   return (SORTS as readonly string[]).includes(s ?? "") ? (s as ExpenseSort) : DEFAULT_SORT;
 }
 
+/** One page of an expense list (group or Home) with its API filter query; the desktop Insights
+ *  panel (054) reads the same pages with explicit filters instead of the URL. */
+export const fetchExpensePage = (listUrl: string, filterQuery: string, page: number) => api<ListPage>("GET", `${listUrl}?${filterQuery ? `${filterQuery}&` : ""}page=${page}`);
+
+export const nextExpensePage = (last: ListPage, all: ListPage[]) => (all.reduce((n, p) => n + p.results.length, 0) < last.count ? all.length + 1 : undefined);
+
 export function useExpenseList(group: GroupDetail) {
   const base = `/groups/${group.id}`;
   const [search, setSearch] = useSearchParams();
@@ -67,9 +73,9 @@ export function useExpenseList(group: GroupDetail) {
 
   const list = useInfiniteQuery({
     queryKey: ["expenses", group.id, home, filterQuery],
-    queryFn: ({ pageParam }) => api<ListPage>("GET", `${listUrl}?${filterQuery ? `${filterQuery}&` : ""}page=${pageParam}`),
+    queryFn: ({ pageParam }) => fetchExpensePage(listUrl, filterQuery, pageParam),
     initialPageParam: 1,
-    getNextPageParam: (last, all) => (all.reduce((n, p) => n + p.results.length, 0) < last.count ? all.length + 1 : undefined),
+    getNextPageParam: nextExpensePage,
   });
   const tree = useQuery({ queryKey: ["categories"], queryFn: () => api<CategoryNode[]>("GET", "/categories/") });
 

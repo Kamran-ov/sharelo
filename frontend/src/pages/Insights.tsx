@@ -1,19 +1,13 @@
-import { useQuery } from "@tanstack/react-query";
-import { useState, type ReactNode } from "react";
-import { Link, useOutletContext, useSearchParams } from "react-router-dom";
+import { type ReactNode } from "react";
+import { Link, useOutletContext } from "react-router-dom";
 
-import { api, type GroupDetail, type Schemas } from "../api";
+import { type GroupDetail } from "../api";
 import { useMe } from "../auth";
 import BudgetBars from "../components/BudgetBars";
-import { ChartCard, Columns, HBars, type Bar } from "../components/charts";
+import { ChartCard, Columns, HBars, RangeNotice } from "../components/charts";
 import Icon from "../components/Icon";
 import { LoadFailure, QueryState, segItem, SEG_TRACK, type LoadableQuery } from "../components/ui";
-import { localToday } from "../lib/dates";
 import {
-  chooseScope,
-  defaultGroupPeriod,
-  insightScopes,
-  PREF_SCOPE,
   type InsightScope,
   changePercent,
   compareName,
@@ -28,9 +22,7 @@ import {
   periodEndText,
   periodLabel,
   periodRange,
-  PREF_COMPARE,
-  PREF_TRIPS,
-  readPref,
+  rangeNoticeText,
   shiftPeriod,
   shopLink,
   signedMoney,
@@ -38,10 +30,7 @@ import {
   frequencyText,
   visitsText,
   tripMeta,
-  writePref,
   type Compare,
-  type Period,
-  type PeriodKind,
   type TripsMode,
   sharesWord,
 } from "../lib/insights";
@@ -49,61 +38,11 @@ import { monthParam } from "../lib/budgets";
 import { formatMoney } from "../lib/money";
 import { useBudgetStatus, useHomeIsSolo } from "./budgetQueries";
 import GroupInsights from "./InsightsGroup";
+import { categoryBars, periodQuery, useInsightsScope, usePeriod, usePrefs, useReport } from "./useInsightsData";
 
-export type Report = Schemas["Analytics"];
-export type ReportRow = Report["rows"][number];
-
-export function useReport(path: string, params: Record<string, string>, enabled = true) {
-  const query = new URLSearchParams(params).toString();
-  return useQuery({
-    queryKey: ["insights", path, query],
-    queryFn: () => api<Report>("GET", `${path}?${query}`),
-    enabled,
-  });
-}
-
-/** The period in the URL (`?view=month&period=2026-11`), so a drill-down and Back keep it. */
-export function usePeriod(lastExpense?: string | null): [Period, (p: Period) => void, string] {
-  const [params, setParams] = useSearchParams();
-  const today = localToday();
-  const kind: PeriodKind = params.get("view") === "year" ? "year" : "month";
-  const raw = params.get("period") ?? "";
-  const match = /^(\d{4})(?:-(\d{2}))?$/.exec(raw);
-  // 051: a group view with no period in the URL opens where its last expense is (a past trip).
-  const fallback = lastExpense === undefined ? currentPeriod(kind, today) : defaultGroupPeriod(kind, today, lastExpense);
-  const period: Period = match ? { kind, year: Number(match[1]), month: match[2] ? Number(match[2]) : fallback.month } : fallback;
-  const set = (p: Period) => setParams({ view: p.kind, period: p.kind === "year" ? String(p.year) : `${p.year}-${String(p.month).padStart(2, "0")}` }, { replace: true });
-  return [period, set, today];
-}
-
-export const periodQuery = (p: Period) => `view=${p.kind}&period=${p.kind === "year" ? p.year : `${p.year}-${String(p.month).padStart(2, "0")}`}`;
-
-export function usePrefs() {
-  const [compare, setCompareState] = useState<Compare>(() => readPref(PREF_COMPARE, ["prev", "last_year"] as const, "prev"));
-  const [trips, setTripsState] = useState<TripsMode>(() => readPref(PREF_TRIPS, ["lines", "spread"] as const, "lines"));
-  const setCompare = (v: Compare) => {
-    setCompareState(v);
-    writePref(PREF_COMPARE, v);
-  };
-  const setTrips = (v: TripsMode) => {
-    setTripsState(v);
-    writePref(PREF_TRIPS, v);
-  };
-  return { compare, setCompare, trips, setTrips };
-}
+export { categoryBars, periodQuery, usePeriod, usePrefs, useReport, type Report, type ReportRow } from "./useInsightsData";
 
 const HOME = "/home/analytics/";
-const isTrip = (key: string) => key.startsWith("trip:");
-
-export function categoryBars(rows: ReportRow[], base: string, query: string, range: { from: string; to: string }): Bar[] {
-  return rows
-    .filter((r) => r.cents > 0)
-    .map((r) =>
-      isTrip(r.key)
-        ? { key: r.key, label: r.label, cents: r.cents, tag: "trip", to: `${base}/insights/trip/${r.key.slice(5)}?${query}&from=${range.from}&to=${range.to}` }
-        : { key: r.key, label: r.label, cents: r.cents, to: `${base}/insights/category/${r.key}?${query}` },
-    );
-}
 
 function TripsSwitch({ value, onChange }: { value: TripsMode; onChange: (v: TripsMode) => void }) {
   const item = (v: TripsMode, label: string) => (
@@ -121,7 +60,7 @@ function TripsSwitch({ value, onChange }: { value: TripsMode; onChange: (v: Trip
 function HomeInsights({ group }: { group: GroupDetail }) {
   const homeIsSolo = useHomeIsSolo(group);
   const base = `/g/${group.id}`;
-  const [period, setPeriod, today] = usePeriod();
+  const [period, setPeriod, today, rangeNotice] = usePeriod();
   const { compare: savedCompare, setCompare, trips, setTrips } = usePrefs();
   const compare: Compare = period.kind === "year" ? "prev" : savedCompare;
   const range = periodRange(period);
@@ -353,6 +292,7 @@ function HomeInsights({ group }: { group: GroupDetail }) {
           <Icon name="chevronRight" size={20} />
         </button>
       </div>
+      {rangeNotice && <RangeNotice text={rangeNoticeText(period)} />}
       {cats.isPending && <p className="text-muted">Loading…</p>}
       {cats.isError && <LoadFailure label="insights" error={cats.error} retrying={cats.isFetching} onRetry={() => void cats.refetch()} />}
       {cats.data && (
@@ -400,14 +340,7 @@ function ScopeSwitch({ value, onChange }: { value: InsightScope; onChange: (v: I
 
 export default function Insights() {
   const group = useOutletContext<GroupDetail>();
-  const me = useMe();
-  const { options, needsMain } = insightScopes(me.data, group);
-  const [saved, setSaved] = useState<string | null>(() => readPref(PREF_SCOPE, ["group", "home"] as const, "group"));
-  const scope = chooseScope(saved, options);
-  const change = (v: InsightScope) => {
-    setSaved(v);
-    writePref(PREF_SCOPE, v);
-  };
+  const { me, options, needsMain, scope, change } = useInsightsScope(group);
   // Wait for /me: choosing a scope before it is known would fetch the wrong scope's figures first.
   if (me.isPending) return <p className="px-5 text-muted">Loading…</p>;
   return (
