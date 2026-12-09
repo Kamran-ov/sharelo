@@ -64,6 +64,7 @@
   --topbar-height: 56px;
   --content-max: 1600px;
   --panel-width: 480px;
+  --auth-width: 440px; /* 055: sign-in, join and the other public pages on desktop */
   --table-row-height: 40px;
   --table-row-height-compact: 32px;
 

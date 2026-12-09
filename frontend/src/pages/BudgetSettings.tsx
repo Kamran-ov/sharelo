@@ -6,7 +6,7 @@ import { INPUT, LoadFailure, LoadingBlock } from "../components/ui";
 import { centsToInput, formatMoney, parseAmountForSubmit } from "../lib/money";
 import { budgetsKey, type BudgetOut } from "./budgetQueries";
 
-const ERRORS: Record<string, string> = {
+export const ERRORS: Record<string, string> = {
   budget_exists: "That category already has a budget.",
   invalid_amount: "Enter an amount above zero.",
   invalid_category: "Pick a category.",

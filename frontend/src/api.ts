@@ -2,7 +2,9 @@ import type { components } from "./api/types";
 
 export type Schemas = components["schemas"];
 export type Me = Schemas["Me"];
-export type GroupSummary = Schemas["GroupSummary"];
+export type GroupListRow = Schemas["GroupListRow"];
+/** The base fields of a group (no overview columns): what most screens read from `GET groups/`. */
+export type GroupSummary = Omit<GroupListRow, "member_count" | "my_net_cents" | "last_activity">;
 export type GroupDetail = Schemas["GroupDetail"];
 export type JoinPreview = Schemas["JoinPreview"];
 export type JoinResult = Schemas["JoinResult"];

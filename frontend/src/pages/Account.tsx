@@ -5,6 +5,7 @@ import { Link, Navigate, useNavigate } from "react-router-dom";
 import { api, type GroupSummary, type Me } from "../api";
 import { meKey, useMe } from "../auth";
 import GoogleButton from "../components/GoogleButton";
+import Dialog from "../desktop/ui/Dialog";
 import Icon from "../components/Icon";
 import Sheet from "../components/Sheet";
 import { Button, Card, ErrorText, Field, LoadingBlock, QueryState } from "../components/ui";
@@ -85,7 +86,7 @@ export default function Account() {
   );
 }
 
-function ChangeEmailSheet({ onClose }: { onClose: () => void }) {
+export function ChangeEmailForm({ onClose }: { onClose: () => void }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const send = useMutation({ mutationFn: () => api("POST", "/account/email", { new_email: email, password }) });
@@ -94,31 +95,39 @@ function ChangeEmailSheet({ onClose }: { onClose: () => void }) {
     send.mutate();
   };
   return (
+    <>
+    {send.isSuccess ? (
+      <div className="space-y-4">
+        <p className="text-md" role="status" data-testid="email-sent">
+          Check your new inbox: we sent a link to {email.trim()}. It works for 1 hour. Your email changes when you open it.
+        </p>
+        <Button variant="primary" className="w-full" onClick={onClose}>
+          Done
+        </Button>
+      </div>
+    ) : (
+      <form className="space-y-4" onSubmit={submit}>
+        <Field label="New email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} data-testid="new-email-input" />
+        <Field label="Current password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} data-testid="email-password-input" />
+        {send.isError && <ErrorText>{errorText(send.error)}</ErrorText>}
+        <Button type="submit" variant="primary" className="w-full" disabled={send.isPending}>
+          {send.isPending ? "Sending…" : "Send confirmation link"}
+        </Button>
+      </form>
+    )}
+    </>
+  );
+}
+
+function ChangeEmailSheet({ onClose }: { onClose: () => void }) {
+  return (
     <Sheet title="Change email" onClose={onClose}>
-      {send.isSuccess ? (
-        <div className="space-y-4">
-          <p className="text-md" role="status" data-testid="email-sent">
-            Check your new inbox: we sent a link to {email.trim()}. It works for 1 hour. Your email changes when you open it.
-          </p>
-          <Button variant="primary" className="w-full" onClick={onClose}>
-            Done
-          </Button>
-        </div>
-      ) : (
-        <form className="space-y-4" onSubmit={submit}>
-          <Field label="New email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} data-testid="new-email-input" />
-          <Field label="Current password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} data-testid="email-password-input" />
-          {send.isError && <ErrorText>{errorText(send.error)}</ErrorText>}
-          <Button type="submit" variant="primary" className="w-full" disabled={send.isPending}>
-            {send.isPending ? "Sending…" : "Send confirmation link"}
-          </Button>
-        </form>
-      )}
+      <ChangeEmailForm onClose={onClose} />
     </Sheet>
   );
 }
 
-function ChangePasswordSheet({ onClose }: { onClose: () => void }) {
+export function ChangePasswordForm({ onClose }: { onClose: () => void }) {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [again, setAgain] = useState("");
@@ -132,33 +141,41 @@ function ChangePasswordSheet({ onClose }: { onClose: () => void }) {
     change.mutate();
   };
   return (
+    <>
+    {change.isSuccess ? (
+      <div className="space-y-4">
+        <p className="text-md" role="status" data-testid="password-changed">
+          Password changed. Your other devices are signed out.
+        </p>
+        <Button variant="primary" className="w-full" onClick={onClose}>
+          Done
+        </Button>
+      </div>
+    ) : (
+      <form className="space-y-4" onSubmit={submit}>
+        <Field label="Current password" type="password" autoComplete="current-password" required value={current} onChange={(e) => setCurrent(e.target.value)} data-testid="current-password-input" />
+        <Field label="New password" type="password" autoComplete="new-password" required value={next} onChange={(e) => setNext(e.target.value)} data-testid="new-password-input" />
+        <Field label="New password again" type="password" autoComplete="new-password" required value={again} onChange={(e) => setAgain(e.target.value)} data-testid="new-password-again-input" />
+        {mismatch && <ErrorText>The new passwords don't match.</ErrorText>}
+        {change.isError && <ErrorText>{errorText(change.error)}</ErrorText>}
+        <Button type="submit" variant="primary" className="w-full" disabled={change.isPending || mismatch}>
+          {change.isPending ? "Saving…" : "Change password"}
+        </Button>
+      </form>
+    )}
+    </>
+  );
+}
+
+function ChangePasswordSheet({ onClose }: { onClose: () => void }) {
+  return (
     <Sheet title="Change password" onClose={onClose}>
-      {change.isSuccess ? (
-        <div className="space-y-4">
-          <p className="text-md" role="status" data-testid="password-changed">
-            Password changed. Your other devices are signed out.
-          </p>
-          <Button variant="primary" className="w-full" onClick={onClose}>
-            Done
-          </Button>
-        </div>
-      ) : (
-        <form className="space-y-4" onSubmit={submit}>
-          <Field label="Current password" type="password" autoComplete="current-password" required value={current} onChange={(e) => setCurrent(e.target.value)} data-testid="current-password-input" />
-          <Field label="New password" type="password" autoComplete="new-password" required value={next} onChange={(e) => setNext(e.target.value)} data-testid="new-password-input" />
-          <Field label="New password again" type="password" autoComplete="new-password" required value={again} onChange={(e) => setAgain(e.target.value)} data-testid="new-password-again-input" />
-          {mismatch && <ErrorText>The new passwords don't match.</ErrorText>}
-          {change.isError && <ErrorText>{errorText(change.error)}</ErrorText>}
-          <Button type="submit" variant="primary" className="w-full" disabled={change.isPending || mismatch}>
-            {change.isPending ? "Saving…" : "Change password"}
-          </Button>
-        </form>
-      )}
+      <ChangePasswordForm onClose={onClose} />
     </Sheet>
   );
 }
 
-function DeleteAccountSheet({ profile, googleEnabled, onClose }: { profile: Profile; googleEnabled: boolean; onClose: () => void }) {
+export function DeleteAccountForm({ profile, googleEnabled }: { profile: Profile; googleEnabled: boolean; onClose?: () => void }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [word, setWord] = useState("");
@@ -200,42 +217,50 @@ function DeleteAccountSheet({ profile, googleEnabled, onClose }: { profile: Prof
     if (ready) remove.mutate(undefined);
   };
   return (
+    <>
+    <QueryState query={preview} label="what will be deleted">
+      {(p) => (
+        <form className="space-y-4" onSubmit={submit}>
+          <ul className="list-disc space-y-1 pl-5 text-md" data-testid="delete-summary">
+            {deleteSummary(p).map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+            <li>Your sign-in, devices and settings are removed. This can't be undone.</li>
+          </ul>
+          <Field label='Type "delete" to confirm' autoComplete="off" value={word} onChange={(e) => setWord(e.target.value)} data-testid="delete-word-input" />
+          {profile.has_password ? (
+            <Field label="Password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} data-testid="delete-password-input" />
+          ) : (
+            ready && (
+              <div className="space-y-2">
+                <p className="text-sm text-muted">Confirm with Google to delete this account.</p>
+                <GoogleButton enabled={googleEnabled} onCredential={(t) => remove.mutate(t)} />
+              </div>
+            )
+          )}
+          {remove.isError && <ErrorText>{errorText(remove.error)}</ErrorText>}
+          {profile.has_password && (
+            <Button type="submit" variant="danger" className="w-full" disabled={!ready || remove.isPending} data-testid="delete-confirm">
+              {remove.isPending ? "Deleting…" : "Delete my account"}
+            </Button>
+          )}
+        </form>
+      )}
+    </QueryState>
+    </>
+  );
+}
+
+function DeleteAccountSheet({ profile, googleEnabled, onClose }: { profile: Profile; googleEnabled: boolean; onClose: () => void }) {
+  return (
     <Sheet title="Delete account" onClose={onClose}>
-      <QueryState query={preview} label="what will be deleted">
-        {(p) => (
-          <form className="space-y-4" onSubmit={submit}>
-            <ul className="list-disc space-y-1 pl-5 text-md" data-testid="delete-summary">
-              {deleteSummary(p).map((line) => (
-                <li key={line}>{line}</li>
-              ))}
-              <li>Your sign-in, devices and settings are removed. This can't be undone.</li>
-            </ul>
-            <Field label='Type "delete" to confirm' autoComplete="off" value={word} onChange={(e) => setWord(e.target.value)} data-testid="delete-word-input" />
-            {profile.has_password ? (
-              <Field label="Password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} data-testid="delete-password-input" />
-            ) : (
-              ready && (
-                <div className="space-y-2">
-                  <p className="text-sm text-muted">Confirm with Google to delete this account.</p>
-                  <GoogleButton enabled={googleEnabled} onCredential={(t) => remove.mutate(t)} />
-                </div>
-              )
-            )}
-            {remove.isError && <ErrorText>{errorText(remove.error)}</ErrorText>}
-            {profile.has_password && (
-              <Button type="submit" variant="danger" className="w-full" disabled={!ready || remove.isPending} data-testid="delete-confirm">
-                {remove.isPending ? "Deleting…" : "Delete my account"}
-              </Button>
-            )}
-          </form>
-        )}
-      </QueryState>
+      <DeleteAccountForm profile={profile} googleEnabled={googleEnabled} onClose={onClose} />
     </Sheet>
   );
 }
 
 /** 051: each person picks their own Home; their links move with them, nobody else's do. */
-function MainGroupCard({ profile }: { profile: Profile }) {
+export function MainGroupCard({ profile, desktop = false }: { profile: Profile; desktop?: boolean }) {
   const client = useQueryClient();
   const groups = useQuery({ queryKey: ["groups"], queryFn: () => api<GroupSummary[]>("GET", "/groups/") });
   const [chosen, setChosen] = useState<GroupSummary | null>(null);
@@ -271,7 +296,22 @@ function MainGroupCard({ profile }: { profile: Profile }) {
           </label>
         )}
       </QueryState>
-      {chosen && (
+      {chosen && desktop && (
+        // 055: the desktop Settings screen confirms in a Dialog, never a phone Sheet.
+        <Dialog
+          title="Change main group"
+          confirmLabel={`Make ${chosen.name} my main group`}
+          busy={save.isPending}
+          onCancel={() => setChosen(null)}
+          onConfirm={() => save.mutate(chosen)}
+        >
+          <p className="text-md" data-testid="main-group-sentence">
+            {mainGroupSentence(chosen.name, current?.name ?? null)}
+          </p>
+          {save.isError && <ErrorText>{errorText(save.error)}</ErrorText>}
+        </Dialog>
+      )}
+      {chosen && !desktop && (
         <Sheet title="Change main group" onClose={() => setChosen(null)}>
           <p className="text-md" data-testid="main-group-sentence">
             {mainGroupSentence(chosen.name, current?.name ?? null)}
