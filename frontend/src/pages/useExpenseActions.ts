@@ -32,6 +32,9 @@ export function useExpenseActions(group: GroupDetail, defaults: CategoryDefaults
   const create = (body: Record<string, unknown>) => api<ExpenseRow>("POST", `${base}/expenses/`, body);
   const patch = (id: number, body: Record<string, unknown>) => api("PATCH", `${base}/expenses/${id}/`, body);
   const destroy = (id: number) => api("DELETE", `${base}/expenses/${id}/`);
+  /** 053 desktop bulk bar: one request, all or nothing on the server. */
+  const bulk = (ids: number[], action: "set_category" | "delete", category?: number) =>
+    api<{ updated?: number; deleted?: number }>("POST", `${base}/expenses/bulk/`, action === "set_category" ? { ids, action, category } : { ids, action });
 
   /** A form opened while solo, after someone joined elsewhere: refetch the group and, if it is
    *  shared now, reopen the shared form with every typed field and the category's default split. */
@@ -54,5 +57,5 @@ export function useExpenseActions(group: GroupDetail, defaults: CategoryDefaults
     }
   };
 
-  return { refresh, create, patch, destroy, reopenAfter };
+  return { refresh, create, patch, destroy, bulk, reopenAfter };
 }
