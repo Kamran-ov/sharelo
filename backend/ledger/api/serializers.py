@@ -235,6 +235,18 @@ class GroupSummarySerializer(serializers.Serializer):
     is_solo = serializers.BooleanField(help_text="exactly one member: a personal tracker (036)")
 
 
+class GroupListRowSerializer(GroupSummarySerializer):
+    """A `GET groups/` row (055 adds the overview columns; computed per request, never stored)."""
+
+    member_count = serializers.IntegerField()
+    my_net_cents = serializers.IntegerField(
+        help_text="the session's member's net in the group currency: + is owed, - owes"
+    )
+    last_activity = serializers.DateField(
+        allow_null=True, help_text="latest date of a live expense or live settlement"
+    )
+
+
 class GroupDetailSerializer(GroupSummarySerializer):
     share_token = serializers.CharField()
     members = MemberSerializer(many=True)
