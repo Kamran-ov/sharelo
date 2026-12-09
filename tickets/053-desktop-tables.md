@@ -4,7 +4,7 @@ title: Desktop layout, part 2 — tables for expenses, bank import review and Sp
 status: in-review
 risk: normal
 depends_on: [052]
-pr:
+pr: 78
 ---
 
 ## Goal
