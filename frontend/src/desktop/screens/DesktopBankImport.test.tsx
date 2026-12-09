@@ -214,7 +214,7 @@ test("test_summary_bar_counts_and_totals", async () => {
 test("test_refused_rows_stay_with_their_reason", async () => {
   let posted = false;
   const refusedRow = bankRow(3, { suggestion: fresh, bulk_eligible: false });
-  const calls = renderAt(1440, () => (posted ? [{ ...refusedRow, possibly_recorded: recorded }] : [bankRow(1), refusedRow]), {
+  const calls = renderAt(1440, () => (posted ? [{ ...refusedRow, possibly_recorded: recorded } as unknown as Row] : [bankRow(1), refusedRow]), {
     "POST /groups/1/bank-rows/resolve-chosen": () => (
       (posted = true),
       { json: { created: [{ row: 1, expense: 70 }], refused: [{ row: 3, code: "possibly_recorded", detail: "" }], skipped: [], totals: [{ currency: "EUR", cents: 1000 }] } }
@@ -254,4 +254,38 @@ test("test_solo_group_offers_personal_and_skip_only", async () => {
   const select = within(rowOf(t, "SHOP 1")).getByRole("combobox", { name: "Split for SHOP 1" }) as HTMLSelectElement;
   expect([...select.options].map((o) => o.value)).toEqual(["personal", "skip"]);
   expect(select.value).toBe("personal");
+});
+
+test("test_unknown_bank_format_opens_the_desktop_wizard_in_the_main_area", async () => {
+  setWidth(1440);
+  // Upload and sniff send FormData, which the JSON mock cannot read: a stub of its own.
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init?: RequestInit) => {
+      const path = `${init?.method ?? "GET"} ${url.replace(/^\/api/, "")}`;
+      const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
+      if (path.startsWith("GET /categories/")) return json(200, tree);
+      if (path.startsWith("GET /groups/1/bank-rows/")) return json(200, listBody([bankRow(1)]));
+      if (path.startsWith("POST /groups/1/bank-imports/")) return json(400, { code: "unknown_bank_format", detail: "unknown_bank_format: we do not know this bank" });
+      if (path.startsWith("POST /groups/1/bank-formats/sniff")) return json(200, { encoding: "utf-8", delimiter: ";", header_row: 1, columns: ["Data", "Importo"], guesses: { description_columns: [] }, lines: [] });
+      return json(404, { code: "not_found", detail: "" });
+    }),
+  );
+  renderWith(
+    <Routes>
+      <Route path="/g/1" element={<Outlet context={makeGroup()} />}>
+        <Route path="bank-import" element={<Screen />} />
+      </Route>
+    </Routes>,
+    "/g/1/bank-import",
+  );
+  await table();
+  fireEvent.change(screen.getByLabelText("Bank file"), { target: { files: [new File(["x"], "intesa.csv", { type: "text/csv" })] } });
+  const wizard = await screen.findByTestId("bank-format-wizard");
+  expect(within(wizard).getByRole("heading", { name: "New bank format" })).toBeInTheDocument();
+  expect(await within(wizard).findByRole("combobox", { name: "Role of Importo" })).toBeInTheDocument();
+  expect(screen.queryByRole("dialog")).toBeNull(); // not the phone sheet
+  expect(screen.queryByRole("table", { name: "Bank rows to review" })).toBeNull();
+  fireEvent.click(within(wizard).getByRole("button", { name: "Cancel" }));
+  expect(await table()).toBeInTheDocument();
 });
