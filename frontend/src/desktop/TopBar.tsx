@@ -56,7 +56,7 @@ function GroupSwitcher({ groups, current, section }: { groups: GroupSummary[]; c
     } else if (e.key === "Tab") setOpen(false);
   };
   return (
-    <div className="relative min-w-0">
+    <div className="relative min-w-24 shrink">
       <button
         ref={button}
         type="button"
@@ -71,7 +71,9 @@ function GroupSwitcher({ groups, current, section }: { groups: GroupSummary[]; c
         onBlur={() => setOpen(false)}
       >
         <h1 className="min-w-0 truncate font-heading text-lg font-semibold">{current?.name ?? "All groups"}</h1>
-        <Icon name="chevronDown" size={18} />
+        <span className="shrink-0">
+          <Icon name="chevronDown" size={18} />
+        </span>
       </button>
       {open && (
         <ul id={listId} role="listbox" aria-label="Groups" className="absolute left-0 top-full z-40 mt-1 max-h-80 min-w-64 overflow-y-auto rounded-md border border-line bg-card py-1 text-sm">
@@ -127,7 +129,7 @@ export default function TopBar({
       )}
       <form
         role="search"
-        className="ml-auto flex w-full max-w-md items-center gap-2 rounded-md border border-line bg-card px-3"
+        className="ml-auto flex min-w-0 max-w-md flex-1 items-center gap-2 rounded-md border border-line bg-card px-3"
         onSubmit={(e) => {
           e.preventDefault();
           const to = target(text);
