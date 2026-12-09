@@ -1,7 +1,7 @@
 ---
 id: 052
 title: Desktop layout, part 1 — desktop shell, navigation and shared building blocks
-status: ready
+status: in-review
 risk: normal
 depends_on: [051]
 pr:
