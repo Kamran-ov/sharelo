@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
 import { ApiError, type BankFormat, type BankPreview, type BankSniff } from "../api";
-import { canSave, cellErrorText, changedText, editableFormat, mappingBody, mappingFromFormat, mappingFromSniff, missingFields, previewCountsLine } from "./bankFormats";
+import { canSave, cellErrorText, changedText, COLUMN_ROLES, editableFormat, mappingBody, mappingFromFormat, mappingFromSniff, missingFields, previewCountsLine, roleOf, withRole } from "./bankFormats";
 import { formatMoney } from "./money";
 
 const INTESA_SNIFF: BankSniff = {
@@ -159,4 +159,51 @@ test("test_preview_counts_line", () => {
   expect(previewCountsLine(preview({ counts: { out: 1, in_or_ignored: 0, errors: 1 }, totals: [{ currency: "EUR", cents: 120 }] }), formatMoney)).toBe(
     "1 payment out · 1.20 EUR · 1 line with errors",
   );
+});
+
+// ---- 053: role dropdowns above each column ----
+
+test("test_role_of_and_with_role_round_trip", () => {
+  const start = mappingFromSniff(ENGLISH_SNIFF);
+  expect(ENGLISH_SNIFF.columns.map((c) => roleOf(start, c))).toEqual(["date", "description1", "merchant", "amount", "currency", "reference"]);
+  for (const { role } of COLUMN_ROLES) {
+    const next = withRole(start, "Reference", role);
+    expect(roleOf(next, "Reference")).toBe(role);
+  }
+  // Re-applying every column's own role changes nothing that is sent.
+  const same = ENGLISH_SNIFF.columns.reduce((s, c) => withRole(s, c, roleOf(start, c)), start);
+  expect(mappingBody(same)).toEqual(mappingBody(start));
+  // Ignore frees the column: the description slot empties and the body says what is missing.
+  const ignored = withRole(start, "Description", "ignore");
+  expect(roleOf(ignored, "Description")).toBe("ignore");
+  expect(mappingBody(ignored)).toBeNull();
+  expect(missingFields(ignored)).toEqual(["description column"]);
+});
+
+test("test_picking_a_held_role_frees_the_other_column", () => {
+  const start = mappingFromSniff(INTESA_SNIFF);
+  expect(roleOf(start, "Data contabile")).toBe("date");
+  const next = withRole(start, "Data valuta", "date");
+  expect(roleOf(next, "Data valuta")).toBe("date");
+  expect(roleOf(next, "Data contabile")).toBe("ignore");
+  expect(INTESA_SNIFF.columns.filter((c) => roleOf(next, c) === "date")).toEqual(["Data valuta"]);
+  // A column changing role leaves its old one: Causale was Description 2.
+  const moved = withRole(start, "Causale", "merchant");
+  expect(moved.descriptions).toEqual(["Descrizione", "", ""]);
+  expect(mappingBody(moved)?.merchant_column).toBe("Causale");
+});
+
+test("test_debit_or_credit_switches_amount_mode", () => {
+  const signed = mappingFromSniff(ENGLISH_SNIFF);
+  expect(signed.amountMode).toBe("signed");
+  const debit = withRole(signed, "Amount", "debit");
+  expect(debit.amountMode).toBe("debit_credit");
+  expect(roleOf(debit, "Amount")).toBe("debit");
+  const both = withRole(debit, "Reference", "credit");
+  expect(mappingBody(both)?.amount).toEqual({ mode: "debit_credit", debit: "Amount", credit: "Reference" });
+  const back = withRole(both, "Amount", "amount");
+  expect(back.amountMode).toBe("signed");
+  expect(mappingBody(back)?.amount).toEqual({ mode: "signed", column: "Amount", money_out: "negative" });
+  // The credit column no longer holds a role once the mode is signed again.
+  expect(roleOf(back, "Reference")).toBe("ignore");
 });

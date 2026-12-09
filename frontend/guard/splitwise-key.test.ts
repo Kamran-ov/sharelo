@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 
 const SRC = path.resolve(__dirname, "..", "src");
-const FILES = ["pages/SplitwiseApiImport.tsx", "lib/splitwiseApi.ts"];
+const FILES = ["pages/SplitwiseApiImport.tsx", "pages/useSplitwiseApiImport.ts", "desktop/screens/DesktopSplitwiseApiImport.tsx", "lib/splitwiseApi.ts"];
 
 export function keyLeaks(text: string): string[] {
   const out: string[] = [];
