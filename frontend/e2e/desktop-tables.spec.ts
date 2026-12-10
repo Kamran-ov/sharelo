@@ -4,11 +4,11 @@ import path from "node:path";
 import type { Page } from "@playwright/test";
 
 import { expect, test } from "./fixtures";
-import { ALICE, apiCall, categoryId, generalCategoryId, HOME, loginAsFixtureUser, resetFixture, seedExpense, today } from "./helpers";
+import { ALICE, apiCall, categoryId, generalCategoryId, HOME, loginAsFixtureUser, resetFixture, seedExpense, today, uploadBank } from "./helpers";
 
 // Ticket 053: the desktop tables at 1440×900 (the `desktop` project; this file sets its own size).
 test.use({ viewport: { width: 1440, height: 900 } });
-test.beforeEach(() => resetFixture());
+test.beforeEach(() => resetFixture("--with-bank-formats"));
 
 const SHOTS = path.resolve(process.cwd(), "../docs/screenshots/053");
 const shoot = (page: Page, name: string) => page.screenshot({ path: path.join(SHOTS, `${name}.png`) });
@@ -36,8 +36,8 @@ test("test_bank_review_200_rows_one_table_bulk_category_import", async ({ page }
   // KEY (053): the desktop review is ONE table, never the phone cards.
   await loginAsFixtureUser(page);
   await page.goto(`/g/${HOME}/bank-import`);
-  // Any file input on the page: the KEY must fail on the table/cards checks below, not here.
-  await page.locator("input[type=file]").first().setInputFiles(revolutCsv(200));
+  // 060: through Alice's own Revolut format (no built-in banks).
+  await uploadBank(page, revolutCsv(200));
   await expect(page.getByTestId("upload-result")).toBeVisible();
   const review = table(page, "Bank rows to review");
   await expect(review).toBeVisible();
@@ -230,11 +230,12 @@ test("test_balances_settle_from_the_table", async ({ page }) => {
 
 const INTESA = path.resolve(process.cwd(), "e2e/fixtures", "intesa_oct.csv");
 
+/** 060: the format editor (Settings › Bank formats › Create) over the Intesa sample. */
 async function openIntesaWizard(page: Page) {
-  await page.goto(`/g/${HOME}/bank-import`);
-  await page.locator('input[type=file][aria-label="Bank file"]').setInputFiles(INTESA);
-  const wizard = page.getByTestId("bank-format-wizard");
-  await expect(wizard.getByTestId("format-name")).toBeVisible();
+  await page.goto("/settings/bank-formats/new");
+  const wizard = page.getByTestId("bank-format-editor");
+  await wizard.getByLabel("Sample file").setInputFiles(INTESA);
+  await expect(wizard.getByLabel("Role of Data contabile")).toBeVisible();
   return wizard;
 }
 
@@ -258,7 +259,9 @@ test("test_format_wizard_maps_columns_from_the_table", async ({ page }) => {
   await expect(wizard.getByTestId("cell-error")).toHaveCount(0);
   await expect(wizard.getByTestId("save-format")).toBeEnabled();
   await wizard.getByTestId("save-format").click();
-  await expect(table(page, "Bank rows to review")).toBeVisible();
+  // 060: saving imports nothing; it returns to Settings › Bank formats.
+  await expect(page).toHaveURL(/\/settings\?section=bank-formats$/);
+  await expect(page.getByTestId("format-row").filter({ hasText: "Intesa Sanpaolo" })).toBeVisible();
 });
 
 test("test_desktop_tables_screenshots", async ({ page }) => {
@@ -288,16 +291,13 @@ test("test_desktop_tables_screenshots", async ({ page }) => {
     await expect(page.getByRole("dialog", { name: "Settle up" })).toBeVisible();
     await shoot(page, `balances-settle-panel-${mode}`);
 
-    const wizard = await openIntesaWizard(page);
-    await expect(wizard.getByTestId("preview-summary")).toBeVisible();
-    await shoot(page, `bank-format-wizard-${mode}`);
   }
 });
 
 test("test_bank_review_and_splitwise_api_preview_screenshots", async ({ page }) => {
   await loginAsFixtureUser(page);
   await page.goto(`/g/${HOME}/bank-import`);
-  await page.locator('input[type=file][aria-label="Bank file"]').setInputFiles(revolutCsv(200));
+  await uploadBank(page, revolutCsv(200));
   await expect(table(page, "Bank rows to review")).toBeVisible();
   for (const mode of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: mode });

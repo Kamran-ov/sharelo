@@ -69,16 +69,18 @@ test("test_settings_sections_and_members", async ({ page }) => {
   await expect(members.getByRole("button", { name: "Copy invite link for Pia" })).toBeVisible();
   await snap(page, "settings-members");
   // 058: a group's settings hold the group's sections; the app's Settings hold the rest.
-  for (const key of ["default-splits", "shop-rules", "bank-formats", "group"]) {
+  for (const key of ["default-splits", "shop-rules", "group"]) {
     await page.getByTestId(`settings-nav-${key}`).click();
     await expect(page).toHaveURL(new RegExp(`section=${key}$`));
     await expect(page.getByTestId(`settings-section-${key}`)).toBeVisible();
   }
   await expect(page.getByTestId("settings-nav-account")).toHaveCount(0);
+  // 060: bank formats are the person's own, so they live in the app's Settings, not the group's.
+  await expect(page.getByTestId("settings-nav-bank-formats")).toHaveCount(0);
   await page.getByTestId("settings-nav-default-splits").click();
   await snap(page, "settings-categories");
   await page.getByTestId("app-settings-link").click();
-  for (const key of ["account", "main-group", "categories", "imports", "export", "danger"]) {
+  for (const key of ["account", "main-group", "categories", "bank-formats", "imports", "export", "danger"]) {
     await page.getByTestId(`settings-nav-${key}`).click();
     await expect(page).toHaveURL(new RegExp(`/settings\\?section=${key}$`));
     await expect(page.getByTestId(`settings-section-${key}`)).toBeVisible();

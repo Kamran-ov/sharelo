@@ -3,12 +3,12 @@ import path from "node:path";
 import type { Page, TestInfo } from "@playwright/test";
 
 import { expect, test } from "./fixtures";
-import { apiCall, balances, categoryId, expectNoHorizontalScroll, HOME, loginAsFixtureUser, resetFixture, seedExpense, shot } from "./helpers";
+import { apiCall, balances, categoryId, expectNoHorizontalScroll, HOME, loginAsFixtureUser, resetFixture, seedExpense, shot, uploadBank } from "./helpers";
 
 // Ticket 040: "added by hand?" Link, filter chips, bulk accept. Fixture: revolut_review.csv
 // (Esselunga 45.20 on 2 Oct, Farmacia Centrale 12.00 on 3 Oct, Transfer to Bea 100.00 on 4 Oct).
 
-test.beforeEach(() => resetFixture());
+test.beforeEach(() => resetFixture("--with-bank-formats"));
 
 const snap = (page: Page, info: TestInfo, suffix = "") => shot(page, info, "040", suffix);
 const fixture = (name: string) => path.resolve(process.cwd(), "e2e/fixtures", name);
@@ -16,7 +16,7 @@ const bankRow = (page: Page, shop: string) => page.getByTestId("bank-row").filte
 
 async function upload(page: Page) {
   await page.goto(`/g/${HOME}/bank-import`);
-  await page.getByLabel(/Revolut or Wise statement/).setInputFiles(fixture("revolut_review.csv"));
+  await uploadBank(page, fixture("revolut_review.csv"));
   await expect(page.getByTestId("upload-result")).toBeVisible();
 }
 
