@@ -188,3 +188,17 @@ def test_export_leaves_out_a_shares_rule_that_excludes_me(w):
     _, _, data = download(w.a)
     rome = next(g for g in data["groups"] if g["name"] == "Rome")
     assert "shares rule" not in [r["description"] for r in rome["recurring_rules"]]
+
+
+def test_export_lists_my_bank_formats_and_nobody_elses(w):
+    """060: a bank format is the person's own; the export carries its settings only."""
+    from tests.bank_formats_kit import make_format
+
+    mine = make_format(w.a, "wise", name="Wise EUR")
+    make_format(w.b, "wise", name="Bea's Wise")
+    _, _, body = download(w.a)
+    formats = body["profile"]["bank_formats"]
+    # Revolut (the staged fixture) and Intesa come from DeleteWorld.
+    assert [f["name"] for f in formats] == ["Revolut", "Intesa", "Wise EUR"]
+    assert formats[2]["id"] == mine.id
+    assert formats[2]["mapping"]["amount"]["mode"] == "direction"
