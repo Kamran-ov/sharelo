@@ -1,7 +1,7 @@
 ---
 id: 056
 title: Groups list — main group on top, search and filters, group type, collapse settled groups
-status: in-review
+status: done
 risk: normal
 depends_on: [055]
 pr: 84
