@@ -4,7 +4,7 @@ title: Groups list — main group on top, search and filters, group type, collap
 status: in-review
 risk: normal
 depends_on: [055]
-pr:
+pr: 84
 ---
 
 ## Goal
