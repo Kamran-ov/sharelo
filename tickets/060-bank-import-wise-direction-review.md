@@ -1,7 +1,7 @@
 ---
 id: 060
 title: Bank formats live in the account; import only with a saved format, then review
-status: blocked
+status: done
 risk: normal
 depends_on: [059]
 pr: 89
