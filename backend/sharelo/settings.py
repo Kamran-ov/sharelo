@@ -133,6 +133,8 @@ SPECTACULAR_SETTINGS = {
         "SuggestionDecisionEnum": ["shared", "personal"],
         # 056: Group.kind; another `kind` field (a different choice set) keeps its own name.
         "GroupKindEnum": ["home", "trip", "other"],
+        # 060: a bank format's file type (model, mapping and sniff share it).
+        "BankFileTypeEnum": ["csv", "xlsx"],
     },
 }
 

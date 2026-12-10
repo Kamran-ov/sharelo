@@ -17,9 +17,9 @@ from django.urls import get_resolver
 from drf_spectacular.generators import SchemaGenerator
 from rest_framework.request import Request
 
-from importers.banks import staging
 from ledger.models import ExchangeRate
 from ledger.services import categories
+from tests.bank_formats_kit import format_for, stage_upload
 from tests.test_api_access import FIXTURES, _routes, rome_ids  # noqa: F401  (a fixture)
 
 pytestmark = pytest.mark.django_db
@@ -171,13 +171,15 @@ PARAM_ROUTES: list[tuple[str, str, tuple[str, ...], str, dict, Body, int]] = [
     ("groups/{g}/recurring/{r}/skip", "POST", (), "rome", {}, None, 200),
     ("groups/{g}/bank-imports/", "POST", (), "rome", {}, lambda w: {}, 415),
     ("groups/{g}/bank-imports/{b}/", "GET", (), "rome", {}, None, 200),
-    ("groups/{g}/bank-formats/", "GET", (), "rome", {}, None, 200),
-    ("groups/{g}/bank-formats/", "POST", (), "rome", {}, lambda w: {}, 415),
-    ("groups/{g}/bank-formats/sniff", "POST", (), "rome", {}, lambda w: {}, 415),
-    ("groups/{g}/bank-formats/preview", "POST", (), "rome", {}, lambda w: {}, 415),
-    ("groups/{g}/bank-formats/{f}/", "PATCH", (), "rome", {}, lambda w: {"name": "Bank"}, 200),
-    ("groups/{g}/bank-formats/{f}/", "DELETE", (), "rome", {}, None, 204),
-    ("groups/{g}/bank-formats/{f}/remap", "POST", (), "rome", {}, lambda w: {}, 415),
+    # 060: the person's own bank formats, at app level; {f} is a format of A.
+    ("bank-formats/", "GET", (), "rome", {}, None, 200),
+    ("bank-formats/", "POST", (), "rome", {}, lambda w: {}, 415),
+    ("bank-formats/sniff", "POST", (), "rome", {}, lambda w: {}, 415),
+    ("bank-formats/preview", "POST", (), "rome", {}, lambda w: {}, 415),
+    ("bank-formats/{f}/", "PATCH", (), "rome", {}, lambda w: {"name": "Bank"}, 200),
+    ("bank-formats/{f}/", "DELETE", (), "rome", {}, None, 204),
+    ("bank-formats/{f}/remap", "POST", (), "rome", {}, lambda w: {}, 415),
+    ("groups/{g}/bank-rows/{w}/link-targets", "GET", (), "rome", {}, None, 200),
     ("groups/{g}/bank-rows/", "GET", ("state",), "rome", {"state": "done"}, None, 200),
     (
         "groups/{g}/bank-rows/resolve-suggested",
@@ -274,14 +276,22 @@ ANALYTICS_BY = (
 def ids(world, rome_ids):  # noqa: F811
     ExchangeRate.objects.create(date=datetime.date(2026, 10, 1), currency="USD", rate_to_eur="1.1")
     # A bank row A uploaded: rows are the uploader's to decide, so A's valid call needs its own.
-    mine = staging.stage_bank_file(
+    mine = stage_upload(
         world.rome,
         world.member(world.a, world.rome),
         SimpleUploadedFile("w.csv", (FIXTURES / "wise_2026_10.csv").read_bytes()),
     ).batch
     row = mine.bank_rows.order_by("id").first().id
     pets = categories.create_category(world.a.main_group_id, "Pets")
-    return {**rome_ids, "w": row, "t": world.rome.share_token, "home": world.home.id, "c": pets.id}
+    fmt = format_for(world.a, "wise_2026_10.csv").id
+    return {
+        **rome_ids,
+        "w": row,
+        "t": world.rome.share_token,
+        "home": world.home.id,
+        "c": pets.id,
+        "f": fmt,
+    }
 
 
 def _path(ids: dict, template: str, group: str, **over) -> str:

@@ -15,7 +15,8 @@ from django.utils import timezone
 
 from importers.banks import shop_rules
 from importers.banks.common import collapse_spaces
-from importers.models import BankRowStatus, PendingBankRow, ShopRule
+from importers.banks.mapped import fold_value
+from importers.models import BankDirection, BankRowStatus, BankSource, PendingBankRow, ShopRule
 from ledger.errors import LedgerError
 from ledger.models import (
     Category,
@@ -49,7 +50,12 @@ MATCH_DAYS = 3
 BULK_MAX_IDS = 500
 # Ids built from the row's content (041): a bank editing a description, or a mapped format being
 # recreated, gives the same transaction a new id. Wise ids are the bank's transfer id alone.
-REIMPORT_ID_PREFIXES = ("rv:", "bk:", "bkref:")
+REIMPORT_ID_PREFIXES = ("rv:", "bk:", "bkin:", "bkref:")
+# Format-read ids (060): formats are per person, so the same statement uploaded by two people
+# gets two ids; these rows are compared with every earlier upload of the group (spec 060 §4).
+FORMAT_ID_PREFIXES = ("bk:", "bkin:", "bkref:")
+# A refund (money-in row) may link to a purchase this many days before it (060).
+REFUND_LINK_DAYS = 90
 
 Split = tuple[str, dict[str, Any]]
 
@@ -68,15 +74,17 @@ class Suggestion:
     possibly_recorded: Expense | None = None
     # A row from an earlier upload this one may repeat (041); computed, never stored.
     possibly_reimported: PendingBankRow | None = None
+    money_in: bool = False  # a refund/income row (060): Skip or Link only, never bulk
 
     @property
     def bulk_eligible(self) -> bool:
         """The one rule for "Accept from your rules": confident, not possibly typed by hand, not
-        possibly imported before."""
+        possibly imported before, not money in."""
         return (
             self.basis in CONFIDENT
             and self.possibly_recorded is None
             and self.possibly_reimported is None
+            and not self.money_in
         )
 
 
@@ -156,15 +164,20 @@ def recorded_candidates(group: Group, rows: Iterable[PendingBankRow]) -> dict[in
     uploader, dated within MATCH_DAYS, and not already linked to a bank row. Best = closest
     date, then the same merchant key, then the lowest id.
     """
-    rows = [r for r in rows if r.status == BankRowStatus.PENDING]
+    rows = [
+        r for r in rows if r.status == BankRowStatus.PENDING and r.direction == BankDirection.OUT
+    ]
     if not rows:
         return {}
     window = datetime.timedelta(days=MATCH_DAYS)
     amounts = Q()
     for currency, cents in {(r.currency, r.amount_cents) for r in rows}:
         amounts |= Q(expense__original_currency=currency, expense__original_amount_cents=cents)
+    # A refund linked to a purchase (060) does not make it "already linked".
     linked = PendingBankRow.objects.filter(
-        status=BankRowStatus.LINKED, expense_id=OuterRef("expense_id")
+        status=BankRowStatus.LINKED,
+        direction=BankDirection.OUT,
+        expense_id=OuterRef("expense_id"),
     )
     payers = (
         ExpensePayer.objects.filter(
@@ -200,12 +213,42 @@ def recorded_candidates(group: Group, rows: Iterable[PendingBankRow]) -> dict[in
     return out
 
 
-def reimport_candidates(group: Group, rows: Iterable[PendingBankRow]) -> dict[int, PendingBankRow]:
-    """For each pending row with a content-derived id, a row from an EARLIER upload it may
-    repeat: same uploader, source, date, amount and currency, any status. One query.
+def _reference(external_id: str) -> str | None:
+    # `bkref:<format_id>:<ref>` (ADR 010) → the bank's reference.
+    if not external_id.startswith("bkref:"):
+        return None
+    return external_id.split(":", 2)[2]
 
-    Best match = the newest earlier batch, then the lowest id. Rows of the same batch never
-    match each other (two identical coffees in one file are two purchases).
+
+def _repeats(row: PendingBankRow, earlier: PendingBankRow) -> bool:
+    if earlier.import_batch_id >= row.import_batch_id:
+        return False
+    same = (earlier.date, earlier.amount_cents, earlier.currency, earlier.direction) == (
+        row.date,
+        row.amount_cents,
+        row.currency,
+        row.direction,
+    )
+    if not same:
+        return False
+    if row.external_id.startswith(FORMAT_ID_PREFIXES):
+        # Any uploader (two partners, or a format that changed owner in 060's migration), any
+        # bank source; two references must agree.
+        ref, other = _reference(row.external_id), _reference(earlier.external_id)
+        return ref is None or other is None or ref == other
+    return (earlier.uploaded_by_id, earlier.source) == (row.uploaded_by_id, row.source)
+
+
+def reimport_candidates(group: Group, rows: Iterable[PendingBankRow]) -> dict[int, PendingBankRow]:
+    """For each pending row with a content-derived or format-read id, a row from an EARLIER
+    upload of the group it may repeat, any status. One query.
+
+    `rv:` rows (041): same uploader, source, date, amount and currency. Format-read rows (060):
+    same date, amount, currency and direction from ANY uploader and any bank source, with equal
+    references when both have one — so two partners' real same-size purchases on one day are
+    flagged too (a flag, never a refusal). Best match = the newest earlier batch, then the lowest
+    id. Rows of the same batch never match each other (two identical coffees in one file are two
+    purchases).
     """
     rows = [
         r
@@ -215,28 +258,30 @@ def reimport_candidates(group: Group, rows: Iterable[PendingBankRow]) -> dict[in
     if not rows:
         return {}
     keys = Q()
-    for uploader, source, day, cents, currency in {
-        (r.uploaded_by_id, r.source, r.date, r.amount_cents, r.currency) for r in rows
-    }:
-        keys |= Q(
-            uploaded_by_id=uploader, source=source, date=day, amount_cents=cents, currency=currency
-        )
+    for day, cents, currency in {(r.date, r.amount_cents, r.currency) for r in rows}:
+        keys |= Q(date=day, amount_cents=cents, currency=currency)
     earlier = list(
         PendingBankRow.objects.filter(
-            keys, group=group, import_batch_id__lt=max(r.import_batch_id for r in rows)
-        ).select_related("import_batch")
+            keys,
+            group=group,
+            source__in=BankSource.values,
+            import_batch_id__lt=max(r.import_batch_id for r in rows),
+        )
     )
     out: dict[int, PendingBankRow] = {}
     for row in rows:
-        matches = [
-            e
-            for e in earlier
-            if e.import_batch_id < row.import_batch_id
-            and (e.uploaded_by_id, e.source, e.date, e.amount_cents, e.currency)
-            == (row.uploaded_by_id, row.source, row.date, row.amount_cents, row.currency)
-        ]
+        matches = [e for e in earlier if _repeats(row, e)]
         if matches:
             out[row.id] = min(matches, key=lambda e: (-e.import_batch_id, e.id))
+    return out
+
+
+def _hint_categories() -> dict[str, Category]:
+    """Default leaf categories by folded name; FACTS: name lookups read defaults only. When two
+    defaults share a name the lowest id answers."""
+    out: dict[str, Category] = {}
+    for c in Category.objects.filter(is_default=True, children__isnull=True).order_by("-id"):
+        out[fold_value(c.name)] = c
     return out
 
 
@@ -252,6 +297,7 @@ def suggest_many(group: Group, rows: Iterable[PendingBankRow]) -> dict[int, Sugg
     # A solo group (036) has no Shared button: every row is offered as Add (= personal).
     solo = len(member_ids) == 1
     general = default_category()
+    by_hint = _hint_categories() if any(r.hints for r in rows) else {}
     split_cache: dict[tuple[int, int], Split] = {}
 
     def category_split(category: Category, payer_id: int) -> Split:
@@ -275,8 +321,17 @@ def suggest_many(group: Group, rows: Iterable[PendingBankRow]) -> dict[int, Sugg
             category, basis = past.category, "history"
             decided, params = past.preset, past.params
         else:
-            category, basis = general, "none"
-            decided, params = category_split(general, payer_id)
+            # A bank's own category hint naming a default category (060): never confident.
+            hinted = next(
+                (
+                    by_hint[fold_value(h["value"])]
+                    for h in row.hints
+                    if fold_value(h["value"]) in by_hint
+                ),
+                None,
+            )
+            category, basis = (hinted, "hint") if hinted is not None else (general, "none")
+            decided, params = category_split(category, payer_id)
         decision = PERSONAL if solo or decided == SplitType.PERSONAL else SHARED
         if decided == SplitType.PERSONAL or not _valid(member_ids, payer_id, decided, params):
             preset, params = category_split(category, payer_id)
@@ -294,6 +349,7 @@ def suggest_many(group: Group, rows: Iterable[PendingBankRow]) -> dict[int, Sugg
             times_used,
             candidates[0] if candidates else None,
             reimported.get(row.id),
+            money_in=row.direction == BankDirection.IN,
         )
     return out
 
@@ -345,6 +401,8 @@ def resolve_row(
     if remember and decision == SKIP:
         raise LedgerError("remember_needs_category", "a skipped row has nothing to remember")
     group = row.group
+    if row.direction == BankDirection.IN and (require_confident or decision != SKIP):
+        raise LedgerError("money_in_row", "money in can be skipped or linked, never added")
     if decision == SHARED and is_solo(group):
         raise LedgerError("solo_group_no_split", "a one-person group adds rows as personal only")
     payer = payer or row.uploaded_by
@@ -522,8 +580,33 @@ def _relearn(memory_id: int) -> None:
     memory.save()
 
 
+def refund_targets(row: PendingBankRow, expense_ids: Iterable[int] | None = None):
+    """Expenses a money-in row may be noted against (060): live, in the row's group, paid at
+    least partly by the uploader, at least the refund's size in the row's currency (the
+    original amount for a foreign expense), dated on or up to REFUND_LINK_DAYS before it."""
+    size = Q(currency=row.currency, amount_cents__gte=row.amount_cents) | Q(
+        original_currency=row.currency, original_amount_cents__gte=row.amount_cents
+    )
+    qs = Expense.objects.filter(
+        size,
+        group_id=row.group_id,
+        date__lte=row.date,
+        date__gte=row.date - datetime.timedelta(days=REFUND_LINK_DAYS),
+        payers__member_id=row.uploaded_by_id,
+        payers__paid_cents__gt=0,
+    ).distinct()
+    if expense_ids is not None:
+        qs = qs.filter(pk__in=list(expense_ids))
+    return qs
+
+
 def link_row(row: PendingBankRow, member: Member, expense_id: int) -> Resolved:
-    """Mark a bank row as the expense someone already typed by hand (040). Creates nothing."""
+    """Mark a bank row as an expense already in the ledger. Creates nothing.
+
+    A money-out row (040): the hand-typed expense it duplicates. A money-in row (060): the
+    purchase a refund belongs to; no shop memory is written, and one purchase may take several
+    refunds.
+    """
     _own_row(row, member)
     with transaction.atomic():
         row = _locked(row)
@@ -535,7 +618,21 @@ def link_row(row: PendingBankRow, member: Member, expense_id: int) -> Resolved:
         )
         if expense is None:
             raise LedgerError("not_found")
-        if PendingBankRow.objects.filter(status=BankRowStatus.LINKED, expense=expense).exists():
+        if row.direction == BankDirection.IN:
+            if not refund_targets(row, [expense.id]).exists():
+                raise LedgerError(
+                    "link_target_invalid",
+                    f"a refund links to an expense you paid, at least as large, in "
+                    f"{row.currency}, up to {REFUND_LINK_DAYS} days before it",
+                )
+            row.status = BankRowStatus.LINKED
+            row.expense = expense
+            row.decided_at = timezone.now()
+            row.save(update_fields=["status", "expense", "decided_at"])
+            return Resolved(row, expense, None)
+        if PendingBankRow.objects.filter(
+            status=BankRowStatus.LINKED, direction=BankDirection.OUT, expense=expense
+        ).exists():
             raise LedgerError("expense_already_linked", "another bank row is linked to it")
         candidates = recorded_candidates(row.group, [row]).get(row.id, [])
         if expense.id not in {e.id for e in candidates}:

@@ -3,10 +3,11 @@ from pathlib import Path
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 
-from importers.banks import shop_rules, staging
+from importers.banks import shop_rules
 from importers.models import PendingBankRow, ShopRule
 from ledger.models import Category, CategoryDefault, Expense, MerchantMemory
 from ledger.services import merchants
+from tests.bank_formats_kit import stage_upload
 
 FIXTURES = Path(__file__).parent / "fixtures" / "banks"
 
@@ -16,7 +17,7 @@ pytestmark = pytest.mark.django_db
 def stage(world, profile, name="revolut_review.csv"):
     member = world.member(profile, world.home)
     data = (FIXTURES / name).read_bytes()
-    batch = staging.stage_bank_file(world.home, member, SimpleUploadedFile(name, data)).batch
+    batch = stage_upload(world.home, member, SimpleUploadedFile(name, data)).batch
     return {r.description: r for r in batch.bank_rows.all()}
 
 

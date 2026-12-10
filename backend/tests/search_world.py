@@ -14,14 +14,14 @@ So Esselunga in 2025 = 6000 + 1800 + 4000 + 3000 = 14800 over 4 rows; all years 
 
 import io
 
-from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 
-from importers.banks import review, staging
+from importers.banks import review
 from importers.splitwise.client import SplitwiseClient
 from ledger.models import Expense
 from ledger.services.expenses import create_expense_from_preset
 from ledger.services.groups import create_group, join_group_by_token
+from tests.bank_formats_kit import stage
 from tests.insights_world import D, cat, make_profile
 from tests.splitwise_fakes import ALICE, BEA, CARL, SW_GROUP_ID, FakeClient, sw_expense, sw_user
 
@@ -81,8 +81,7 @@ class SearchWorld:
         )
 
     def _bank_rows(self) -> dict[str, Expense]:
-        upload = SimpleUploadedFile("revolut.csv", REVOLUT.encode())
-        batch = staging.stage_bank_file(self.home, self.ann, upload).batch
+        batch = stage(self.home, self.ann, "revolut.csv", data=REVOLUT.encode()).batch
         out = {}
         for row in batch.bank_rows.order_by("date"):
             done = review.resolve_row(

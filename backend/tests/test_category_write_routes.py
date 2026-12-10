@@ -18,7 +18,7 @@ import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.forms.models import model_to_dict
 
-from importers.banks import shop_rules, staging
+from importers.banks import shop_rules
 from importers.models import PendingBankRow, ShopRule
 from ledger.models import (
     Budget,
@@ -30,6 +30,7 @@ from ledger.models import (
     RecurringRule,
 )
 from ledger.services import categories, expenses, groups, recurring
+from tests.bank_formats_kit import stage_upload
 
 pytestmark = pytest.mark.django_db
 
@@ -73,7 +74,7 @@ class Scene:
         self.shop_rule = shop_rules.save_rule(
             world.home, a_home, match_text="Esselunga", category=world.groceries, preset="equal"
         )
-        batch = staging.stage_bank_file(
+        batch = stage_upload(
             world.rome,
             world.member(world.a, world.rome),
             SimpleUploadedFile("w.csv", (FIXTURES / "wise_2026_10.csv").read_bytes()),

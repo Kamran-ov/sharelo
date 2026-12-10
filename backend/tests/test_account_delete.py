@@ -14,7 +14,7 @@ from rest_framework.test import APIClient
 from accounts.models import NotificationSent, Profile, PushSubscription
 from accounts.services import account, google, verification
 from accounts.services.auth import register
-from importers.banks import formats, review, shop_rules, staging
+from importers.banks import formats, review, shop_rules
 from importers.models import BankFormat, PendingBankRow, ShopRule
 from ledger.models import (
     Budget,
@@ -28,6 +28,7 @@ from ledger.models import (
     Settlement,
 )
 from ledger.services import balances, budgets, expenses, groups, home, recurring
+from tests.bank_formats_kit import stage_upload
 from tests.test_importers_bank_formats import INTESA
 
 pytestmark = pytest.mark.django_db
@@ -114,7 +115,7 @@ class DeleteWorld:
             start_date=D(2026, 10, 1),
         )
         recurring.generate_due(today=D(2026, 11, 1))
-        staged = staging.stage_bank_file(
+        staged = stage_upload(
             self.rome,
             r_ann,
             SimpleUploadedFile("r.csv", (FIXTURES / "revolut_review.csv").read_bytes()),
@@ -128,11 +129,7 @@ class DeleteWorld:
             self.rome, r_ann, match_text="Esselunga", category=self.groceries, preset="equal"
         )
         self.bank_format = formats.create_format(
-            self.rome,
-            r_ann,
-            "Intesa",
-            (FIXTURES / "intesa_dare_avere.csv").read_bytes(),
-            INTESA,
+            self.a, "Intesa", (FIXTURES / "intesa_dare_avere.csv").read_bytes(), INTESA
         )
 
         spend(self.flat, f_ann, 2000, [f_ann, self.dad], self.groceries)
@@ -222,6 +219,9 @@ PERSON_FKS = {
     ("accounts.NotificationSent", "profile", "CASCADE"): "claims removed",
     ("importers.SplitwisePersonMap", "owner", "CASCADE"): "my remembered matches removed (050)",
     ("importers.SplitwisePersonMap", "profile", "CASCADE"): "a match pointing at me removed (050)",
+    # 060: my bank formats are mine alone; their pks stay reserved by the sequence, so ids of
+    # rows already staged with them in shared groups never collide.
+    ("importers.BankFormat", "owner", "CASCADE"): "my bank formats removed (060)",
 }
 
 
@@ -253,7 +253,7 @@ def test_my_pending_bank_rows_in_a_shared_group_become_skipped(w):
     assert statuses == {"skipped"}
 
 
-def test_my_decided_bank_rows_shop_rules_and_formats_stay_as_they_were(w):
+def test_my_decided_bank_rows_and_shop_rules_stay_and_my_formats_go(w):
     decided = PendingBankRow.objects.get(pk=w.decided_row_id)
     delete(client_for(w.a))
     again = PendingBankRow.objects.get(pk=w.decided_row_id)
@@ -263,10 +263,10 @@ def test_my_decided_bank_rows_shop_rules_and_formats_stay_as_they_were(w):
     bea = client_for(w.b)
     rules = bea.get(f"/api/groups/{w.rome.id}/shop-rules/").json()
     assert [r["match_text"] for r in rules] == ["Esselunga"]
-    fmts = bea.get(f"/api/groups/{w.rome.id}/bank-formats/").json()
-    assert [f["name"] for f in fmts] == ["Intesa"]
+    # 060: a bank format is the deleted person's own, so it goes with the account.
+    assert bea.get("/api/bank-formats/").json() == []
     assert ShopRule.objects.filter(pk=w.shop_rule.pk).exists()
-    assert BankFormat.objects.filter(pk=w.bank_format.pk).exists()
+    assert not BankFormat.all_objects.filter(pk=w.bank_format.pk).exists()
 
 
 # ---- identity after the delete ----

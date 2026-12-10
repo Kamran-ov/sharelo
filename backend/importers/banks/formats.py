@@ -1,6 +1,7 @@
-"""User-mapped bank formats (042): validate a mapping, preview it, save it, recognise it later.
+"""A person's bank formats (042, per profile since 060): validate a mapping, preview it, save it,
+and read an upload with the format the person picked.
 
-Decisions in docs/adr/011-bank-format-recognition.md; row ids in docs/adr/010.
+There are no built-in formats (ADR 019). Row ids: docs/adr/010.
 """
 
 from collections import Counter
@@ -10,7 +11,7 @@ from typing import Any
 from django.db import transaction
 from django.utils import timezone
 
-from importers.banks import mapped
+from importers.banks import mapped, xlsx
 from importers.banks.common import (
     DATE_FORMATS,
     DECIMALS,
@@ -18,9 +19,9 @@ from importers.banks.common import (
     THOUSANDS,
     AmountSpec,
     CsvLine,
+    RawRow,
     decode_as,
     decode_chain,
-    detect,
     fingerprint,
     header_columns,
     keyed_lines,
@@ -30,12 +31,19 @@ from importers.banks.common import (
 from importers.banks.sniff import SCAN_LINES, decode, find_header, guess_delimiter, header_index_for
 from importers.models import BankFormat
 from ledger.errors import LedgerError
-from ledger.models import Group, Member
 
 MAX_NAME = 60
 PREVIEW_FIRST = 10
 PREVIEW_MAX_LINES = 50
+MAX_VALUES = 50
+MAX_VALUE_LENGTH = 100
+MAX_HINTS = 10
+FILE_TYPES = ("csv", "xlsx")
 MAPPING_KEYS = {
+    "file_type",
+    "sheet",
+    "encoding",
+    "delimiter",
     "date_column",
     "date_format",
     "amount",
@@ -45,8 +53,9 @@ MAPPING_KEYS = {
     "merchant_column",
     "reference_column",
     "currency_column",
-    "encoding",
-    "delimiter",
+    "hint_columns",
+    "status",
+    "money_in",
 }
 OPTIONAL_COLUMNS = ("merchant_column", "reference_column", "currency_column")
 
@@ -61,6 +70,71 @@ def _column(value: Any, field: str) -> str:
     return normalise_header(value)
 
 
+def _values(raw: Any, field: str, *, allow_empty: bool = True) -> list[str]:
+    """A list of cell values as written (stripped), unique once folded."""
+    if not isinstance(raw, list) or len(raw) > MAX_VALUES:
+        raise _invalid(f"{field} must list at most {MAX_VALUES} values")
+    out: list[str] = []
+    seen: set[str] = set()
+    for v in raw:
+        if not isinstance(v, str) or not v.strip() or len(v) > MAX_VALUE_LENGTH:
+            raise _invalid(f"{field} values must be 1 to {MAX_VALUE_LENGTH} characters")
+        folded = mapped.fold_value(v)
+        if folded not in seen:
+            seen.add(folded)
+            out.append(v.strip())
+    if not out and not allow_empty:
+        raise _invalid(f"{field} needs at least one value")
+    return out
+
+
+def _clean_amount(amount: Any) -> dict:
+    if not isinstance(amount, dict):
+        raise _invalid("amount must be an object")
+    mode = amount.get("mode")
+    if mode == "signed" and set(amount) <= {"mode", "column", "money_out"}:
+        if amount.get("money_out") not in ("negative", "positive"):
+            raise _invalid("amount.money_out must be negative or positive")
+        return {
+            "mode": "signed",
+            "column": _column(amount.get("column"), "amount.column"),
+            "money_out": amount["money_out"],
+        }
+    if mode == "direction" and set(amount) <= {
+        "mode",
+        "column",
+        "direction_column",
+        "out",
+        "in",
+        "skip",
+    }:
+        lists = {
+            "out": _values(amount.get("out", []), "amount.out", allow_empty=False),
+            "in": _values(amount.get("in", []), "amount.in"),
+            "skip": _values(amount.get("skip", []), "amount.skip"),
+        }
+        folded = [mapped.fold_value(v) for values in lists.values() for v in values]
+        repeated = [v for v, n in Counter(folded).items() if n > 1]
+        if repeated:
+            raise _invalid(f"the direction value {repeated[0]!r} is in more than one list")
+        return {
+            "mode": "direction",
+            "column": _column(amount.get("column"), "amount.column"),
+            "direction_column": _column(amount.get("direction_column"), "amount.direction_column"),
+            **lists,
+        }
+    if mode == "debit_credit" and set(amount) <= {"mode", "debit", "credit"}:
+        return {
+            "mode": "debit_credit",
+            "debit": _column(amount.get("debit"), "amount.debit"),
+            "credit": _column(amount.get("credit"), "amount.credit"),
+        }
+    raise _invalid(
+        "amount.mode must be signed (column, money_out), direction (column, direction_column, "
+        "out, in, skip) or debit_credit (debit, credit)"
+    )
+
+
 def clean_mapping(raw: Any) -> dict:
     """The mapping as stored: strict shape, column names normalised. No file needed."""
     if not isinstance(raw, dict):
@@ -68,29 +142,27 @@ def clean_mapping(raw: Any) -> dict:
     unknown = set(raw) - MAPPING_KEYS
     if unknown:
         raise _invalid(f"unknown mapping keys: {', '.join(sorted(unknown))}")
-    out: dict[str, Any] = {"date_column": _column(raw.get("date_column"), "date_column")}
+    file_type = raw.get("file_type", "csv")
+    if file_type not in FILE_TYPES:
+        raise _invalid("file_type must be csv or xlsx")
+    out: dict[str, Any] = {"file_type": file_type}
+    if file_type == "xlsx":
+        sheet = raw.get("sheet")
+        if not isinstance(sheet, str) or not sheet.strip():
+            raise _invalid("an xlsx format names its sheet")
+        out["sheet"], out["encoding"], out["delimiter"] = sheet, None, None
+    else:
+        encoding = raw.get("encoding")
+        if encoding is not None and encoding not in ("utf-8", "cp1252", "latin-1"):
+            raise _invalid("encoding must be null (automatic), utf-8, cp1252 or latin-1")
+        if raw.get("delimiter") not in DELIMITERS:
+            raise _invalid("delimiter must be one of , ; tab |")
+        out["sheet"], out["encoding"], out["delimiter"] = None, encoding, raw["delimiter"]
+    out["date_column"] = _column(raw.get("date_column"), "date_column")
     if raw.get("date_format") not in DATE_FORMATS:
         raise _invalid(f"date_format must be one of {', '.join(DATE_FORMATS)}")
     out["date_format"] = raw["date_format"]
-    amount = raw.get("amount")
-    if not isinstance(amount, dict):
-        raise _invalid("amount must be an object")
-    if amount.get("mode") == "signed" and set(amount) <= {"mode", "column", "money_out"}:
-        if amount.get("money_out") not in ("negative", "positive"):
-            raise _invalid("amount.money_out must be negative or positive")
-        out["amount"] = {
-            "mode": "signed",
-            "column": _column(amount.get("column"), "amount.column"),
-            "money_out": amount["money_out"],
-        }
-    elif amount.get("mode") == "debit_credit" and set(amount) <= {"mode", "debit", "credit"}:
-        out["amount"] = {
-            "mode": "debit_credit",
-            "debit": _column(amount.get("debit"), "amount.debit"),
-            "credit": _column(amount.get("credit"), "amount.credit"),
-        }
-    else:
-        raise _invalid("amount.mode must be signed (column, money_out) or debit_credit")
+    out["amount"] = _clean_amount(raw.get("amount"))
     decimal, thousands = raw.get("decimal"), raw.get("thousands")
     if decimal not in DECIMALS or thousands not in THOUSANDS:
         raise _invalid("decimal must be . or , and thousands one of null . , space '")
@@ -106,15 +178,26 @@ def clean_mapping(raw: Any) -> dict:
     for key in OPTIONAL_COLUMNS:
         value = raw.get(key)
         out[key] = None if value is None else _column(value, key)
-    encoding = raw.get("encoding")
-    if encoding is not None and encoding not in ("utf-8", "cp1252", "latin-1"):
-        raise _invalid("encoding must be null (automatic), utf-8, cp1252 or latin-1")
-    out["encoding"] = encoding
-    if raw.get("delimiter") not in DELIMITERS:
-        raise _invalid("delimiter must be one of , ; tab |")
-    out["delimiter"] = raw["delimiter"]
-    used = mapped_columns(out)
-    repeated = [c for c, n in Counter(used).items() if n > 1]
+    hints = raw.get("hint_columns", [])
+    if not isinstance(hints, list) or len(hints) > MAX_HINTS:
+        raise _invalid(f"hint_columns must list at most {MAX_HINTS} columns")
+    out["hint_columns"] = [_column(c, "hint_columns") for c in hints]
+    status = raw.get("status")
+    if status is None:
+        out["status"] = None
+    elif isinstance(status, dict) and set(status) <= {"column", "keep"}:
+        out["status"] = {
+            "column": _column(status.get("column"), "status.column"),
+            "keep": _values(status.get("keep", []), "status.keep", allow_empty=False),
+        }
+    else:
+        raise _invalid("status must be null or {column, keep}")
+    money_in = raw.get("money_in", False)
+    if not isinstance(money_in, bool):
+        raise _invalid("money_in must be true or false")
+    out["money_in"] = money_in
+    # One column, one role (060 §7): every role, hints included.
+    repeated = [c for c, n in Counter(mapped_columns(out)).items() if n > 1]
     if repeated:
         raise _invalid(f"column {repeated[0]!r} is mapped to more than one field")
     return out
@@ -125,14 +208,25 @@ def mapped_columns(mapping: dict) -> list[str]:
     cols = [mapping["date_column"]]
     if amount["mode"] == "signed":
         cols.append(amount["column"])
+    elif amount["mode"] == "direction":
+        cols += [amount["column"], amount["direction_column"]]
     else:
         cols += [amount["debit"], amount["credit"]]
     cols += list(mapping["description_columns"])
     cols += [mapping[k] for k in OPTIONAL_COLUMNS if mapping[k] is not None]
+    cols += list(mapping.get("hint_columns") or [])
+    if mapping.get("status"):
+        cols.append(mapping["status"]["column"])
     return cols
 
 
-def spec_for(mapping: dict, columns: list[str], group: Group, format_id: int) -> mapped.MappedSpec:
+def _folded(values: list[str]) -> frozenset[str]:
+    return frozenset(mapped.fold_value(v) for v in values)
+
+
+def spec_for(
+    mapping: dict, columns: list[str], currency: str | None, format_id: int
+) -> mapped.MappedSpec:
     present = {normalise_header(c) for c in columns}
     shown = {normalise_header(c): c for c in columns}
     missing = [c for c in mapped_columns(mapping) if c not in present]
@@ -142,21 +236,32 @@ def spec_for(mapping: dict, columns: list[str], group: Group, format_id: int) ->
             "the file has no column " + ", ".join(repr(shown.get(c, c)) for c in missing),
         )
     amount = mapping["amount"]
-    signed = amount["mode"] == "signed"
+    mode = amount["mode"]
+    status = mapping.get("status")
+    hints = tuple(mapping.get("hint_columns") or [])
     return mapped.MappedSpec(
         format_id=format_id,
         date_column=mapping["date_column"],
         date_format=mapping["date_format"],
-        default_currency=group.currency,
+        default_currency=currency,
         description_columns=tuple(mapping["description_columns"]),
         amount=AmountSpec(mapping["decimal"], mapping["thousands"]),
-        amount_column=amount["column"] if signed else None,
-        money_out_negative=(amount["money_out"] == "negative") if signed else True,
-        debit_column=None if signed else amount["debit"],
-        credit_column=None if signed else amount["credit"],
+        amount_column=amount["column"] if mode in ("signed", "direction") else None,
+        money_out_negative=(amount["money_out"] == "negative") if mode == "signed" else True,
+        direction_column=amount["direction_column"] if mode == "direction" else None,
+        direction_out=_folded(amount["out"]) if mode == "direction" else frozenset(),
+        direction_in=_folded(amount["in"]) if mode == "direction" else frozenset(),
+        direction_skip=_folded(amount["skip"]) if mode == "direction" else frozenset(),
+        debit_column=amount["debit"] if mode == "debit_credit" else None,
+        credit_column=amount["credit"] if mode == "debit_credit" else None,
         merchant_column=mapping["merchant_column"],
         reference_column=mapping["reference_column"],
         currency_column=mapping["currency_column"],
+        status_column=status["column"] if status else None,
+        status_keep=_folded(status["keep"]) if status else frozenset(),
+        money_in=bool(mapping.get("money_in")),
+        hint_columns=hints,
+        hint_labels=tuple(shown.get(c, c) for c in hints),
     )
 
 
@@ -167,24 +272,27 @@ class ReadFile:
     lines: list[CsvLine]  # keyed by normalised header
 
 
-def read_with(data: bytes, mapping: dict, header_row: int | None) -> ReadFile:
-    """Read a file with the mapping's encoding and delimiter; header found or given."""
+def raw_rows(data: bytes, mapping: dict) -> list[RawRow]:
+    """The file's rows read the way the mapping says (sheet, or encoding + delimiter)."""
+    if mapping["file_type"] == "xlsx":
+        if not xlsx.is_xlsx(data):
+            raise LedgerError("file_type_mismatch", "this format reads XLSX files; this is not one")
+        return xlsx.read_rows(data, mapping["sheet"])
+    if xlsx.is_xlsx(data):
+        raise LedgerError("file_type_mismatch", "this format reads CSV files; this is an XLSX file")
     text, _ = decode(data, mapping["encoding"])
-    rows = split_rows(text, mapping["delimiter"])
+    return split_rows(text, mapping["delimiter"])
+
+
+def read_with(data: bytes, mapping: dict, header_row: int | None) -> ReadFile:
+    """Read a sample with the mapping; header found or given."""
+    rows = raw_rows(data, mapping)
     index = header_index_for(rows, header_row)
     if index is None:
         raise LedgerError(
             "header_row_invalid", "no line looks like the column names; choose the header line"
         )
     return ReadFile(header_columns(rows[index].cells), rows[index].number, keyed_lines(rows, index))
-
-
-def _cents_by_currency(results: list[mapped.LineResult]) -> dict[str, int]:
-    cents: Counter[str] = Counter()
-    for r in results:
-        if r.row is not None:
-            cents[r.row.currency] += r.row.amount_cents
-    return dict(sorted(cents.items()))
 
 
 @dataclass(frozen=True)
@@ -198,7 +306,7 @@ class PreviewResult:
 
     def shown(self) -> list[mapped.LineResult]:
         """The first 10 data lines, plus every error line, at most 50 in file order."""
-        lines = self.preview.lines
+        lines = [r for r in self.preview.lines if r.kind != "ignored"]
         keep = {id(r) for r in lines[:PREVIEW_FIRST]}
         keep |= {id(r) for r in lines if r.kind == "error"}
         return [r for r in lines if id(r) in keep][:PREVIEW_MAX_LINES]
@@ -207,12 +315,22 @@ class PreviewResult:
         kinds = Counter(r.kind for r in self.preview.lines)
         return {
             "out": kinds["out"],
-            "in_or_ignored": kinds["in"] + kinds["ignored"],
+            "in": kinds["in"],
+            "skipped": kinds["skipped"],
+            "ignored": kinds["ignored"],
             "errors": kinds["error"],
         }
 
+    def skipped(self) -> dict[str, int]:
+        reasons = Counter(r.skip_reason for r in self.preview.lines if r.kind == "skipped")
+        return dict(sorted(reasons.items()))
+
     def cents_by_currency(self) -> dict[str, int]:
-        return _cents_by_currency(self.preview.lines)
+        cents: Counter[str] = Counter()
+        for r in self.preview.lines:
+            if r.row is not None and r.row.direction == "out":
+                cents[r.row.currency] += r.row.amount_cents
+        return dict(sorted(cents.items()))
 
     def summary(self) -> str:
         problems = [
@@ -226,11 +344,15 @@ class PreviewResult:
 
 
 def preview_file(
-    group: Group, data: bytes, raw_mapping: Any, header_row: int | None = None, format_id: int = 0
+    data: bytes,
+    raw_mapping: Any,
+    header_row: int | None = None,
+    format_id: int = 0,
+    currency: str | None = None,
 ) -> PreviewResult:
     mapping = clean_mapping(raw_mapping)
     file = read_with(data, mapping, header_row)
-    spec = spec_for(mapping, file.columns, group, format_id)
+    spec = spec_for(mapping, file.columns, currency, format_id)
     return PreviewResult(file, mapped.preview(file.lines, spec))
 
 
@@ -241,56 +363,36 @@ def _clean_name(name: Any) -> str:
     return text
 
 
-def _is_builtin(columns: list[str]) -> bool:
-    try:
-        detect(columns)
-    except LedgerError:
-        return False
-    return True
-
-
 def _checked(
-    group: Group, data: bytes, raw_mapping: Any, header_row: int | None, exclude: int | None
-) -> tuple[dict, ReadFile, str]:
+    data: bytes, raw_mapping: Any, header_row: int | None, format_id: int
+) -> tuple[dict, ReadFile]:
     mapping = clean_mapping(raw_mapping)
     file = read_with(data, mapping, header_row)
-    if _is_builtin(file.columns):
-        raise LedgerError(
-            "bank_format_builtin", "this is a Revolut or Wise file: upload it directly"
-        )
-    spec = spec_for(mapping, file.columns, group, exclude or 0)
+    spec = spec_for(mapping, file.columns, None, format_id)
     result = PreviewResult(file, mapped.preview(file.lines, spec))
     if not result.clean:
         # The server's own guard: the Save button is only a convenience (042 KEY test).
         raise LedgerError("mapping_preview_errors", result.summary())
-    fp = fingerprint(file.columns)
-    clash = BankFormat.objects.filter(group=group, header_fingerprint=fp)
-    if exclude is not None:
-        clash = clash.exclude(pk=exclude)
-    if clash.exists():
-        raise LedgerError(
-            "bank_format_exists", f"these columns are already the format {clash.first().name!r}"
-        )
-    return mapping, file, fp
+    return mapping, file
 
 
 def create_format(
-    group: Group,
-    member: Member,
+    owner,
     name: Any,
     data: bytes,
     raw_mapping: Any,
     header_row: int | None = None,
 ) -> BankFormat:
+    """Save a format from a sample. Never stages anything (060)."""
     clean = _clean_name(name)
-    mapping, file, fp = _checked(group, data, raw_mapping, header_row, exclude=None)
+    mapping, file = _checked(data, raw_mapping, header_row, 0)
     return BankFormat.objects.create(
-        group=group,
+        owner=owner,
         name=clean,
+        file_type=mapping["file_type"],
         columns=file.columns,
-        header_fingerprint=fp,
+        header_fingerprint=fingerprint(file.columns),
         mapping=mapping,
-        created_by=member,
     )
 
 
@@ -301,23 +403,38 @@ def remap_format(
     name: Any = None,
     header_row: int | None = None,
 ) -> BankFormat:
-    """Replace a format's columns and mapping, keeping its pk (so unchanged ids stay equal)."""
+    """Replace a format's columns and mapping from a new sample, keeping its pk (so unchanged
+    rows keep their ids)."""
     clean = _clean_name(name) if name is not None else fmt.name
     with transaction.atomic():
         locked = BankFormat.objects.select_for_update().get(pk=fmt.pk)
-        mapping, file, fp = _checked(locked.group, data, raw_mapping, header_row, exclude=fmt.pk)
+        mapping, file = _checked(data, raw_mapping, header_row, fmt.pk)
         locked.name = clean
+        locked.file_type = mapping["file_type"]
         locked.columns = file.columns
-        locked.header_fingerprint = fp
+        locked.header_fingerprint = fingerprint(file.columns)
         locked.mapping = mapping
         locked.save()
     return locked
 
 
-def rename_format(fmt: BankFormat, name: Any) -> BankFormat:
-    fmt.name = _clean_name(name)
-    fmt.save(update_fields=["name", "updated_at"])
-    return fmt
+def update_format(fmt: BankFormat, name: Any = None, raw_mapping: Any = None) -> BankFormat:
+    """Rename, or change settings against the stored columns (no file, so no preview)."""
+    with transaction.atomic():
+        locked = BankFormat.objects.select_for_update().get(pk=fmt.pk)
+        fields = ["updated_at"]
+        if name is not None:
+            locked.name = _clean_name(name)
+            fields.append("name")
+        if raw_mapping is not None:
+            mapping = clean_mapping(raw_mapping)
+            if mapping["file_type"] != locked.file_type:
+                raise _invalid("the file type changes only with a new sample file")
+            spec_for(mapping, locked.columns, None, locked.pk)  # every mapped column exists
+            locked.mapping = mapping
+            fields.append("mapping")
+        locked.save(update_fields=fields)
+    return locked
 
 
 def delete_format(fmt: BankFormat) -> None:
@@ -329,120 +446,96 @@ def format_ref(fmt: BankFormat) -> dict:
     return {"id": fmt.pk, "name": fmt.name}
 
 
-@dataclass(frozen=True)
-class Recognised:
-    format: BankFormat
-    file: ReadFile
+def _diff(stored: list[str], found: list[str]) -> tuple[list[str], list[str]]:
+    stored_keys = {normalise_header(c) for c in stored}
+    found_keys = {normalise_header(c) for c in found}
+    missing = [c for c in stored if normalise_header(c) not in found_keys]
+    added = [c for c in found if normalise_header(c) not in stored_keys]
+    return missing, added
 
 
-def recognise(group: Group, data: bytes) -> Recognised | None:
-    """The group's live format whose header set appears in the first 50 lines, else None.
-
-    Each format is read with its explicit encoding (strict) or the decode chain, and its own
-    delimiter; the header row is found by fingerprint, so reordered columns and changed info
-    lines above the header are harmless.
-    """
-    chain_text: str | None = None
-    for fmt in BankFormat.objects.filter(group=group).order_by("id"):
-        encoding = fmt.mapping.get("encoding")
-        if encoding:
-            text = decode_as(data, encoding)
-            if text is None:
-                continue
-        else:
-            if chain_text is None:
-                chain_text, _ = decode_chain(data)
-            text = chain_text
-        try:
-            rows = split_rows(text, fmt.mapping["delimiter"])
-        except LedgerError:
-            continue
-        for i, row in enumerate(rows[:SCAN_LINES]):
-            try:
-                columns = header_columns(row.cells)
-            except LedgerError:
-                continue
-            if columns and fingerprint(columns) == fmt.header_fingerprint:
-                return Recognised(fmt, ReadFile(columns, row.number, keyed_lines(rows, i)))
-    return None
-
-
-def parse_recognised(group: Group, found: Recognised) -> mapped.MappedParse:
-    """Parse with a recognised format; any refusal names the format so the UI offers Edit."""
-    try:
-        spec = spec_for(found.format.mapping, found.file.columns, group, found.format.pk)
-        return mapped.parse(found.file.lines, spec)
-    except LedgerError as exc:
-        raise LedgerError(exc.code, exc.message, data={"format": format_ref(found.format)}) from exc
-
-
-def near_match(group: Group, data: bytes) -> None:
-    """Raise `bank_format_changed` when the file looks like one of the group's formats with a
-    named difference; return when nothing is close. Never raised without a reason."""
-    text, chain_encoding = decode_chain(data)
-    delimiter = guess_delimiter(text)
-    try:
-        rows = split_rows(text, delimiter)
-        index = find_header(rows)
-        if index is None:
-            return
-        file_columns = header_columns(rows[index].cells)
-    except LedgerError:
-        return
-    file_norm = {normalise_header(c): c for c in file_columns}
-    best: tuple[int, int, BankFormat] | None = None
-    for fmt in BankFormat.objects.filter(group=group):
-        stored = {normalise_header(c) for c in fmt.columns}
-        shared = len(stored & set(file_norm))
-        if stored and shared * 2 >= len(stored):
-            key = (shared, -fmt.pk)
-            if best is None or key > best[:2]:
-                best = (shared, -fmt.pk, fmt)
-    if best is None:
-        return
-    fmt = best[2]
-    stored_shown = {normalise_header(c): c for c in fmt.columns}
-    mapped_set = set(mapped_columns(fmt.mapping))
-    missing_keys = [k for k in stored_shown if k not in file_norm]
-    missing_keys.sort(key=lambda k: (k not in mapped_set, list(stored_shown).index(k)))
-    missing = [stored_shown[k] for k in missing_keys]
-    added = [file_norm[k] for k in file_norm if k not in stored_shown]
-    delimiter_diff = None
-    encoding_diff = None
-    if not missing and not added:
-        if delimiter != fmt.mapping["delimiter"]:
-            delimiter_diff = {"expected": fmt.mapping["delimiter"], "found": delimiter}
-        elif fmt.mapping.get("encoding") and decode_as(data, fmt.mapping["encoding"]) is None:
-            encoding_diff = {"expected": fmt.mapping["encoding"], "found": chain_encoding}
-        else:
-            return  # no reason we can name: not a near match
-    if missing:
-        named = [c for c in missing if normalise_header(c) in mapped_set] or missing
-        reason = "the file has no column " + ", ".join(repr(c) for c in named)
-    elif added:
-        reason = "the file has new columns " + ", ".join(repr(c) for c in added)
-    elif delimiter_diff:
-        reason = (
-            f"columns are separated by {_show(delimiter)} here, "
-            f"{_show(fmt.mapping['delimiter'])} in the format"
-        )
+def _mismatch(fmt: BankFormat, missing: list[str], added: list[str], sheet_missing: bool):
+    if sheet_missing:
+        reason = f"it has no sheet {fmt.mapping['sheet']!r}"
     else:
-        reason = f"the file is not {fmt.mapping['encoding']} text"
-    raise LedgerError(
-        "bank_format_changed",
-        f"This looks like {fmt.name}, but {reason}",
+        parts = []
+        if missing:
+            parts.append("missing " + ", ".join(f"‘{c}’" for c in missing))
+        if added:
+            parts.append("new " + ", ".join(f"‘{c}’" for c in added))
+        reason = "; ".join(parts) or "its column names were not found"
+    return LedgerError(
+        "bank_format_mismatch",
+        f"This file doesn't match ‘{fmt.name}’: {reason}",
         data={
             "format": format_ref(fmt),
             "missing": missing,
             "added": added,
-            "delimiter": delimiter_diff,
-            "encoding": encoding_diff,
+            "sheet_missing": sheet_missing,
         },
     )
 
 
-def _show(delimiter: str) -> str:
-    return "tab" if delimiter == "\t" else repr(delimiter)
+def _found_columns(data: bytes, rows: list[RawRow] | None) -> list[str]:
+    """The most header-like row of a file that did not match, for the missing/new lists."""
+    if rows is None:
+        text, _ = decode_chain(data)
+        rows = split_rows(text, guess_delimiter(text))
+    index = find_header(rows)
+    if index is None:
+        return []
+    try:
+        return header_columns(rows[index].cells)
+    except LedgerError:
+        return []
+
+
+def read_for_import(fmt: BankFormat, data: bytes) -> ReadFile:
+    """Find the format's header line (by its column set, first 50 lines) or refuse with the
+    missing and new columns. Any difference stops the import (ticket 060 §10)."""
+    mapping = fmt.mapping
+    rows: list[RawRow] | None
+    if mapping["file_type"] == "xlsx":
+        if not xlsx.is_xlsx(data):
+            raise _mismatch(fmt, list(fmt.columns), [], False)
+        try:
+            rows = xlsx.read_rows(data, mapping["sheet"])
+        except LedgerError as exc:
+            if exc.code == "sheet_missing":
+                raise _mismatch(fmt, [], [], True) from exc
+            raise
+    else:
+        if xlsx.is_xlsx(data):
+            raise _mismatch(fmt, list(fmt.columns), [], False)
+        encoding = mapping.get("encoding")
+        text = decode_as(data, encoding) if encoding else decode_chain(data)[0]
+        try:
+            rows = split_rows(text, mapping["delimiter"]) if text is not None else None
+        except LedgerError:
+            rows = None
+    for i, row in enumerate((rows or [])[:SCAN_LINES]):
+        try:
+            columns = header_columns(row.cells)
+        except LedgerError:
+            continue
+        if columns and fingerprint(columns) == fmt.header_fingerprint:
+            return ReadFile(columns, row.number, keyed_lines(rows or [], i))
+    found = _found_columns(data, rows if mapping["file_type"] == "xlsx" else None)
+    if not found and rows:
+        found = _found_columns(data, rows)
+    missing, added = _diff(list(fmt.columns), found)
+    raise _mismatch(fmt, missing, added, False)
+
+
+def parse_for_import(fmt: BankFormat, data: bytes, currency: str) -> mapped.MappedParse:
+    """Read and parse an upload with the picked format; a refusal names the format so the
+    page can offer "Edit format with this file"."""
+    file = read_for_import(fmt, data)
+    try:
+        spec = spec_for(fmt.mapping, file.columns, currency, fmt.pk)
+        return mapped.parse(file.lines, spec)
+    except LedgerError as exc:
+        raise LedgerError(exc.code, exc.message, data={"format": format_ref(fmt)}) from exc
 
 
 def touch(fmt: BankFormat) -> None:
@@ -458,11 +551,11 @@ def display_column(name: str | None, columns: list[str]) -> str | None:
 
 
 def display_mapping(mapping: dict, columns: list[str]) -> dict:
-    """The stored mapping with every column in the file's own spelling, for the wizard."""
+    """The stored mapping with every column in the file's own spelling, for the editor."""
     out = dict(mapping)
     out["date_column"] = display_column(mapping["date_column"], columns)
     amount = dict(mapping["amount"])
-    for key in ("column", "debit", "credit"):
+    for key in ("column", "debit", "credit", "direction_column"):
         if key in amount:
             amount[key] = display_column(amount[key], columns)
     out["amount"] = amount
@@ -471,4 +564,10 @@ def display_mapping(mapping: dict, columns: list[str]) -> dict:
     ]
     for key in OPTIONAL_COLUMNS:
         out[key] = display_column(mapping[key], columns)
+    out["hint_columns"] = [display_column(c, columns) for c in mapping.get("hint_columns") or []]
+    if mapping.get("status"):
+        out["status"] = {
+            "column": display_column(mapping["status"]["column"], columns),
+            "keep": list(mapping["status"]["keep"]),
+        }
     return out

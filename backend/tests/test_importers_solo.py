@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 
-from importers.banks import review, shop_rules, staging
+from importers.banks import review, shop_rules
 from importers.splitwise.csv import parse_csv
 from importers.splitwise.csv_import import import_file, prepare
 from importers.splitwise.csv_mapper import _row_key, external_id_for
@@ -16,6 +16,7 @@ from ledger.errors import LedgerError
 from ledger.models import Category, ExchangeRate, Expense, Group, Member
 from ledger.services.balances import net_balances
 from ledger.services.groups import create_group
+from tests.bank_formats_kit import stage_upload
 
 pytestmark = pytest.mark.django_db
 
@@ -31,9 +32,7 @@ def solo_bank(world):
     group = create_group(world.a, "Me", "EUR")
     ann = world.member(world.a, group)
     data = (BANKS / "revolut_review.csv").read_bytes()
-    batch = staging.stage_bank_file(
-        group, ann, SimpleUploadedFile("revolut_review.csv", data)
-    ).batch
+    batch = stage_upload(group, ann, SimpleUploadedFile("revolut_review.csv", data)).batch
     return group, ann, {r.description: r for r in batch.bank_rows.all()}
 
 
@@ -87,9 +86,7 @@ def test_solo_suggestions_are_personal(world, api_a, solo_bank):
 def test_shared_group_suggestions_still_offer_shared(world, api_a):
     ann = world.member(world.a, world.home)
     data = (BANKS / "revolut_review.csv").read_bytes()
-    batch = staging.stage_bank_file(
-        world.home, ann, SimpleUploadedFile("revolut_review.csv", data)
-    ).batch
+    batch = stage_upload(world.home, ann, SimpleUploadedFile("revolut_review.csv", data)).batch
     rows = {r.description: r for r in batch.bank_rows.all()}
     groceries = Category.objects.get(name="Groceries")
     shop_rules.save_rule(
