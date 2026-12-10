@@ -1,8 +1,8 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 
 import type { Filters } from "../../lib/expenseFilters";
 import { tree } from "../testkit";
-import FilterBar, { SEARCH_DEBOUNCE_MS } from "./FilterBar";
+import FilterBar from "./FilterBar";
 
 const members = [
   { id: 1, name: "Ann" },
@@ -42,15 +42,15 @@ test("test_clear_all_hidden_when_nothing_set", () => {
   expect(screen.queryByRole("button", { name: "Clear all" })).toBeNull();
 });
 
-test("test_search_text_is_debounced", () => {
-  vi.useFakeTimers();
-  const { onChange } = show();
-  const box = screen.getByRole("searchbox", { name: "Search" });
-  fireEvent.change(box, { target: { value: "piz" } });
-  fireEvent.change(box, { target: { value: "pizza" } });
-  act(() => vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS - 1));
-  expect(onChange).not.toHaveBeenCalled();
-  act(() => vi.advanceTimersByTime(1));
-  expect(onChange).toHaveBeenCalledTimes(1);
-  expect(onChange).toHaveBeenLastCalledWith({ q: "pizza" });
+test("test_filter_row_has_no_search_field", () => {
+  // 059: the top-bar box is the one search box; the row has none of its own.
+  show({ q: "pizza" });
+  expect(screen.queryByRole("searchbox")).toBeNull();
+  expect(screen.queryByLabelText("Search")).toBeNull();
+});
+
+test("test_clear_all_shows_for_a_search_alone_and_clears_it", () => {
+  const { onChange } = show({ q: "x" });
+  fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+  expect(onChange).toHaveBeenLastCalledWith({ home: undefined });
 });

@@ -28,6 +28,7 @@ const PATHS = {
   // ticket 052: desktop shell
   search: "M11 18a7 7 0 100-14 7 7 0 000 14zM21 21l-5-5",
   sidebar: "M4 4h16v16H4zM9 4v16",
+  logout: "M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9",
   user: "M12 12a4 4 0 100-8 4 4 0 000 8zM4 21a8 8 0 0116 0",
   keyboard: "M3 6h18v12H3zM7 10h.01M11 10h.01M15 10h.01M7 14h10",
   arrowDown: "M12 5v14M5 12l7 7 7-7",

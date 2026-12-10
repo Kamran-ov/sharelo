@@ -39,17 +39,35 @@ Sizes are tokens like colours: add a token (and mirror `docs/design/tokens.css`,
   collapsed (per device, `sharelo.sidebar.open.*`); with more than 10 settled groups, Settled is
   nested by the year of last activity ("2025 · 6"); a section holding the current group, or any
   section while searching, is shown open; "just you" on solo groups (036); under the **current** group only, its sections: Expenses, Balances (not in a solo
-  group), Recurring, Insights, Import. "Group settings" (current group) and
-  "Settings" (the app's Settings, `/settings`, 058) at the bottom; a guest sees "Create account".
+  group), Recurring, Insights, Import.
+- **Account area** at the bottom (059), on every page: the person's name (a guest: "Guest"),
+  "Group settings" (current group), "Settings" (the app's Settings, `/settings`, 058) or, for a
+  guest, "Create account", and **Sign out** (`desktop/useSignOut.ts` → `lib/push.ts:signOut`; a
+  guest first gets the `GuestSignOutBody` warning in a SidePanel). The groups overview header has
+  no Sign out of its own.
+- **Resizable** (059): a drag handle on the right edge (`role="separator"`, ←/→ 16 px, Home/End,
+  double-click or Enter resets to the 248 px token) from 200 to 480 px, remembered per device in
+  `localStorage["sharelo.sidebar.width"]` (written once when a drag ends, on release, cancel or
+  lost capture). The shell sets `--sidebar-width` on its root (`DesktopShell`); a width that
+  depends on the sidebar reads `--sidebar-width` inside the shell, never the token value. A narrow
+  window caps it without forgetting: shown = `min(stored ?? 248, max(200, viewport − 760))`
+  (`Sidebar.tsx:effectiveWidth`, `MAIN_MIN_WIDTH = 760`), so at 1024 px it is at most 264 px.
+  Group names truncate only when they do not fit, with the full name as the link's tooltip.
 - Collapsible to icons; every icon keeps its name (`sr-only` label + `title`). Remembered per
   device in `localStorage["sharelo.sidebar.collapsed"]`, every access in try/catch.
 
 ## Top bar
 
 Group name with a keyboard switcher (↑/↓/Enter/Esc; keeps the section, Balances → Expenses in a
-solo group), the group currency, search (Enter opens `/g/<id>/expenses?q=…`; outside a group the
-main group's Home list with `home=1`; disabled without a main group), and the one primary button,
-**Add expense**.
+solo group), the group currency, the one search box, and the one primary button, **Add expense**.
+
+Search (059: the only expense search box on desktop; `/` focuses it): on the Expenses page
+(group or `home=1`) it **is** the table's text filter — it writes the URL `q` 300 ms after the
+last keystroke (Enter at once, Esc clears), keeps every other param, and takes the URL `q` only
+when it differs from the last value it wrote, so its own echo never rewrites typing
+(`desktop/useUrlSearchText.ts`); the page shows `q` as a removable chip and Clear all empties it.
+On other pages Enter opens `/g/<id>/expenses?q=…` (outside a group the main group's Home list
+with `home=1`; disabled without a main group).
 
 ## Tables (`desktop/ui/DataTable.tsx`)
 
@@ -98,8 +116,9 @@ Ctrl/⌘+Enter saves, Delete asks in a `Dialog`. Its state and request body come
 
 ## Filter bar (`desktop/ui/FilterBar.tsx`)
 
-One row above a table: From, To, Category, member, Search (debounced 300 ms), Clear all (only when
-something is set; keeps the `home` scope). The expenses table (057) adds `amount`: an Amount range
+One row above a table: From, To, Category, member, Clear all (only when something is set,
+including the top-bar search `q`; keeps the `home` scope). No search field since 059: the top
+bar's box is the one search box. The expenses table (057) adds `amount`: an Amount range
 (`desktop/ui/AmountRange.tsx`: Min/Max inputs + a two-thumb slider over the list's
 `summary.amount_min/max_cents` rounded outward to whole units; no bounds → no slider, equal
 bounds → disabled slider, inputs always work; the slider writes on release) and a Split

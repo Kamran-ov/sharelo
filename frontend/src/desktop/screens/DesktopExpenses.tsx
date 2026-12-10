@@ -58,8 +58,9 @@ function nextServerSort(current: Sort, picked: Sort | null): ExpenseSort {
   return `${next.dir === "desc" ? "-" : ""}${next.id}` as ExpenseSort;
 }
 
-/** The URL-only filters (032) the bar has no field for: shown as removable chips. */
-const URL_ONLY_CHIPS = new Set(["merchant", "source"]);
+/** The filters (032) the bar has no field for, shown as removable chips: the URL-only ones and,
+ *  since 059, the top-bar search text `q`. */
+const URL_ONLY_CHIPS = new Set(["q", "merchant", "source"]);
 
 /** 057: the Notes cell shows the first line; the full note is in the tooltip. */
 function NotePreview({ notes }: { notes: string }) {
