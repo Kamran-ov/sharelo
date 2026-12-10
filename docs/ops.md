@@ -803,7 +803,8 @@ made once in Settings › Bank formats.
    negative = out, **fee "Fee"**, status "State" keep COMPLETED). Pick one line of the export
    with a non-zero Fee (e.g. a card payment abroad): after import and review its expense must be
    |Amount| + Fee to the cent (difference from |Amount| = exactly the Fee; 0 means the Fee role
-   is missing from the format):
+   is missing from the format). Watch: on a money-in row the fee *reduces* the refund (20.00 in, 0.30 fee → 19.70, 020's
+   "Fee − Amount"); if a real refund shows a fee, add that case to the tests (result review round 2):
    ```sh
    sudo $COMPOSE exec db psql -U sharelo -d sharelo -c "SELECT r.raw->>'amount', r.raw->>'fee', r.amount_cents, e.amount_cents FROM importers_pendingbankrow r LEFT JOIN ledger_expense e ON e.id = r.expense_id WHERE r.source = 'bank' AND r.raw->>'fee' NOT IN ('', '0', '0.00') ORDER BY r.id DESC LIMIT 5"
    ``` Uploading a month you imported before 060 shows
