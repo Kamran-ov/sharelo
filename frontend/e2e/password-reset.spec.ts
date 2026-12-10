@@ -38,7 +38,7 @@ test("forgot-check-inbox", async ({ page }, testInfo) => {
   await shot(page, testInfo, "028", "-reset-new-password");
   await page.getByRole("button", { name: "Save and sign in" }).click();
   await expect(page).toHaveURL(/\/groups$/);
-  await expect(page.getByText("Home")).toBeVisible();
+  await expect(page.getByText("Home", { exact: true })).toBeVisible();
   await shot(page, testInfo, "028", "-reset-signed-in");
   // 044 class 24: the confirm signed us in and rotated the CSRF token. The first POST after it,
   // through the app with no reload, must carry the new token (api.ts reads it per request).

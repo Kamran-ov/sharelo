@@ -20,7 +20,7 @@ test("test_login_as_fixture_user_shows_home_with_main_badge", async ({ page }, t
   await loginAsFixtureUser(page);
   const home = page.getByRole("link", { name: /Home/ });
   await expect(home).toBeVisible();
-  await expect(home).toContainText("main");
+  await expect(home).toContainText("Main · Home");
   await shot(page, testInfo);
 });
 

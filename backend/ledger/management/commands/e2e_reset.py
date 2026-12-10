@@ -313,6 +313,58 @@ def seed_long_text(home: Group) -> None:
     staging.stage_bank_file(home, alice, SimpleUploadedFile("long.csv", csv.encode()))
 
 
+# 056: twelve settled trips over two years (> 10, so the sidebar buckets Settled by year).
+GROUP_LIST_SETTLED = [
+    ("Bergen", "2024-03-02"),
+    ("Cork", "2024-04-12"),
+    ("Dublin", "2024-06-08"),
+    ("Faro", "2024-07-20"),
+    ("Ghent", "2024-09-14"),
+    ("Hamburg", "2024-11-02"),
+    ("Krakow", "2025-02-08"),
+    ("Lyon", "2025-03-22"),
+    ("Malaga", "2025-05-10"),
+    ("Nice", "2025-06-28"),
+    ("Oporto", "2025-08-16"),
+    ("Pisa", "2025-09-27"),
+]
+
+
+def seed_group_list(home: Group) -> None:
+    """Alice's groups list for 056: Home (main), Lisbon with an open balance (Active), twelve
+    settled trips created long ago, and Oslo (settled, hidden by Alice, not by Bea)."""
+    alice = Profile.objects.get(user__email="a@example.com")
+    bea = Profile.objects.get(user__email="b@example.com")
+    category = Category.objects.get(name="General")
+    long_ago = timezone.make_aware(datetime.datetime(2023, 1, 1))
+
+    def group(name: str, day: str, shared: bool) -> Group:
+        g = groups.create_group(alice, name, "EUR")
+        groups.join_group_by_token(g.share_token, "Bea", bea)
+        a = Member.objects.get(group=g, profile=alice)
+        b = Member.objects.get(group=g, profile=bea)
+        expenses.create_expense(
+            g,
+            description="Dinner" if shared else "Museum",
+            amount_cents=4000,
+            currency="EUR",
+            date=datetime.date.fromisoformat(day),
+            category=category,
+            payers={a.id: 4000},
+            splits={a.id: 2000, b.id: 2000} if shared else {a.id: 4000},
+            split_type="equal" if shared else "personal",
+        )
+        Group.objects.filter(pk=g.pk).update(created_at=long_ago)
+        groups.apply_default_kind(g)
+        return g
+
+    group("Lisbon", "2025-05-01", shared=True)
+    for name, day in GROUP_LIST_SETTLED:
+        group(name, day, shared=False)
+    oslo = group("Oslo", "2024-08-01", shared=False)
+    groups.set_hidden(alice, oslo, True)
+
+
 class Command(BaseCommand):
     help = "Wipe user data and seed the fixed browser-test fixture. Only on a *_e2e database."
 
@@ -350,6 +402,11 @@ class Command(BaseCommand):
             help="also seed a 60-character shop name and 12,345.67 on every card (044)",
         )
         parser.add_argument(
+            "--with-group-list",
+            action="store_true",
+            help="also seed an active trip, 12 settled trips and a hidden one for Alice (056)",
+        )
+        parser.add_argument(
             "--with-search",
             action="store_true",
             help="also seed Esselunga spellings around 2024/2025 and a café (032)",
@@ -383,6 +440,8 @@ class Command(BaseCommand):
                 seed_search(Group.objects.get(name="Home"))
             if options["with_solo"]:
                 seed_solo()
+            if options["with_group_list"]:
+                seed_group_list(Group.objects.get(name="Home"))
             if options["with_long_text"]:
                 seed_long_text(Group.objects.get(name="Home"))
         self.stdout.write("e2e fixture ready")

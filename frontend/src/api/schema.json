@@ -677,6 +677,60 @@
                         "description": ""
                     }
                 }
+            },
+            "patch": {
+                "operationId": "groups_partial_update",
+                "description": "056: the group's type; the only group field edited after creation so far.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedGroupPatch"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedGroupPatch"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedGroupPatch"
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/GroupDetail"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
             }
         },
         "/api/groups/{group_id}/analytics/": {
@@ -2301,6 +2355,63 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/ExpenseBulkResult"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/groups/{group_id}/hide": {
+            "post": {
+                "operationId": "groups_hide_create",
+                "description": "Hides or unhides the group in this person's own list (056).",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Hide"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Hide"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Hide"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HideResult"
                                 }
                             }
                         },
@@ -6096,6 +6207,14 @@
                         "type": "boolean",
                         "description": "exactly one member: a personal tracker (036)"
                     },
+                    "kind": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/GroupKindEnum"
+                            }
+                        ],
+                        "description": "what the group is for (056); editable\n\n* `home` - home\n* `trip` - trip\n* `other` - other"
+                    },
                     "share_token": {
                         "type": "string"
                     },
@@ -6114,12 +6233,22 @@
                     "id",
                     "is_main",
                     "is_solo",
+                    "kind",
                     "link_active",
                     "members",
                     "my_member_id",
                     "name",
                     "share_token"
                 ]
+            },
+            "GroupKindEnum": {
+                "enum": [
+                    "home",
+                    "trip",
+                    "other"
+                ],
+                "type": "string",
+                "description": "* `home` - home\n* `trip` - trip\n* `other` - other"
             },
             "GroupListRow": {
                 "type": "object",
@@ -6145,6 +6274,14 @@
                         "type": "boolean",
                         "description": "exactly one member: a personal tracker (036)"
                     },
+                    "kind": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/GroupKindEnum"
+                            }
+                        ],
+                        "description": "what the group is for (056); editable\n\n* `home` - home\n* `trip` - trip\n* `other` - other"
+                    },
                     "member_count": {
                         "type": "integer"
                     },
@@ -6157,18 +6294,65 @@
                         "format": "date",
                         "nullable": true,
                         "description": "latest date of a live expense or live settlement"
+                    },
+                    "first_date": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true,
+                        "description": "first live expense date"
+                    },
+                    "last_date": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true,
+                        "description": "last live expense date"
+                    },
+                    "years": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        },
+                        "description": "years with a live expense, ascending"
+                    },
+                    "settled": {
+                        "type": "boolean",
+                        "description": "every member's net in the group is 0"
+                    },
+                    "has_my_personal": {
+                        "type": "boolean",
+                        "description": "a live personal expense of the session's member"
+                    },
+                    "hidden_for_me": {
+                        "type": "boolean",
+                        "description": "hidden by this person and nothing happened since (056)"
+                    },
+                    "section": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SectionEnum"
+                            }
+                        ],
+                        "description": "where the list shows the row; computed on the server only\n\n* `main` - main\n* `active` - active\n* `settled` - settled\n* `hidden` - hidden"
                     }
                 },
                 "required": [
                     "currency",
+                    "first_date",
+                    "has_my_personal",
+                    "hidden_for_me",
                     "id",
                     "is_main",
                     "is_solo",
+                    "kind",
                     "last_activity",
+                    "last_date",
                     "link_active",
                     "member_count",
                     "my_net_cents",
-                    "name"
+                    "name",
+                    "section",
+                    "settled",
+                    "years"
                 ]
             },
             "GuestRefused": {
@@ -6188,6 +6372,28 @@
                     "code",
                     "group_id",
                     "member_id"
+                ]
+            },
+            "Hide": {
+                "type": "object",
+                "properties": {
+                    "hidden": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "hidden"
+                ]
+            },
+            "HideResult": {
+                "type": "object",
+                "properties": {
+                    "hidden": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "hidden"
                 ]
             },
             "HomeExpenseOut": {
@@ -6884,6 +7090,15 @@
                     },
                     "notes": {
                         "type": "string"
+                    }
+                }
+            },
+            "PatchedGroupPatch": {
+                "type": "object",
+                "properties": {
+                    "kind": {
+                        "type": "string",
+                        "maxLength": 20
                     }
                 }
             },
@@ -7594,6 +7809,16 @@
                     "our_share_cents",
                     "total_cents"
                 ]
+            },
+            "SectionEnum": {
+                "enum": [
+                    "main",
+                    "active",
+                    "settled",
+                    "hidden"
+                ],
+                "type": "string",
+                "description": "* `main` - main\n* `active` - active\n* `settled` - settled\n* `hidden` - hidden"
             },
             "SettlementOut": {
                 "type": "object",

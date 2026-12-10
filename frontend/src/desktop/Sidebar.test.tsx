@@ -26,7 +26,7 @@ test("test_main_group_first_and_solo_marked", () => {
   expect(items).toEqual(["Zuhause", "Alps trip", "Diary"]);
   const diary = screen.getAllByTestId("sidebar-group")[2];
   expect(within(diary).getByText("just you")).toBeInTheDocument();
-  expect(within(screen.getAllByTestId("sidebar-group")[0]).getByText("Home")).toBeInTheDocument();
+  expect(within(screen.getAllByTestId("sidebar-group")[0]).getByText("Main · Home")).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Home" })).toHaveAttribute("href", "/groups");
 });
 

@@ -93,11 +93,13 @@ afterEach(() => {
 describe("groups overview (055 §2)", () => {
   it("shows every group with its marks, member count, my balance in words and last activity", async () => {
     renderApp("/groups", routes());
-    const table = await screen.findByRole("table", { name: "Groups" });
-    const rows = await within(table).findAllByRole("row");
-    const body = rows.filter((r) => r.hasAttribute("data-row"));
+    // 056: the main group has its own table first, the others are Active (no section in this
+    // older payload counts as active), newest activity first.
+    const main = await screen.findByRole("table", { name: "Main group" });
+    const active = screen.getByRole("table", { name: "Active groups" });
+    const body = [main, active].flatMap((t) => within(t).getAllByRole("row").filter((r) => r.hasAttribute("data-row")));
     expect(body).toHaveLength(3);
-    expect(within(body[0]).getByText("Home", { selector: "span.rounded-pill" })).toBeInTheDocument();
+    expect(within(body[0]).getByText("Main · Home", { selector: "span.rounded-pill" })).toBeInTheDocument();
     expect(within(body[0]).getByTestId("my-balance")).toHaveTextContent("you are owed 25.00");
     expect(within(body[1]).getByTestId("my-balance")).toHaveTextContent("you owe 12.34");
     expect(body[1]).toHaveTextContent("linked to Home");

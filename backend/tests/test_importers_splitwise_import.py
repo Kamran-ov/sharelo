@@ -417,3 +417,31 @@ def test_balance_check_marks_unexplained_difference(casa, usd_rate, fake):
 def test_category_seed_has_every_pair_the_fixture_uses():
     for parent, name in [("Home", "Other"), ("Entertainment", "Other"), ("Home", "Rent")]:
         assert Category.objects.filter(parent__name=parent, name=name).exists()
+
+
+# ---- 056: the group's kind ----
+
+
+def test_import_splitwise_command_sets_kind_from_span(casa, usd_rate, fake):
+    """The fixture runs 1 July to 10 August 2021 (41 days): a fresh group becomes a trip."""
+    group, *members = casa
+    run(group, members)
+    assert Group.objects.get(pk=group.pk).kind == "trip"
+
+
+def test_import_splitwise_command_into_used_group_keeps_its_kind(casa, usd_rate, fake):
+    group, a, b, c = casa
+    expenses_service.create_expense(
+        group,
+        description="Manual",
+        amount_cents=1000,
+        currency="EUR",
+        date=datetime.date(2021, 7, 15),
+        category=Category.objects.get(name="Groceries"),
+        payers={a.pk: 1000},
+        splits={a.pk: 1000},
+        split_type="personal",
+    )
+    run(group, (a, b, c))
+    assert Expense.objects.filter(group=group).count() > 1
+    assert Group.objects.get(pk=group.pk).kind == "other"

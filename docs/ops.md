@@ -717,3 +717,24 @@ Kamran, with the real Splitwise key, on the server, after `deploy.log` shows the
    (shared Home, same "our shares"); `GET /api/me` for Cami has `main_group_id` = Home's id.
 4. Expected: Kamran's query from step 1 returns the **same count and `{<Home id>}`** as before —
    Cami's Yes moved nothing of his.
+
+## Production checks after deploying ticket 056 (expected values)
+
+Run once right after the deploy that applies migration `ledger 0017_group_kind`, before anyone
+changes a group's type in Settings.
+
+1. Every main group is `home`, and nothing else is:
+   `sudo $COMPOSE run --rm backend python manage.py shell -c "from accounts.models import Profile; from ledger.models import Group; mains = set(Profile.objects.exclude(main_group=None).values_list('main_group_id', flat=True)); homes = set(Group.objects.filter(kind='home').values_list('pk', flat=True)); print(len(mains), len(homes), mains == homes)"`
+   Expected: the two counts are equal (Kamran and Cami share Home, so most likely `1 1 True`) and
+   the last value is **`True`**.
+2. Every other group has the kind its live expense span gives (≤ 60 days inclusive → `trip`, else
+   `other`, no expense → `other`):
+   `sudo $COMPOSE run --rm backend python manage.py shell -c "from ledger.models import Group; from ledger.services.groups import default_kind; print([g.name for g in Group.objects.all() if g.kind != default_kind(g)])"`
+   Expected: **`[]`**. A name in the list means the migration and the service rule differ:
+   record the group's first and last live expense dates in `docs/REVIEW-LOG.md` and open a ticket.
+3. Kamran's `/groups`: Home first with "Main · Home"; every group with an open balance under
+   Active; "Settled · n" collapsed, where n = the groups that are settled and quiet for more than
+   60 days. Cross-check n:
+   `sudo $COMPOSE run --rm backend python manage.py shell -c "from django.utils import timezone; from accounts.models import Profile; from ledger.services import group_list; p = Profile.objects.get(user__email='<kamran>'); print(sum(r.section == 'settled' for r in group_list.list_rows(p, [], timezone.localdate())))"`
+   Expected: the number printed equals the n on the "Settled · n" header.
+

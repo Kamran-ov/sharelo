@@ -613,3 +613,34 @@ def test_integrity_error_becomes_import_conflict(monkeypatch):
         run(group, members)
     assert exc.value.code == "import_conflict"
     assert not Expense.all_objects.filter(group=group).exists()
+
+
+# ---- 056: the group's kind ----
+
+
+def test_splitwise_csv_import_sets_kind_from_span():
+    """home.csv runs 3 to 15 January: a fresh group becomes a trip."""
+    group, members = make_group("Alex", "Sam")
+    assert group.kind == "other"
+    run(group, members)
+    assert Group.objects.get(pk=group.pk).kind == "trip"
+
+
+def test_splitwise_csv_import_into_used_group_keeps_its_kind(category):
+    """A group someone already uses keeps its kind, although the span rule would say trip."""
+    group, members = make_group("Alex", "Sam")
+    a, s = members["Alex"], members["Sam"]
+    expenses_service.create_expense(
+        group,
+        description="Manual",
+        amount_cents=2000,
+        currency="EUR",
+        date=datetime.date(2026, 1, 20),
+        category=category,
+        payers={s.pk: 2000},
+        splits={a.pk: 1000, s.pk: 1000},
+        split_type="equal",
+    )
+    run(group, members)
+    assert Expense.objects.filter(group=group).count() > 1
+    assert Group.objects.get(pk=group.pk).kind == "other"

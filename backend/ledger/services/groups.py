@@ -28,7 +28,8 @@ from django.utils import timezone
 
 from accounts.models import Profile
 from ledger.errors import LedgerError
-from ledger.models import Group, GroupLink, Member, Settlement
+from ledger.models import Group, GroupKind, GroupLink, GroupPreference, Member, Settlement
+from ledger.services import insights
 from ledger.services.balances import net_balances, simplify_debts
 
 SOLO_SPLIT_KEYS = ("payer_member", "preset", "params", "payers", "splits", "split_type")
@@ -81,6 +82,7 @@ def _adopt_main(profile: Profile, group: Group) -> None:
     locked.main_group = group
     locked.save(update_fields=["main_group"])
     profile.main_group = group
+    _make_home(group)
 
 
 def _auto_link(profile: Profile, group: Group) -> None:
@@ -113,6 +115,7 @@ def set_main_group(profile: Profile, group: Group) -> Profile:
     locked.main_group = group
     locked.save(update_fields=["main_group"])
     profile.main_group = group
+    _make_home(group)
     if old is None:
         others = Group.objects.filter(members__profile=locked).exclude(pk=group.pk).order_by("pk")
         for other in others:
@@ -132,7 +135,8 @@ def set_main_group(profile: Profile, group: Group) -> Profile:
 def create_group(profile: Profile, name: str, currency: str, as_main: bool = False) -> Group:
     if as_main and profile.main_group_id is not None:
         raise LedgerError("main_group_exists", f"profile {profile.pk} already has a main group")
-    group = Group.objects.create(name=name, currency=currency)
+    kind = GroupKind.HOME if as_main else GroupKind.OTHER
+    group = Group.objects.create(name=name, currency=currency, kind=kind)
     Member.objects.create(
         group=group,
         display_name=profile.display_name,
@@ -422,6 +426,69 @@ def move_debt_to_home(
     return in_trip, in_home
 
 
+def kind_for_span(first: datetime.date, last: datetime.date) -> str:
+    """056: a group whose live expenses span at most 60 days (inclusive, 051's By-day rule) is a
+    trip; anything longer is something else."""
+    days = (last - first).days + 1
+    return GroupKind.TRIP if days <= insights.DAY_CARD_MAX_DAYS else GroupKind.OTHER
+
+
+def default_kind(group: Group) -> str:
+    """The kind a group gets when nobody chose one: home for anyone's main group, else by span;
+    no live expense = other. The migration `ledger 0017` applied the same rule once."""
+    if Profile.objects.filter(main_group=group).exists():
+        return GroupKind.HOME
+    span = insights.expense_span(group)
+    return GroupKind.OTHER if span is None else kind_for_span(*span)
+
+
+def had_expenses(group: Group) -> bool:
+    """Imports set the kind only on a group nobody has used yet (056 Q3): call before writing."""
+    from ledger.models import Expense
+
+    return Expense.objects.filter(group=group).exists()
+
+
+def apply_default_kind(group: Group) -> None:
+    group.kind = default_kind(group)
+    Group.objects.filter(pk=group.pk).update(kind=group.kind)
+
+
+def _make_home(group: Group) -> None:
+    if group.kind != GroupKind.HOME:
+        group.kind = GroupKind.HOME
+        Group.objects.filter(pk=group.pk).update(kind=GroupKind.HOME)
+
+
+def set_kind(group: Group, kind: str) -> Group:
+    if kind not in GroupKind.values:
+        raise LedgerError("invalid_kind", f"kind must be one of {', '.join(GroupKind.values)}")
+    Group.objects.filter(pk=group.pk).update(kind=kind)
+    group.kind = kind
+    return group
+
+
+@transaction.atomic
+def set_hidden(profile: Profile, group: Group, hidden: bool) -> GroupPreference:
+    """Hides a group from this person's list only (056). Only a settled group can be hidden: an
+    open balance is exactly what brings a hidden group back. Unhiding is always allowed."""
+    from ledger.services import group_list
+
+    if not _profile_in_group(profile, group):
+        raise LedgerError("member_not_in_group", f"profile {profile.pk} is not in group {group.pk}")
+    if hidden:
+        if profile.main_group_id == group.pk:
+            raise LedgerError("main_group_hidden", "your main group cannot be hidden")
+        if not group_list.is_settled(group):
+            raise LedgerError("group_not_settled", "only a settled group can be hidden")
+    pref, _ = GroupPreference.objects.update_or_create(
+        profile=profile,
+        group=group,
+        defaults={"hidden_at": timezone.now() if hidden else None},
+    )
+    return pref
+
+
 def purge_order() -> tuple:
     """Every model holding a solo group's rows, in an order no `PROTECT` FK can refuse.
 
@@ -450,6 +517,7 @@ def purge_order() -> tuple:
         ImportBatch,
         CategoryDefault,
         GroupLink,
+        GroupPreference,
         Member,
     )
 

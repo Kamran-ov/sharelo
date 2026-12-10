@@ -29,6 +29,8 @@
   --color-neutral: var(--money-neutral);
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
+  --color-tag-main: var(--tag-main);
+  --color-tag-main-text: var(--tag-main-text);
   --color-ground: var(--surface-ground);
   --color-card: var(--surface-card);
   --color-sunken: var(--surface-sunken);

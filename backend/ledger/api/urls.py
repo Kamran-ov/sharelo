@@ -6,6 +6,7 @@ urlpatterns = [
     path("groups/", views.GroupListView.as_view()),
     path("groups/<int:group_id>/", views.GroupDetailView.as_view()),
     path("groups/<int:group_id>/link", views.LinkView.as_view()),
+    path("groups/<int:group_id>/hide", views.HideView.as_view()),
     path("groups/<int:group_id>/make-main", views.MakeMainView.as_view()),
     path("join/<str:token>/", views.JoinView.as_view()),
     path("join/<str:token>/claim", views.ClaimView.as_view()),

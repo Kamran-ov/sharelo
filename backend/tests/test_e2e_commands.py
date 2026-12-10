@@ -175,6 +175,29 @@ def test_e2e_reset_with_solo_seeds_a_profile_without_groups(e2e_on, as_e2e_datab
     assert not Member.objects.filter(profile=sol).exists()
 
 
+def test_e2e_reset_with_group_list_seeds_every_section(e2e_on, as_e2e_database):
+    """056: the groups-list e2e reads these sections for Alice (and Bea sees Oslo, not hidden)."""
+    from django.utils import timezone
+
+    from accounts.models import Profile
+    from ledger.services import group_list
+
+    call_command("e2e_reset", "--with-group-list")
+    alice = Profile.objects.get(user__email="a@example.com")
+    bea = Profile.objects.get(user__email="b@example.com")
+    rows = {r.group.name: r for r in group_list.list_rows(alice, [], timezone.localdate())}
+    by_section: dict[str, list[str]] = {}
+    for name, r in rows.items():
+        by_section.setdefault(r.section, []).append(name)
+    assert by_section["main"] == ["Home"]
+    assert by_section["active"] == ["Lisbon"]
+    assert sorted(by_section["settled"]) == sorted(n for n, _ in e2e_reset.GROUP_LIST_SETTLED)
+    assert by_section["hidden"] == ["Oslo"]
+    assert {r.group.kind for n, r in rows.items() if n != "Home"} == {"trip"}
+    bea_rows = {r.group.name: r for r in group_list.list_rows(bea, [], timezone.localdate())}
+    assert bea_rows["Oslo"].section == "settled"
+
+
 def test_e2e_reset_with_long_text_seeds_every_card(e2e_on, as_e2e_database):
     """044 class 32: the 390 px design spec reads these rows."""
     from importers.models import PendingBankRow

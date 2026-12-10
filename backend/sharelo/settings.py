@@ -131,6 +131,8 @@ SPECTACULAR_SETTINGS = {
         # name both so the existing names stay (053).
         "ResolveDecisionEnum": ["shared", "personal", "skip"],
         "SuggestionDecisionEnum": ["shared", "personal"],
+        # 056: Group.kind; another `kind` field (a different choice set) keeps its own name.
+        "GroupKindEnum": ["home", "trip", "other"],
     },
 }
 

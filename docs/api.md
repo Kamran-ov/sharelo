@@ -117,8 +117,9 @@ need the CSRF token (see above), guests included.
 
 | Path | Methods | Notes |
 |---|---|---|
-| `groups/` | GET, POST | GET rows: `id, name, currency, is_main, link_active` (`null` for the main group and guest sessions), and since 055 the overview columns `member_count`, `my_net_cents` (the session's own member's net in the group currency, + is owed / − owes; `balances.nets_for_members`, the same four sums as `net_balances`, 4 queries for any number of groups; 0 in a solo group) and `last_activity` (latest `date` of a live expense or live settlement, `null` when none) — all computed per request, never stored; POST `{name, currency, as_main?}`; first group is the main group; `as_main: true` when a main group exists → 400 `main_group_exists` |
-| `groups/{id}/` | GET | members (with `profile_id`, `is_guest`, `status`: `joined` \| `guest` \| `unclaimed`), `my_member_id`, `is_main`, `link_active`, `share_token` |
+| `groups/` | GET, POST | GET rows: `id, name, currency, is_main, link_active` (`null` for the main group and guest sessions), and since 055 the overview columns `member_count`, `my_net_cents` (the session's own member's net in the group currency, + is owed / − owes; `balances.nets_for_members`, the same four sums as `net_balances`, 4 queries for any number of groups; 0 in a solo group) and `last_activity` (latest `date` of a live expense or live settlement, `null` when none) — all computed per request, never stored. Since 056 also `kind` (`home` \| `trip` \| `other`, stored), `first_date`/`last_date` (live expense span, `null` when none), `years` (years with a live expense, ascending), `settled` (every member's net in the group is 0), `has_my_personal` (a live `personal` expense of the session's member), `hidden_for_me` (§ Groups list below) and `section` (`main` \| `active` \| `settled` \| `hidden`, the one rule in `services/group_list.py`); a constant number of queries for any number of groups; POST `{name, currency, as_main?}`; first group is the main group; `as_main: true` when a main group exists → 400 `main_group_exists` |
+| `groups/{id}/` | GET, PATCH | members (with `profile_id`, `is_guest`, `status`: `joined` \| `guest` \| `unclaimed`), `my_member_id`, `is_main`, `link_active`, `share_token`, `kind`. PATCH `{kind}` (056): profiles only (guest → 401), unknown value → 400 `invalid_kind`; answers the detail |
+| `groups/{id}/hide` | POST | `{hidden}` → `{hidden}` (056): this person's own list only; profiles only (guest → 401); the caller's main group → 400 `main_group_hidden`; hiding a group that is not settled → 400 `group_not_settled`; unhiding is always allowed |
 | `groups/{id}/members/` | POST | `{display_name}` → 201 member row (`status: unclaimed`); any member, guests included; `name_taken`, `invalid_display_name` |
 | `groups/{id}/link` | POST | `{active}`; profiles only (guest → 401) |
 | `groups/{id}/make-main` | POST | no body → `{main_group_id}`; ticket 051, ADR 016. Profiles only (guest session → 401 `not_authenticated`), non-member → 404; a session whose only member here is a guest → 400 `member_not_in_group`. Already the main group → nothing written, same 200. Changes only the caller's `main_group` and links: no main group yet → every other group of the caller is linked to it; otherwise every link of the caller (active or not, flag kept) moves to the new main group, and the link from the new main group is turned around into an active link from the old one. Other people's Home never changes. Budgets stay with their group: after a change the caller sees the new main group's budgets |
@@ -561,6 +562,25 @@ Push payload `{title, body, url, tag}`; `url` is always a same-origin path:
 The e2e backend listens on 8001 and must be reached as `localhost`, never `127.0.0.1`, or Origin and Host differ
 and CSRF fails. `E2E=1` is the browser-test mode (see `docs/e2e.md`); it is refused unless the database name ends
 in `_e2e`.
+
+
+## Groups list (ticket 056)
+
+- **Type** `kind`: `home` for anyone's main group (a group made or joined as main, or made main
+  later with `make-main`; the old main keeps its kind); otherwise a new group is `other`. The
+  default rule `services/groups.py:default_kind` (main → `home`; live expenses spanning ≤ 60 days
+  inclusive → `trip`; else `other`) ran once for existing groups (migration `ledger 0017`) and runs
+  after a Splitwise import (API, CSV and `import_splitwise`) into a group with no live expense
+  before it; a group already in use keeps its kind. Edited with `PATCH groups/{id}/`.
+- **Sections** (`section` on each row): `main` = the caller's main group; `hidden` = hidden by the
+  caller and still hidden (below); `active` = not settled, or its last activity or its creation
+  date is within 60 days of Rome today (future dates count); else `settled`. The client groups rows
+  by it and filters on `kind`, `years`, `settled`, `has_my_personal` and the name; the main group is
+  never filtered out.
+- **Hide** (`ledger.GroupPreference`, one row per person and group, `hidden_at` cleared on unhide,
+  deleted with the profile): a group counts as hidden while it is settled AND no expense or
+  settlement of it was created or deleted after `hidden_at`. Anything new brings it back by itself;
+  nothing is written when it does. Hiding again sets a new `hidden_at`.
 
 ## Solo groups (ticket 036)
 

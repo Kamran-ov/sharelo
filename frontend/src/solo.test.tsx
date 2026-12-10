@@ -296,7 +296,8 @@ test("groups_list_tags_solo_groups_just_you", async () => {
   );
   const me = await screen.findByRole("link", { name: /Me/ });
   expect(me).toHaveTextContent("just you");
-  expect(screen.getByRole("link", { name: /Home/ })).not.toHaveTextContent("just you");
+  // 056: "Me" now carries the "Main · Home" tag, so the Home group is the link whose name starts with it
+  expect(screen.getByRole("link", { name: /^Home/ })).not.toHaveTextContent("just you");
 });
 
 test("solo_balances_link_redirects_to_expenses", async () => {

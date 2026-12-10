@@ -1,12 +1,13 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Link, NavLink } from "react-router-dom";
 
-import type { GroupSummary, Me } from "../api";
+import type { Me } from "../api";
+import { MainTag } from "../components/groupList";
 import Icon, { type IconName } from "../components/Icon";
 import Logo from "../components/Logo";
 import { LoadFailure } from "../components/ui";
+import { NO_FILTERS, openKey, organise, readStored, settledByYear, writeStored, type ListRow } from "../lib/groupList";
 import AccountSheet from "../pages/AccountSheet";
-import { orderGroups } from "./AddExpensePanel";
 
 export const COLLAPSED_KEY = "sharelo.sidebar.collapsed";
 
@@ -48,6 +49,48 @@ function Label({ collapsed, children }: { collapsed: boolean; children: string }
   return collapsed ? <span className="sr-only">{children}</span> : <span className="min-w-0 truncate">{children}</span>;
 }
 
+function SidebarToggle({ label, count, open, onToggle, collapsed, indent = false }: { label: string; count: number; open: boolean; onToggle: () => void; collapsed: boolean; indent?: boolean }) {
+  if (collapsed) return null;
+  return (
+    <button
+      type="button"
+      aria-expanded={open}
+      data-testid={`sidebar-section-${label.toLowerCase().replace(/\s+/g, "-")}`}
+      onClick={onToggle}
+      className={`flex min-h-9 w-full items-center gap-1.5 rounded-md px-3 text-left text-xs font-semibold uppercase tracking-wide text-muted hover:bg-sunken ${indent ? "pl-6" : ""}`}
+    >
+      <span className={`flex shrink-0 transition-transform ${open ? "rotate-90" : ""}`}>
+        <Icon name="chevronRight" size={14} />
+      </span>
+      {label} · {count}
+    </button>
+  );
+}
+
+/** Expanded state per device for one sidebar section; forced open while it holds the current
+ *  group or a search is typed, without overwriting what the person chose. */
+function useOpen(key: string, forced: boolean): [boolean, () => void] {
+  const [open, setOpen] = useState(() => readStored(key) === "1");
+  return [
+    open || forced,
+    () => {
+      const next = !(open || forced);
+      setOpen(next);
+      writeStored(key, next ? "1" : "0");
+    },
+  ];
+}
+
+function YearBucket({ year, rows, render, currentId, searching, collapsed }: { year: string; rows: ListRow[]; render: (g: ListRow) => ReactNode; currentId: number | null; searching: boolean; collapsed: boolean }) {
+  const [open, toggle] = useOpen(openKey("sidebar", `settled.${year}`), searching || rows.some((g) => g.id === currentId));
+  return (
+    <li>
+      <SidebarToggle label={year} count={rows.length} open={open} onToggle={toggle} collapsed={collapsed} indent />
+      {open && <ul className="space-y-1">{rows.map(render)}</ul>}
+    </li>
+  );
+}
+
 export default function Sidebar({
   groups,
   groupsError,
@@ -57,7 +100,7 @@ export default function Sidebar({
   collapsed,
   onToggle,
 }: {
-  groups: GroupSummary[] | undefined;
+  groups: ListRow[] | undefined;
   groupsError?: unknown;
   onRetryGroups?: () => void;
   currentId: number | null;
@@ -66,8 +109,41 @@ export default function Sidebar({
   onToggle: () => void;
 }) {
   const [account, setAccount] = useState(false);
-  const ordered = orderGroups(groups ?? []);
-  const current = ordered.find((g) => g.id === currentId);
+  const [q, setQ] = useState("");
+  const searching = !collapsed && q.trim() !== "";
+  const parts = organise(groups ?? [], { ...NO_FILTERS, q: collapsed ? "" : q }, "activity");
+  const current = (groups ?? []).find((g) => g.id === currentId);
+  const holds = (list: ListRow[]) => list.some((g) => g.id === currentId);
+  const [settledOpen, toggleSettled] = useOpen(openKey("sidebar", "settled"), searching || holds(parts.settled));
+  const [hiddenOpen, toggleHidden] = useOpen(openKey("sidebar", "hidden"), searching || holds(parts.hidden));
+  const renderGroup = (g: ListRow) => {
+    const isCurrent = g.id === currentId;
+    return (
+      <li key={g.id} data-testid="sidebar-group" data-group={g.name}>
+        <Link to={`/g/${g.id}/expenses`} title={g.name} aria-current={isCurrent ? "true" : undefined} className={item(collapsed, isCurrent && !collapsed)}>
+          <span className="flex size-6 shrink-0 items-center justify-center rounded-sm bg-sunken font-heading text-xs font-semibold" aria-hidden="true">
+            {g.name.slice(0, 1).toUpperCase()}
+          </span>
+          <Label collapsed={collapsed}>{g.name}</Label>
+          {!collapsed && g.is_main && <MainTag className="ml-auto" />}
+          {!collapsed && !g.is_main && g.is_solo && <span className="ml-auto shrink-0 rounded-pill bg-sunken px-2 text-xs text-muted">just you</span>}
+        </Link>
+        {isCurrent && current && (
+          <ul className="mt-1 space-y-1" aria-label={`${g.name} sections`}>
+            {groupSections(current.is_solo).map(([path, label, icon]) => (
+              <li key={path}>
+                <NavLink to={`/g/${g.id}/${path}`} title={label} className={({ isActive }) => item(collapsed, isActive, true)}>
+                  <Icon name={icon} size={18} />
+                  <Label collapsed={collapsed}>{label}</Label>
+                </NavLink>
+              </li>
+            ))}
+          </ul>
+        )}
+      </li>
+    );
+  };
+  const buckets = settledByYear(parts.settled);
   return (
     <nav
       aria-label="Sidebar"
@@ -98,36 +174,46 @@ export default function Sidebar({
           <Label collapsed={collapsed}>Home</Label>
         </NavLink>
         {!collapsed && <p className="px-3 pb-1 pt-4 text-xs font-semibold uppercase tracking-wide text-muted">Groups</p>}
+        {!collapsed && (groups?.length ?? 0) > 0 && (
+          <div className="px-1 pb-1">
+            <input
+              type="search"
+              aria-label="Search groups in the sidebar"
+              placeholder="Search groups"
+              className="h-8 w-full min-w-0 rounded-sm border border-line bg-card px-2 text-sm text-ink"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+            />
+          </div>
+        )}
         {groupsError ? <LoadFailure label="your groups" error={groupsError} onRetry={onRetryGroups ?? (() => {})} /> : null}
         <ul className="space-y-1" aria-label="Groups">
-          {ordered.map((g) => {
-            const isCurrent = g.id === currentId;
-            return (
-              <li key={g.id} data-testid="sidebar-group" data-group={g.name}>
-                <Link to={`/g/${g.id}/expenses`} title={g.name} aria-current={isCurrent ? "true" : undefined} className={item(collapsed, isCurrent && !collapsed)}>
-                  <span className="flex size-6 shrink-0 items-center justify-center rounded-sm bg-sunken font-heading text-xs font-semibold" aria-hidden="true">
-                    {g.name.slice(0, 1).toUpperCase()}
-                  </span>
-                  <Label collapsed={collapsed}>{g.name}</Label>
-                  {!collapsed && g.is_main && <span className="ml-auto shrink-0 rounded-pill bg-sunken px-2 text-xs text-muted">Home</span>}
-                  {!collapsed && g.is_solo && <span className="ml-auto shrink-0 rounded-pill bg-sunken px-2 text-xs text-muted">just you</span>}
-                </Link>
-                {isCurrent && current && (
-                  <ul className="mt-1 space-y-1" aria-label={`${g.name} sections`}>
-                    {groupSections(current.is_solo).map(([path, label, icon]) => (
-                      <li key={path}>
-                        <NavLink to={`/g/${g.id}/${path}`} title={label} className={({ isActive }) => item(collapsed, isActive, true)}>
-                          <Icon name={icon} size={18} />
-                          <Label collapsed={collapsed}>{label}</Label>
-                        </NavLink>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </li>
-            );
-          })}
+          {parts.main.map(renderGroup)}
+          {parts.active.map(renderGroup)}
         </ul>
+        {parts.settled.length > 0 && (
+          <div>
+            <SidebarToggle label="Settled" count={parts.settled.length} open={settledOpen} onToggle={toggleSettled} collapsed={collapsed} />
+            {settledOpen && (
+              <ul className="space-y-1" aria-label="Settled groups">
+                {buckets[0].year === null
+                  ? buckets[0].rows.map(renderGroup)
+                  : buckets.map((b) => <YearBucket key={b.year} year={b.year as string} rows={b.rows} render={renderGroup} currentId={currentId} searching={searching} collapsed={collapsed} />)}
+              </ul>
+            )}
+          </div>
+        )}
+        {parts.hidden.length > 0 && (
+          <div>
+            <SidebarToggle label="Hidden" count={parts.hidden.length} open={hiddenOpen} onToggle={toggleHidden} collapsed={collapsed} />
+            {hiddenOpen && (
+              <ul className="space-y-1" aria-label="Hidden groups">
+                {parts.hidden.map(renderGroup)}
+              </ul>
+            )}
+          </div>
+        )}
+        {searching && parts.active.length + parts.settled.length + parts.hidden.length === 0 && <p className="px-3 text-sm text-muted">No groups match.</p>}
       </div>
       <div className="space-y-1 border-t border-line p-2">
         {currentId !== null && (
