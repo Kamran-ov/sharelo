@@ -1,7 +1,7 @@
 ---
 id: 058
 title: Splitwise import and categories move to app level; add your own categories
-status: ready
+status: in-review
 risk: normal
 depends_on: [057]
 pr:
