@@ -495,7 +495,7 @@ def purge_order() -> tuple:
     The only hard delete of ledger rows (account deletion, ADR 012). A test compares this tuple
     with every model that points at a group or a member, so a new model cannot be forgotten.
     """
-    from importers.models import BankFormat, PendingBankRow, ShopRule
+    from importers.models import BankUpload, PendingBankRow, ShopRule
     from ledger.models import (
         Budget,
         CategoryDefault,
@@ -508,7 +508,7 @@ def purge_order() -> tuple:
     return (
         PendingBankRow,
         ShopRule,
-        BankFormat,
+        BankUpload,  # before ImportBatch: it holds the batch (060)
         MerchantMemory,
         Expense,  # payers and splits cascade
         Settlement,

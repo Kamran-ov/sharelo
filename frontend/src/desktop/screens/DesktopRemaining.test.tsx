@@ -190,7 +190,7 @@ describe("settings (055 §3)", () => {
     renderApp("/settings", routes());
     expect(await screen.findByTestId("settings-nav-account")).toBeInTheDocument();
     const keys = [...document.querySelectorAll("[data-testid^=settings-nav-]")].map((e) => e.getAttribute("data-testid")!.replace("settings-nav-", ""));
-    expect(keys).toEqual(["account", "main-group", "categories", "imports", "export", "danger"]);
+    expect(keys).toEqual(["account", "main-group", "categories", "bank-formats", "imports", "export", "danger"]);
   });
 
   it("a group's settings hold only the group's sections (058)", async () => {

@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 
-from importers.banks import review, shop_rules, staging
+from importers.banks import review, shop_rules
 from importers.models import ShopRule
 from ledger.errors import LedgerError
 from ledger.models import (
@@ -20,6 +20,7 @@ from ledger.models import (
 from ledger.services import merchants
 from ledger.services.balances import net_balances
 from ledger.services.expenses import update_expense
+from tests.bank_formats_kit import profile_of, stage_upload
 
 FIXTURES = Path(__file__).parent / "fixtures" / "banks"
 
@@ -45,7 +46,7 @@ def cats(db):
 
 def stage(group, member, name):
     data = (FIXTURES / name).read_bytes()
-    batch = staging.stage_bank_file(group, member, SimpleUploadedFile(name, data)).batch
+    batch = stage_upload(group, member, SimpleUploadedFile(name, data)).batch
     return {r.description: r for r in batch.bank_rows.all()}
 
 
@@ -82,7 +83,7 @@ def test_rule_prefills_row_and_one_tap_creates_groceries_half(pair, cats):
     assert expense.amount_cents == 4520
     assert {p.member_id: p.paid_cents for p in expense.payers.all()} == {alice.id: 4520}
     assert splits_of(expense) == {alice.id: 2260, bea.id: 2260}
-    assert (expense.source, expense.external_id) == ("revolut", row.external_id)
+    assert (expense.source, expense.external_id) == ("bank", row.external_id)
     row.refresh_from_db()
     assert row.status == "shared"
     assert row.expense_id == expense.id
@@ -221,9 +222,13 @@ def test_last_choice_for_same_merchant_is_suggested_when_no_rule(pair, cats):
     group, alice, _ = pair
     rows = stage(group, alice, "revolut_review.csv")
     review.resolve_row(rows["Farmacia Centrale"], alice, "personal", category=cats["dining"])
-    # Same shop on a later statement line (another balance, so another row id).
-    data = (FIXTURES / "revolut_review.csv").read_bytes().replace(b"942.80", b"900.00")
-    batch = staging.stage_bank_file(group, alice, SimpleUploadedFile("again.csv", data)).batch
+    # Same shop on a later statement line (another day, so another row id).
+    data = (
+        (FIXTURES / "revolut_review.csv")
+        .read_bytes()
+        .replace(b"2026-10-03 10:15:40", b"2026-10-13 10:15:40")
+    )
+    batch = stage_upload(group, alice, SimpleUploadedFile("again.csv", data)).batch
     again = batch.bank_rows.get(description="Farmacia Centrale")
     hint = review.suggest(again)
     assert (hint.category, hint.decision, hint.basis) == (cats["dining"], "personal", "history")
@@ -239,10 +244,10 @@ def test_undone_or_skipped_rows_are_not_history(pair, cats):
     data = (
         (FIXTURES / "revolut_review.csv")
         .read_bytes()
-        .replace(b"954.80", b"1.00")
-        .replace(b"842.80", b"2.00")
+        .replace(b"2026-10-02 18:02:10", b"2026-10-12 18:02:10")
+        .replace(b"2026-10-04 09:00:05", b"2026-10-14 09:00:05")
     )
-    batch = staging.stage_bank_file(group, alice, SimpleUploadedFile("again.csv", data)).batch
+    batch = stage_upload(group, alice, SimpleUploadedFile("again.csv", data)).batch
     for desc in ("Esselunga", "Transfer to Bea"):
         assert review.suggest(batch.bank_rows.get(description=desc)).basis == "none"
 
@@ -268,8 +273,12 @@ def test_history_suggestion_after_expense_split_edited_is_consistent(pair, cats)
         original_currency=None,
         rate_used=None,
     )
-    data = (FIXTURES / "revolut_review.csv").read_bytes().replace(b"954.80", b"5.00")
-    batch = staging.stage_bank_file(group, alice, SimpleUploadedFile("again.csv", data)).batch
+    data = (
+        (FIXTURES / "revolut_review.csv")
+        .read_bytes()
+        .replace(b"2026-10-02 18:02:10", b"2026-10-12 18:02:10")
+    )
+    batch = stage_upload(group, alice, SimpleUploadedFile("again.csv", data)).batch
     row = batch.bank_rows.get(description="Esselunga")
     hint = review.suggest(row)
     assert hint.basis == "history"
@@ -446,7 +455,9 @@ def test_foreign_row_revived_after_undo_reconverts(pair):
 def test_row_already_shared_in_another_group_is_refused_and_stays_pending(pair):
     group, alice, _ = pair
     other = Group.objects.create(name="Trip", currency="EUR")
-    zed = Member.objects.create(group=other, display_name="Zed")
+    # The same person in another group, with the same format: the same row ids (060: a format
+    # is the person's, so ids only collide across groups for one uploader).
+    zed = Member.objects.create(group=other, display_name="Zed", profile=profile_of(alice))
     review.resolve_row(stage(other, zed, "revolut_review.csv")["Esselunga"], zed, "personal")
     row = stage(group, alice, "revolut_review.csv")["Esselunga"]
     with pytest.raises(LedgerError) as exc:
@@ -516,7 +527,7 @@ def stage_line(group, member, text, *, day=2, amount="45.20", balance="900.00"):
         f"{text},-{amount},0.00,EUR,COMPLETED,{balance}\n"
     )
     upload = SimpleUploadedFile("line.csv", (HEADER + line).encode())
-    return staging.stage_bank_file(group, member, upload).batch.bank_rows.get()
+    return stage_upload(group, member, upload).batch.bank_rows.get()
 
 
 def live_memory(group):

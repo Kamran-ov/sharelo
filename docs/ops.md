@@ -757,3 +757,56 @@ Run once right after the deploy that applies migration `ledger 0018_household_ca
    Kamran archives it (Archive), and it moves under "Archived and hidden".
 5. `/g/<main>/splitwise-import` opens `/import?source=splitwise-csv&group=<main>` with Home
    chosen; `/import/splitwise` opens `/import?source=splitwise-api`.
+
+## Production checks after deploying ticket 060 (expected values)
+
+Migrations `importers 0008–0010`: formats move from groups to people, `PendingBankRow` gains
+`direction` and `hints`, `BankUpload` records which format read each batch. No staged row, id or
+expense is rewritten. There are no built-in banks any more: Revolut and Wise files need a format
+made once in Settings › Bank formats.
+
+0. **Before** the deploy, record (a) the live formats per group, (b) the row fingerprint, (c)
+   who uploaded through each format:
+   ```sh
+   sudo $COMPOSE exec db psql -U sharelo -d sharelo -c "SELECT count(*) FROM importers_bankformat WHERE deleted_at IS NULL"
+   sudo $COMPOSE exec db psql -U sharelo -d sharelo -c "SELECT source, status, count(*), md5(string_agg(external_id, ',' ORDER BY id)) FROM importers_pendingbankrow GROUP BY 1, 2 ORDER BY 1, 2"
+   sudo $COMPOSE exec db psql -U sharelo -d sharelo -c "SELECT f.id, f.name, m.profile_id AS creator, count(DISTINCT u.profile_id) AS uploaders FROM importers_bankformat f JOIN ledger_member m ON m.id = f.created_by_id LEFT JOIN importers_pendingbankrow r ON r.external_id LIKE 'bk%:' || f.id || ':%' LEFT JOIN ledger_member u ON u.id = r.uploaded_by_id GROUP BY 1, 2, 3"
+   ```
+   Expected (c): every format's only uploader is its creator (likely: only Kamran has uploaded).
+   A format with another uploader: that person must create their own format after the deploy.
+1. **After** the deploy, (b) is identical row for row, and no live format lacks an owner:
+   ```sh
+   sudo $COMPOSE exec db psql -U sharelo -d sharelo -c "SELECT count(*) FROM importers_bankformat WHERE owner_id IS NULL AND deleted_at IS NULL"   # 0
+   sudo $COMPOSE exec db psql -U sharelo -d sharelo -c "SELECT count(*) FROM importers_bankformat WHERE deleted_at IS NULL"   # = (a), minus formats only a guest made and nobody used
+   sudo $COMPOSE exec db psql -U sharelo -d sharelo -c "SELECT count(*) FROM importers_pendingbankrow WHERE direction <> 'out'"   # 0
+   ```
+2. The number of rows the "Maybe imported before" flag marks, predicted by the same SQL the test
+   `test_production_check_sql_counts_the_same_rows_as_the_flag` checks against the code:
+   ```sh
+   sudo $COMPOSE exec db psql -U sharelo -d sharelo -c "SELECT count(DISTINCT r.id) FROM importers_pendingbankrow r JOIN importers_pendingbankrow e ON e.group_id = r.group_id AND e.date = r.date AND e.amount_cents = r.amount_cents AND e.currency = r.currency AND e.import_batch_id < r.import_batch_id AND e.id <> r.id WHERE r.status = 'pending' AND ((r.external_id LIKE 'rv:%' AND e.uploaded_by_id = r.uploaded_by_id AND e.source = r.source) OR ((r.external_id LIKE 'bk:%' OR r.external_id LIKE 'bkin:%' OR r.external_id LIKE 'bkref:%') AND e.direction = r.direction AND NOT (r.external_id LIKE 'bkref:%' AND e.external_id LIKE 'bkref:%' AND regexp_replace(r.external_id, '^bkref:[0-9]+:', '') <> regexp_replace(e.external_id, '^bkref:[0-9]+:', ''))))"
+   ```
+   = the Possibly added chip minus the rows flagged "added by hand" (040), summed over uploaders.
+3. **The Wise export that failed on 2026-12-10.** Settings › Bank formats › Create, name "Wise",
+   choose the file. Expected guesses: date "Created on" (`YYYY-MM-DD HH:MM:SS`), amount "Source
+   amount (after fees)" with direction "Direction" (OUT = out, IN = in), status "Status" keep
+   COMPLETED, bank row id "ID". Put NEUTRAL under Skip; the preview must then be clean. Count in a
+   spreadsheet the lines with Status = COMPLETED and Direction = OUT (= N) and their total per
+   currency (= T). Save, then in the Home group Import from bank › Wise › the same file: the
+   summary says "N new" and the skipped counts per reason add up to (data lines − N); the review
+   shows exactly N rows and their total per currency is T to the cent:
+   ```sh
+   sudo $COMPOSE exec db psql -U sharelo -d sharelo -c "SELECT currency, count(*), sum(amount_cents) FROM importers_pendingbankrow WHERE import_batch_id = (SELECT max(batch_id) FROM importers_bankupload) GROUP BY 1"
+   ```
+   No expense exists for them until "Import" in the review.
+4. Upload the same Wise file with one extra empty line at the end → "0 new, N already imported".
+5. Revolut: create a format from a recent Revolut export (date "Completed Date", amount "Amount"
+   negative = out, **fee "Fee"**, status "State" keep COMPLETED). Pick one line of the export
+   with a non-zero Fee (e.g. a card payment abroad): after import and review its expense must be
+   |Amount| + Fee to the cent (difference from |Amount| = exactly the Fee; 0 means the Fee role
+   is missing from the format). Watch: on a money-in row the fee *reduces* the refund (20.00 in, 0.30 fee → 19.70, 020's
+   "Fee − Amount"); if a real refund shows a fee, add that case to the tests (result review round 2):
+   ```sh
+   sudo $COMPOSE exec db psql -U sharelo -d sharelo -c "SELECT r.raw->>'amount', r.raw->>'fee', r.amount_cents, e.amount_cents FROM importers_pendingbankrow r LEFT JOIN ledger_expense e ON e.id = r.expense_id WHERE r.source = 'bank' AND r.raw->>'fee' NOT IN ('', '0', '0.00') ORDER BY r.id DESC LIMIT 5"
+   ``` Uploading a month you imported before 060 shows
+   its rows under **Possibly added › Maybe imported before** (new ids, flagged by step 2's rule):
+   skip them there.

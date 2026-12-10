@@ -8,6 +8,7 @@ from accounts.services.auth import register
 from ledger.errors import LedgerError
 from ledger.models import Category, Group, Member, Settlement
 from ledger.services import groups
+from tests.bank_formats_kit import stage_upload
 from tests.test_account_delete import DeleteWorld
 
 pytestmark = pytest.mark.django_db
@@ -64,18 +65,15 @@ def test_purge_group_leaves_no_row_pointing_at_the_group():
     # Fill the solo Diary with one row of every kind the purge handles.
     from django.core.files.uploadedfile import SimpleUploadedFile
 
-    from importers.banks import formats, shop_rules, staging
+    from importers.banks import shop_rules
     from ledger.services import budgets, merchants, recurring
-    from tests.test_account_delete import FIXTURES, INTESA
+    from tests.test_account_delete import FIXTURES
 
     diary, me = w.diary, DeleteWorld.m(w.diary, w.a)
-    staging.stage_bank_file(
+    stage_upload(
         diary, me, SimpleUploadedFile("r.csv", (FIXTURES / "revolut_review.csv").read_bytes())
     )
     shop_rules.save_rule(diary, me, match_text="Coop", category=w.groceries, preset="personal")
-    formats.create_format(
-        diary, me, "Intesa", (FIXTURES / "intesa_dare_avere.csv").read_bytes(), INTESA
-    )
     merchants.learn(
         diary, text="Coop 1", description="Coop", category=w.groceries, preset="personal", params={}
     )

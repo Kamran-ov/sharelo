@@ -142,7 +142,7 @@ class Ctx:
         from tests.test_importers_bank_formats import INTESA
 
         self.bank_format = formats.create_format(
-            rome, self.a, "Intesa", read("intesa_dare_avere.csv"), INTESA
+            world.a, "Intesa", read("intesa_dare_avere.csv"), INTESA
         )
         # 058: A's own category, and a default one A's household may hide.
         self.own_category = categories.create_category(
@@ -546,17 +546,32 @@ LINK = Entry(
     exclude=(),
 )
 
+
+def _intesa() -> dict:
+    from tests.test_importers_bank_formats import INTESA
+
+    return dict(INTESA)
+
+
 BANK_FORMAT = Entry(
-    "groups/{g}/bank-formats/{f}/",
+    "bank-formats/{f}/",
     "PATCH",
-    importer_sz.BankFormatRenameSerializer,
-    lambda c, t: f"/api/groups/{c.w.rome.id}/bank-formats/{c.bank_format.id}/",
+    importer_sz.BankFormatPatchSerializer,
+    lambda c, t: f"/api/bank-formats/{c.bank_format.id}/",
     lambda c, t: _row_snapshot(BankFormat, c.bank_format.pk),
-    lambda client, c, t: _list_row(
-        client, f"/api/groups/{c.w.rome.id}/bank-formats/", c.bank_format.id
-    ),
+    lambda client, c, t: _list_row(client, "/api/bank-formats/", c.bank_format.id),
     [
         Row(("name",), lambda c: {"name": "Intesa Sanpaolo"}),
+        # 060: settings against the stored columns, no file.
+        Row(("mapping",), lambda c: {"mapping": {**_intesa(), "money_in": True}}),
+        Row(
+            ("mapping",),
+            lambda c: {"mapping": {**_intesa(), "merchant_column": "Shop"}},
+            status=400,
+            code="mapping_column_missing",
+            companion=lambda c: {"mapping": {**_intesa(), "merchant_column": "Data valuta"}},
+            note="a column the format does not have",
+        ),
         Row(
             ("name",),
             lambda c: {"name": " "},
@@ -680,12 +695,12 @@ NOT_UPDATES: dict[str, str] = {
     "never a field of the group",
     "groups/{g}/recurring/": "creates a rule",
     "groups/{g}/bank-imports/": "stages rows from a file",
-    "groups/{g}/bank-formats/": "creates a format from a file",
-    "groups/{g}/bank-formats/sniff": "read-only guesses from a file",
-    "groups/{g}/bank-formats/preview": "read-only preview of a mapping over a file",
+    "bank-formats/": "creates a format from a file",
+    "bank-formats/sniff": "read-only guesses from a file",
+    "bank-formats/preview": "read-only preview of a mapping over a file",
     # Multipart: the whole mapping is re-validated against a file and replaced together with
-    # the header set; `name` alone is the PATCH above (tested in test_api_bank_formats).
-    "groups/{g}/bank-formats/{f}/remap": "replaces the whole mapping from a file",
+    # the header set; `name` and `mapping` alone are the PATCH above.
+    "bank-formats/{f}/remap": "replaces the whole mapping from a file",
     "groups/{g}/bank-rows/{w}/resolve": "an action: creates an expense or skips the row",
     "groups/{g}/bank-rows/{w}/undo": "an action: reverts a decision",
     "groups/{g}/bank-rows/{w}/link": "an action: marks the row as a hand-typed expense",

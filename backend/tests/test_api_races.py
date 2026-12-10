@@ -102,18 +102,21 @@ def test_concurrent_stage_same_file_rows_created_once(world):
     Each racer sends the same rows in a file that differs by trailing blank lines: byte-identical
     files are refused up front since 041 (UX only), and this race is about the rows.
     """
+    from tests.bank_formats_kit import format_for
+
     data = (FIXTURES / "revolut_2026_09.csv").read_bytes()
+    fmt = format_for(world.a, "revolut_2026_09.csv")  # 060: the uploader's own format
     clients = [world.login(world.a) for _ in range(N)]
     url = f"/api/groups/{world.rome.id}/bank-imports/"
 
     def upload(client, i):
         file = SimpleUploadedFile("r.csv", data + b"\n" * i, content_type="text/csv")
-        return client.post(url, {"file": file}).status_code
+        return client.post(url, {"file": file, "format": fmt.id}).status_code
 
     outcomes = race([lambda c=c, i=i: upload(c, i) for i, c in enumerate(clients)])
 
     assert outcomes == [201] * N
-    batches = ImportBatch.objects.filter(group=world.rome, source="revolut")
+    batches = ImportBatch.objects.filter(group=world.rome, source="bank")
     assert sorted(b.rows_created for b in batches) == [0] * (N - 1) + [7]
     assert all(b.rows_seen == 7 and b.rows_created + b.rows_skipped == 7 for b in batches)
     assert PendingBankRow.objects.filter(group=world.rome).count() == 7

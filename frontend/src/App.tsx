@@ -16,6 +16,8 @@ import DesktopSettings, { DesktopAccount } from "./desktop/screens/DesktopSettin
 import { useIsDesktop } from "./desktop/useIsDesktop";
 import Account from "./pages/Account";
 import AppSettings from "./pages/AppSettings";
+import BankFormatEditPage from "./pages/BankFormatEditPage";
+import BankFormatsSettings from "./pages/BankFormatsSettings";
 import BankImport from "./pages/BankImport";
 import CategorySettings from "./pages/CategorySettings";
 import Balances from "./pages/Balances";
@@ -62,6 +64,9 @@ export default function App() {
             <Route path="/account" element={desktop ? <Navigate to="/settings?section=account" replace /> : <Account />} />
             <Route path="/settings" element={desktop ? <DesktopAccount /> : <AppSettings />} />
             <Route path="/settings/categories" element={desktop ? <Navigate to="/settings?section=categories" replace /> : <CategorySettings />} />
+            <Route path="/settings/bank-formats" element={desktop ? <Navigate to="/settings?section=bank-formats" replace /> : <BankFormatsSettings />} />
+            <Route path="/settings/bank-formats/new" element={<BankFormatEditPage />} />
+            <Route path="/settings/bank-formats/:fid" element={<BankFormatEditPage />} />
             <Route path="/import" element={<ImportPage desktop={desktop} />} />
             <Route path="/import/splitwise" element={<LegacyImportRedirect kind="splitwise-api" />} />
             <Route path="/g/:id" element={desktop ? <DesktopGroupFrame /> : <GroupShell />}>

@@ -3,132 +3,107 @@ import path from "node:path";
 import type { Page, TestInfo } from "@playwright/test";
 
 import { expect, test } from "./fixtures";
-import { expectNoHorizontalScroll, HOME, loginAsFixtureUser, resetFixture, shot } from "./helpers";
+import { expectNoHorizontalScroll, HOME, loginAsFixtureUser, resetFixture, shot, uploadBank } from "./helpers";
 
-// Ticket 042: an unknown bank's CSV opens the wizard; later files are recognised.
-test.beforeEach(() => resetFixture());
+// Ticket 060 on the phone: a bank format is made in Settings from a sample file (no built-in
+// banks), the group import uses one of MY formats and always ends in review.
+test.beforeEach(() => resetFixture("--with-bank-formats"));
 
-const snap = (page: Page, info: TestInfo, suffix = "") => shot(page, info, "042", suffix);
 const fixture = (name: string) => path.resolve(process.cwd(), "e2e/fixtures", name);
-const fileInput = (page: Page) => page.getByLabel(/Revolut or Wise statement/);
 
-async function openImport(page: Page) {
+async function both(page: Page, info: TestInfo, name: string) {
+  for (const mode of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: mode });
+    await shot(page, info, "060", `-${name}-phone-${mode}`);
+  }
+  await page.emulateMedia({ colorScheme: "light" });
+}
+
+test("test_create_wise_format_then_import_reviews_only_completed_money_out", async ({ page }, testInfo) => {
+  await loginAsFixtureUser(page);
+  await page.goto("/settings");
+  await page.getByTestId("settings-bank-formats-link").click();
+  await expect(page.getByTestId("format-row")).toHaveCount(2); // the seeded Revolut and Wise
+  await both(page, testInfo, "list");
+
+  await page.getByTestId("create-format").click();
+  await expect(page).toHaveURL(/\/settings\/bank-formats\/new$/);
+  await page.getByTestId("format-name").fill("Wise EUR");
+  await page.getByLabel("Sample file").setInputFiles(fixture("wise_2026_12.csv"));
+  await both(page, testInfo, "create-upload");
+
+  // Guessed from the sample: direction mode, OUT = out, IN = in, status keep COMPLETED.
+  await expect(page.getByTestId("amount-mode-direction")).toBeChecked();
+  const directions = page.getByTestId("direction-values");
+  await expect(directions.getByTestId("direction-OUT-out")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("status-COMPLETED")).toHaveAttribute("aria-pressed", "true");
+  // NEUTRAL has no choice yet: its lines are errors and Save stays off.
+  await expect(page.getByTestId("cell-error").first()).toContainText("not chosen");
+  await expect(page.getByTestId("save-format")).toBeDisabled();
+  await directions.getByTestId("direction-NEUTRAL-skip").click();
+  await expect(page.getByTestId("preview-summary")).toHaveText(
+    "10 payments out · 2,118.15 EUR + 63.20 GBP · skipped: 2 NEUTRAL · 3 money in · 2 status CANCELLED · 1 status REFUNDED",
+  );
+  await expect(page.getByTestId("preview-row").first()).toContainText("Category: Groceries");
+  await expectNoHorizontalScroll(page);
+  await directions.scrollIntoViewIfNeeded();
+  await both(page, testInfo, "create-direction");
+  await page.getByTestId("preview-summary").scrollIntoViewIfNeeded();
+  await both(page, testInfo, "create-preview");
+  await page.getByTestId("save-format").click();
+  await expect(page).toHaveURL(/\/settings\/bank-formats$/);
+  await expect(page.getByTestId("format-row").filter({ hasText: "Wise EUR" })).toContainText("CSV · 21 columns · last used never · not used yet");
+
+  // Import in the group: only my formats, then review. Nothing is an expense yet.
+  await page.goto(`/g/${HOME}/bank-import`);
+  await uploadBank(page, fixture("wise_2026_12.csv"), "Wise EUR");
+  await expect(page.getByTestId("upload-result")).toHaveText(
+    "10 new to review, 0 already imported, skipped: 2 NEUTRAL · 3 money in · 2 status CANCELLED · 1 status REFUNDED",
+  );
+  await expect(page.getByTestId("bank-row")).toHaveCount(10);
+  const tesco = page.getByTestId("bank-row").filter({ hasText: "Tesco" });
+  await expect(tesco.getByTestId("row-hints")).toHaveText("Category: Groceries");
+  await expect(tesco.locator("select option:checked")).toHaveText("Groceries"); // the hint names a default category
+  await tesco.scrollIntoViewIfNeeded();
+  await both(page, testInfo, "review-hints");
+  await page.goto(`/g/${HOME}/expenses`);
+  await expect(page.getByText("No expenses yet.")).toBeVisible();
+});
+
+test("test_missing_column_offers_edit_format_with_this_file_then_imports", async ({ page }, testInfo) => {
   await loginAsFixtureUser(page);
   await page.goto(`/g/${HOME}/bank-import`);
-  await expect(page.getByTestId("from-date")).toBeVisible();
-}
-
-async function mapIntesa(page: Page, { decimal = ",", thousands = "." } = {}) {
-  const wizard = page.getByTestId("bank-format-wizard");
-  await expect(wizard.getByTestId("format-name")).toBeVisible();
-  await wizard.getByTestId("format-name").fill("Intesa Sanpaolo");
-  await wizard.getByRole("button", { name: "Next" }).click();
-  // The guesses are already there: a confirmation, not a form to fill.
-  await expect(wizard.getByTestId("map-date")).toHaveValue("Data contabile");
-  await expect(wizard.getByTestId("map-debit")).toHaveValue("Dare");
-  await wizard.getByTestId("map-decimal").selectOption(decimal);
-  await wizard.getByTestId("map-thousands").selectOption(thousands);
-  await wizard.getByTestId("to-preview").click();
-  return wizard;
-}
-
-test("test_unknown_file_opens_the_wizard_and_lands_in_the_review_list", async ({ page }, testInfo) => {
-  await openImport(page);
-  await fileInput(page).setInputFiles(fixture("intesa_oct.csv"));
-  const wizard = page.getByTestId("bank-format-wizard");
-  await expect(wizard).toContainText("We don’t know this bank yet");
-  await expect(wizard).toContainText("Found 6 columns on line 4");
-  await snap(page, testInfo, "-1-name");
-
-  // A wrong decimal separator: every amount is red and Save stays off.
-  await mapIntesa(page, { decimal: ".", thousands: "" });
-  await expect(wizard.getByTestId("cell-error").first()).toContainText("not an amount in this format");
-  await expect(wizard.getByTestId("save-format")).toBeDisabled();
+  await uploadBank(page, fixture("revolut_review_nofee.csv"), "Revolut");
+  const mismatch = page.getByTestId("format-mismatch");
+  await expect(mismatch).toContainText("This file doesn’t match Revolut.");
+  await expect(mismatch).toContainText("Missing columns: Fee");
+  await expect(page.getByTestId("bank-row")).toHaveCount(0);
   await expectNoHorizontalScroll(page);
-  await snap(page, testInfo, "-2-errors");
+  await both(page, testInfo, "mismatch");
 
-  // Fixing the mapping enables Save.
-  await wizard.getByRole("button", { name: "Back" }).click();
-  await wizard.getByTestId("map-decimal").selectOption(",");
-  await wizard.getByTestId("map-thousands").selectOption(".");
-  await wizard.getByTestId("to-preview").click();
-  await expect(wizard.getByTestId("preview-summary")).toHaveText("5 payments out · 2,132.26 EUR · 2 other lines skipped");
-  await expect(wizard.getByTestId("cell-error")).toHaveCount(0);
-  await expect(wizard.getByTestId("save-format")).toBeEnabled();
-  await snap(page, testInfo, "-3-clean");
-
-  await wizard.getByTestId("save-format").click();
-  await expect(wizard).toHaveCount(0);
-  await expect(page.getByTestId("upload-result")).toHaveText("5 new, 0 already imported, 2 not money out");
-  await expect(page.getByTestId("bank-row")).toHaveCount(5);
-  await expect(page.getByTestId("bank-row").filter({ hasText: "BAR CENTRALE" })).toHaveCount(2);
-  await expectNoHorizontalScroll(page);
-  await snap(page, testInfo, "-4-review");
+  await page.getByRole("button", { name: "Edit format with this file" }).click();
+  const editor = page.getByTestId("bank-format-editor");
+  await expect(editor.getByTestId("diff-missing")).toHaveText("Missing compared to the saved format: Fee");
+  await expect(editor.getByTestId("preview-summary")).toContainText("3 payments out");
+  await editor.getByTestId("save-format").click();
+  // Saved, then the same file uploaded again with the edited format.
+  await expect(page.getByTestId("upload-result")).toHaveText("3 new to review, 0 already imported");
+  await expect(page.getByTestId("bank-row")).toHaveCount(3);
 });
 
-test("test_second_upload_with_reordered_columns_goes_straight_to_review", async ({ page }, testInfo) => {
-  await openImport(page);
-  await fileInput(page).setInputFiles(fixture("intesa_oct.csv"));
-  await (await mapIntesa(page)).getByTestId("save-format").click();
-  await expect(page.getByTestId("upload-result")).toHaveText("5 new, 0 already imported, 2 not money out");
-
-  await fileInput(page).setInputFiles(fixture("intesa_nov_reordered.csv"));
-  await expect(page.getByTestId("upload-result")).toHaveText("2 new, 0 already imported, 1 not money out");
-  await expect(page.getByTestId("bank-format-wizard")).toHaveCount(0);
-  await expect(page.getByTestId("read-as")).toHaveText("Read as Intesa Sanpaolo · change");
-  await expect(page.getByTestId("bank-row").filter({ hasText: "COOP FIRENZE" })).toHaveCount(1);
-  await page.evaluate(() => window.scrollTo(0, 0));
-  await snap(page, testInfo);
-});
-
-test("test_renamed_header_names_the_column_and_edit_format_fixes_it", async ({ page }, testInfo) => {
-  await openImport(page);
-  await fileInput(page).setInputFiles(fixture("intesa_oct.csv"));
-  await (await mapIntesa(page)).getByTestId("save-format").click();
-  await expect(page.getByTestId("upload-result")).toBeVisible();
-
-  await fileInput(page).setInputFiles(fixture("intesa_dec_renamed.csv"));
-  await expect(page.getByTestId("upload-error")).toHaveText('Intesa Sanpaolo: the file has no column "Dare"');
-  await page.evaluate(() => window.scrollTo(0, 0));
-  await snap(page, testInfo, "-refused");
-
-  await page.getByTestId("edit-format").click();
-  const wizard = page.getByTestId("bank-format-wizard");
-  await expect(wizard.getByTestId("map-debit")).toHaveValue("");
-  await wizard.getByTestId("map-debit").selectOption("Addebito");
-  await wizard.getByTestId("to-preview").click();
-  await expect(wizard.getByTestId("preview-summary")).toHaveText("1 payment out · 4.80 EUR · 1 other line skipped");
-  await snap(page, testInfo, "-edit");
-  await wizard.getByTestId("save-format").click();
-  await expect(wizard).toHaveCount(0);
-  await expect(page.getByTestId("upload-result")).toHaveText("1 new, 0 already imported, 1 not money out");
-  await expect(page.getByTestId("bank-row").filter({ hasText: "PANIFICIO ROSSI" })).toHaveCount(1);
-});
-
-test("test_settings_lists_renames_and_deletes_a_bank_format", async ({ page }, testInfo) => {
-  await openImport(page);
-  await fileInput(page).setInputFiles(fixture("intesa_oct.csv"));
-  await (await mapIntesa(page)).getByTestId("save-format").click();
-  await expect(page.getByTestId("upload-result")).toBeVisible();
-
-  await page.goto(`/g/${HOME}/settings`);
-  const row = page.getByTestId("bank-format");
-  await expect(row).toHaveCount(1);
-  await expect(row).toContainText("Intesa Sanpaolo");
-  await row.getByRole("button", { name: "Rename" }).click();
-  await row.getByTestId("rename-format").fill("Intesa");
-  await row.getByRole("button", { name: "Save" }).click();
-  await expect(row.locator(".font-medium")).toHaveText("Intesa");
-  await row.evaluate((el) => el.scrollIntoView({ block: "center" }));
-  await expectNoHorizontalScroll(page);
-  await snap(page, testInfo);
-
-  await row.getByRole("button", { name: "Delete" }).click();
-  await page.getByTestId("confirm-delete-format").click();
-  await expect(page.getByTestId("bank-format")).toHaveCount(0);
-
-  // Deleted: the same bank opens the wizard again.
+test("test_delete_format_asks_and_keeps_imported_rows", async ({ page }) => {
+  await loginAsFixtureUser(page);
   await page.goto(`/g/${HOME}/bank-import`);
-  await fileInput(page).setInputFiles(fixture("intesa_nov_reordered.csv"));
-  await expect(page.getByTestId("bank-format-wizard")).toContainText("We don’t know this bank yet");
+  await uploadBank(page, fixture("revolut_review.csv"));
+  await expect(page.getByTestId("bank-row")).toHaveCount(3);
+  await page.goto("/settings/bank-formats");
+  const revolut = page.getByTestId("format-row").filter({ hasText: "Revolut" });
+  await expect(revolut).toContainText("used in 1 import");
+  await revolut.getByRole("button", { name: "Delete Revolut" }).click();
+  await expect(page.getByTestId("confirm-delete-format")).toContainText("Rows you already imported with it stay");
+  await page.getByTestId("confirm-delete-format").getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByTestId("format-row")).toHaveCount(1);
+  await page.goto(`/g/${HOME}/bank-import`);
+  await expect(page.getByTestId("bank-row")).toHaveCount(3);
+  await expect(page.getByRole("combobox", { name: "Bank format" }).locator("option")).toHaveText(["Wise"]);
 });

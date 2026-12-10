@@ -49,7 +49,25 @@ def _profile_part(profile: Profile) -> dict:
             "weekly": profile.notify_weekly,
             "budgets": profile.notify_budgets,
         },
+        # 060: my bank formats (header names and settings only, never a statement line).
+        "bank_formats": _bank_formats(profile),
     }
+
+
+def _bank_formats(profile: Profile) -> list[dict]:
+    from importers.models import BankFormat
+
+    rows = BankFormat.objects.filter(owner=profile).order_by("id")
+    return [
+        {
+            "id": f.id,
+            "name": f.name,
+            "file_type": f.file_type,
+            "columns": f.columns,
+            "mapping": f.mapping,
+        }
+        for f in rows
+    ]
 
 
 def _expenses(group: Group, me: Member, labels: dict[int, str]) -> list[dict]:

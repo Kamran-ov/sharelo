@@ -540,6 +540,269 @@
                 }
             }
         },
+        "/api/bank-formats/": {
+            "get": {
+                "operationId": "bank_formats_list",
+                "tags": [
+                    "bank-formats"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/BankFormat"
+                                    }
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
+            "post": {
+                "operationId": "bank_formats_create",
+                "tags": [
+                    "bank-formats"
+                ],
+                "requestBody": {
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/FormatSaveRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BankFormat"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/bank-formats/{format_id}/": {
+            "patch": {
+                "operationId": "bank_formats_partial_update",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "format_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "bank-formats"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedBankFormatPatch"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedBankFormatPatch"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedBankFormatPatch"
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BankFormat"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
+            "delete": {
+                "operationId": "bank_formats_destroy",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "format_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "bank-formats"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No response body"
+                    }
+                }
+            }
+        },
+        "/api/bank-formats/{format_id}/remap": {
+            "post": {
+                "operationId": "bank_formats_remap_create",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "format_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "bank-formats"
+                ],
+                "requestBody": {
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/FormatRemapRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BankFormat"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/bank-formats/preview": {
+            "post": {
+                "operationId": "bank_formats_preview_create",
+                "tags": [
+                    "bank-formats"
+                ],
+                "requestBody": {
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/BankPreviewRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BankPreview"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/bank-formats/sniff": {
+            "post": {
+                "operationId": "bank_formats_sniff_create",
+                "tags": [
+                    "bank-formats"
+                ],
+                "requestBody": {
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/BankSniffRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BankSniff"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/categories/": {
             "get": {
                 "operationId": "categories_list",
@@ -1084,340 +1347,6 @@
                 }
             }
         },
-        "/api/groups/{group_id}/bank-formats/": {
-            "get": {
-                "operationId": "groups_bank_formats_list",
-                "description": "Every `groups/<group_id>/...` view derives from this; it is the only membership check.\n\nCSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.\nA missing group and a non-member get the same 404 so existence is not revealed.",
-                "parameters": [
-                    {
-                        "in": "path",
-                        "name": "group_id",
-                        "schema": {
-                            "type": "integer"
-                        },
-                        "required": true
-                    }
-                ],
-                "tags": [
-                    "groups"
-                ],
-                "security": [
-                    {
-                        "cookieAuth": []
-                    },
-                    {}
-                ],
-                "responses": {
-                    "200": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "array",
-                                    "items": {
-                                        "$ref": "#/components/schemas/BankFormat"
-                                    }
-                                }
-                            }
-                        },
-                        "description": ""
-                    }
-                }
-            },
-            "post": {
-                "operationId": "groups_bank_formats_create",
-                "description": "Every `groups/<group_id>/...` view derives from this; it is the only membership check.\n\nCSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.\nA missing group and a non-member get the same 404 so existence is not revealed.",
-                "parameters": [
-                    {
-                        "in": "path",
-                        "name": "group_id",
-                        "schema": {
-                            "type": "integer"
-                        },
-                        "required": true
-                    }
-                ],
-                "tags": [
-                    "groups"
-                ],
-                "requestBody": {
-                    "content": {
-                        "multipart/form-data": {
-                            "schema": {
-                                "$ref": "#/components/schemas/FormatSaveRequest"
-                            }
-                        }
-                    },
-                    "required": true
-                },
-                "security": [
-                    {
-                        "cookieAuth": []
-                    },
-                    {}
-                ],
-                "responses": {
-                    "201": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/BankFormat"
-                                }
-                            }
-                        },
-                        "description": ""
-                    }
-                }
-            }
-        },
-        "/api/groups/{group_id}/bank-formats/{format_id}/": {
-            "patch": {
-                "operationId": "groups_bank_formats_partial_update",
-                "description": "Every `groups/<group_id>/...` view derives from this; it is the only membership check.\n\nCSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.\nA missing group and a non-member get the same 404 so existence is not revealed.",
-                "parameters": [
-                    {
-                        "in": "path",
-                        "name": "format_id",
-                        "schema": {
-                            "type": "integer"
-                        },
-                        "required": true
-                    },
-                    {
-                        "in": "path",
-                        "name": "group_id",
-                        "schema": {
-                            "type": "integer"
-                        },
-                        "required": true
-                    }
-                ],
-                "tags": [
-                    "groups"
-                ],
-                "requestBody": {
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "$ref": "#/components/schemas/PatchedBankFormatRename"
-                            }
-                        },
-                        "application/x-www-form-urlencoded": {
-                            "schema": {
-                                "$ref": "#/components/schemas/PatchedBankFormatRename"
-                            }
-                        },
-                        "multipart/form-data": {
-                            "schema": {
-                                "$ref": "#/components/schemas/PatchedBankFormatRename"
-                            }
-                        }
-                    }
-                },
-                "security": [
-                    {
-                        "cookieAuth": []
-                    },
-                    {}
-                ],
-                "responses": {
-                    "200": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/BankFormat"
-                                }
-                            }
-                        },
-                        "description": ""
-                    }
-                }
-            },
-            "delete": {
-                "operationId": "groups_bank_formats_destroy",
-                "description": "Every `groups/<group_id>/...` view derives from this; it is the only membership check.\n\nCSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.\nA missing group and a non-member get the same 404 so existence is not revealed.",
-                "parameters": [
-                    {
-                        "in": "path",
-                        "name": "format_id",
-                        "schema": {
-                            "type": "integer"
-                        },
-                        "required": true
-                    },
-                    {
-                        "in": "path",
-                        "name": "group_id",
-                        "schema": {
-                            "type": "integer"
-                        },
-                        "required": true
-                    }
-                ],
-                "tags": [
-                    "groups"
-                ],
-                "security": [
-                    {
-                        "cookieAuth": []
-                    },
-                    {}
-                ],
-                "responses": {
-                    "204": {
-                        "description": "No response body"
-                    }
-                }
-            }
-        },
-        "/api/groups/{group_id}/bank-formats/{format_id}/remap": {
-            "post": {
-                "operationId": "groups_bank_formats_remap_create",
-                "description": "Every `groups/<group_id>/...` view derives from this; it is the only membership check.\n\nCSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.\nA missing group and a non-member get the same 404 so existence is not revealed.",
-                "parameters": [
-                    {
-                        "in": "path",
-                        "name": "format_id",
-                        "schema": {
-                            "type": "integer"
-                        },
-                        "required": true
-                    },
-                    {
-                        "in": "path",
-                        "name": "group_id",
-                        "schema": {
-                            "type": "integer"
-                        },
-                        "required": true
-                    }
-                ],
-                "tags": [
-                    "groups"
-                ],
-                "requestBody": {
-                    "content": {
-                        "multipart/form-data": {
-                            "schema": {
-                                "$ref": "#/components/schemas/FormatRemapRequest"
-                            }
-                        }
-                    },
-                    "required": true
-                },
-                "security": [
-                    {
-                        "cookieAuth": []
-                    },
-                    {}
-                ],
-                "responses": {
-                    "200": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/BankFormat"
-                                }
-                            }
-                        },
-                        "description": ""
-                    }
-                }
-            }
-        },
-        "/api/groups/{group_id}/bank-formats/preview": {
-            "post": {
-                "operationId": "groups_bank_formats_preview_create",
-                "description": "Every `groups/<group_id>/...` view derives from this; it is the only membership check.\n\nCSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.\nA missing group and a non-member get the same 404 so existence is not revealed.",
-                "parameters": [
-                    {
-                        "in": "path",
-                        "name": "group_id",
-                        "schema": {
-                            "type": "integer"
-                        },
-                        "required": true
-                    }
-                ],
-                "tags": [
-                    "groups"
-                ],
-                "requestBody": {
-                    "content": {
-                        "multipart/form-data": {
-                            "schema": {
-                                "$ref": "#/components/schemas/BankPreviewRequest"
-                            }
-                        }
-                    },
-                    "required": true
-                },
-                "security": [
-                    {
-                        "cookieAuth": []
-                    },
-                    {}
-                ],
-                "responses": {
-                    "200": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/BankPreview"
-                                }
-                            }
-                        },
-                        "description": ""
-                    }
-                }
-            }
-        },
-        "/api/groups/{group_id}/bank-formats/sniff": {
-            "post": {
-                "operationId": "groups_bank_formats_sniff_create",
-                "description": "Every `groups/<group_id>/...` view derives from this; it is the only membership check.\n\nCSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.\nA missing group and a non-member get the same 404 so existence is not revealed.",
-                "parameters": [
-                    {
-                        "in": "path",
-                        "name": "group_id",
-                        "schema": {
-                            "type": "integer"
-                        },
-                        "required": true
-                    }
-                ],
-                "tags": [
-                    "groups"
-                ],
-                "requestBody": {
-                    "content": {
-                        "multipart/form-data": {
-                            "schema": {
-                                "$ref": "#/components/schemas/BankSniffRequest"
-                            }
-                        }
-                    },
-                    "required": true
-                },
-                "security": [
-                    {
-                        "cookieAuth": []
-                    },
-                    {}
-                ],
-                "responses": {
-                    "200": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/BankSniff"
-                                }
-                            }
-                        },
-                        "description": ""
-                    }
-                }
-            }
-        },
         "/api/groups/{group_id}/bank-imports/": {
             "post": {
                 "operationId": "groups_bank_imports_create",
@@ -1618,6 +1547,54 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/Resolved"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/groups/{group_id}/bank-rows/{row_id}/link-targets": {
+            "get": {
+                "operationId": "groups_bank_rows_link_targets_list",
+                "description": "Expenses a money-in row may be linked to (060): the same rule `link_row` checks.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "row_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/RefundTarget"
+                                    }
                                 }
                             }
                         },
@@ -4975,11 +4952,32 @@
                     "money_out": {
                         "$ref": "#/components/schemas/MoneyOutEnum"
                     },
+                    "direction_column": {
+                        "type": "string"
+                    },
+                    "out": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "skip": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
                     "debit": {
                         "type": "string"
                     },
                     "credit": {
                         "type": "string"
+                    },
+                    "in": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
                     }
                 },
                 "required": [
@@ -5052,6 +5050,52 @@
                     "value"
                 ]
             },
+            "BankColumn": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "description": "as written in the file"
+                    },
+                    "key": {
+                        "type": "string",
+                        "description": "normalised: compare columns by this, never by name"
+                    },
+                    "values": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "most frequent non-blank cells, at most 30"
+                    }
+                },
+                "required": [
+                    "key",
+                    "name",
+                    "values"
+                ]
+            },
+            "BankColumnDiff": {
+                "type": "object",
+                "properties": {
+                    "missing": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "added": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "required": [
+                    "added",
+                    "missing"
+                ]
+            },
             "BankFileError": {
                 "type": "object",
                 "properties": {
@@ -5067,6 +5111,14 @@
                     "message"
                 ]
             },
+            "BankFileTypeEnum": {
+                "enum": [
+                    "csv",
+                    "xlsx"
+                ],
+                "type": "string",
+                "description": "* `csv` - csv\n* `xlsx` - xlsx"
+            },
             "BankFormat": {
                 "type": "object",
                 "properties": {
@@ -5078,11 +5130,30 @@
                         "type": "string",
                         "maxLength": 60
                     },
+                    "file_type": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/BankFormatFileTypeEnum"
+                            }
+                        ],
+                        "readOnly": true
+                    },
                     "columns": {
                         "type": "array",
                         "items": {
                             "type": "string"
                         },
+                        "readOnly": true
+                    },
+                    "column_keys": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "readOnly": true
+                    },
+                    "column_count": {
+                        "type": "integer",
                         "readOnly": true
                     },
                     "mapping": {
@@ -5093,8 +5164,9 @@
                         ],
                         "readOnly": true
                     },
-                    "created_by_name": {
-                        "type": "string"
+                    "imports_count": {
+                        "type": "integer",
+                        "readOnly": true
                     },
                     "created_at": {
                         "type": "string",
@@ -5113,14 +5185,25 @@
                     }
                 },
                 "required": [
+                    "column_count",
+                    "column_keys",
                     "columns",
                     "created_at",
-                    "created_by_name",
+                    "file_type",
                     "id",
+                    "imports_count",
                     "mapping",
                     "name",
                     "updated_at"
                 ]
+            },
+            "BankFormatFileTypeEnum": {
+                "enum": [
+                    "csv",
+                    "xlsx"
+                ],
+                "type": "string",
+                "description": "* `csv` - CSV\n* `xlsx` - XLSX"
             },
             "BankGuesses": {
                 "type": "object",
@@ -5177,6 +5260,42 @@
                     "currency_column": {
                         "type": "string",
                         "nullable": true
+                    },
+                    "direction_column": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "direction_out": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "direction_in": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "status_column": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "status_keep": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "hint_columns": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "fee_column": {
+                        "type": "string",
+                        "nullable": true
                     }
                 },
                 "required": [
@@ -5189,10 +5308,32 @@
                     "debit_column",
                     "decimal",
                     "description_columns",
+                    "direction_column",
+                    "direction_in",
+                    "direction_out",
+                    "fee_column",
+                    "hint_columns",
                     "merchant_column",
                     "money_out",
                     "reference_column",
+                    "status_column",
+                    "status_keep",
                     "thousands"
+                ]
+            },
+            "BankHint": {
+                "type": "object",
+                "properties": {
+                    "column": {
+                        "type": "string"
+                    },
+                    "value": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "column",
+                    "value"
                 ]
             },
             "BankImport": {
@@ -5230,6 +5371,21 @@
                 "type": "object",
                 "description": "Shape only, for the schema: `formats.clean_mapping` is the one validator.",
                 "properties": {
+                    "file_type": {
+                        "$ref": "#/components/schemas/BankFileTypeEnum"
+                    },
+                    "sheet": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "encoding": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "delimiter": {
+                        "type": "string",
+                        "nullable": true
+                    },
                     "date_column": {
                         "type": "string"
                     },
@@ -5264,12 +5420,27 @@
                         "type": "string",
                         "nullable": true
                     },
-                    "encoding": {
+                    "fee_column": {
                         "type": "string",
+                        "nullable": true,
+                        "description": "a fee added to what left the account (Revolut `Fee`)"
+                    },
+                    "hint_columns": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "status": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/BankStatusFilter"
+                            }
+                        ],
                         "nullable": true
                     },
-                    "delimiter": {
-                        "type": "string"
+                    "money_in": {
+                        "type": "boolean"
                     }
                 },
                 "required": [
@@ -5281,8 +5452,14 @@
                     "delimiter",
                     "description_columns",
                     "encoding",
+                    "fee_column",
+                    "file_type",
+                    "hint_columns",
                     "merchant_column",
+                    "money_in",
                     "reference_column",
+                    "sheet",
+                    "status",
                     "thousands"
                 ]
             },
@@ -5304,11 +5481,18 @@
                     "counts": {
                         "$ref": "#/components/schemas/BankPreviewCounts"
                     },
+                    "skipped": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "integer"
+                        }
+                    },
                     "totals": {
                         "type": "array",
                         "items": {
                             "$ref": "#/components/schemas/CurrencyTotal"
-                        }
+                        },
+                        "description": "money out only"
                     },
                     "file_errors": {
                         "type": "array",
@@ -5330,6 +5514,7 @@
                     "file_errors",
                     "header_row",
                     "rows",
+                    "skipped",
                     "totals"
                 ]
             },
@@ -5339,17 +5524,25 @@
                     "out": {
                         "type": "integer"
                     },
-                    "in_or_ignored": {
+                    "skipped": {
+                        "type": "integer"
+                    },
+                    "ignored": {
                         "type": "integer"
                     },
                     "errors": {
+                        "type": "integer"
+                    },
+                    "in": {
                         "type": "integer"
                     }
                 },
                 "required": [
                     "errors",
-                    "in_or_ignored",
-                    "out"
+                    "ignored",
+                    "in",
+                    "out",
+                    "skipped"
                 ]
             },
             "BankPreviewRequest": {
@@ -5383,6 +5576,9 @@
                     "kind": {
                         "$ref": "#/components/schemas/BankPreviewRowKindEnum"
                     },
+                    "skip_reason": {
+                        "type": "string"
+                    },
                     "date": {
                         "type": "string",
                         "format": "date",
@@ -5394,7 +5590,8 @@
                     },
                     "currency": {
                         "type": "string",
-                        "nullable": true
+                        "nullable": true,
+                        "description": "null: no currency column, rows take the group's currency"
                     },
                     "description": {
                         "type": "string",
@@ -5403,6 +5600,12 @@
                     "merchant": {
                         "type": "string",
                         "nullable": true
+                    },
+                    "hints": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/BankHint"
+                        }
                     },
                     "errors": {
                         "type": "array",
@@ -5417,20 +5620,22 @@
                     "date",
                     "description",
                     "errors",
+                    "hints",
                     "kind",
                     "line",
-                    "merchant"
+                    "merchant",
+                    "skip_reason"
                 ]
             },
             "BankPreviewRowKindEnum": {
                 "enum": [
                     "out",
                     "in",
-                    "ignored",
+                    "skipped",
                     "error"
                 ],
                 "type": "string",
-                "description": "* `out` - out\n* `in` - in\n* `ignored` - ignored\n* `error` - error"
+                "description": "* `out` - out\n* `in` - in\n* `skipped` - skipped\n* `error` - error"
             },
             "BankRawLine": {
                 "type": "object",
@@ -5464,11 +5669,26 @@
             "BankSniff": {
                 "type": "object",
                 "properties": {
+                    "file_type": {
+                        "$ref": "#/components/schemas/BankFileTypeEnum"
+                    },
+                    "sheets": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "sheet": {
+                        "type": "string",
+                        "nullable": true
+                    },
                     "encoding": {
-                        "type": "string"
+                        "type": "string",
+                        "nullable": true
                     },
                     "delimiter": {
-                        "type": "string"
+                        "type": "string",
+                        "nullable": true
                     },
                     "header_row": {
                         "type": "integer",
@@ -5477,7 +5697,7 @@
                     "columns": {
                         "type": "array",
                         "items": {
-                            "type": "string"
+                            "$ref": "#/components/schemas/BankColumn"
                         }
                     },
                     "guesses": {
@@ -5488,15 +5708,27 @@
                         "items": {
                             "$ref": "#/components/schemas/BankRawLine"
                         }
+                    },
+                    "diff": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/BankColumnDiff"
+                            }
+                        ],
+                        "nullable": true
                     }
                 },
                 "required": [
                     "columns",
                     "delimiter",
+                    "diff",
                     "encoding",
+                    "file_type",
                     "guesses",
                     "header_row",
-                    "lines"
+                    "lines",
+                    "sheet",
+                    "sheets"
                 ]
             },
             "BankSniffRequest": {
@@ -5505,6 +5737,10 @@
                     "file": {
                         "type": "string",
                         "format": "uri"
+                    },
+                    "sheet": {
+                        "type": "string",
+                        "maxLength": 200
                     },
                     "encoding": {
                         "$ref": "#/components/schemas/EncodingEnum"
@@ -5516,6 +5752,12 @@
                         "type": "integer",
                         "maximum": 2147483647,
                         "minimum": 1
+                    },
+                    "format": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": 1,
+                        "description": "one of your formats: adds `diff` against it"
                     }
                 },
                 "required": [
@@ -5531,12 +5773,36 @@
                 "type": "string",
                 "description": "* `revolut` - Revolut\n* `wise` - Wise\n* `bank` - Bank"
             },
+            "BankStatusFilter": {
+                "type": "object",
+                "properties": {
+                    "column": {
+                        "type": "string"
+                    },
+                    "keep": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "required": [
+                    "column",
+                    "keep"
+                ]
+            },
             "BankUpload": {
                 "type": "object",
                 "properties": {
                     "file": {
                         "type": "string",
                         "format": "uri"
+                    },
+                    "format": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": 1,
+                        "description": "one of your bank formats (060)"
                     },
                     "from_date": {
                         "type": "string",
@@ -5545,7 +5811,8 @@
                     }
                 },
                 "required": [
-                    "file"
+                    "file",
+                    "format"
                 ]
             },
             "BankUploadResult": {
@@ -5566,34 +5833,52 @@
                                 "$ref": "#/components/schemas/FormatRef"
                             }
                         ],
-                        "nullable": true,
-                        "description": "the user-mapped bank format that read the file (042), or null"
+                        "description": "the bank format that read the file (yours, 060)"
+                    },
+                    "created": {
+                        "type": "integer",
+                        "description": "new rows waiting in review"
+                    },
+                    "duplicate": {
+                        "type": "integer",
+                        "description": "rows this group already holds (same bank row id): nothing new was staged"
                     },
                     "ignored": {
                         "type": "integer",
-                        "description": "rows that are not money out (top-ups, declined)"
+                        "description": "lines without a date and an amount"
+                    },
+                    "skipped": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "integer"
+                        },
+                        "description": "reason -> lines: \"money_in\", \"zero\", \"status:<VALUE>\", \"direction:<VALUE>\""
                     },
                     "before_start": {
                         "type": "integer",
-                        "description": "money-out rows dated before from_date: counted, not staged"
+                        "description": "rows dated before from_date: counted, not staged"
                     }
                 },
                 "required": [
                     "batch",
                     "before_start",
+                    "created",
+                    "duplicate",
                     "format",
                     "ignored",
-                    "rows"
+                    "rows",
+                    "skipped"
                 ]
             },
             "BasisEnum": {
                 "enum": [
                     "rule",
                     "history",
+                    "hint",
                     "none"
                 ],
                 "type": "string",
-                "description": "* `rule` - rule\n* `history` - history\n* `none` - none"
+                "description": "* `rule` - rule\n* `history` - history\n* `hint` - hint\n* `none` - none"
             },
             "BlankEnum": {
                 "enum": [
@@ -6130,11 +6415,13 @@
                 "enum": [
                     "DD.MM.YYYY",
                     "DD/MM/YYYY",
+                    "DD-MM-YYYY",
                     "YYYY-MM-DD",
-                    "DD.MM.YY"
+                    "DD.MM.YY",
+                    "YYYY-MM-DD HH:MM:SS"
                 ],
                 "type": "string",
-                "description": "* `DD.MM.YYYY` - DD.MM.YYYY\n* `DD/MM/YYYY` - DD/MM/YYYY\n* `YYYY-MM-DD` - YYYY-MM-DD\n* `DD.MM.YY` - DD.MM.YY"
+                "description": "* `DD.MM.YYYY` - DD.MM.YYYY\n* `DD/MM/YYYY` - DD/MM/YYYY\n* `DD-MM-YYYY` - DD-MM-YYYY\n* `YYYY-MM-DD` - YYYY-MM-DD\n* `DD.MM.YY` - DD.MM.YY\n* `YYYY-MM-DD HH:MM:SS` - YYYY-MM-DD HH:MM:SS"
             },
             "DateOrderEnum": {
                 "enum": [
@@ -6204,6 +6491,14 @@
                 ],
                 "type": "string",
                 "description": "* `,` - ,\n* `;` - ;\n* `\t` - \t\n* `|` - |"
+            },
+            "DirectionEnum": {
+                "enum": [
+                    "out",
+                    "in"
+                ],
+                "type": "string",
+                "description": "* `out` - Out\n* `in` - In"
             },
             "EmailChange": {
                 "type": "object",
@@ -7460,10 +7755,11 @@
             "ModeEnum": {
                 "enum": [
                     "signed",
+                    "direction",
                     "debit_credit"
                 ],
                 "type": "string",
-                "description": "* `signed` - signed\n* `debit_credit` - debit_credit"
+                "description": "* `signed` - signed\n* `direction` - direction\n* `debit_credit` - debit_credit"
             },
             "MoneyOutEnum": {
                 "enum": [
@@ -7564,11 +7860,14 @@
                     "uid"
                 ]
             },
-            "PatchedBankFormatRename": {
+            "PatchedBankFormatPatch": {
                 "type": "object",
                 "properties": {
                     "name": {
                         "type": "string"
+                    },
+                    "mapping": {
+                        "description": "new settings against the stored columns (no file)"
                     }
                 }
             },
@@ -7832,6 +8131,9 @@
                         "type": "string",
                         "maxLength": 200
                     },
+                    "direction": {
+                        "$ref": "#/components/schemas/DirectionEnum"
+                    },
                     "status": {
                         "$ref": "#/components/schemas/BankRowStatusEnum"
                     }
@@ -7984,6 +8286,34 @@
                 },
                 "required": [
                     "last_run_at"
+                ]
+            },
+            "RefundTarget": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "description": {
+                        "type": "string"
+                    },
+                    "date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "amount_cents": {
+                        "type": "integer"
+                    },
+                    "currency": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "amount_cents",
+                    "currency",
+                    "date",
+                    "description",
+                    "id"
                 ]
             },
             "Register": {
@@ -8171,6 +8501,16 @@
                     "source": {
                         "$ref": "#/components/schemas/BankSourceEnum"
                     },
+                    "direction": {
+                        "$ref": "#/components/schemas/DirectionEnum"
+                    },
+                    "hints": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/BankHint"
+                        },
+                        "readOnly": true
+                    },
                     "status": {
                         "$ref": "#/components/schemas/BankRowStatusEnum"
                     },
@@ -8221,6 +8561,7 @@
                     "currency",
                     "date",
                     "description",
+                    "hints",
                     "id",
                     "possibly_recorded",
                     "possibly_reimported",

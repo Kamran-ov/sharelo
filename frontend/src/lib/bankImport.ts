@@ -3,6 +3,7 @@
  * both come from the server; this file only picks between them and formats.
  */
 
+import { skippedLine } from "./bankFormats";
 import { formatMoney } from "./money";
 
 export type Params = Record<string, unknown>;
@@ -149,10 +150,16 @@ export function flagLine(recorded: { description: string; date: string }): strin
 
 // ---- 041: start date, re-uploads, "imported before?" ----
 
-/** The line under the file input after an upload; the before-start part only when rows were left out. */
-export function uploadLine(created: number, skipped: number, ignored: number, beforeStart: number): string {
-  const head = `${created} new, ${skipped} already imported, ${ignored} not money out`;
-  return beforeStart > 0 ? `${head}, ${beforeStart} before the start date` : head;
+/**
+ * The summary after an upload (060): new rows go to review; skipped lines are counted per reason
+ * ("2 status CANCELLED"); the before-start part only when rows were left out.
+ */
+export function uploadLine(res: { created: number; duplicate: number; skipped: Record<string, number>; before_start: number }): string {
+  const parts = [`${res.created} new to review`, `${res.duplicate} already imported`];
+  const skipped = skippedLine(res.skipped);
+  if (skipped) parts.push(`skipped: ${skipped}`);
+  if (res.before_start > 0) parts.push(`${res.before_start} before the start date`);
+  return parts.join(", ");
 }
 
 /** The server message without its `code: ` prefix ("This file was already uploaded on 3 Nov"). */
@@ -172,6 +179,8 @@ const REFUSALS: Record<string, string> = {
   no_confident_suggestion: "no shop rule or history",
   not_found: "not one of your rows",
   no_rate: "no exchange rate for that day",
+  money_in_row: "money in: skip it or link it to an expense",
+  link_target_invalid: "that expense is not one this refund can belong to",
   duplicate_external_id: "already an expense in another group",
 };
 
@@ -202,6 +211,7 @@ interface DraftableRow {
   suggestion: (SuggestionLike & { decision: string; description: string; basis: string }) | null;
   possibly_recorded: unknown;
   possibly_reimported: unknown;
+  direction?: string;
 }
 
 /** Either 040 "possibly added by hand" or 041 "maybe imported before". */
@@ -217,6 +227,8 @@ export function isFlagged(row: Pick<DraftableRow, "possibly_recorded" | "possibl
 export function draftFromSuggestion(row: DraftableRow, solo = false): Draft | null {
   const s = row.suggestion;
   if (!s) return null;
+  // 060: money in never becomes an expense; it starts excluded, as a Skip if included.
+  if (row.direction === "in") return { include: false, category: s.category, description: s.description, decision: "skip", remember: false };
   return {
     include: !isFlagged(row),
     category: s.category,

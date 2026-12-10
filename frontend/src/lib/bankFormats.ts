@@ -1,8 +1,9 @@
-// Ticket 042: the bank-format wizard's pure helpers. The shown mapping is the sent mapping:
-// `mappingBody` is the only place a wizard state becomes a request body.
+// Tickets 042/060: the bank-format editor's pure helpers. The shown mapping is the sent mapping:
+// `mappingBody` is the only place an editor state becomes a request body. No business rule
+// lives here: the server reads every line (`/bank-formats/preview`) and decides.
 import { ApiError, type BankFormat, type BankMapping, type BankPreview, type BankSniff } from "../api";
 
-export const DATE_FORMATS = ["DD/MM/YYYY", "DD.MM.YYYY", "YYYY-MM-DD", "DD.MM.YY"] as const;
+export const DATE_FORMATS = ["DD/MM/YYYY", "DD.MM.YYYY", "DD-MM-YYYY", "YYYY-MM-DD", "DD.MM.YY", "YYYY-MM-DD HH:MM:SS"] as const;
 export const DELIMITERS: { value: string; label: string }[] = [
   { value: ",", label: "Comma ," },
   { value: ";", label: "Semicolon ;" },
@@ -23,20 +24,41 @@ export const THOUSANDS: { value: string; label: string }[] = [
   { value: "'", label: "Apostrophe 1'234" },
 ];
 
+export type AmountMode = "signed" | "direction" | "debit_credit";
+export const AMOUNT_MODES: { mode: AmountMode; label: string; hint: string }[] = [
+  { mode: "signed", label: "One amount column", hint: "Money out and in in one column, told apart by + and −" },
+  { mode: "direction", label: "Amount + direction column", hint: "Amounts are positive; another column says OUT or IN" },
+  { mode: "debit_credit", label: "Money out and Money in columns", hint: "Two columns, one of them filled on each line" },
+];
+
+/** What one direction value means. "" = not decided yet (the preview then shows the line as an error). */
+export type DirectionChoice = "out" | "in" | "skip" | "";
+
 export interface MappingState {
+  fileType: "csv" | "xlsx";
+  sheet: string;
   dateColumn: string;
   dateFormat: string;
-  amountMode: "signed" | "debit_credit";
+  amountMode: AmountMode;
   amountColumn: string;
   moneyOut: "negative" | "positive";
+  directionColumn: string;
+  /** Direction value as written → what it means. */
+  directions: Record<string, DirectionChoice>;
   debitColumn: string;
   creditColumn: string;
   decimal: string;
   thousands: string; // "" = none
   descriptions: [string, string, string]; // "" = unused slot
   merchant: string; // "" = not mapped
-  reference: string;
+  reference: string; // the bank row id
   currency: string;
+  /** A fee added to what left the account (Revolut "Fee"); "" = none. */
+  fee: string;
+  statusColumn: string;
+  statusKeep: string[];
+  hints: string[];
+  moneyIn: boolean;
   encoding: string; // "" = automatic (the decode chain)
   delimiter: string;
 }
@@ -48,16 +70,26 @@ function slots(names: string[], columns: string[]): [string, string, string] {
   return [kept[0] ?? "", kept[1] ?? "", kept[2] ?? ""];
 }
 
-/** The wizard's starting state from the server's guesses; a field with no guess stays empty. */
+export const sniffNames = (sniff: BankSniff): string[] => sniff.columns.map((c) => c.name);
+
+/** The editor's starting state from the server's guesses; a field with no guess stays empty. */
 export function mappingFromSniff(sniff: BankSniff): MappingState {
   const g = sniff.guesses;
-  const cols = sniff.columns;
+  const cols = sniffNames(sniff);
+  const directions: Record<string, DirectionChoice> = {};
+  for (const v of g.direction_out) directions[v] = "out";
+  for (const v of g.direction_in) directions[v] = "in";
+  const mode: AmountMode = g.amount_mode === "debit_credit" ? "debit_credit" : g.amount_mode === "direction" ? "direction" : "signed";
   return {
+    fileType: sniff.file_type,
+    sheet: sniff.sheet ?? "",
     dateColumn: pick(g.date_column, cols),
     dateFormat: g.date_format ?? "",
-    amountMode: g.amount_mode === "debit_credit" ? "debit_credit" : "signed",
+    amountMode: mode,
     amountColumn: pick(g.amount_column, cols),
     moneyOut: g.money_out === "positive" ? "positive" : "negative",
+    directionColumn: pick(g.direction_column, cols),
+    directions,
     debitColumn: pick(g.debit_column, cols),
     creditColumn: pick(g.credit_column, cols),
     decimal: g.decimal ?? "",
@@ -66,68 +98,103 @@ export function mappingFromSniff(sniff: BankSniff): MappingState {
     merchant: pick(g.merchant_column, cols),
     reference: pick(g.reference_column, cols),
     currency: pick(g.currency_column, cols),
+    fee: pick(g.fee_column, cols),
+    statusColumn: pick(g.status_column, cols),
+    statusKeep: [...g.status_keep],
+    hints: g.hint_columns.filter((h) => cols.includes(h)),
+    moneyIn: false,
     encoding: "",
-    delimiter: sniff.delimiter,
+    delimiter: sniff.delimiter ?? "",
   };
 }
 
-/** Edit mode: the stored mapping over this file; a column the file no longer has is left empty. */
-export function mappingFromFormat(format: BankFormat, sniff: BankSniff): MappingState {
+/** The stored mapping over `columns` (a new sample's, or the format's own); a column the file no longer has is left empty. */
+export function mappingFromFormat(format: BankFormat, columns: string[], fileType?: "csv" | "xlsx", sheet?: string | null, delimiter?: string | null): MappingState {
   const m = format.mapping;
-  const cols = sniff.columns;
   const a = m.amount;
+  const directions: Record<string, DirectionChoice> = {};
+  for (const v of a.out ?? []) directions[v] = "out";
+  for (const v of (a as { in?: string[] }).in ?? []) directions[v] = "in";
+  for (const v of a.skip ?? []) directions[v] = "skip";
   return {
-    dateColumn: pick(m.date_column, cols),
+    fileType: fileType ?? m.file_type,
+    sheet: sheet ?? m.sheet ?? "",
+    dateColumn: pick(m.date_column, columns),
     dateFormat: m.date_format,
-    amountMode: a.mode === "debit_credit" ? "debit_credit" : "signed",
-    amountColumn: pick(a.column, cols),
+    amountMode: a.mode,
+    amountColumn: pick(a.column, columns),
     moneyOut: a.money_out === "positive" ? "positive" : "negative",
-    debitColumn: pick(a.debit, cols),
-    creditColumn: pick(a.credit, cols),
+    directionColumn: pick(a.direction_column, columns),
+    directions,
+    debitColumn: pick(a.debit, columns),
+    creditColumn: pick(a.credit, columns),
     decimal: m.decimal,
     thousands: m.thousands ?? "",
-    descriptions: slots(m.description_columns, cols),
-    merchant: pick(m.merchant_column, cols),
-    reference: pick(m.reference_column, cols),
-    currency: pick(m.currency_column, cols),
+    descriptions: slots(m.description_columns, columns),
+    merchant: pick(m.merchant_column, columns),
+    reference: pick(m.reference_column, columns),
+    currency: pick(m.currency_column, columns),
+    fee: pick(m.fee_column, columns),
+    statusColumn: pick(m.status?.column, columns),
+    statusKeep: [...(m.status?.keep ?? [])],
+    hints: m.hint_columns.filter((h) => columns.includes(h)),
+    moneyIn: m.money_in,
     encoding: m.encoding ?? "",
-    // The file's own delimiter: the format's may be the very thing that changed.
-    delimiter: sniff.delimiter,
+    // A new sample's own delimiter: the format's may be the very thing that changed.
+    delimiter: delimiter ?? m.delimiter ?? "",
   };
 }
 
-/** What the wizard still needs before it can ask for a preview; [] when complete. */
+/** What the editor still needs before it can ask for a preview; [] when complete. */
 export function missingFields(s: MappingState): string[] {
   const out: string[] = [];
   if (!s.dateColumn) out.push("date column");
   if (!s.dateFormat) out.push("date format");
-  if (s.amountMode === "signed" && !s.amountColumn) out.push("amount column");
+  if (s.amountMode !== "debit_credit" && !s.amountColumn) out.push("amount column");
+  if (s.amountMode === "direction" && !s.directionColumn) out.push("direction column");
+  if (s.amountMode === "direction" && s.directionColumn && !Object.values(s.directions).includes("out")) out.push("which direction is money out");
   if (s.amountMode === "debit_credit" && !s.debitColumn) out.push("money out column");
   if (s.amountMode === "debit_credit" && !s.creditColumn) out.push("money in column");
   if (!s.decimal) out.push("decimal separator");
   if (!s.descriptions.some(Boolean)) out.push("description column");
+  if (s.statusColumn && s.statusKeep.length === 0) out.push("which statuses to keep");
+  if (s.fileType === "csv" && !s.delimiter) out.push("separator");
   return out;
 }
+
+const listed = (s: MappingState, choice: DirectionChoice) =>
+  Object.entries(s.directions)
+    .filter(([, c]) => c === choice)
+    .map(([v]) => v);
 
 /** The request body for a state, or null while a required field is empty. */
 export function mappingBody(s: MappingState): BankMapping | null {
   if (missingFields(s).length) return null;
   const nullable = (v: string) => (v === "" ? null : v);
+  let amount: BankMapping["amount"];
+  if (s.amountMode === "signed") amount = { mode: "signed", column: s.amountColumn, money_out: s.moneyOut };
+  else if (s.amountMode === "direction")
+    amount = { mode: "direction", column: s.amountColumn, direction_column: s.directionColumn, out: listed(s, "out"), in: listed(s, "in"), skip: listed(s, "skip") } as BankMapping["amount"];
+  else amount = { mode: "debit_credit", debit: s.debitColumn, credit: s.creditColumn };
+  const csv = s.fileType === "csv";
   return {
+    file_type: s.fileType,
+    sheet: csv ? null : s.sheet,
+    encoding: csv ? nullable(s.encoding) : null,
+    delimiter: csv ? s.delimiter : null,
     date_column: s.dateColumn,
     date_format: s.dateFormat as BankMapping["date_format"],
-    amount:
-      s.amountMode === "signed"
-        ? { mode: "signed", column: s.amountColumn, money_out: s.moneyOut }
-        : { mode: "debit_credit", debit: s.debitColumn, credit: s.creditColumn },
+    amount,
     decimal: s.decimal as BankMapping["decimal"],
     thousands: nullable(s.thousands),
     description_columns: s.descriptions.filter(Boolean),
     merchant_column: nullable(s.merchant),
     reference_column: nullable(s.reference),
     currency_column: nullable(s.currency),
-    encoding: nullable(s.encoding),
-    delimiter: s.delimiter,
+    fee_column: nullable(s.fee),
+    hint_columns: [...s.hints],
+    status: s.statusColumn ? { column: s.statusColumn, keep: [...s.statusKeep] } : null,
+    money_in: s.moneyIn,
   };
 }
 
@@ -143,13 +210,32 @@ const CELL_TEXT: Record<string, string> = {
   amount_invalid: "not an amount in this format",
   amount_too_many_decimals: "more than two decimals",
   amount_mixed_signs: "this column mixes + and − amounts",
+  amount_sign_unexpected: "a negative amount, but the direction column says which way money went",
   date_invalid: "not a date in this format",
   currency_invalid: "not a currency code",
-  reference_invalid: "missing or too long reference",
+  reference_invalid: "missing or too long bank row id",
+  direction_unknown: "a direction value not chosen as Out, In or Skip",
 };
 
 export function cellErrorText(code: string): string {
   return CELL_TEXT[code] ?? code.replace(/_/g, " ");
+}
+
+/** "money_in" → "money in"; "status:CANCELLED" → "status CANCELLED"; "direction:NEUTRAL" → "NEUTRAL". */
+export function skipReasonText(reason: string): string {
+  if (reason === "money_in") return "money in";
+  if (reason === "zero") return "zero amount";
+  if (reason.startsWith("status:")) return `status ${reason.slice("status:".length)}`;
+  if (reason.startsWith("direction:")) return reason.slice("direction:".length);
+  return reason;
+}
+
+/** "3 money in · 2 status CANCELLED · 1 NEUTRAL"; "" when nothing was skipped. */
+export function skippedLine(skipped: Record<string, number>): string {
+  return Object.entries(skipped)
+    .filter(([, n]) => n > 0)
+    .map(([reason, n]) => `${n} ${skipReasonText(reason)}`)
+    .join(" · ");
 }
 
 export interface FormatRef {
@@ -157,27 +243,7 @@ export interface FormatRef {
   name: string;
 }
 
-interface ChangedData {
-  format?: FormatRef;
-  missing?: string[];
-  added?: string[];
-  delimiter?: { expected: string; found: string } | null;
-  encoding?: { expected: string; found: string } | null;
-}
-
-const showDelimiter = (d: string) => (d === "\t" ? "tab" : `"${d}"`);
-
-/** One line for a `bank_format_changed` refusal; never empty for any reason the server sends. */
-export function changedText(data: ChangedData | undefined): string {
-  const name = data?.format?.name ?? "this bank";
-  if (data?.missing?.length) return `${name}: the file has no column ${data.missing.map((c) => `"${c}"`).join(", ")}`;
-  if (data?.added?.length) return `${name}: the file has new columns ${data.added.map((c) => `"${c}"`).join(", ")}`;
-  if (data?.delimiter) return `${name}: columns are separated by ${showDelimiter(data.delimiter.found)} here, ${showDelimiter(data.delimiter.expected)} in the format`;
-  if (data?.encoding) return `${name}: the file is not ${data.encoding.expected} text`;
-  return `${name}: the file does not match the saved format`;
-}
-
-/** The format an upload error lets the user edit: a changed file, or a recognised file that failed. */
+/** The format an upload error lets the person edit with the file they chose. */
 export function editableFormat(e: unknown): FormatRef | null {
   if (!(e instanceof ApiError) || !e.data) return null;
   const f = (e.data as { format?: unknown }).format;
@@ -185,41 +251,104 @@ export function editableFormat(e: unknown): FormatRef | null {
   return null;
 }
 
-/** "5 payments out · 2,132.26 EUR · 2 other lines skipped". */
-export function previewCountsLine(p: BankPreview, format: (cents: number) => string): string {
+export interface MismatchData {
+  format?: FormatRef;
+  missing?: string[];
+  added?: string[];
+  sheet_missing?: boolean;
+}
+
+/** The lines a `bank_format_mismatch` shows: never empty for anything the server sends. */
+export function mismatchLines(data: MismatchData | undefined): string[] {
+  const name = data?.format?.name ?? "the format";
+  const out = [`This file doesn’t match ${name}.`];
+  if (data?.sheet_missing) out.push("The sheet the format reads is not in this file.");
+  if (data?.missing?.length) out.push(`Missing columns: ${data.missing.join(", ")}`);
+  if (data?.added?.length) out.push(`New columns: ${data.added.join(", ")}`);
+  if (out.length === 1) out.push("Its column names were not found.");
+  return out;
+}
+
+/** "10 payments out · 2,132.26 EUR · 3 money in · 2 status CANCELLED · 1 line with errors". */
+export function previewCountsLine(p: BankPreview, format: (cents: number) => string, groupCurrency = "the group’s currency"): string {
   const out = `${p.counts.out} payment${p.counts.out === 1 ? "" : "s"} out`;
-  const money = p.totals.map((t) => `${format(t.cents)} ${t.currency}`).join(" + ");
-  const skipped = p.counts.in_or_ignored ? ` · ${p.counts.in_or_ignored} other line${p.counts.in_or_ignored === 1 ? "" : "s"} skipped` : "";
+  const money = p.totals.map((t) => `${format(t.cents)} ${t.currency || groupCurrency}`).join(" + ");
+  const ins = p.counts.in ? ` · ${p.counts.in} money in to review` : "";
+  const skipped = skippedLine(p.skipped);
   const errors = p.counts.errors ? ` · ${p.counts.errors} line${p.counts.errors === 1 ? "" : "s"} with errors` : "";
-  return `${out}${money ? ` · ${money}` : ""}${skipped}${errors}`;
+  return `${out}${money ? ` · ${money}` : ""}${ins}${skipped ? ` · skipped: ${skipped}` : ""}${errors}`;
 }
 
 /** A stable key for one picked file, for query keys. */
 export const fileKey = (f: File) => `${f.name}:${f.size}:${f.lastModified}`;
 
-// ---- 053: the desktop wizard maps from a role dropdown above each file column ----
+/**
+ * 060: a new sample against the saved format, by the server's normalised keys only (no header
+ * normalisation in TypeScript). `missing` = saved columns the sample lacks; `added` = new ones.
+ */
+export function columnDiff(saved: { names: string[]; keys: string[] }, sample: { name: string; key: string }[]): { missing: string[]; added: string[] } {
+  const sampleKeys = new Set(sample.map((c) => c.key));
+  const savedKeys = new Set(saved.keys);
+  return {
+    missing: saved.names.filter((_, i) => !sampleKeys.has(saved.keys[i])),
+    added: sample.filter((c) => !savedKeys.has(c.key)).map((c) => c.name),
+  };
+}
 
-export type ColumnRole = "ignore" | "date" | "amount" | "debit" | "credit" | "description1" | "description2" | "description3" | "merchant" | "reference" | "currency";
+// ---- One column, one role (060 §7): a dropdown above (desktop) or on (phone) each column ----
+
+export type ColumnRole =
+  | "ignore"
+  | "date"
+  | "amount"
+  | "direction"
+  | "debit"
+  | "credit"
+  | "description1"
+  | "description2"
+  | "description3"
+  | "merchant"
+  | "reference"
+  | "currency"
+  | "fee"
+  | "status"
+  | "hint";
 
 export const COLUMN_ROLES: { role: ColumnRole; label: string }[] = [
   { role: "ignore", label: "Ignore" },
   { role: "date", label: "Date" },
   { role: "amount", label: "Amount" },
-  { role: "debit", label: "Money out (debit)" },
-  { role: "credit", label: "Money in (credit)" },
-  { role: "description1", label: "Description 1" },
-  { role: "description2", label: "Description 2" },
-  { role: "description3", label: "Description 3" },
-  { role: "merchant", label: "Shop" },
-  { role: "reference", label: "Reference" },
+  { role: "direction", label: "Direction" },
+  { role: "debit", label: "Money out" },
+  { role: "credit", label: "Money in" },
+  { role: "description1", label: "Description" },
+  { role: "description2", label: "Description, part 2" },
+  { role: "description3", label: "Description, part 3" },
+  { role: "merchant", label: "Shop / merchant" },
+  { role: "reference", label: "Bank row id" },
   { role: "currency", label: "Currency" },
+  { role: "fee", label: "Fee (added to the amount)" },
+  { role: "status", label: "Status" },
+  { role: "hint", label: "Hint (shown in review)" },
 ];
+
+/** Roles any number of columns may hold at once. */
+const MANY: ReadonlySet<ColumnRole> = new Set(["ignore", "hint"]);
+
+/** Roles that exist in an amount mode; the others are hidden for it. */
+function inMode(role: ColumnRole, mode: AmountMode): boolean {
+  if (role === "amount") return mode !== "debit_credit";
+  if (role === "direction") return mode === "direction";
+  if (role === "debit" || role === "credit") return mode === "debit_credit";
+  return true;
+}
 
 /** The role a file column holds in a state; a field of the inactive amount mode does not count. */
 export function roleOf(s: MappingState, column: string): ColumnRole {
   if (!column) return "ignore";
   if (s.dateColumn === column) return "date";
-  if (s.amountMode === "signed" && s.amountColumn === column) return "amount";
+  if (s.amountMode !== "debit_credit" && s.amountColumn === column) return "amount";
+  if (s.amountMode === "direction" && s.directionColumn === column) return "direction";
   if (s.amountMode === "debit_credit" && s.debitColumn === column) return "debit";
   if (s.amountMode === "debit_credit" && s.creditColumn === column) return "credit";
   const slot = s.descriptions.indexOf(column);
@@ -227,44 +356,70 @@ export function roleOf(s: MappingState, column: string): ColumnRole {
   if (s.merchant === column) return "merchant";
   if (s.reference === column) return "reference";
   if (s.currency === column) return "currency";
+  if (s.fee === column) return "fee";
+  if (s.statusColumn === column) return "status";
+  if (s.hints.includes(column)) return "hint";
   return "ignore";
 }
 
 /**
- * `column` takes `role`; a role is held by one column only, so the column that held it is freed,
- * and the column loses whatever role it had. Debit or Credit switch to "money out and money in
- * columns", Amount back to "one column with + and −".
+ * The roles `column`'s dropdown offers: its own, Ignore and Hint always, and every other role of
+ * the current amount mode that no other column holds. A role in use elsewhere disappears; setting
+ * that column back to Ignore brings it back.
  */
+export function roleOptions(s: MappingState, column: string, columns: string[]): { role: ColumnRole; label: string }[] {
+  const own = roleOf(s, column);
+  const taken = new Set(columns.filter((c) => c !== column).map((c) => roleOf(s, c)));
+  return COLUMN_ROLES.filter(({ role }) => role === own || MANY.has(role) || (inMode(role, s.amountMode) && !taken.has(role)));
+}
+
+/** `column` takes `role`; the column loses whatever role it had (a single role is held by one column only). */
 export function withRole(s: MappingState, column: string, role: ColumnRole): MappingState {
   const free = (v: string) => (v === column ? "" : v);
   const next: MappingState = {
     ...s,
     dateColumn: free(s.dateColumn),
     amountColumn: free(s.amountColumn),
+    directionColumn: free(s.directionColumn),
     debitColumn: free(s.debitColumn),
     creditColumn: free(s.creditColumn),
     descriptions: s.descriptions.map(free) as MappingState["descriptions"],
     merchant: free(s.merchant),
     reference: free(s.reference),
     currency: free(s.currency),
+    fee: free(s.fee),
+    statusColumn: free(s.statusColumn),
+    statusKeep: s.statusColumn === column ? [] : s.statusKeep,
+    directions: s.directionColumn === column ? {} : s.directions,
+    hints: s.hints.filter((h) => h !== column),
   };
+  // A single role moves: the column that held it is freed.
+  const take = (field: keyof MappingState) => ({ ...next, [field]: column });
   switch (role) {
     case "ignore":
       return next;
     case "date":
-      return { ...next, dateColumn: column };
+      return take("dateColumn");
     case "amount":
-      return { ...next, amountColumn: column, amountMode: "signed" };
+      return take("amountColumn");
+    case "direction":
+      return { ...take("directionColumn"), directions: {} };
     case "debit":
-      return { ...next, debitColumn: column, amountMode: "debit_credit" };
+      return take("debitColumn");
     case "credit":
-      return { ...next, creditColumn: column, amountMode: "debit_credit" };
+      return take("creditColumn");
     case "merchant":
-      return { ...next, merchant: column };
+      return take("merchant");
     case "reference":
-      return { ...next, reference: column };
+      return take("reference");
     case "currency":
-      return { ...next, currency: column };
+      return take("currency");
+    case "fee":
+      return take("fee");
+    case "status":
+      return { ...take("statusColumn"), statusKeep: [] };
+    case "hint":
+      return { ...next, hints: [...next.hints, column] };
     default: {
       const slot = Number(role.slice("description".length)) - 1;
       const descriptions = [...next.descriptions] as MappingState["descriptions"];
@@ -272,4 +427,29 @@ export function withRole(s: MappingState, column: string, role: ColumnRole): Map
       return { ...next, descriptions };
     }
   }
+}
+
+/** Switching the amount mode keeps every column choice; only the active mode's roles count. */
+export const withAmountMode = (s: MappingState, mode: AmountMode): MappingState => ({ ...s, amountMode: mode });
+
+/** The chips for a direction or status column: the sample's values, plus any the format already lists. */
+export function chipValues(fromSample: string[] | undefined, saved: string[]): string[] {
+  const out = [...(fromSample ?? [])];
+  for (const v of saved) if (!out.some((o) => o.trim().toLowerCase() === v.trim().toLowerCase())) out.push(v);
+  return out;
+}
+
+export const toggleKeep = (s: MappingState, value: string): MappingState => ({
+  ...s,
+  statusKeep: s.statusKeep.includes(value) ? s.statusKeep.filter((v) => v !== value) : [...s.statusKeep, value],
+});
+
+export const setDirection = (s: MappingState, value: string, choice: DirectionChoice): MappingState => ({
+  ...s,
+  directions: { ...s.directions, [value]: choice },
+});
+
+/** "Category: Groceries · Note: Refund" for a review row's read-only hints. */
+export function hintsText(hints: { column: string; value: string }[] | undefined): string {
+  return (hints ?? []).map((h) => `${h.column}: ${h.value}`).join(" · ");
 }

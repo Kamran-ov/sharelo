@@ -13,6 +13,7 @@ from ledger.models import Category, ExchangeRate, Expense, ImportBatch, Merchant
 from ledger.services import merchants
 from ledger.services.balances import net_balances
 from ledger.services.expenses import create_expense_from_preset, delete_expense
+from tests.bank_formats_kit import stage_upload
 
 pytestmark = pytest.mark.django_db
 
@@ -719,7 +720,8 @@ def test_recreated_format_rows_are_all_flagged_possibly_reimported(world):
     """A mapped format deleted and recreated gets a new format_id, so every row of the same file
     gets a new id — for both recipes. Every re-staged row must be flagged, so bulk adds 0."""
     from importers.banks import mapped
-    from importers.banks.common import AmountSpec, read_csv
+    from importers.banks.common import AmountSpec
+    from tests.test_importers_banks_mapped import read_lines
 
     file = (
         "Date,Description,Amount,Ref\n"
@@ -727,7 +729,7 @@ def test_recreated_format_rows_are_all_flagged_possibly_reimported(world):
         "03/11/2026,Bar Roma,-1.20,R2\n"
         "04/11/2026,Bar Roma,-4.50,R3\n"
     )
-    _, lines = read_csv(file.encode())
+    lines = read_lines(file)
     bar_rule(world)
     for with_reference in (False, True):
         PendingBankRow.objects.filter(group=world.home).delete()
@@ -759,32 +761,40 @@ def test_recreated_format_rows_are_all_flagged_possibly_reimported(world):
         assert {r.code for r in result.refused} == {"possibly_reimported"}, prefix
 
 
+# docs/ops.md 060 check: both rules of `reimport_candidates` (041's for `rv:` rows, 060's for
+# format-read rows). Replaced the 041-only SQL, whose pre-deploy check ran with 041.
 PREDICT_SQL = """
 SELECT count(DISTINCT r.id)
 FROM importers_pendingbankrow r
 JOIN importers_pendingbankrow e
-  ON e.group_id = r.group_id AND e.uploaded_by_id = r.uploaded_by_id
- AND e.source = r.source AND e.date = r.date
+  ON e.group_id = r.group_id AND e.date = r.date
  AND e.amount_cents = r.amount_cents AND e.currency = r.currency
  AND e.import_batch_id < r.import_batch_id AND e.id <> r.id
-WHERE r.status = 'pending' AND r.external_id LIKE 'rv:%%'
+WHERE r.status = 'pending' AND (
+  (r.external_id LIKE 'rv:%%'
+   AND e.uploaded_by_id = r.uploaded_by_id AND e.source = r.source)
+  OR ((r.external_id LIKE 'bk:%%' OR r.external_id LIKE 'bkin:%%'
+       OR r.external_id LIKE 'bkref:%%')
+      AND e.direction = r.direction
+      AND NOT (r.external_id LIKE 'bkref:%%' AND e.external_id LIKE 'bkref:%%'
+               AND regexp_replace(r.external_id, '^bkref:[0-9]+:', '')
+                <> regexp_replace(e.external_id, '^bkref:[0-9]+:', '')))
+)
 """
 
 
 def test_production_check_sql_counts_the_same_rows_as_the_flag(world):
-    """docs/ops.md 041 check 0: the SQL that predicts the flag before deploy agrees with it."""
+    """docs/ops.md 060 check: the SQL that predicts the flag agrees with it (both rules)."""
     from pathlib import Path
 
     from django.core.files.uploadedfile import SimpleUploadedFile
     from django.db import connection
 
-    from importers.banks import staging
-
     fixtures = Path(__file__).parent / "fixtures" / "banks"
 
     def upload(name, data=None):
         data = data if data is not None else (fixtures / name).read_bytes()
-        staging.stage_bank_file(world.home, ann(world), SimpleUploadedFile(name, data))
+        return stage_upload(world.home, ann(world), SimpleUploadedFile(name, data))
 
     def predicted():
         with connection.cursor() as cur:
@@ -803,3 +813,11 @@ def test_production_check_sql_counts_the_same_rows_as_the_flag(world):
     edited = (fixtures / "revolut_2026_10.csv").read_text().replace("Coop", "COOP ITALIA")
     upload("edited.csv", edited.encode())
     assert (predicted(), flagged()) == (1, 1)
+    # 060: the partner's own format reads the same statement to other ids; every row is flagged.
+    bea = world.member(world.b, world.home)
+    stage_upload(
+        world.home,
+        bea,
+        SimpleUploadedFile("b.csv", (fixtures / "revolut_2026_09.csv").read_bytes() + b"\n"),
+    )
+    assert predicted() == flagged() > 1

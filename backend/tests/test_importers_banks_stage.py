@@ -12,6 +12,7 @@ from importers.banks import staging
 from importers.models import PendingBankRow
 from ledger.errors import LedgerError
 from ledger.models import Group, ImportBatch, Member
+from tests.bank_formats_kit import format_for, profile_of, stage_upload
 
 FIXTURES = Path(__file__).parent / "fixtures" / "banks"
 
@@ -26,11 +27,13 @@ def upload(name: str, extra: bytes = b"") -> SimpleUploadedFile:
 
 
 def stage(group, member, name, extra: bytes = b"", from_date=None):
-    return staging.stage_bank_file(group, member, upload(name, extra), from_date)
+    # 060: through the uploader's own format for this fixture's bank.
+    return stage_upload(group, member, upload(name, extra), from_date)
 
 
 def test_same_rows_twice_second_batch_creates_nothing_and_skips_every_row(group, members):
     ann = members[0]
+    # 060: through a user's Revolut format with its Fee role (fee added, as the 020 preset did).
     first = stage(group, ann, "revolut_2026_09.csv").batch
     assert (first.rows_seen, first.rows_created, first.rows_skipped) == (7, 7, 0)
 
@@ -70,13 +73,13 @@ def test_same_file_in_another_group_is_staged_there(group, members):
 def test_batch_counts_seen_created_skipped_and_finishes(group, members):
     result = stage(group, members[1], "wise_2026_09.csv")
     b = ImportBatch.objects.get(pk=result.batch.pk)
-    assert b.source == "wise"
+    assert b.source == "bank"  # 060: every file is read by a user's format
     assert b.label == "wise_2026_09.csv"
     assert b.group == group
     assert b.finished_at is not None
     assert b.rows_seen == b.rows_created + b.rows_skipped == 4
-    assert result.ignored == 1
-    row = b.bank_rows.get(external_id="wise:CARD-1001")
+    assert result.skipped == {"money_in": 1}
+    row = b.bank_rows.get(external_id=f"bkref:{result.format.pk}:CARD-1001")
     assert (row.amount_cents, row.currency, row.merchant, row.status) == (
         1820,
         "EUR",
@@ -84,27 +87,28 @@ def test_batch_counts_seen_created_skipped_and_finishes(group, members):
         "pending",
     )
     assert row.uploaded_by == members[1]
-    assert row.raw["Running Balance"] == "481.80"
+    assert row.raw["running balance"] == "481.80"  # raw is keyed by normalised header
 
 
 def test_dry_run_writes_nothing_and_reports_what_staging_would(group, members):
     ann = members[0]
-    dry = staging.dry_run(group, ann, upload("revolut_2026_09.csv"))
+    fmt = format_for(profile_of(ann), "revolut_2026_09.csv")
+    dry = staging.dry_run(group, ann, fmt, upload("revolut_2026_09.csv"))
     assert not ImportBatch.objects.exists()
     assert not PendingBankRow.objects.exists()
-    assert dry.source == "revolut"
-    assert (dry.rows_seen, dry.ignored, dry.would_create, dry.would_skip) == (7, 3, 7, 0)
-    # 2340 + 1280 + 120 + 120 + 199 + 10000 EUR; 875 USD
+    assert dry.format == fmt
+    assert (dry.rows_seen, dry.ignored, dry.would_create, dry.would_skip) == (7, 0, 7, 0)
+    # 2340 + 1280 (12.50 + 0.30 fee) + 120 + 120 + 199 (fee only) + 10000 EUR; 875 USD
     assert dry.cents_by_currency == {"EUR": 14059, "USD": 875}
-    assert dry.kind_counts == {"CARD_PAYMENT": 5, "FEE": 1, "EXCHANGE": 1}
+    assert dry.skipped == {"money_in": 1, "status:DECLINED": 1, "status:REVERTED": 1}
 
     real = stage(group, ann, "revolut_2026_09.csv")
     b = real.batch
-    assert (dry.rows_seen, dry.would_create, dry.would_skip, dry.ignored) == (
+    assert (dry.rows_seen, dry.would_create, dry.would_skip, dry.skipped) == (
         b.rows_seen,
         b.rows_created,
         b.rows_skipped,
-        real.ignored,
+        real.skipped,
     )
     staged = {}
     for currency, cents in b.bank_rows.values_list("currency", "amount_cents"):
@@ -112,27 +116,29 @@ def test_dry_run_writes_nothing_and_reports_what_staging_would(group, members):
     assert staged == dry.cents_by_currency
 
     # after a stage: the overlap file's dry run predicts the real stage's skip count
-    dry_oct = staging.dry_run(group, ann, upload("revolut_2026_10.csv"))
+    dry_oct = staging.dry_run(group, ann, fmt, upload("revolut_2026_10.csv"))
     oct_ = stage(group, ann, "revolut_2026_10.csv").batch
     assert (dry_oct.would_create, dry_oct.would_skip) == (oct_.rows_created, oct_.rows_skipped)
     assert (dry_oct.would_create, dry_oct.would_skip) == (4, 3)
 
-    # an id repeated inside one file: both paths create it once and skip the repeat
-    dry_rep = staging.dry_run(group, ann, upload("revolut_repeated_line.csv"))
+    # Two identical lines in one file are two purchases under a format's content id (ADR 010
+    # occurrence): both paths create both.
+    dry_rep = staging.dry_run(group, ann, fmt, upload("revolut_repeated_line.csv"))
     rep = stage(group, ann, "revolut_repeated_line.csv").batch
-    assert (dry_rep.rows_seen, dry_rep.would_create, dry_rep.would_skip) == (3, 2, 1)
-    assert (rep.rows_seen, rep.rows_created, rep.rows_skipped) == (3, 2, 1)
+    assert (dry_rep.rows_seen, dry_rep.would_create, dry_rep.would_skip) == (3, 3, 0)
+    assert (rep.rows_seen, rep.rows_created, rep.rows_skipped) == (3, 3, 0)
 
 
 def test_bad_row_stages_nothing_and_creates_no_batch(group, members):
     bad = SimpleUploadedFile(
         "bad.csv",
-        b"TransferWise ID,Date,Amount,Currency,Description,Merchant\n"
-        b"CARD-1,01-09-2026,-1.00,EUR,ok,Shop\n"
-        b"CARD-2,01-09-2026,-1.005,EUR,bad,Shop\n",
+        b"TransferWise ID,Date,Amount,Currency,Description,Payment Reference,Running Balance,"
+        b"Merchant,Total fees\n"
+        b"CARD-1,01-09-2026,-1.00,EUR,ok,,1,Shop,0\n"
+        b"CARD-2,01-09-2026,-1.005,EUR,bad,,1,Shop,0\n",
     )
     with pytest.raises(LedgerError) as exc:
-        staging.stage_bank_file(group, members[0], bad)
+        stage_upload(group, members[0], bad)
     assert exc.value.code == "bad_bank_row"
     assert not ImportBatch.objects.exists()
     assert not PendingBankRow.objects.exists()
@@ -155,8 +161,9 @@ def test_oversized_file_is_refused_before_reading(group, members):
         def read(self):
             raise AssertionError("read before the size check")
 
+    fmt = format_for(profile_of(members[0]), "wise_2026_09.csv")
     with pytest.raises(LedgerError) as exc:
-        staging.stage_bank_file(group, members[0], Huge())
+        staging.stage_bank_file(group, members[0], fmt, Huge())
     assert exc.value.code == "file_too_large"
 
 
@@ -178,6 +185,7 @@ def test_amount_check_constraint_refuses_zero(group, members):
 
 
 def test_stage_bank_file_command_dry_run_prints_totals_and_exits_0(group, members):
+    fmt = format_for(profile_of(members[0]), "revolut_2026_09.csv")
     out = io.StringIO()
     call_command(
         "stage_bank_file",
@@ -186,14 +194,16 @@ def test_stage_bank_file_command_dry_run_prints_totals_and_exits_0(group, member
         str(group.pk),
         "--member",
         str(members[0].pk),
+        "--format",
+        str(fmt.pk),
         "--dry-run",
         stdout=out,
     )
     text = out.getvalue()
-    assert "DRY RUN revolut  seen 7  ignored 3  would create 7  would skip 0" in text
+    assert "DRY RUN Revolut  seen 7  ignored 0  would create 7  would skip 0" in text
     assert "EUR  total 140.59  rows 6" in text
     assert "USD  total 8.75  rows 1" in text
-    assert "EXCHANGE 1" in text
+    assert "skipped: money_in 1, status:DECLINED 1, status:REVERTED 1" in text
     assert "Nothing written." in text
     assert not ImportBatch.objects.exists()
 
@@ -205,13 +215,16 @@ def test_stage_bank_file_command_dry_run_prints_totals_and_exits_0(group, member
         str(group.pk),
         "--member",
         str(members[0].pk),
+        "--format",
+        str(fmt.pk),
         stdout=out,
     )
-    assert "seen 7  created 7  skipped 0  ignored 3" in out.getvalue()
+    assert "seen 7  created 7  duplicate 0  ignored 0" in out.getvalue()
     assert PendingBankRow.objects.count() == 7
 
 
-def test_stage_bank_file_command_unknown_format_exits_1(group, members):
+def test_stage_bank_file_command_mismatched_file_exits_1(group, members):
+    fmt = format_for(profile_of(members[0]), "revolut_2026_09.csv")
     with pytest.raises(CommandError) as exc:
         call_command(
             "stage_bank_file",
@@ -220,9 +233,11 @@ def test_stage_bank_file_command_unknown_format_exits_1(group, members):
             str(group.pk),
             "--member",
             str(members[0].pk),
+            "--format",
+            str(fmt.pk),
             "--dry-run",
         )
-    assert "unknown_bank_format" in str(exc.value)
+    assert "bank_format_mismatch" in str(exc.value)
     assert "Completed Date" in str(exc.value)
 
 
@@ -294,12 +309,14 @@ def test_rows_before_from_date_are_counted_not_staged(group, members):
     assert (b.rows_seen, b.rows_created, b.rows_skipped) == (4, 4, 0)
     assert b.from_date == datetime.date(2026, 9, 29)
     assert min(b.bank_rows.values_list("date", flat=True)) == datetime.date(2026, 9, 29)
-    assert result.ignored == 3  # not money out: unchanged by the start date
+    # not money out: unchanged by the start date
+    assert result.skipped == {"money_in": 1, "status:DECLINED": 1, "status:REVERTED": 1}
 
 
 def test_from_date_does_not_change_any_id(group, members):
-    whole = staging.parse_file(group, upload("revolut_2026_09.csv"))
-    late = staging.parse_file(group, upload("revolut_2026_09.csv"), datetime.date(2026, 9, 29))
+    fmt = format_for(profile_of(members[0]), "revolut_2026_09.csv")
+    whole = staging.parse_file(group, fmt, upload("revolut_2026_09.csv"))
+    late = staging.parse_file(group, fmt, upload("revolut_2026_09.csv"), datetime.date(2026, 9, 29))
     assert {r.external_id for r in late.rows} <= {r.external_id for r in whole.rows}
     assert [r.external_id for r in whole.rows if r.date >= datetime.date(2026, 9, 29)] == [
         r.external_id for r in late.rows
@@ -322,22 +339,27 @@ def test_reupload_with_earlier_from_date_is_allowed_and_stages_the_older_rows(gr
 
 def test_dry_run_reports_previous_upload_without_refusing(group, members):
     ann = members[0]
-    fresh = staging.dry_run(group, ann, upload("revolut_2026_09.csv"))
+    fmt = format_for(profile_of(ann), "revolut_2026_09.csv")
+    fresh = staging.dry_run(group, ann, fmt, upload("revolut_2026_09.csv"))
     assert fresh.already_uploaded_on is None
     first = stage(group, ann, "revolut_2026_09.csv").batch
     _first_upload_on_nov_3(first)
-    dry = staging.dry_run(group, ann, upload("revolut_2026_09.csv"), datetime.date(2026, 9, 29))
+    dry = staging.dry_run(
+        group, ann, fmt, upload("revolut_2026_09.csv"), datetime.date(2026, 9, 29)
+    )
     assert dry.already_uploaded_on == datetime.date(timezone.localdate().year, 11, 3)
     assert (dry.would_create, dry.before_start) == (0, 3)
 
 
 def test_stage_bank_file_command_takes_from_date(group, members):
+    fmt = format_for(profile_of(members[0]), "revolut_2026_09.csv")
     out = io.StringIO()
     call_command(
         "stage_bank_file",
         str(FIXTURES / "revolut_2026_09.csv"),
         group=group.id,
         member=members[0].id,
+        format=fmt.id,
         from_date=datetime.date(2026, 9, 29),
         stdout=out,
     )

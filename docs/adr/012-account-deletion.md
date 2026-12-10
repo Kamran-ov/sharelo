@@ -32,7 +32,9 @@ carries payers, splits and settlements other people's balances depend on) and so
   computes inside the transaction.
 - **Importer rows of the person in shared groups:** pending bank rows they uploaded become
   `skipped` (a statement is uploader-only, so nobody could decide them any more; never deleted);
-  decided rows, shop rules, bank formats and merchant memories stay — they are group tools.
+  decided rows, shop rules and merchant memories stay — they are group tools. Bank formats are
+  the person's own since 060 (ADR 019) and go with the account (`owner` CASCADE); their pks are
+  never reused, so ids already staged with them stay unique.
 - **What points at a person** is pinned by `test_every_fk_to_user_or_profile_has_a_decided_delete_policy`:
   a new FK to `User` or `Profile` fails it until its outcome is decided here.
 

@@ -32,6 +32,10 @@ export const DESKTOP_ROUTES: DesktopRoute[] = [
   { path: "/account", kind: "redirect", lands: "/settings\\?section=account$", auth: "signed-in", url: "/account" },
   { path: "/settings", kind: "screen", screen: "settings", auth: "signed-in", url: "/settings", shot: "app-settings" },
   { path: "/settings/categories", kind: "redirect", lands: "/settings\\?section=categories$", auth: "signed-in", url: "/settings/categories" },
+  // 060: bank formats are the person's own, in the app's Settings.
+  { path: "/settings/bank-formats", kind: "redirect", lands: "/settings\\?section=bank-formats$", auth: "signed-in", url: "/settings/bank-formats" },
+  { path: "/settings/bank-formats/new", kind: "screen", screen: "bank-format-editor", auth: "signed-in", url: "/settings/bank-formats/new", shot: "bank-format-new" },
+  { path: "/settings/bank-formats/:fid", kind: "redirect", lands: "/settings\\?section=bank-formats$", auth: "signed-in", url: "/settings/bank-formats/999999" },
   { path: "/import", kind: "screen", screen: "import", auth: "signed-in", url: "/import?source=splitwise-api", shot: "import" },
   { path: "/import/splitwise", kind: "redirect", lands: "/import\\?source=splitwise-api$", auth: "signed-in", url: "/import/splitwise" },
   { path: "/g/:id", kind: "redirect", lands: `/g/${E2E_HOME}/expenses$`, auth: "signed-in", url: `/g/${E2E_HOME}` },

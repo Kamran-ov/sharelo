@@ -1,6 +1,7 @@
 # ADR 011 — Recognising a user-mapped bank format
 
-Status: accepted (ticket 042).
+Status: superseded by [ADR 019](019-bank-formats-per-profile.md) (ticket 060): formats are
+the person's own and picked explicitly; nothing is recognised.
 
 ## Context
 

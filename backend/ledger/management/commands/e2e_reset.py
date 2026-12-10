@@ -293,7 +293,7 @@ def seed_long_text(home: Group) -> None:
     """Ticket 044 class 32: the longest texts and a large amount on every card at 390 px."""
     from django.core.files.uploadedfile import SimpleUploadedFile
 
-    from importers.banks import staging
+    from importers.banks import e2e_formats, staging
     from ledger.services import budgets
 
     alice = Member.objects.get(group=home, display_name="Alice")
@@ -327,7 +327,8 @@ def seed_long_text(home: Group) -> None:
         f"CARD_PAYMENT,Current,{today} 10:00:00,{today} 10:01:00,{LONG_SHOP},-12345.67,0.00,"
         "EUR,COMPLETED,99.00\n"
     )
-    staging.stage_bank_file(home, alice, SimpleUploadedFile("long.csv", csv.encode()))
+    fmt = e2e_formats.seed_format(alice.profile, "Revolut")
+    staging.stage_bank_file(home, alice, fmt, SimpleUploadedFile("long.csv", csv.encode()))
 
 
 # 056: twelve settled trips over two years (> 10, so the sidebar buckets Settled by year).
@@ -382,6 +383,17 @@ def seed_group_list(home: Group) -> None:
     groups.set_hidden(alice, oslo, True)
 
 
+def seed_bank_formats() -> None:
+    """060: every bank is a format a person made; the browser tests start from these."""
+    from importers.banks import e2e_formats
+
+    alice = Profile.objects.get(user__username="a@example.com")
+    bea = Profile.objects.get(user__username="b@example.com")
+    e2e_formats.seed_format(alice, "Revolut")
+    e2e_formats.seed_format(alice, "Wise")
+    e2e_formats.seed_format(bea, "Wise")
+
+
 class Command(BaseCommand):
     help = "Wipe user data and seed the fixed browser-test fixture. Only on a *_e2e database."
 
@@ -424,6 +436,11 @@ class Command(BaseCommand):
             help="also seed an active trip, 12 settled trips and a hidden one for Alice (056)",
         )
         parser.add_argument(
+            "--with-bank-formats",
+            action="store_true",
+            help="also seed Alice's Revolut and Wise formats and Bea's Wise format (060)",
+        )
+        parser.add_argument(
             "--with-search",
             action="store_true",
             help="also seed Esselunga spellings around 2024/2025 and a café (032)",
@@ -459,6 +476,8 @@ class Command(BaseCommand):
                 seed_solo()
             if options["with_group_list"]:
                 seed_group_list(Group.objects.get(name="Home"))
+            if options["with_bank_formats"]:
+                seed_bank_formats()
             if options["with_long_text"]:
                 seed_long_text(Group.objects.get(name="Home"))
         self.stdout.write("e2e fixture ready")

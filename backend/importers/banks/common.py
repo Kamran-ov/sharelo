@@ -17,36 +17,18 @@ from dataclasses import dataclass, field
 from ledger.errors import LedgerError
 from sharelo.params import DATE_MAX, DATE_MIN, INT_MAX
 
-REVOLUT = "revolut"
-WISE = "wise"
-
-REQUIRED: dict[str, list[str]] = {
-    REVOLUT: [
-        "Type",
-        "Product",
-        "Started Date",
-        "Completed Date",
-        "Description",
-        "Amount",
-        "Fee",
-        "Currency",
-        "State",
-        "Balance",
-    ],
-    WISE: ["TransferWise ID", "Date", "Amount", "Currency", "Description", "Merchant"],
-}
-
 
 @dataclass(frozen=True)
 class BankRow:
     date: datetime.date
-    amount_cents: int  # always positive: money out of the account
+    amount_cents: int  # always positive: the size of the movement
     currency: str
     description: str
     merchant: str
     external_id: str
     raw: dict[str, str] = field(compare=False)
-    kind: str = field(default="", compare=False)  # Revolut Type / Wise id prefix, for reports
+    direction: str = "out"  # "in" only for a format with money in on (060)
+    hints: tuple[tuple[str, str], ...] = field(default=(), compare=False)  # (column, value)
 
 
 @dataclass(frozen=True)
@@ -113,7 +95,7 @@ def parse_cents(text: str, decimal: str = ".", thousands: str | None = None) -> 
     """`"-1.234,5"` (decimal ",", thousands ".") → -123450, integer arithmetic only.
 
     Raises CellError `amount_too_many_decimals` when the only problem is a third decimal digit,
-    else `amount_invalid`. Revolut and Wise call it with the defaults.
+    else `amount_invalid`.
     """
     AmountSpec(decimal, thousands)  # validates the pair
     value = text.strip()
@@ -192,8 +174,14 @@ def normalise_header(text: str) -> str:
 DATE_FORMATS: dict[str, re.Pattern[str]] = {
     "DD.MM.YYYY": re.compile(r"^(?P<d>[0-9]{1,2})\.(?P<m>[0-9]{1,2})\.(?P<y>[0-9]{4})$"),
     "DD/MM/YYYY": re.compile(r"^(?P<d>[0-9]{1,2})/(?P<m>[0-9]{1,2})/(?P<y>[0-9]{4})$"),
+    "DD-MM-YYYY": re.compile(r"^(?P<d>[0-9]{1,2})-(?P<m>[0-9]{1,2})-(?P<y>[0-9]{4})$"),
     "YYYY-MM-DD": re.compile(r"^(?P<y>[0-9]{4})-(?P<m>[0-9]{1,2})-(?P<d>[0-9]{1,2})$"),
     "DD.MM.YY": re.compile(r"^(?P<d>[0-9]{1,2})\.(?P<m>[0-9]{1,2})\.(?P<y>[0-9]{2})$"),
+    # Date-time (060, Wise): the written day is kept, no time zone is applied.
+    "YYYY-MM-DD HH:MM:SS": re.compile(
+        r"^(?P<y>[0-9]{4})-(?P<m>[0-9]{1,2})-(?P<d>[0-9]{1,2})"
+        r"[ T](?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9](?:\.[0-9]{1,6})?)?$"
+    ),
 }
 
 
@@ -211,70 +199,6 @@ def parse_date(text: str, fmt: str) -> datetime.date:
     if not DATE_MIN <= day <= DATE_MAX:
         raise CellError("date_invalid", text)
     return day
-
-
-def read_csv(data: bytes) -> tuple[list[str], list[CsvLine]]:
-    try:
-        text = data.decode("utf-8-sig")
-    except UnicodeDecodeError as exc:
-        raise LedgerError("unknown_bank_format", "file is not UTF-8 text") from exc
-    reader = csv.reader(io.StringIO(text, newline=""))
-    header: list[str] = []
-    lines: list[CsvLine] = []
-    for cells in reader:
-        if not any(c.strip() for c in cells):
-            continue
-        if not header:
-            header = [c.strip() for c in cells]
-            continue
-        values = {name: (cells[i] if i < len(cells) else "") for i, name in enumerate(header)}
-        lines.append(CsvLine(reader.line_num, values))
-    return header, lines
-
-
-def _columns_for(header: list[str], required: list[str]) -> tuple[dict[str, str], list[str]]:
-    """Canonical required name → the file's column, plus the required names not found."""
-    by_norm: dict[str, list[str]] = {}
-    for name in header:
-        by_norm.setdefault(normalise_header(name), []).append(name)
-    found: dict[str, str] = {}
-    missing: list[str] = []
-    for col in required:
-        matches = by_norm.get(normalise_header(col), [])
-        if len(matches) > 1:
-            # Never pick one silently: the two columns may hold different values.
-            shown = ", ".join(repr(m) for m in matches)
-            raise LedgerError("unknown_bank_format", f"columns {shown} are all read as {col!r}")
-        if matches:
-            found[col] = matches[0]
-        else:
-            missing.append(col)
-    return found, missing
-
-
-def detect(header: list[str]) -> str:
-    missing: dict[str, list[str]] = {}
-    for bank, cols in REQUIRED.items():
-        _, missing[bank] = _columns_for(header, cols)
-        if not missing[bank]:
-            return bank
-    detail = "; ".join(f"{bank} missing: {', '.join(cols)}" for bank, cols in missing.items())
-    raise LedgerError("unknown_bank_format", detail)
-
-
-def canonical_lines(source: str, header: list[str], lines: list[CsvLine]) -> list[CsvLine]:
-    """Re-key each line so the parser's REQUIRED spelling reads the file's matching column.
-
-    Other columns keep their own text; a file whose headers already match is unchanged.
-    """
-    found, _ = _columns_for(header, REQUIRED[source])
-    renames = {actual: canon for canon, actual in found.items() if actual != canon}
-    if not renames:
-        return lines
-    return [
-        CsvLine(line.number, {renames.get(k, k): v for k, v in line.values.items()})
-        for line in lines
-    ]
 
 
 @dataclass(frozen=True)

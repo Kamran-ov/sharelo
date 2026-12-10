@@ -1,10 +1,10 @@
 ---
 id: 060
 title: Bank formats live in the account; import only with a saved format, then review
-status: ready
+status: done
 risk: normal
 depends_on: [059]
-pr:
+pr: 89
 ---
 
 ## Goal
