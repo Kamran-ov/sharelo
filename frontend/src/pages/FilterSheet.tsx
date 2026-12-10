@@ -138,7 +138,7 @@ export default function FilterSheet({
           <legend className="pb-2 text-sm text-muted">Split type</legend>
           <div className="flex flex-wrap gap-2">
             <Chip selected={!f.splitTypes?.length} onClick={() => set({ splitTypes: undefined })}>
-              Any
+              Any split
             </Chip>
             {SPLIT_TYPES.map((t) => {
               const on = !!f.splitTypes?.includes(t);

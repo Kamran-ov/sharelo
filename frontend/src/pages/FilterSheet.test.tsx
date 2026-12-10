@@ -37,7 +37,7 @@ test("split chips combine with category and date", () => {
   const split = screen.getByRole("group", { name: "Split type" });
   fireEvent.click(within(split).getByRole("button", { name: "Personal" }));
   fireEvent.click(within(split).getByRole("button", { name: "Equal" }));
-  expect(within(split).getByRole("button", { name: "Any" })).toHaveAttribute("aria-pressed", "false");
+  expect(within(split).getByRole("button", { name: "Any split" })).toHaveAttribute("aria-pressed", "false");
   fireEvent.change(screen.getByRole("combobox", { name: "Category" }), { target: { value: "12" } });
   fireEvent.change(screen.getByLabelText("From date"), { target: { value: "2026-10-01" } });
   fireEvent.change(screen.getByLabelText("To date"), { target: { value: "2026-10-31" } });

@@ -272,8 +272,9 @@ test("test_desktop_tables_screenshots", async ({ page }) => {
     await page.goto(`/g/${HOME}/expenses`);
     await expect(dataRows(page, "Expenses")).toHaveCount(4);
     await shoot(page, `expenses-table-${mode}`);
-    // A plain cell (Paid by) opens the row; the editable cells start an edit on double-click.
-    await dataRows(page, "Expenses").filter({ hasText: "Big rent" }).locator("td").nth(4).click();
+    // A plain cell (My share; 057 made Paid by editable) opens the row; the editable cells start
+    // an edit on double-click.
+    await dataRows(page, "Expenses").filter({ hasText: "Big rent" }).locator("td").nth(6).click();
     await expect(page.getByRole("dialog", { name: "Edit expense" })).toBeVisible();
     await shoot(page, `expenses-edit-panel-${mode}`);
     await page.keyboard.press("Escape");

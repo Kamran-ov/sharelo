@@ -61,7 +61,7 @@ export default function AmountRange({
   const equal = bounds !== null && bounds.min === bounds.max;
 
   return (
-    <fieldset className="flex flex-col gap-1 text-xs text-muted" aria-label={`Amount (${currency})`}>
+    <fieldset className="flex flex-col gap-1 text-xs text-muted">
       <legend className="pb-1">Amount ({currency})</legend>
       <div className="flex items-center gap-2">
         <input
