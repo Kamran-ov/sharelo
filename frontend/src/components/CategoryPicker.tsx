@@ -1,11 +1,12 @@
 import { useState } from "react";
 
 import type { CategoryNode } from "../api";
+import { pickerTree } from "../lib/categories";
 import { orderByUse } from "../lib/presets";
 
 /** Two-level picker: parents as tabs (most used first), children as a grid (most used first). */
 export default function CategoryPicker({
-  tree,
+  tree: fullTree,
   counts,
   current,
   onPick,
@@ -15,6 +16,8 @@ export default function CategoryPicker({
   current: number;
   onPick: (id: number) => void;
 }) {
+  // 058: archived/hidden/foreign categories are never offered; the current one stays shown.
+  const tree = pickerTree(fullTree, current);
   const used = (c: CategoryNode) => c.children.reduce((n, k) => n + (counts.get(k.id) ?? 0), 0);
   const parents = orderByUse(
     tree.map((c) => ({ ...c, id: c.id })),

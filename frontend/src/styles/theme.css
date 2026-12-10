@@ -31,6 +31,14 @@
   --color-danger-soft: var(--danger-soft);
   --color-tag-main: var(--tag-main);
   --color-tag-main-text: var(--tag-main-text);
+  --color-category-1: var(--category-1);
+  --color-category-2: var(--category-2);
+  --color-category-3: var(--category-3);
+  --color-category-4: var(--category-4);
+  --color-category-5: var(--category-5);
+  --color-category-6: var(--category-6);
+  --color-category-7: var(--category-7);
+  --color-category-8: var(--category-8);
   --color-ground: var(--surface-ground);
   --color-card: var(--surface-card);
   --color-sunken: var(--surface-sunken);

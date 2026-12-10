@@ -7,6 +7,7 @@ import { localToday } from "../lib/dates";
 import { DATE_PRESETS, presetOf, presetRange, roundedBounds, SOURCES, SPLIT_TYPE_LABELS, SPLIT_TYPES, type Filters, type SearchSummary, type Source } from "../lib/expenseFilters";
 import { DEFAULT_SORT, isSort, sortOptions, type ExpenseSort } from "../lib/expenseSort";
 import { centsToInput, formatMoney, parseAmountForSubmit } from "../lib/money";
+import { filterTree } from "../lib/categories";
 
 /** Edits a copy of the filters and the sort; Apply writes them (the filters to the URL, the
  *  sort to the URL and this device, 057). The search words stay in the field on the page. */
@@ -101,7 +102,7 @@ export default function FilterSheet({
           Category
           <select aria-label="Category" className={INPUT} value={f.category ?? ""} onChange={(e) => set({ category: e.target.value ? Number(e.target.value) : undefined })}>
             <option value="">Any category</option>
-            {tree.map((p) => (
+            {filterTree(tree).map((p) => (
               <optgroup key={p.id} label={p.name}>
                 <option value={p.id}>All of {p.name}</option>
                 {p.children.map((k) => (

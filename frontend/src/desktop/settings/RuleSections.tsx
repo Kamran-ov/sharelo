@@ -19,12 +19,13 @@ import DesktopBankFormatWizard from "../screens/DesktopBankFormatWizard";
 import DataTable, { type Column } from "../ui/DataTable";
 import Dialog from "../ui/Dialog";
 import { CellRefusal } from "../ui/EditableCell";
+import { useCategories, pickerTree } from "../../lib/categories";
 
 const errorText = (e: unknown, fallback = "Could not save") => (e instanceof ApiError ? e.detail || e.code : fallback);
 const ACTION = "min-h-8 rounded-sm border border-line bg-card px-2 text-xs font-medium hover:bg-sunken disabled:opacity-50";
 const SELECT = "h-8 rounded-sm border border-line bg-card px-2 text-sm text-ink disabled:opacity-50";
 
-const useTree = () => useQuery({ queryKey: ["categories"], queryFn: () => api<CategoryNode[]>("GET", "/categories/") });
+const useTree = (groupId: number) => useCategories(groupId);
 
 export function SectionHead({ title, children }: { title: string; children?: ReactNode }) {
   return (
@@ -41,12 +42,12 @@ type CategoryRow = { id: number; parent: string; name: string };
 
 export function CategoriesSection({ group }: { group: GroupDetail }) {
   const qc = useQueryClient();
-  const tree = useTree();
+  const tree = useTree(group.id);
   const defaults = useQuery({ queryKey: ["defaults", group.id], queryFn: () => api<CategoryDefaults>("GET", `/groups/${group.id}/category-defaults/`) });
   const [saving, setSaving] = useState<number | null>(null);
   const [saved, setSaved] = useState<number | null>(null);
   const [error, setError] = useState<{ category: number; text: string } | null>(null);
-  const rows = useMemo<CategoryRow[]>(() => (tree.data ?? []).flatMap((p) => p.children.map((k) => ({ id: k.id, parent: p.name, name: k.name }))), [tree.data]);
+  const rows = useMemo<CategoryRow[]>(() => pickerTree(tree.data ?? []).flatMap((p) => p.children.map((k) => ({ id: k.id, parent: p.name, name: k.name }))), [tree.data]);
   const me = group.my_member_id;
   // The sheet cannot honour these outside a 2-member group; keep them untouched instead of hiding them.
   const twoOnly = group.members.length !== 2;
@@ -132,7 +133,7 @@ const budgetMessage = (e: unknown) => (e instanceof ApiError ? (BUDGET_ERRORS[e.
 
 export function BudgetsSection({ group }: { group: GroupDetail }) {
   const qc = useQueryClient();
-  const tree = useTree();
+  const tree = useTree(group.id);
   const list = useQuery({ queryKey: [...budgetsKey(group.id), "list"], queryFn: () => api<BudgetOut[]>("GET", `/groups/${group.id}/budgets/`) });
   const [confirm, setConfirm] = useState<BudgetOut | null>(null);
   const [busy, setBusy] = useState(false);
@@ -234,7 +235,7 @@ export function BudgetsSection({ group }: { group: GroupDetail }) {
             <span className="text-muted">Category</span>
             <select aria-label="Budget category" className={`${SELECT} h-10`} value={category} onChange={(e) => setCategory(e.target.value)}>
               <option value="">Pick a category</option>
-              {tree.data.map((p) => (
+              {pickerTree(tree.data).map((p) => (
                 <optgroup key={p.id} label={p.name}>
                   <option value={p.id}>{p.name} (all)</option>
                   {p.children.map((k) => (
@@ -278,7 +279,7 @@ export function shopRuleBody(group: GroupDetail, rule: ShopRule, change: { match
 export function ShopRulesSection({ group }: { group: GroupDetail }) {
   const qc = useQueryClient();
   const zone = useServerZone();
-  const tree = useTree();
+  const tree = useTree(group.id);
   const rules = useQuery({ queryKey: ["shop-rules", group.id], queryFn: () => api<ShopRule[]>("GET", `/groups/${group.id}/shop-rules/`) });
   const [confirm, setConfirm] = useState<ShopRule | null>(null);
   const [busy, setBusy] = useState(false);

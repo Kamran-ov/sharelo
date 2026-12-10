@@ -91,7 +91,7 @@ export default function FilterBar({
       </label>
       <div className="flex w-56 flex-col gap-1 text-xs text-muted">
         <span aria-hidden="true">Category</span>
-        <CategoryCombo tree={tree} value={value.category ?? null} className={`${FIELD} w-full`} label="Category filter" onChange={(id) => set({ category: id })} />
+        <CategoryCombo filter tree={tree} value={value.category ?? null} className={`${FIELD} w-full`} label="Category filter" onChange={(id) => set({ category: id })} />
       </div>
       <label className="flex flex-col gap-1 text-xs text-muted">
         {memberLabel}

@@ -19,7 +19,8 @@ import { useGroup } from "../../pages/GroupShell";
 import { errorText, useExpenseActions } from "../../pages/useExpenseActions";
 import { useExpenseList, type AnyRow } from "../../pages/useExpenseList";
 import ExpensePanel from "../ExpensePanel";
-import CategoryCombo, { categoryOptions } from "../ui/CategoryCombo";
+import CategoryCombo from "../ui/CategoryCombo";
+import { labelMap } from "../../lib/categories";
 import DataTable, { type Column, type Sort } from "../ui/DataTable";
 import Dialog from "../ui/Dialog";
 import { CellRefusal } from "../ui/EditableCell";
@@ -85,7 +86,7 @@ export default function DesktopExpenses() {
   const [opened, setOpened] = useState<{ row: AnyRow; focus?: PanelField } | null>(null);
   const me = group.my_member_id;
 
-  const categoryLabel = useMemo(() => new Map(categoryOptions(tree.data ?? []).map((o) => [o.id, o.label])), [tree.data]);
+  const categoryLabel = useMemo(() => labelMap(tree.data ?? []), [tree.data]);
   const foreignOf = (r: AnyRow) => r.original_currency != null && r.original_currency !== group.currency;
 
   /** One inline change through the phone's PATCH body: the form's values with one field changed. */

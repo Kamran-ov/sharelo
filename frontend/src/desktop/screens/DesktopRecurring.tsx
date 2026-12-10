@@ -11,11 +11,12 @@ import { centsToInput, formatMoney } from "../../lib/money";
 import { describeRule } from "../../lib/recurrence";
 import { splitText, toRuleLike, type RuleLike } from "../../lib/ruleBody";
 import { ruleFieldPatch } from "../../pages/useRuleForm";
-import { categoryOptions } from "../ui/CategoryCombo";
+import { labelMap } from "../../lib/categories";
 import DataTable, { type Column } from "../ui/DataTable";
 import Dialog from "../ui/Dialog";
 import { CellRefusal } from "../ui/EditableCell";
 import RulePanel from "./RulePanel";
+import { useCategories } from "../../lib/categories";
 
 type PanelState = { kind: "add" } | { kind: "edit"; rule: RuleLike } | null;
 type Confirm = { rule: RuleLike; kind: "skip" | "delete" } | null;
@@ -46,11 +47,11 @@ export default function DesktopRecurring() {
   const [busy, setBusy] = useState(false);
 
   const rulesQuery = useQuery({ queryKey: ["rules", group.id], queryFn: () => api<RuleOut[]>("GET", `${base}/`) });
-  const treeQuery = useQuery({ queryKey: ["categories"], queryFn: () => api<CategoryNode[]>("GET", "/categories/") });
+  const treeQuery = useCategories(group.id);
   const status = useQuery({ queryKey: ["recurring-status", group.id], queryFn: () => api<RecurringStatus>("GET", `${base}/status/`) });
   const rules = useMemo(() => (rulesQuery.data ?? []).map(toRuleLike), [rulesQuery.data]);
   const tree = treeQuery.data;
-  const categoryLabel = useMemo(() => new Map(categoryOptions(tree ?? []).map((o) => [o.id, o.label])), [tree]);
+  const categoryLabel = useMemo(() => labelMap(tree ?? []), [tree]);
   const today = localToday();
 
   const memberName = (id: number) => group.members.find((m) => m.id === id)?.display_name ?? "?";

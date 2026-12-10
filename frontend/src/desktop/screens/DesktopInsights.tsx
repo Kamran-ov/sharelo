@@ -49,6 +49,7 @@ import { isTripKey, useInsightsScope, usePeriodState, usePrefs, useReport, type 
 import { RankedBars, SplitBar, TimeChart, type Mark } from "../insights/charts";
 import InsightsPanel, { panelParam, parsePanel, type PanelContext, type PanelKey } from "../insights/InsightsPanel";
 import { budgetCounts, KpiStrip, type Tile } from "../insights/KpiStrip";
+import { useCategories } from "../../lib/categories";
 
 const HOME = "/home/analytics/";
 
@@ -144,7 +145,7 @@ function Dashboard({ group, scope, path, mainGroupId, scopeSwitch, span }: { gro
   const shops = useReport(HOME, { ...range, by: "top_merchants" }, home);
   const perMember = useReport(path, { ...range, by: "member_category" }, !home);
   const budgetStatus = useBudgetStatus(monthParam(range.from), home && period.kind === "month");
-  const tree = useQuery({ queryKey: ["categories"], queryFn: () => api<CategoryNode[]>("GET", "/categories/"), enabled: home });
+  const tree = useCategories(group.id, home);
 
   const panel = parsePanel(params.get("panel"));
   // Opening pushes a history entry, so Back closes the panel; closing replaces it.

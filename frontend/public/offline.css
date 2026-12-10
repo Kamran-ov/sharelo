@@ -22,6 +22,15 @@
   --danger-soft: #FDE7E5;
   --tag-main: #0B6F6A;             /* 056: "Main · Home" tag, unlike the grey tags */
   --tag-main-text: #FFFFFF;
+  /* 058: tiles a household can give its own categories (soft, icon stays --text) */
+  --category-1: #DDEFE9;
+  --category-2: #FBE3D2;
+  --category-3: #E5E1F5;
+  --category-4: #FCEFC7;
+  --category-5: #DCEBFA;
+  --category-6: #F8DDE6;
+  --category-7: #E3EED9;
+  --category-8: #E8E4DE;
 
   /* Surfaces and text */
   --surface-ground: #F4F9F8;       /* page background (mist) */
@@ -88,6 +97,14 @@
     --danger-soft: #4A1F1C;
     --tag-main: #2BB3A6;
     --tag-main-text: #0F2E33;
+    --category-1: #1D4A47;
+    --category-2: #4D3324;
+    --category-3: #352F52;
+    --category-4: #4A4120;
+    --category-5: #1F3A55;
+    --category-6: #4A2635;
+    --category-7: #2E4426;
+    --category-8: #3D3A35;
     --surface-ground: #0F2E33;
     --surface-card: #15393F;
     --surface-sunken: #0B2428;

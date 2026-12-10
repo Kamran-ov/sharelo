@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Outlet, Route, Routes } from "react-router-dom";
 
-import type { ExpenseRow, GroupDetail } from "./api";
+import type { CategoryNode, ExpenseRow, GroupDetail } from "./api";
 import CategoryPicker from "./components/CategoryPicker";
 import Toast from "./components/Toast";
 import Expenses from "./pages/Expenses";
@@ -26,7 +26,7 @@ const group = {
 const tree = [
   { id: 10, name: "Food and drink", children: [{ id: 11, name: "Dining out" }, { id: 12, name: "Groceries" }] },
   { id: 20, name: "Uncategorized", children: [{ id: 21, name: "General" }] },
-];
+] as unknown as CategoryNode[]; // pre-058 shape: no flags = pickable
 
 const row = (over: Partial<ExpenseRow> = {}): ExpenseRow =>
   ({

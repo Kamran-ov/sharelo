@@ -8,6 +8,7 @@ import { formatMoney } from "../lib/money";
 import { describeRule } from "../lib/recurrence";
 import { splitText, toRuleLike, type RuleLike } from "../lib/ruleBody";
 import RuleSheet from "./RuleSheet";
+import { useCategories } from "../lib/categories";
 
 type SheetState = { kind: "add" } | { kind: "edit"; rule: RuleLike } | null;
 type Confirm = { id: number; kind: "skip" | "delete" } | null;
@@ -27,7 +28,7 @@ export default function Recurring() {
   const base = `/groups/${group.id}/recurring`;
 
   const rulesQuery = useQuery({ queryKey: ["rules", group.id], queryFn: () => api<RuleOut[]>("GET", `${base}/`) });
-  const tree = useQuery({ queryKey: ["categories"], queryFn: () => api<CategoryNode[]>("GET", "/categories/") });
+  const tree = useCategories(group.id);
   const rules = useMemo(() => (rulesQuery.data ?? []).map(toRuleLike), [rulesQuery.data]);
 
   useEffect(() => {

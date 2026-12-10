@@ -26,6 +26,7 @@ import {
   type Params,
 } from "../lib/bankImport";
 import { ALREADY_DECIDED, bankRowsKey, errorText, useBankImport } from "./useBankImport";
+import { pickerTree } from "../lib/categories";
 
 export { ALREADY_DECIDED, bankRowsKey };
 
@@ -309,7 +310,7 @@ export default function BankImport() {
                       value={triple?.category ?? s.category}
                       onChange={(e) => setChosen((c) => ({ ...c, [row.id]: Number(e.target.value) }))}
                     >
-                      {(tree.data ?? []).map((p) => (
+                      {pickerTree(tree.data ?? [], triple?.category ?? s.category).map((p) => (
                         <optgroup key={p.id} label={p.name}>
                           {p.children.map((k) => (
                             <option key={k.id} value={k.id}>

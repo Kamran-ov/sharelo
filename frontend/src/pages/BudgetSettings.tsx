@@ -5,6 +5,7 @@ import { api, ApiError, type CategoryNode, type GroupDetail } from "../api";
 import { INPUT, LoadFailure, LoadingBlock } from "../components/ui";
 import { centsToInput, formatMoney, parseAmountForSubmit } from "../lib/money";
 import { budgetsKey, type BudgetOut } from "./budgetQueries";
+import { useCategories, pickerTree } from "../lib/categories";
 
 export const ERRORS: Record<string, string> = {
   budget_exists: "That category already has a budget.",
@@ -64,7 +65,7 @@ function AddBudget({ group, tree, onDone }: { group: GroupDetail; tree: Category
     <div className="space-y-2 rounded-md bg-sunken p-3">
       <select aria-label="Budget category" className="min-h-11 w-full rounded-md border border-line bg-card px-2" value={category} onChange={(e) => setCategory(e.target.value)}>
         <option value="">Pick a category</option>
-        {tree.map((p) => (
+        {pickerTree(tree).map((p) => (
           <optgroup key={p.id} label={p.name}>
             <option value={p.id}>{p.name} (all)</option>
             {p.children.map((k) => (
@@ -91,7 +92,7 @@ function AddBudget({ group, tree, onDone }: { group: GroupDetail; tree: Category
 /** Settings → Budgets; only on the main group, where budgets live (ticket 029). */
 export default function BudgetSettings({ group }: { group: GroupDetail }) {
   const qc = useQueryClient();
-  const tree = useQuery({ queryKey: ["categories"], queryFn: () => api<CategoryNode[]>("GET", "/categories/") });
+  const tree = useCategories(group.id);
   const list = useQuery({ queryKey: [...budgetsKey(group.id), "list"], queryFn: () => api<BudgetOut[]>("GET", `/groups/${group.id}/budgets/`) });
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<number | null>(null);

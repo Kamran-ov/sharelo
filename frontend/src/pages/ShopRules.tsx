@@ -7,6 +7,7 @@ import { INPUT, LoadFailure, LoadingBlock } from "../components/ui";
 import { dateInZone } from "../lib/dates";
 import { splitLabel, type Params } from "../lib/bankImport";
 import { storedPercent } from "../lib/presets";
+import { useCategories, pickerTree } from "../lib/categories";
 
 export type Who = "half" | "personal" | "all_other" | "custom" | "kept";
 
@@ -63,7 +64,7 @@ function RuleEditor({ group, rule, tree, onClose }: { group: GroupDetail; rule: 
         <input className={INPUT} value={text} onChange={(e) => setText(e.target.value)} required />
       </label>
       <select aria-label="Rule category" className="min-h-11 w-full rounded-md border border-line px-2 bg-card" value={category} onChange={(e) => setCategory(Number(e.target.value))}>
-        {tree.map((p) => (
+        {pickerTree(tree, category).map((p) => (
           <optgroup key={p.id} label={p.name}>
             {p.children.map((k) => (
               <option key={k.id} value={k.id}>
@@ -112,7 +113,7 @@ function RuleEditor({ group, rule, tree, onClose }: { group: GroupDetail; rule: 
 export default function ShopRules({ group }: { group: GroupDetail }) {
   const qc = useQueryClient();
   const zone = useServerZone();
-  const tree = useQuery({ queryKey: ["categories"], queryFn: () => api<CategoryNode[]>("GET", "/categories/") });
+  const tree = useCategories(group.id);
   const rules = useQuery({ queryKey: ["shop-rules", group.id], queryFn: () => api<ShopRule[]>("GET", `/groups/${group.id}/shop-rules/`) });
   const [editing, setEditing] = useState<number | null>(null);
   const [confirm, setConfirm] = useState<number | null>(null);
