@@ -1,7 +1,7 @@
 ---
 id: 059
 title: Desktop fixes — resizable sidebar, one search box, sign out in the sidebar
-status: in-review
+status: done
 risk: low
 depends_on: [058]
 pr: 88
