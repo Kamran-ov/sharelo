@@ -28,6 +28,7 @@ from ledger.models import (
     Source,
     SplitType,
 )
+from ledger.services import categories as category_rules
 from ledger.services import merchants
 from ledger.services.expenses import (
     create_expense_from_preset,
@@ -87,11 +88,17 @@ class Resolved:
 
 
 def default_category() -> Category:
-    return Category.objects.get(name="General", parent__name="Uncategorized")
+    # The shipped "Uncategorized › General": a household's own "General" never answers (058).
+    return category_rules.default_named("Uncategorized", "General")
 
 
-def leaf_categories() -> list[Category]:
-    return list(Category.objects.filter(children__isnull=True).order_by("id"))
+def leaf_categories(household: int | None = None) -> list[Category]:
+    """Leaves the household can see (058): defaults plus its own."""
+    return list(
+        Category.objects.filter(category_rules.visible_q(household), children__isnull=True)
+        .distinct()
+        .order_by("id")
+    )
 
 
 def _valid(group_member_ids: list[int], payer_id: int, preset: str, params: Mapping) -> bool:

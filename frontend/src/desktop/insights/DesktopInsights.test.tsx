@@ -54,7 +54,7 @@ type Router = (path: string) => { status?: number; body: unknown } | unknown;
 function routes(path: string): unknown {
   if (path === "/me") return ME;
   if (path === "/groups/") return [{ id: 7, name: "Home", currency: "EUR", is_main: true, link_active: null, is_solo: false }, { id: 5, name: "Rome", currency: "EUR", is_main: false, link_active: true, is_solo: false }];
-  if (path === "/categories/") return [{ id: 20, name: "Food and drink", children: [{ id: 21, name: "Groceries" }] }];
+  if (path.startsWith("/categories/")) return [{ id: 20, name: "Food and drink", children: [{ id: 21, name: "Groceries" }] }];
   if (path.includes("/budgets/status/")) return { month: "2026-11", currency: "EUR", rows: [] };
   if (path.includes("/expenses/")) return path.startsWith("/home/") ? LIST({ currency: "EUR" }) : LIST();
   if (path.includes("by=day")) return path.startsWith("/groups/5/") ? TRIP_DAYS : empty({ from: "2025-01-02", to: "2026-11-20", days: 688, per_day_cents: null, tallest: [] });

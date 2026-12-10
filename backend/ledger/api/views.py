@@ -10,7 +10,6 @@ from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import exceptions
 from rest_framework.response import Response
-from rest_framework.views import APIView
 
 from accounts.api.csrf import CsrfProtectedAPIView
 from accounts.services.access import GUEST_KEY, add_guest_member, member_for, remember_invite
@@ -36,6 +35,7 @@ from ledger.services import (
     analytics_report,
     balances,
     budgets,
+    categories,
     expenses,
     group_list,
     groups,
@@ -261,24 +261,6 @@ class MemberListView(GroupScopedView):
         return Response(_member_row(member), status=201)
 
 
-@extend_schema(responses=sz.CategoryTreeSerializer(many=True))
-class CategoryListView(APIView):
-    def get(self, request):
-        roots = Category.objects.filter(parent__isnull=True).prefetch_related(
-            Prefetch("children", queryset=Category.objects.order_by("id"))
-        )
-        return Response(
-            [
-                {
-                    "id": c.id,
-                    "name": c.name,
-                    "children": [{"id": k.id, "name": k.name} for k in c.children.all()],
-                }
-                for c in roots.order_by("id")
-            ]
-        )
-
-
 class CategoryDefaultsView(GroupScopedView):
     # The body is an object keyed by category id, not a list (039 shape guard).
     @extend_schema(responses={200: sz.CATEGORY_DEFAULTS_MAP})
@@ -296,6 +278,9 @@ class CategoryDefaultsView(GroupScopedView):
         if not isinstance(request.data, dict):
             raise exceptions.ParseError("expected an object keyed by category id")
         member_ids = sorted(self.group.members.values_list("id", flat=True))
+        stored = set(
+            CategoryDefault.objects.filter(group=self.group).values_list("category_id", flat=True)
+        )
         parsed: list[tuple[int, str, dict[str, Any]]] = []
         for key, value in request.data.items():
             body = sz.CategoryDefaultSerializer(data=value)
@@ -314,6 +299,9 @@ class CategoryDefaultsView(GroupScopedView):
             split_for_preset(split_type, 100, member_ids, self.me.id, params)
             if not Category.objects.filter(pk=category_id).exists():
                 raise LedgerError("not_found")
+            categories.require_usable_id(
+                self.household, category_id, keep=category_id if category_id in stored else None
+            )
             parsed.append((category_id, split_type, params))
         with transaction.atomic():
             CategoryDefault.objects.filter(group=self.group).delete()
@@ -461,6 +449,7 @@ class ExpenseListView(GroupScopedView):
         solo = groups.check_solo_body(self.group, _keys(request), groups.SOLO_SPLIT_KEYS)
         data = sz.ExpenseWriteSerializer(data=request.data, context={"solo": solo is not None})
         data.is_valid(raise_exception=True)
+        categories.require_usable(self.household, data.validated_data["category"])
         expense = _create_expense(self.group, data.validated_data, solo)
         notifications.notify_expense_added(expense, self.me)
         return Response(_expense_body(expense), status=201)
@@ -474,6 +463,8 @@ class ExpenseBulkView(GroupScopedView):
         data = sz.ExpenseBulkSerializer(data=request.data)
         data.is_valid(raise_exception=True)
         d = data.validated_data
+        if d.get("category") is not None:
+            categories.require_usable(self.household, d["category"])
         n = expenses.bulk_update(self.group, d["ids"], d["action"], d.get("category"))
         return Response({"updated": n} if d["action"] == "set_category" else {"deleted": n})
 
@@ -563,6 +554,10 @@ class ExpenseDetailView(GroupScopedView):
         solo = groups.check_solo_body(self.group, _keys(request), groups.SOLO_SPLIT_KEYS)
         data = sz.ExpenseWriteSerializer(data=request.data, partial=True)
         data.is_valid(raise_exception=True)
+        if "category" in data.validated_data:
+            categories.require_usable(
+                self.household, data.validated_data["category"], keep=expense.category_id
+            )
         _update_expense(self.group, expense, data.validated_data, solo)
         return Response(_expense_body(expense))
 
@@ -711,8 +706,12 @@ class RecurringScopedView(GroupScopedView):
         return rule
 
 
-def _rule_fields(group: Group, d: dict[str, Any]) -> dict[str, Any]:
+def _rule_fields(
+    group: Group, d: dict[str, Any], household: int | None, keep: int | None = None
+) -> dict[str, Any]:
     fields = dict(d)
+    if "category" in fields:
+        categories.require_usable(household, fields["category"], keep=keep)
     if "payer" in fields:
         payer = Member.objects.filter(group=group, pk=fields["payer"]).first()
         if payer is None:
@@ -732,7 +731,7 @@ class RuleListView(RecurringScopedView):
         solo = groups.check_solo_body(self.group, _keys(request), groups.SOLO_RULE_SPLIT_KEYS)
         data = sz.RuleWriteSerializer(data=request.data, context={"solo": solo is not None})
         data.is_valid(raise_exception=True)
-        fields = _rule_fields(self.group, data.validated_data)
+        fields = _rule_fields(self.group, data.validated_data, self.household)
         if solo is not None:
             fields.update(payer=solo, split_type=SplitType.PERSONAL, split_params={})
         rule = recurring.create_rule(self.group, **fields)
@@ -746,7 +745,8 @@ class RuleDetailView(RecurringScopedView):
         groups.check_solo_body(self.group, _keys(request), groups.SOLO_RULE_SPLIT_KEYS)
         data = sz.RuleWriteSerializer(data=request.data, partial=True)
         data.is_valid(raise_exception=True)
-        recurring.update_rule(rule, today=today(), **_rule_fields(self.group, data.validated_data))
+        fields = _rule_fields(self.group, data.validated_data, self.household, rule.category_id)
+        recurring.update_rule(rule, today=today(), **fields)
         # A fresh read: generate_due may have moved next_date since this request loaded the rule.
         rule.refresh_from_db()
         return Response(sz.RuleOutSerializer(rule).data)
@@ -1007,6 +1007,7 @@ class BudgetListView(BudgetScopedView):
         category = Category.objects.filter(pk=data.validated_data["category"]).first()
         if category is None:
             raise LedgerError("invalid_category", "unknown category")
+        categories.require_usable(self.household, category)
         budget = budgets.create_budget(
             self.group, category, data.validated_data["amount_cents"], self.profile, today()
         )

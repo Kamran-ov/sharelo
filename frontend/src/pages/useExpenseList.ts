@@ -6,6 +6,7 @@ import { api, type CategoryNode, type ExpensePage, type ExpenseRow, type GroupDe
 import { useMe } from "../auth";
 import { apiParams, fromSearch, hasFilters, toSearch, type Filters } from "../lib/expenseFilters";
 import { DEFAULT_SORT, readStoredSort, resolveSort, storeSort, type ExpenseSort } from "../lib/expenseSort";
+import { useCategories } from "../lib/categories";
 
 // Ticket 053: the expense list's data, shared by the phone Expenses page and the desktop table.
 // The URL is the only filter (032) state; the sort (053) is the URL's, else the one remembered on
@@ -88,7 +89,7 @@ export function useExpenseList(group: GroupDetail) {
     initialPageParam: 1,
     getNextPageParam: nextExpensePage,
   });
-  const tree = useQuery({ queryKey: ["categories"], queryFn: () => api<CategoryNode[]>("GET", "/categories/") });
+  const tree = useCategories(group.id);
 
   const categoryName = useMemo(() => {
     const names = new Map<number, string>();

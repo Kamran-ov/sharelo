@@ -6,6 +6,7 @@ import { api, ApiError, type BankFormat, type Schemas, type BankUploadResult, ty
 import { changedText, editableFormat, type FormatRef } from "../lib/bankFormats";
 import { reviewState, serverMessage, uploadLine } from "../lib/bankImport";
 import type { WizardMode } from "./BankFormatWizard";
+import { useCategories } from "../lib/categories";
 
 // Ticket 053: the bank page's upload, format wizard, review list and bulk accept, shared by the
 // phone page (`BankImport.tsx`, DOM unchanged) and the desktop table (`DesktopBankImport.tsx`).
@@ -55,7 +56,7 @@ export function useBankImport(group: GroupDetail) {
   const qc = useQueryClient();
   const [search, setSearch] = useSearchParams();
   const state = reviewState(search.get("state"));
-  const tree = useQuery({ queryKey: ["categories"], queryFn: () => api<CategoryNode[]>("GET", "/categories/") });
+  const tree = useCategories(group.id);
   const list = useQuery({
     queryKey: [...bankRowsKey(group.id), state],
     queryFn: () => api<ReviewList>("GET", `/groups/${group.id}/bank-rows/${state === "to_review" ? "" : `?state=${state}`}`),

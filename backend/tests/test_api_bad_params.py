@@ -19,6 +19,7 @@ from rest_framework.request import Request
 
 from importers.banks import staging
 from ledger.models import ExchangeRate
+from ledger.services import categories
 from tests.test_api_access import FIXTURES, _routes, rome_ids  # noqa: F401  (a fixture)
 
 pytestmark = pytest.mark.django_db
@@ -93,7 +94,20 @@ PARAM_ROUTES: list[tuple[str, str, tuple[str, ...], str, dict, Body, int]] = [
     ("join/{t}/", "GET", (), "rome", {}, None, 200),
     ("join/{t}/", "POST", (), "rome", {}, lambda w: {}, 400),
     ("join/{t}/claim", "POST", (), "rome", {}, lambda w: {}, 400),
-    ("categories/", "GET", (), "rome", {}, None, 200),
+    ("categories/", "GET", ("group",), "rome", {}, None, 200),
+    # 058: {c} is A's own childless "Pets" (fixture `ids`).
+    ("categories/", "POST", (), "rome", {}, lambda w: {"name": "Garden"}, 201),
+    ("categories/{c}/", "PATCH", (), "rome", {}, lambda w: {"name": "Pets & co"}, 200),
+    ("categories/{c}/merge/", "GET", ("into",), "rome", {"into": "2"}, None, 200),
+    (
+        "categories/{c}/merge/",
+        "POST",
+        (),
+        "rome",
+        {},
+        lambda w: {"into": w.groceries.id, "expected_expenses": 0},
+        200,
+    ),
     ("home/analytics/", "GET", (*ANALYTICS, "trips"), "rome", {"by": "month"}, None, 200),
     ("home/expenses/", "GET", LIST, "rome", {"q": "taxi", "page": "1"}, None, 200),
     ("home/analytics/trip/{g}/", "GET", ("from", "to", "by", "level"), "rome", {}, None, 200),
@@ -266,7 +280,8 @@ def ids(world, rome_ids):  # noqa: F811
         SimpleUploadedFile("w.csv", (FIXTURES / "wise_2026_10.csv").read_bytes()),
     ).batch
     row = mine.bank_rows.order_by("id").first().id
-    return {**rome_ids, "w": row, "t": world.rome.share_token, "home": world.home.id}
+    pets = categories.create_category(world.a.main_group_id, "Pets")
+    return {**rome_ids, "w": row, "t": world.rome.share_token, "home": world.home.id, "c": pets.id}
 
 
 def _path(ids: dict, template: str, group: str, **over) -> str:
@@ -391,6 +406,7 @@ def _templates() -> set[tuple[str, str]]:
             ("<int:bid>", "{u}"),
             ("<int:merchant_id>", "{m}"),
             ("<int:format_id>", "{f}"),
+            ("<int:cid>", "{c}"),
         ):
             template = template.replace(name, letter)
         for method in ("get", "post", "put", "patch", "delete"):
@@ -421,6 +437,7 @@ def test_param_table_lists_every_schema_query_parameter():
         "{bid}": "{u}",
         "{merchant_id}": "{m}",
         "{format_id}": "{f}",
+        "{cid}": "{c}",
     }
     declared = {(t, m): set(p) for t, m, p, *_ in PARAM_ROUTES}
     missing = {}

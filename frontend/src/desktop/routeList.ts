@@ -28,8 +28,12 @@ export const DESKTOP_ROUTES: DesktopRoute[] = [
   { path: "/verify/:token", kind: "screen", screen: "auth", auth: "public", url: "/verify/x", shot: "verify" },
   { path: "/confirm-email/:token", kind: "screen", screen: "auth", auth: "public", url: "/confirm-email/x", shot: "confirm-email" },
   { path: "/groups", kind: "screen", screen: "groups", auth: "signed-in", url: "/groups", shot: "groups" },
-  { path: "/account", kind: "screen", screen: "settings", auth: "signed-in", url: "/account", shot: "account" },
-  { path: "/import/splitwise", kind: "screen", screen: "splitwise-api-import", auth: "signed-in", url: "/import/splitwise", shot: "splitwise-api-import" },
+  // 058: the app's Settings and Import; the account and the old Splitwise URLs redirect into them.
+  { path: "/account", kind: "redirect", lands: "/settings\\?section=account$", auth: "signed-in", url: "/account" },
+  { path: "/settings", kind: "screen", screen: "settings", auth: "signed-in", url: "/settings", shot: "app-settings" },
+  { path: "/settings/categories", kind: "redirect", lands: "/settings\\?section=categories$", auth: "signed-in", url: "/settings/categories" },
+  { path: "/import", kind: "screen", screen: "import", auth: "signed-in", url: "/import?source=splitwise-api", shot: "import" },
+  { path: "/import/splitwise", kind: "redirect", lands: "/import\\?source=splitwise-api$", auth: "signed-in", url: "/import/splitwise" },
   { path: "/g/:id", kind: "redirect", lands: `/g/${E2E_HOME}/expenses$`, auth: "signed-in", url: `/g/${E2E_HOME}` },
   { path: "expenses", kind: "screen", screen: "expenses", auth: "signed-in", url: `/g/${E2E_HOME}/expenses`, shot: "expenses" },
   { path: "bank-import", kind: "screen", screen: "bank-import", auth: "signed-in", url: `/g/${E2E_HOME}/bank-import`, shot: "bank-import" },
@@ -51,7 +55,7 @@ export const DESKTOP_ROUTES: DesktopRoute[] = [
   },
   { path: "recurring", kind: "screen", screen: "recurring", auth: "signed-in", url: `/g/${E2E_HOME}/recurring`, shot: "recurring" },
   { path: "settings", kind: "screen", screen: "settings", auth: "signed-in", url: `/g/${E2E_HOME}/settings`, shot: "settings" },
-  { path: "splitwise-import", kind: "screen", screen: "splitwise-csv-import", auth: "signed-in", url: `/g/${E2E_HOME}/splitwise-import`, shot: "splitwise-csv-import" },
+  { path: "splitwise-import", kind: "redirect", lands: `/import\\?source=splitwise-csv&group=${E2E_HOME}$`, auth: "signed-in", url: `/g/${E2E_HOME}/splitwise-import` },
   { path: "", kind: "redirect", lands: `/g/${E2E_HOME}/expenses$`, auth: "signed-in", url: `/g/${E2E_HOME}/` },
   { path: "*", kind: "redirect", lands: "/groups$", auth: "signed-in", url: "/no-such-page" },
 ];

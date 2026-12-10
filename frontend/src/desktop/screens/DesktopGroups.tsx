@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 
 import { type GroupDetail, type GroupKind, type GroupListRow } from "../../api";
 import { useMe } from "../../auth";
@@ -206,6 +206,11 @@ export default function DesktopGroups() {
           >
             {logout.isPending ? "Signing out…" : "Sign out"}
           </Button>
+          {signedIn && me?.profile && (
+            <Link to="/import" className="inline-flex min-h-10 items-center rounded-md border border-line bg-card px-4 font-medium" data-testid="groups-import">
+              Import
+            </Link>
+          )}
           {signedIn && (
             <Button variant="primary" className="min-h-10" onClick={() => setPanel("new")}>
               New group
@@ -213,6 +218,14 @@ export default function DesktopGroups() {
           )}
         </div>
       </div>
+      {signedIn && me?.profile && groups.isSuccess && rows.length === 0 && (
+        <div className="flex flex-wrap items-center gap-3 rounded-card border border-line bg-card p-4" data-testid="groups-empty">
+          <p className="min-w-0 flex-1">No groups yet. Bring your history from Splitwise, or start a new group.</p>
+          <Link to="/import" className="inline-flex min-h-10 items-center rounded-md bg-primary px-4 font-semibold text-on-primary" data-testid="groups-empty-import">
+            Import from Splitwise
+          </Link>
+        </div>
+      )}
       {logout.isError && <ErrorText>Could not sign out: {logout.error instanceof Error ? logout.error.message : "try again"}.</ErrorText>}
       {rows.length > 0 && <FilterRow rows={rows} filters={filters} onChange={setFilters} sort={sort} onSort={setSort} />}
       {(groups.isPending || groups.isError || nothing) && (

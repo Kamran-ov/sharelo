@@ -30,7 +30,8 @@ import {
 } from "../../lib/bankImport";
 import { formatMoney } from "../../lib/money";
 import { errorText, shopsOf, useBankImport, type ChosenResult, type Shops } from "../../pages/useBankImport";
-import CategoryCombo, { categoryOptions } from "../ui/CategoryCombo";
+import CategoryCombo from "../ui/CategoryCombo";
+import { labelMap } from "../../lib/categories";
 import DataTable, { type Column } from "../ui/DataTable";
 import Dialog from "../ui/Dialog";
 import DesktopBankFormatWizard from "./DesktopBankFormatWizard";
@@ -65,7 +66,7 @@ export default function DesktopBankImport() {
   const [importError, setImportError] = useState<string | null>(null);
   const [result, setResult] = useState<{ result: ChosenResult; shops: Shops } | null>(null);
 
-  const labels = useMemo(() => new Map(categoryOptions(tree.data ?? []).map((o) => [o.id, o.label])), [tree.data]);
+  const labels = useMemo(() => labelMap(tree.data ?? []), [tree.data]);
   const decidedView = state === "done" || state === "skipped";
   const all = useMemo(() => [...(list.data?.rows ?? [])].sort(byDate), [list.data]);
   const pending = useMemo(() => all.filter((r) => r.suggestion !== null), [all]);

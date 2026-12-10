@@ -5,6 +5,7 @@ import { localToday } from "../lib/dates";
 import { centsToInput, parseAmount } from "../lib/money";
 import { nextOccurrences } from "../lib/recurrence";
 import { ruleBody, rulePatchBody, scheduleOf, whoOfRule, type RuleLike, type RuleValues } from "../lib/ruleBody";
+import { firstLeaf, pickableLeafNamed } from "../lib/categories";
 
 // Ticket 053: the rule form's state, checks, preview and request body, shared by the phone
 // RuleSheet and the desktop rule panel, so both send the same body for the same input.
@@ -27,12 +28,12 @@ export function initialRuleValues(group: GroupDetail, tree: CategoryNode[], edit
       endDate: editing.end_date ?? "",
     };
   }
-  const general = tree.flatMap((p) => p.children).find((k) => k.name === "General")?.id;
+  const general = pickableLeafNamed(tree, "General");
   const today = localToday();
   return {
     amountText: "",
     description: "",
-    category: general ?? tree[0]?.children[0]?.id ?? 0,
+    category: general ?? firstLeaf(tree) ?? 0,
     payerId: group.my_member_id ?? ids[0],
     who: ids.length === 2 ? "half" : "equal",
     percent: 50,

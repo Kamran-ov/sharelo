@@ -43,8 +43,9 @@ async function stubPush(page: Page) {
 
 const section = (page: Page) => page.getByTestId("notifications");
 
+// 058: notifications are about you, not a group: they live in the app Settings.
 async function openSettings(page: Page) {
-  await page.goto(`/g/${HOME}/settings`);
+  await page.goto("/settings");
   await page.evaluate(() => navigator.serviceWorker.ready);
   await expect(section(page)).toBeVisible();
 }

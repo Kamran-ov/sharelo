@@ -738,3 +738,22 @@ changes a group's type in Settings.
    `sudo $COMPOSE run --rm backend python manage.py shell -c "from django.utils import timezone; from accounts.models import Profile; from ledger.services import group_list; p = Profile.objects.get(user__email='<kamran>'); print(sum(r.section == 'settled' for r in group_list.list_rows(p, [], timezone.localdate())))"`
    Expected: the number printed equals the n on the "Settled · n" header.
 
+
+## Production checks after deploying ticket 058 (expected values)
+
+Run once right after the deploy that applies migration `ledger 0018_household_categories`.
+
+1. Before the deploy, the tree is the seed only:
+   `sudo $COMPOSE run --rm backend python manage.py shell -c "from ledger.models import Category; print(Category.objects.count(), Category.objects.filter(is_default=False).count())"`
+   Expected: **`50 0`**. A second number above 0 means rows were written outside the seed; the
+   migration turns them into defaults (everyone's): note them in `docs/REVIEW-LOG.md`.
+2. After the deploy:
+   `sudo $COMPOSE run --rm backend python manage.py shell -c "from ledger.models import Category; print(Category.objects.count(), Category.objects.filter(is_default=True, owner=None).count())"`
+   Expected: **`50 50`**.
+3. As Kamran, `GET /api/categories/`: 7 level-1 nodes and 43 level-2 nodes, every one
+   `own: false, archived: false, hidden: false, foreign: false`.
+4. Kamran: Settings → Categories → Add a category "Pets", then Add sub-category "Vet". Cami
+   opens Settings → Categories: she sees **Pets › Vet** marked "yours". If it was only a test,
+   Kamran archives it (Archive), and it moves under "Archived and hidden".
+5. `/g/<main>/splitwise-import` opens `/import?source=splitwise-csv&group=<main>` with Home
+   chosen; `/import/splitwise` opens `/import?source=splitwise-api`.

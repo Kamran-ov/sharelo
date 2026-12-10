@@ -88,3 +88,16 @@ Bianchi; 3 expenses, 1 payment, 1 deleted) and "Lisbon trip" (7200: plus Luca Ve
 `tests/test_importers_splitwise_api_import.py::test_e2e_fixture_groups_import_with_matching_balances`
 keeps the recorded data consistent with the balance check. Not covered by e2e: the real
 Splitwise API, a real 429 from it, and a Cloudflare 524 (vitest covers its message).
+- **058 specs (`import.spec.ts`, `categories.spec.ts` on the phone; `desktop-import.spec.ts`,
+  `desktop-categories.spec.ts` at 1440×900):** plain `e2e_reset`. The reset now keeps the default
+  category tree with its ids and drops household categories (`ledger_category` is emptied by the
+  `TRUNCATE … CASCADE` through `Category.owner`, so `wipe()` copies the default rows aside and puts
+  them back). Import: reached from the groups header *Menu* / the sidebar, not from group settings;
+  `/g/1/splitwise-import` and `/import/splitwise` redirect; two Splitwise groups (fake Casa 7100
+  into Home, Lisbon 7200 into a new group) imported in one run from `/import` on desktop (the
+  phone run is `splitwise-api-import.spec.ts`, now opened from the menu). Categories: "Pets › Vet"
+  added in Settings → Categories, picked in the add sheet (phone) and the bulk "Change category"
+  (desktop), Insights shows "Pets", the merge dialog says "Move 1 expense…", archive hides it from
+  the picker and the row keeps "Vet"; Bea sees it. Screenshots light/dark under
+  `docs/screenshots/058/`. Notifications moved to `/settings` (`notifications.spec.ts`).
+

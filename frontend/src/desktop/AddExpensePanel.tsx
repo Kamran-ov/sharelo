@@ -8,6 +8,7 @@ import { groupKey } from "../pages/GroupShell";
 import { useExpenseActions } from "../pages/useExpenseActions";
 import ExpensePanel from "./ExpensePanel";
 import SidePanel from "./ui/SidePanel";
+import { useCategories } from "../lib/categories";
 
 /** Main group first, then by name: the order of the sidebar and of every group choice (052). */
 export function orderGroups<T extends { name: string; is_main: boolean }>(groups: T[]): T[] {
@@ -40,7 +41,7 @@ function Loaded({
   onClose: () => void;
   onSaved: (row: ExpenseRow, group: GroupDetail) => void;
 }) {
-  const tree = useQuery({ queryKey: ["categories"], queryFn: () => api<CategoryNode[]>("GET", "/categories/") });
+  const tree = useCategories(group.id);
   const defaults = useQuery({ queryKey: ["defaults", group.id], queryFn: () => api<CategoryDefaults>("GET", `/groups/${group.id}/category-defaults/`) });
   const recent = useQuery({ queryKey: ["expenses", group.id, "recent"], queryFn: () => api<ExpensePage>("GET", `/groups/${group.id}/expenses/?page=1`) });
   const actions = useExpenseActions(group, defaults.data);

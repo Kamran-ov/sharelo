@@ -108,19 +108,19 @@ export function List({ children, className, ...rest }: { children: ReactNode; cl
   );
 }
 
-export function IconTile({ name }: { name: IconName }) {
+export function IconTile({ name, tile }: { name: IconName; /** 058: a `bg-category-N` class for an own category's colour. */ tile?: string | null }) {
   return (
-    <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-highlight-soft text-primary">
+    <span className={cx("flex size-10 shrink-0 items-center justify-center rounded-md", tile ? `${tile} text-ink` : "bg-highlight-soft text-primary")}>
       <Icon name={name} />
     </span>
   );
 }
 
 /** One list row: optional icon tile, title + meta on the left, a right column. */
-export function ListRow({ icon, title, meta, right }: { icon?: IconName; title: ReactNode; meta?: ReactNode; right?: ReactNode }) {
+export function ListRow({ icon, tile, title, meta, right }: { icon?: IconName; tile?: string | null; title: ReactNode; meta?: ReactNode; right?: ReactNode }) {
   return (
     <div className="flex min-w-0 items-center gap-3 px-4 py-3.5">
-      {icon && <IconTile name={icon} />}
+      {icon && <IconTile name={icon} tile={tile} />}
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="break-words text-md font-semibold">{title}</span>
         {meta && <span className="break-words text-xs text-muted">{meta}</span>}

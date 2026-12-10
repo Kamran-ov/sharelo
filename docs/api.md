@@ -719,7 +719,7 @@ Row ids: `docs/adr/006-splitwise-csv-row-ids.md`.
 
 ## Splitwise API import (046)
 
-`importers/splitwise/api_import.py`, page `/import/splitwise`. Profile only: anonymous and guest
+`importers/splitwise/api_import.py`, page `/import?source=splitwise-api` (058; `/import/splitwise` redirects). Profile only: anonymous and guest
 sessions are 401 `not_authenticated`. All four routes are **POST** and need the header
 `X-Splitwise-Key: <the user's Splitwise API key>`. Each request uses the key once and nothing
 stores it (`docs/adr/013-splitwise-key-per-request.md`). A missing or blank header is 400
@@ -856,6 +856,41 @@ of one name apart). `remembered` resolves your API-route memory against `group` 
 group): a member there, else the account if still shared, else `new` for a remembered name;
 exactly one of `member_id`, `profile_id`, `new` is set. A memory pointing at someone you no
 longer share a group with is left out, and so is your own account outside a group.
+
+## Categories (ticket 058)
+
+Household categories: own ones belong to the caller's main group (ADR 018). Rules in
+`ledger/services/categories.py`; views in `ledger/api/category_views.py`.
+
+- `GET categories/[?group=<id>]` — the caller's tree: defaults in seed order, then own ones by
+  name. Every node `{id, name, own, archived, hidden, foreign, icon, color}`; level-1 nodes carry
+  `children`. Archived own and hidden defaults are **in** the list (flagged) so old rows keep their
+  labels; `archived`/`hidden` on a child is also true when its parent is. `?group=` (members only,
+  else 404) adds every category that group's live rows use and the caller cannot see, flagged
+  `foreign` (label only). Pickers drop `archived`, `hidden` and `foreign`
+  (`frontend/src/lib/categories.ts:pickerTree`); filters keep archived ones, marked.
+- `POST categories/` `{name, parent?, icon?, color?}` → 201 node. Profile with a main group only
+  (guest 401, no main group 400 `no_main_group`). `parent` must be a level-1 category the caller
+  sees (default or own): otherwise `category_not_available`; under a hidden or archived parent
+  `category_parent_hidden`; a level-2 parent `category_depth`.
+- `PATCH categories/{c}/` — own: `{name?, icon?, color?, archived?}`; default: `{hidden}` only
+  (renaming a default → 400 `category_not_own`; `hidden` on an own one → 400 `category_is_own`).
+  Another household's category → 404.
+- Names: 1–60 characters, unique among the siblings the household sees, compared lower-cased and
+  without accents, archived and hidden ones included → 409 `category_name_taken`.
+- `icon` ∈ `tag cart food home car bolt ticket heart paw gift plane book`, `color` ∈ `cat-1`…`cat-8`
+  (tokens `--category-1…8`); blank = derived (the parent's, else the pre-058 icon).
+- `GET categories/{c}/merge/?into=<t>` → `{expenses, rules, shop_rules, memories, defaults,
+  budget: "move"|"drop"|null, left_out: [{group_id, name, expenses, shared_with}],
+  source_after: "archived"|"hidden"}`. `POST categories/{c}/merge/` `{into, expected_expenses}` →
+  `{moved_expenses, rules, shop_rules, memories, defaults, budget}`; a count that changed → 409
+  `merge_preview_stale` with `data.expenses`, nothing written. The source must have no children,
+  the target must be a pickable level-2 category ≠ source, else 400 `category_merge_invalid`.
+  Scope: the household's own Home groups (ADR 018 point 5).
+- Every other write that takes a category (expenses create/PATCH/bulk, recurring rules,
+  budgets, category defaults, shop rules, bank resolve/resolve-chosen) answers 400
+  `category_not_available` for another household's category, unless an edit keeps the row's
+  current one.
 
 ## Unknown paths
 

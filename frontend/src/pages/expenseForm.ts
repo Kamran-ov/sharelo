@@ -6,6 +6,7 @@ import { buildCreateBody, buildPatchBody, exactSum, parseRate, type FormValues }
 import { localToday } from "../lib/dates";
 import { centsToInput, convertWithRate, parseAmount } from "../lib/money";
 import { descriptionSuggestions, detectPreset, otherOf, whoFromDefault } from "../lib/presets";
+import { firstLeaf, isPickableLeaf, pickableLeafNamed } from "../lib/categories";
 
 // Ticket 052: the expense form's state and rules, shared by the phone sheet (ExpenseSheet) and the
 // desktop side panel (desktop/ExpensePanel). Only markup differs between the two.
@@ -54,8 +55,9 @@ export function initialValues(
       exactTexts,
     };
   }
-  const general = tree.flatMap((p) => p.children).find((k) => k.name === "General")?.id;
-  const category = recent[0]?.category ?? general ?? tree[0]?.children[0]?.id ?? 0;
+  const general = pickableLeafNamed(tree, "General");
+  const last = recent[0]?.category;
+  const category = (isPickableLeaf(tree, last) ? last : undefined) ?? general ?? firstLeaf(tree) ?? 0;
   const { who, percent } = whoFromDefault(defaults[String(category)], ids.length, group.my_member_id ?? ids[0]);
   return {
     ...blank,

@@ -7,7 +7,7 @@ from django.urls import URLPattern, URLResolver, get_resolver
 from rest_framework.test import APIClient
 
 from importers.banks import formats, shop_rules, staging
-from ledger.models import Expense, ImportBatch, RecurringRule
+from ledger.models import Category, Expense, ImportBatch, RecurringRule
 from ledger.services import balances, budgets, expenses, merchants, recurring
 from tests.test_importers_bank_formats import INTESA
 
@@ -256,6 +256,11 @@ NON_GROUP_ROUTES = [
     ("join/{t}/", "POST", 400, 400, 400),
     ("join/{t}/claim", "POST", 400, 400, 400),
     ("categories/", "GET", 200, 200, 200),
+    # 058: household categories; {c} is the default "General". Writes are profile only.
+    ("categories/", "POST", 401, 401, 400),
+    ("categories/{c}/", "PATCH", 401, 401, 400),
+    ("categories/{c}/merge/", "GET", 401, 401, 400),
+    ("categories/{c}/merge/", "POST", 401, 401, 400),
     ("home/analytics/", "GET", 401, 401, 200),
     ("home/expenses/", "GET", 401, 401, 200),
     ("home/analytics/trip/{g}/", "GET", 401, 401, 200),
@@ -272,7 +277,8 @@ PROFILE_ONLY = {(t, m) for t, m, anon, guest, _ in NON_GROUP_ROUTES if guest == 
 
 
 def _non_group_call(world, client, template, method):
-    path = "/api/" + template.format(g=world.rome.id, t=world.rome.share_token)
+    general = Category.objects.get(is_default=True, name="General").id
+    path = "/api/" + template.format(g=world.rome.id, t=world.rome.share_token, c=general)
     return getattr(client, method.lower())(path, {}, format="json")
 
 
@@ -321,6 +327,7 @@ def test_route_table_covers_every_non_group_url():
             route.removeprefix("api/")
             .replace("<int:group_id>", "{g}")
             .replace("<str:token>", "{t}")
+            .replace("<int:cid>", "{c}")
         )
         for method in ("get", "post", "put", "patch", "delete"):
             if hasattr(callback.cls, method):

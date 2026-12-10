@@ -30,12 +30,17 @@ import {
   type StatsState,
   type Target,
 } from "../lib/splitwiseApi";
+import { useSearchParams } from "react-router-dom";
+import { defaultTarget, readImport } from "../lib/importRoute";
 
 export type ApiStep = "connect" | "choose" | "group" | "summary";
 export type Outcome = { kind: "imported"; result: SplitwiseApiImportResult } | { kind: "skipped" };
 
 export function useSplitwiseApiImport() {
   const qc = useQueryClient();
+  // 058: `/import?group=<id>` (an old group-settings link) preselects "Into an existing group".
+  const [params] = useSearchParams();
+  const preselect = readImport(params).group;
   const { data: me } = useMe();
   const myGroups = useQuery({ queryKey: ["groups"], queryFn: () => api<GroupSummary[]>("GET", "/groups/") });
 
@@ -133,7 +138,7 @@ export function useSplitwiseApiImport() {
       if (prev[g.id]) return prev;
       const s = stats[g.id];
       const currency = s?.state === "ok" ? s.stats.suggested_currency : "EUR";
-      return { ...prev, [g.id]: { kind: "new", name: g.name, currency } };
+      return { ...prev, [g.id]: defaultTarget(g.name, currency, preselect) };
     });
   };
 

@@ -8,7 +8,7 @@ import { activeFilterCount, hasFilters, NO_FILTERS, openKey, organise, yearOptio
 import { signOut } from "../lib/push";
 import { GroupTags, SectionHeading, SectionToggle } from "../components/groupList";
 import Logo from "../components/Logo";
-import { Button, ErrorText, INPUT, LoadFailure, SEG_TRACK, segItem } from "../components/ui";
+import { Button, Card, ErrorText, INPUT, LoadFailure, SEG_TRACK, segItem } from "../components/ui";
 import GroupFilterSheet from "./GroupFilterSheet";
 import GuestSignOutSheet from "./GuestSignOutSheet";
 import { useGroupFilters, useGroupRows, useHideGroup, useSort, useStoredOpen } from "./useGroupList";
@@ -175,11 +175,7 @@ export default function Groups() {
           <h1 className="font-heading text-xl font-semibold">Groups</h1>
         </span>
         <span className="flex shrink-0 items-center">
-        {me?.profile && (
-          <Link to="/account" className="flex min-h-11 items-center px-2 text-sm text-muted underline" data-testid="account-link">
-            Account
-          </Link>
-        )}
+        {me?.profile && <GroupsMenu />}
         <button
           className="min-h-11 shrink-0 px-2 text-sm text-muted underline disabled:opacity-50"
           disabled={logout.isPending}
@@ -281,8 +277,16 @@ export default function Groups() {
           </button>
         </p>
       )}
+      {signedIn && groups.isSuccess && rows.length === 0 && me?.profile && (
+        <Card className="space-y-2 p-4" data-testid="groups-empty">
+          <p>No groups yet. Bring your history from Splitwise, or start a new group.</p>
+          <Link to="/import" className="flex min-h-11 w-full items-center justify-center rounded-md bg-primary px-4 font-semibold text-on-primary" data-testid="groups-empty-import">
+            Import from Splitwise
+          </Link>
+        </Card>
+      )}
       {signedIn && (
-        <Button variant="primary" className="w-full" onClick={() => setSheet(true)}>
+        <Button variant={groups.isSuccess && rows.length === 0 && me?.profile ? "secondary" : "primary"} className="w-full" onClick={() => setSheet(true)}>
           New group
         </Button>
       )}
@@ -300,5 +304,39 @@ export default function Groups() {
         />
       )}
     </main>
+  );
+}
+
+/** The phone groups header menu (058): app Settings, Import, Account. */
+function GroupsMenu() {
+  const [open, setOpen] = useState(false);
+  const ITEM = "flex min-h-11 items-center px-4 text-md hover:bg-sunken";
+  return (
+    <span className="relative">
+      <button
+        type="button"
+        aria-label="Menu"
+        aria-expanded={open}
+        aria-haspopup="menu"
+        className="flex min-h-11 items-center px-2 text-sm text-muted underline"
+        data-testid="groups-menu"
+        onClick={() => setOpen((o) => !o)}
+      >
+        Menu
+      </button>
+      {open && (
+        <span role="menu" className="absolute right-0 top-full z-30 mt-1 flex w-56 flex-col overflow-hidden rounded-card border border-line bg-card py-1 shadow-segment">
+          <Link role="menuitem" to="/settings" className={ITEM} data-testid="menu-settings">
+            Settings
+          </Link>
+          <Link role="menuitem" to="/import" className={ITEM} data-testid="menu-import">
+            Import
+          </Link>
+          <Link role="menuitem" to="/account" className={ITEM} data-testid="account-link">
+            Account
+          </Link>
+        </span>
+      )}
+    </span>
   );
 }

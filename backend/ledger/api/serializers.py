@@ -11,6 +11,7 @@ from ledger.models import (
     Settlement,
     SplitType,
 )
+from ledger.services import categories
 from sharelo.params import DATE_MAX, DATE_MIN, INT_MAX, INT_MIN
 
 
@@ -314,10 +315,80 @@ class MakeMainResultSerializer(serializers.Serializer):
 class SubCategorySerializer(serializers.Serializer):
     id = serializers.IntegerField()
     name = serializers.CharField()
+    # 058: flags for pickers (archived/hidden/foreign are labels only) and the own style.
+    own = serializers.BooleanField()
+    archived = serializers.BooleanField()
+    hidden = serializers.BooleanField()
+    foreign = serializers.BooleanField()
+    icon = serializers.ChoiceField(choices=[("", "")] + [(i, i) for i in categories.ICONS])
+    color = serializers.ChoiceField(choices=[("", "")] + [(c, c) for c in categories.COLORS])
 
 
 class CategoryTreeSerializer(SubCategorySerializer):
     children = SubCategorySerializer(many=True)
+
+
+class CategoryNodeSerializer(SubCategorySerializer):
+    """One saved node (058): a level-1 node carries its children, a level-2 node does not."""
+
+    children = SubCategorySerializer(many=True, required=False)
+
+
+class CategoryCreateSerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=200, allow_blank=True, trim_whitespace=False)
+    parent = StrictInt(required=False, allow_null=True)
+    icon = serializers.ChoiceField(
+        choices=[("", "")] + [(i, i) for i in categories.ICONS], required=False
+    )
+    color = serializers.ChoiceField(
+        choices=[("", "")] + [(c, c) for c in categories.COLORS], required=False
+    )
+
+
+class CategoryPatchSerializer(serializers.Serializer):
+    name = serializers.CharField(
+        max_length=200, required=False, allow_blank=True, trim_whitespace=False
+    )
+    icon = serializers.ChoiceField(
+        choices=[("", "")] + [(i, i) for i in categories.ICONS], required=False
+    )
+    color = serializers.ChoiceField(
+        choices=[("", "")] + [(c, c) for c in categories.COLORS], required=False
+    )
+    archived = serializers.BooleanField(required=False)
+    hidden = serializers.BooleanField(required=False)
+
+
+class MergeLeftOutSerializer(serializers.Serializer):
+    group_id = serializers.IntegerField()
+    name = serializers.CharField()
+    expenses = serializers.IntegerField()
+    shared_with = serializers.ListField(child=serializers.CharField())
+
+
+class MergePreviewSerializer(serializers.Serializer):
+    expenses = serializers.IntegerField()
+    rules = serializers.IntegerField()
+    shop_rules = serializers.IntegerField()
+    memories = serializers.IntegerField()
+    defaults = serializers.IntegerField()
+    budget = serializers.ChoiceField(choices=["move", "drop"], allow_null=True)
+    left_out = MergeLeftOutSerializer(many=True)
+    source_after = serializers.ChoiceField(choices=["archived", "hidden"])
+
+
+class MergeRequestSerializer(serializers.Serializer):
+    into = StrictInt()
+    expected_expenses = StrictInt(min_value=0)
+
+
+class MergeResultSerializer(serializers.Serializer):
+    moved_expenses = serializers.IntegerField()
+    rules = serializers.IntegerField()
+    shop_rules = serializers.IntegerField()
+    memories = serializers.IntegerField()
+    defaults = serializers.IntegerField()
+    budget = serializers.ChoiceField(choices=["move", "drop"], allow_null=True)
 
 
 # `{"<category id>": {preset, params}}`, as a raw OpenAPI schema: drf-spectacular cannot

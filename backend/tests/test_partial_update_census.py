@@ -35,13 +35,14 @@ from ledger.models import (
     BudgetLimit,
     Category,
     CategoryDefault,
+    CategoryPreference,
     ExchangeRate,
     Expense,
     Group,
     GroupLink,
     RecurringRule,
 )
-from ledger.services import budgets, expenses, groups, recurring
+from ledger.services import budgets, categories, expenses, groups, recurring
 from tests.test_api_access import _routes
 
 pytestmark = pytest.mark.django_db
@@ -142,6 +143,10 @@ class Ctx:
 
         self.bank_format = formats.create_format(
             rome, self.a, "Intesa", read("intesa_dare_avere.csv"), INTESA
+        )
+        # 058: A's own category, and a default one A's household may hide.
+        self.own_category = categories.create_category(
+            world.a.main_group_id, "Pets", icon="paw", color="cat-2"
         )
         profile = world.a
         profile.notify_expenses = False
@@ -577,6 +582,57 @@ GROUP = Entry(
     exclude=(),
 )
 
+
+def _category_obj(c: Ctx, target: str) -> Category:
+    return c.w.groceries if target == "default" else c.own_category
+
+
+def _category_snapshot(c: Ctx, target: str) -> dict:
+    cat = Category.objects.get(pk=_category_obj(c, target).pk)
+    out = model_to_dict(cat, exclude=["id"])
+    out["hidden"] = CategoryPreference.objects.filter(
+        group_id=c.w.a.main_group_id, category=cat, hidden_at__isnull=False
+    ).exists()
+    return out
+
+
+def _category_get(client, c: Ctx, target: str) -> dict:
+    wanted = _category_obj(c, target).id
+    for root in client.get("/api/categories/").json():
+        for node in [root, *root["children"]]:
+            if node["id"] == wanted:
+                return node
+    raise AssertionError(f"category {wanted} not in the tree")
+
+
+CATEGORY = Entry(
+    "categories/{c}/",
+    "PATCH",
+    sz.CategoryPatchSerializer,
+    lambda c, t: f"/api/categories/{_category_obj(c, t).id}/",
+    _category_snapshot,
+    _category_get,
+    [
+        Row(("name",), lambda c: {"name": "Pets & co"}),
+        Row(("icon",), lambda c: {"icon": "gift"}),
+        Row(("color",), lambda c: {"color": "cat-5"}),
+        Row(("archived",), lambda c: {"archived": True}, derived=F("archived_at")),
+        Row(("hidden",), lambda c: {"hidden": True}, target="default"),
+        Row(
+            ("name",),
+            lambda c: {"name": "Food"},
+            status=400,
+            code="category_not_own",
+            companion=lambda c: {"hidden": True},
+            companion_derived=F("hidden"),
+            target="default",
+            note="a default is never renamed",
+        ),
+    ],
+    echoed=("name", "icon", "color", "archived", "hidden"),
+    exclude=(),
+)
+
 CENSUS: list[Entry] = [
     EXPENSE,
     RULE,
@@ -590,6 +646,7 @@ CENSUS: list[Entry] = [
     DEFAULTS,
     LINK,
     GROUP,
+    CATEGORY,
 ]
 
 # Every other POST, with why a partial-update census does not apply.
@@ -608,6 +665,9 @@ NOT_UPDATES: dict[str, str] = {
     "account/delete": "deletes the account; nothing is updated from the body",
     "push/subscriptions": "upserts a device by endpoint; every column comes from the body",
     "groups/": "creates a group",
+    "categories/": "creates a household category (058)",
+    "categories/{c}/merge/": "moves rows from one category to another; `expected_expenses` is "
+    "a confirmation, nothing of the body is stored",
     "join/{t}/": "creates a member",
     "join/{t}/claim": "claims a member: one guarded UPDATE of the claim columns",
     "groups/{g}/members/": "creates a placeholder member",
@@ -659,6 +719,7 @@ ID_LETTERS = (
     ("<int:bid>", "{u}"),
     ("<int:merchant_id>", "{m}"),
     ("<int:format_id>", "{f}"),
+    ("<int:cid>", "{c}"),
 )
 
 
@@ -837,6 +898,7 @@ SCHEMA_PATHS = {
     "u": "{bid}",
     "h": "{rule_id}",
     "f": "{format_id}",
+    "c": "{cid}",
 }
 
 

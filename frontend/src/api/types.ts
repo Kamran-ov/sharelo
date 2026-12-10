@@ -221,7 +221,39 @@ export interface paths {
         };
         get: operations["categories_list"];
         put?: never;
+        post: operations["categories_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/categories/{cid}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["categories_partial_update"];
+        trace?: never;
+    };
+    "/api/categories/{cid}/merge/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["categories_merge_retrieve"];
+        put?: never;
+        post: operations["categories_merge_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1735,6 +1767,14 @@ export interface components {
          * @enum {string}
          */
         BasisEnum: "rule" | "history" | "none";
+        /** @enum {unknown} */
+        BlankEnum: "";
+        /**
+         * @description * `move` - move
+         *     * `drop` - drop
+         * @enum {string}
+         */
+        BudgetEnum: "move" | "drop";
         BudgetOut: {
             id: number;
             category: number;
@@ -1790,6 +1830,24 @@ export interface components {
             count: number;
             totals: components["schemas"]["CurrencyTotal"][];
         };
+        CategoryCreate: {
+            name: string;
+            parent?: number | null;
+            icon?: components["schemas"]["IconEnum"] | components["schemas"]["BlankEnum"];
+            color?: components["schemas"]["ColorEnum"] | components["schemas"]["BlankEnum"];
+        };
+        /** @description One saved node (058): a level-1 node carries its children, a level-2 node does not. */
+        CategoryNode: {
+            id: number;
+            name: string;
+            own: boolean;
+            archived: boolean;
+            hidden: boolean;
+            foreign: boolean;
+            icon: components["schemas"]["IconEnum"] | components["schemas"]["BlankEnum"];
+            color: components["schemas"]["ColorEnum"] | components["schemas"]["BlankEnum"];
+            children?: components["schemas"]["SubCategory"][];
+        };
         CategorySplit: {
             preset: string;
             params: {
@@ -1799,6 +1857,12 @@ export interface components {
         CategoryTree: {
             id: number;
             name: string;
+            own: boolean;
+            archived: boolean;
+            hidden: boolean;
+            foreign: boolean;
+            icon: components["schemas"]["IconEnum"] | components["schemas"]["BlankEnum"];
+            color: components["schemas"]["ColorEnum"] | components["schemas"]["BlankEnum"];
             children: components["schemas"]["SubCategory"][];
         };
         ChosenItem: {
@@ -1829,6 +1893,19 @@ export interface components {
         Claim: {
             member_id: number;
         };
+        /**
+         * @description * `` -
+         *     * `cat-1` - cat-1
+         *     * `cat-2` - cat-2
+         *     * `cat-3` - cat-3
+         *     * `cat-4` - cat-4
+         *     * `cat-5` - cat-5
+         *     * `cat-6` - cat-6
+         *     * `cat-7` - cat-7
+         *     * `cat-8` - cat-8
+         * @enum {string}
+         */
+        ColorEnum: "cat-1" | "cat-2" | "cat-3" | "cat-4" | "cat-5" | "cat-6" | "cat-7" | "cat-8";
         CurrencyTotal: {
             currency: string;
             cents: number;
@@ -2119,6 +2196,23 @@ export interface components {
          * @enum {string}
          */
         HowEnum: "marker" | "hand";
+        /**
+         * @description * `` -
+         *     * `tag` - tag
+         *     * `cart` - cart
+         *     * `food` - food
+         *     * `home` - home
+         *     * `car` - car
+         *     * `bolt` - bolt
+         *     * `ticket` - ticket
+         *     * `heart` - heart
+         *     * `paw` - paw
+         *     * `gift` - gift
+         *     * `plane` - plane
+         *     * `book` - book
+         * @enum {string}
+         */
+        IconEnum: "tag" | "cart" | "food" | "home" | "car" | "bolt" | "ticket" | "heart" | "paw" | "gift" | "plane" | "book";
         Join: {
             display_name: string;
         };
@@ -2203,6 +2297,34 @@ export interface components {
             /** Format: date-time */
             last_used_at: string;
         };
+        MergeLeftOut: {
+            group_id: number;
+            name: string;
+            expenses: number;
+            shared_with: string[];
+        };
+        MergePreview: {
+            expenses: number;
+            rules: number;
+            shop_rules: number;
+            memories: number;
+            defaults: number;
+            budget: (components["schemas"]["BudgetEnum"] | components["schemas"]["NullEnum"]) | null;
+            left_out: components["schemas"]["MergeLeftOut"][];
+            source_after: components["schemas"]["SourceAfterEnum"];
+        };
+        MergeRequest: {
+            into: number;
+            expected_expenses: number;
+        };
+        MergeResult: {
+            moved_expenses: number;
+            rules: number;
+            shop_rules: number;
+            memories: number;
+            defaults: number;
+            budget: (components["schemas"]["BudgetEnum"] | components["schemas"]["NullEnum"]) | null;
+        };
         MissingRates: {
             currency: string;
             /**
@@ -2261,6 +2383,13 @@ export interface components {
         };
         PatchedBudgetUpdate: {
             amount_cents?: number;
+        };
+        PatchedCategoryPatch: {
+            name?: string;
+            icon?: components["schemas"]["IconEnum"] | components["schemas"]["BlankEnum"];
+            color?: components["schemas"]["ColorEnum"] | components["schemas"]["BlankEnum"];
+            archived?: boolean;
+            hidden?: boolean;
         };
         PatchedExpenseWrite: {
             description?: string;
@@ -2561,6 +2690,12 @@ export interface components {
             name: string;
             expense_count: number;
         };
+        /**
+         * @description * `archived` - archived
+         *     * `hidden` - hidden
+         * @enum {string}
+         */
+        SourceAfterEnum: "archived" | "hidden";
         /**
          * @description * `manual` - Manual
          *     * `splitwise` - Splitwise
@@ -3050,6 +3185,12 @@ export interface components {
         SubCategory: {
             id: number;
             name: string;
+            own: boolean;
+            archived: boolean;
+            hidden: boolean;
+            foreign: boolean;
+            icon: components["schemas"]["IconEnum"] | components["schemas"]["BlankEnum"];
+            color: components["schemas"]["ColorEnum"] | components["schemas"]["BlankEnum"];
         };
         Suggestion: {
             category: number;
@@ -3460,7 +3601,10 @@ export interface operations {
     };
     categories_list: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description also label the categories this group's rows use */
+                group?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -3473,6 +3617,108 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CategoryTree"][];
+                };
+            };
+        };
+    };
+    categories_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryCreate"];
+                "application/x-www-form-urlencoded": components["schemas"]["CategoryCreate"];
+                "multipart/form-data": components["schemas"]["CategoryCreate"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryNode"];
+                };
+            };
+        };
+    };
+    categories_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedCategoryPatch"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedCategoryPatch"];
+                "multipart/form-data": components["schemas"]["PatchedCategoryPatch"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryNode"];
+                };
+            };
+        };
+    };
+    categories_merge_retrieve: {
+        parameters: {
+            query: {
+                into: number;
+            };
+            header?: never;
+            path: {
+                cid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MergePreview"];
+                };
+            };
+        };
+    };
+    categories_merge_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MergeRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["MergeRequest"];
+                "multipart/form-data": components["schemas"]["MergeRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MergeResult"];
                 };
             };
         };

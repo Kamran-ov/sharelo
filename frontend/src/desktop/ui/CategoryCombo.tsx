@@ -1,17 +1,16 @@
 import { useId, useMemo, useState, type KeyboardEvent } from "react";
 
 import type { CategoryNode } from "../../api";
+import { filterLeafOptions, labelMap, leafOptions, type CategoryOption } from "../../lib/categories";
 import { INPUT } from "../../components/ui";
 
-export interface CategoryOption {
-  id: number;
-  label: string;
-}
+export type { CategoryOption };
 
-/** Every level-2 category as "Parent › Child", in seed order (two levels, FACTS). */
-export function categoryOptions(tree: CategoryNode[]): CategoryOption[] {
-  return tree.flatMap((p) => p.children.map((c) => ({ id: c.id, label: `${p.name} › ${c.name}` })));
-}
+/**
+ * Every level-2 category a picker offers, as "Parent › Child" (058: archived, hidden and other
+ * households' categories are left out; `lib/categories.ts` holds the rule).
+ */
+export const categoryOptions = (tree: CategoryNode[], current?: number | null): CategoryOption[] => leafOptions(tree, current);
 
 export function filterOptions(options: CategoryOption[], text: string): CategoryOption[] {
   const q = text.trim().toLocaleLowerCase();
@@ -31,8 +30,11 @@ export default function CategoryCombo({
   autoFocus,
   className,
   onKeyDown,
+  filter = false,
 }: {
   tree: CategoryNode[];
+  /** A filter offers archived/hidden categories too (marked), so old rows stay findable. */
+  filter?: boolean;
   value: number | null;
   onChange: (id: number) => void;
   label?: string;
@@ -40,8 +42,8 @@ export default function CategoryCombo({
   className?: string;
   onKeyDown?: (e: KeyboardEvent<HTMLInputElement>) => void;
 }) {
-  const options = useMemo(() => categoryOptions(tree), [tree]);
-  const current = options.find((o) => o.id === value)?.label ?? "";
+  const options = useMemo(() => (filter ? filterLeafOptions(tree) : leafOptions(tree, value)), [tree, filter, value]);
+  const current = (value !== null ? labelMap(tree).get(value) : undefined) ?? "";
   const [text, setText] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);

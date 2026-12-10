@@ -114,3 +114,35 @@ def test_purge_group_refuses_a_settlement_twinned_outside():
     assert e.value.code == "purge_twin_outside"
     assert Settlement.objects.filter(pk=home_row.pk).exists()
     assert Category.objects.exists()
+
+
+def test_purge_orphans_household_categories_still_used_elsewhere():
+    """058: purging a household's main group leaves its categories (owner SET_NULL): a row in a
+    surviving group may still be filed under one. An orphan is visible to nobody."""
+    from ledger.models import Expense
+    from ledger.services import categories, expenses
+
+    other = register("solo@example.com", "correct-horse-battery-staple", "Sol")
+    own_main = groups.create_group(other, "Mine", "EUR", as_main=True)
+    trip = groups.create_group(other, "Trip", "EUR")
+    groups.join_group_by_token(trip.share_token, "Friend", None)
+    pets = categories.create_category(own_main.id, "Pets")
+    vet = categories.create_category(own_main.id, "Vet", pets.id)
+    me = Member.objects.get(group=trip, profile=other)
+    kept = expenses.create_expense(
+        trip,
+        description="Vet",
+        amount_cents=1000,
+        currency="EUR",
+        date=datetime.date(2026, 10, 1),
+        category=vet,
+        payers={me.id: 1000},
+        splits={me.id: 1000},
+        split_type="personal",
+    )
+    groups.purge_group(own_main)
+    vet.refresh_from_db()
+    assert (vet.owner_id, vet.is_default) == (None, False)
+    assert Expense.objects.get(pk=kept.pk).category_id == vet.id  # the label survives
+    assert not Category.objects.filter(categories.visible_q(None), pk=vet.pk).exists()
+    assert not Category.objects.filter(categories.visible_q(trip.id), pk=vet.pk).exists()
