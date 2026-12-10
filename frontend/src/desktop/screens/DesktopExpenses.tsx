@@ -20,7 +20,8 @@ import { errorText, useExpenseActions } from "../../pages/useExpenseActions";
 import { useExpenseList, type AnyRow } from "../../pages/useExpenseList";
 import ExpensePanel from "../ExpensePanel";
 import CategoryCombo from "../ui/CategoryCombo";
-import { labelMap } from "../../lib/categories";
+import { categoryStyle, labelMap } from "../../lib/categories";
+import Icon from "../../components/Icon";
 import DataTable, { type Column, type Sort } from "../ui/DataTable";
 import Dialog from "../ui/Dialog";
 import { CellRefusal } from "../ui/EditableCell";
@@ -141,7 +142,18 @@ export default function DesktopExpenses() {
       id: "category",
       header: "Category",
       sortValue: sortable("category"),
-      cell: (r) => <span className="break-words text-left">{categoryLabel.get(r.category) ?? ""}</span>,
+      cell: (r) => {
+        // 058: the category's own tile (icon + colour), the same rule as the phone row.
+        const style = categoryStyle(tree.data ?? [], r.category);
+        return (
+          <span className="inline-flex min-w-0 items-center gap-2 text-left" data-testid="category-chip">
+            <span className={`flex size-6 shrink-0 items-center justify-center rounded-sm ${style.tile ? `${style.tile} text-ink` : "bg-highlight-soft text-primary"}`} aria-hidden>
+              <Icon name={style.icon} size={14} />
+            </span>
+            <span className="break-words">{categoryLabel.get(r.category) ?? ""}</span>
+          </span>
+        );
+      },
       edit: editable ? { kind: "category", value: (r) => r.category, label: (r) => `Category of ${r.description}`, save: (r, v) => saveField(r, { category: Number(v) }) } : undefined,
     },
     {

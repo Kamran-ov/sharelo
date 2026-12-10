@@ -11,12 +11,15 @@ import { canGoToPreview, choiceFromSelect, chooseAll, choosablePeople, importLin
 import { HeldList, plural, signed, StatusCell } from "../../pages/SplitwiseImport";
 import { useSplitwiseCsvImport } from "../../pages/useSplitwiseCsvImport";
 import { PanelBody, PreviewLayout, PreviewTable } from "./SplitwisePreviewTable";
+import { importPath } from "../../lib/importRoute";
 
 const SECTION = "space-y-3 rounded-card border border-line bg-card p-5";
 const TH = "h-(--table-row-height) px-3 text-left font-semibold text-muted";
 
-export default function DesktopSplitwiseImport() {
-  const group = useOutletContext<GroupDetail>();
+/** 058: rendered by the Import page with the chosen `group`; the old group route redirects there. */
+export default function DesktopSplitwiseImport({ group: chosen }: { group?: GroupDetail } = {}) {
+  const outlet = useOutletContext<GroupDetail | undefined>();
+  const group = (chosen ?? outlet) as GroupDetail;
   const s = useSplitwiseCsvImport(group);
   const { me, known, step, setStep, preview, matches, dateOrder, busy, error, people, f } = s;
 
@@ -28,8 +31,8 @@ export default function DesktopSplitwiseImport() {
     <section data-desktop-screen="splitwise-csv-import" className="space-y-6" data-testid="sw-desktop-csv">
       <div className="flex items-center justify-between gap-4">
         <h1 className="font-heading text-xl font-semibold">Import from Splitwise (CSV)</h1>
-        <Link to={`/g/${group.id}/settings`} className="text-sm text-primary">
-          Back to settings
+        <Link to="/import" className="text-sm text-primary">
+          Back to Import
         </Link>
       </div>
 
@@ -40,7 +43,7 @@ export default function DesktopSplitwiseImport() {
           </p>
           <p className="text-sm text-muted">
             Importing with your{" "}
-            <Link to="/import/splitwise" className="text-primary">
+            <Link to={importPath("splitwise-api", group.id)} className="text-primary">
               Splitwise API key
             </Link>{" "}
             keeps who paid for every row; the CSV loses it for personal expenses.

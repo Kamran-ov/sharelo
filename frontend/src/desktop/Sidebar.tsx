@@ -173,6 +173,12 @@ export default function Sidebar({
           <Icon name="home" size={18} />
           <Label collapsed={collapsed}>Home</Label>
         </NavLink>
+        {me?.authenticated && (
+          <NavLink to="/import" title="Import" className={({ isActive }) => item(collapsed, isActive)} data-testid="sidebar-import">
+            <Icon name="upload" size={18} />
+            <Label collapsed={collapsed}>Import</Label>
+          </NavLink>
+        )}
         {!collapsed && <p className="px-3 pb-1 pt-4 text-xs font-semibold uppercase tracking-wide text-muted">Groups</p>}
         {!collapsed && (groups?.length ?? 0) > 0 && (
           <div className="px-1 pb-1">
@@ -217,15 +223,15 @@ export default function Sidebar({
       </div>
       <div className="space-y-1 border-t border-line p-2">
         {currentId !== null && (
-          <NavLink to={`/g/${currentId}/settings`} title="Settings" className={({ isActive }) => item(collapsed, isActive)}>
+          <NavLink to={`/g/${currentId}/settings`} title="Group settings" className={({ isActive }) => item(collapsed, isActive)}>
             <Icon name="settings" size={18} />
-            <Label collapsed={collapsed}>Settings</Label>
+            <Label collapsed={collapsed}>Group settings</Label>
           </NavLink>
         )}
         {me?.authenticated ? (
-          <NavLink to="/account" title="Account" className={({ isActive }) => item(collapsed, isActive)}>
+          <NavLink to="/settings" title="Settings" className={({ isActive }) => item(collapsed, isActive)}>
             <Icon name="user" size={18} />
-            <Label collapsed={collapsed}>Account</Label>
+            <Label collapsed={collapsed}>Settings</Label>
           </NavLink>
         ) : (
           <button type="button" title="Create account" className={`${item(collapsed, false)} w-full`} onClick={() => setAccount(true)}>

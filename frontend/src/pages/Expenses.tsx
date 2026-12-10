@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useOutletContext } from "react-router-dom";
 
 import { api, type Balances, type Schemas, type CategoryDefaults, type ExpenseRow, type GroupDetail, type ReviewList } from "../api";
-import Icon, { categoryIcon } from "../components/Icon";
+import Icon from "../components/Icon";
 import Toast from "../components/Toast";
 import { Amount, Button, Card, Fab, List, ListRow, LoadFailure, type Tone } from "../components/ui";
 import { topCardParts } from "../lib/balances";
@@ -20,6 +20,8 @@ import ExpensePanel from "../desktop/ExpensePanel";
 import { useIsDesktop } from "../desktop/useIsDesktop";
 import { errorText, useExpenseActions } from "./useExpenseActions";
 import { useExpenseList, type AnyRow } from "./useExpenseList";
+import { importPath } from "../lib/importRoute";
+import { categoryStyle } from "../lib/categories";
 
 interface Pending {
   tempId: number;
@@ -276,7 +278,7 @@ export default function Expenses() {
       )}
       {list.isSuccess && items.length === 0 && <p className="pt-4 text-muted">{filtered ? "No expenses match these filters." : "No expenses yet."}</p>}
       {list.isSuccess && items.length === 0 && !filtered && me.data?.profile && (
-        <Link to={`/g/${group.id}/splitwise-import`} data-testid="empty-splitwise-import" className="mt-2 inline-flex min-h-11 items-center gap-2 font-medium text-primary">
+        <Link to={importPath("splitwise-csv", group.id)} data-testid="empty-splitwise-import" className="mt-2 inline-flex min-h-11 items-center gap-2 font-medium text-primary">
           <Icon name="upload" size={18} />
           Import from Splitwise
         </Link>
@@ -298,7 +300,8 @@ export default function Expenses() {
                 "pending" in item ? (
                   <li key={item.pending.tempId} aria-busy="true" className="text-muted">
                     <ListRow
-                      icon={categoryIcon(parentName.get(item.pending.category))}
+                      icon={categoryStyle(tree.data ?? [], item.pending.category).icon}
+                      tile={categoryStyle(tree.data ?? [], item.pending.category).tile}
                       title={item.pending.description}
                       meta="saving…"
                       right={
@@ -313,7 +316,8 @@ export default function Expenses() {
                 ) : item.row.group_id !== undefined && item.row.group_id !== group.id ? (
                   <li key={item.row.id} data-testid="expense-row" data-group={item.row.group_name}>
                     <ListRow
-                      icon={categoryIcon(parentName.get(item.row.category))}
+                      icon={categoryStyle(tree.data ?? [], item.row.category).icon}
+                      tile={categoryStyle(tree.data ?? [], item.row.category).tile}
                       title={item.row.description}
                       meta={
                         <>
@@ -348,7 +352,8 @@ export default function Expenses() {
                     )}
                     <button type="button" className="w-full text-left" onClick={() => open(item.row)}>
                       <ListRow
-                        icon={categoryIcon(parentName.get(item.row.category))}
+                        icon={categoryStyle(tree.data ?? [], item.row.category).icon}
+                      tile={categoryStyle(tree.data ?? [], item.row.category).tile}
                         title={item.row.description}
                         meta={
                           <>

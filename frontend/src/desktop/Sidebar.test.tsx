@@ -36,14 +36,23 @@ test("test_sections_only_under_the_current_group", () => {
   expect(within(sections).getAllByRole("link").map((a) => a.textContent)).toEqual(["Expenses", "Balances", "Recurring", "Insights", "Import"]);
   expect(within(sections).getByRole("link", { name: "Import" })).toHaveAttribute("href", "/g/3/bank-import");
   expect(screen.queryByRole("list", { name: "Zuhause sections" })).toBeNull();
-  expect(screen.getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/g/3/settings");
+  // 058: the group's settings and the app's Settings are two links.
+  expect(screen.getByRole("link", { name: "Group settings" })).toHaveAttribute("href", "/g/3/settings");
+  expect(screen.getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/settings");
 });
 
 test("test_no_group_open_has_no_sections_and_no_settings", () => {
   show(null);
   expect(screen.queryByRole("list", { name: /sections/ })).toBeNull();
-  expect(screen.queryByRole("link", { name: "Settings" })).toBeNull();
-  expect(screen.getByRole("link", { name: "Account" })).toHaveAttribute("href", "/account");
+  expect(screen.queryByRole("link", { name: "Group settings" })).toBeNull();
+  expect(screen.getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/settings");
+});
+
+test("test_import_sits_under_home_above_the_groups", () => {
+  show(null);
+  const links = screen.getAllByRole("link").map((a) => a.getAttribute("href"));
+  expect(links.indexOf("/import")).toBe(links.indexOf("/groups") + 1);
+  expect(screen.getByTestId("sidebar-import")).toHaveTextContent("Import");
 });
 
 test("test_solo_group_has_no_balances_section", () => {

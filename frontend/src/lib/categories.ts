@@ -130,3 +130,58 @@ export function categoryStyle(tree: CategoryNode[], id: number | null | undefine
   const color = (node?.color || parent?.color || "") as CategoryColor | "";
   return { icon, tile: color ? COLOR_CLASS[color] : null };
 }
+
+// ---- Settings → Categories (058) ----
+
+export interface MergeSummary {
+  expenses: number;
+  rules: number;
+  shop_rules: number;
+  memories: number;
+  defaults: number;
+  budget: "move" | "drop" | null;
+  left_out: { group_id: number; name: string; expenses: number; shared_with: string[] }[];
+  source_after: "archived" | "hidden";
+}
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** The merge dialog's sentences, in order; the last ones say what stays on the old category. */
+export function mergeLines(p: MergeSummary, from: string, to: string): string[] {
+  const out = [`Move ${plural(p.expenses, "expense")} from ${from} to ${to}?`];
+  const also = [
+    p.rules ? plural(p.rules, "recurring rule") : "",
+    p.shop_rules ? plural(p.shop_rules, "shop rule") : "",
+    p.memories ? plural(p.memories, "learned shop") : "",
+    p.defaults ? plural(p.defaults, "default split") : "",
+  ].filter(Boolean);
+  if (also.length) out.push(`Also moves ${also.join(", ")}.`);
+  if (p.budget === "move") out.push(`The budget on ${from} moves to ${to}.`);
+  if (p.budget === "drop") out.push(`The budget on ${from} is removed; ${to} keeps its own budget.`);
+  for (const g of p.left_out) {
+    out.push(`Not changed: ${g.name}, ${plural(g.expenses, "expense")} (shared with ${g.shared_with.join(", ")}). They stay on ${from}, which will be ${p.source_after}.`);
+  }
+  out.push(p.source_after === "archived" ? `${from} is then archived.` : `${from} is then hidden for your household.`);
+  return out;
+}
+
+/** Level-1 nodes the household shows (not archived/hidden/foreign) with their shown children. */
+export function shownTree(tree: CategoryNode[]): CategoryNode[] {
+  return tree.filter((p) => isPickable(p)).map((p) => ({ ...p, children: p.children.filter(isPickable) }));
+}
+
+/** Archived own and hidden default categories, to restore: [node, parent name or null]. */
+export function restorable(tree: CategoryNode[]): { node: CategoryLeaf; parent: string | null }[] {
+  const out: { node: CategoryLeaf; parent: string | null }[] = [];
+  for (const p of tree) {
+    if (p.foreign) continue;
+    const own = (n: CategoryLeaf, parentFlagged: boolean) => (n.own ? n.archived && !parentFlagged : n.hidden && !parentFlagged);
+    const pFlag = p.archived || p.hidden;
+    if (pFlag) out.push({ node: p, parent: null });
+    for (const k of p.children) if (!k.foreign && own(k, pFlag)) out.push({ node: k, parent: p.name });
+  }
+  return out;
+}
+
+/** A level-1 node with no children at all (archived ones count): only such a node can be merged. */
+export const isChildless = (tree: CategoryNode[], id: number): boolean => tree.find((p) => p.id === id)?.children.length === 0;
