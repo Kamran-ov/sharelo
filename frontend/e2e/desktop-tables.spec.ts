@@ -67,8 +67,12 @@ test("test_bank_review_200_rows_one_table_bulk_category_import", async ({ page }
   }
   await page.emulateMedia({ colorScheme: "light" });
 
+  const started = Date.now();
   await page.getByTestId("import-chosen").click();
-  await expect(page.getByTestId("import-result")).toContainText("200 added");
+  // 200 rows, one commit per row (053 `resolve_chosen`): several seconds on a 4-core box with
+  // parallel workers, so the default 5 s failed twice (054, 055; #81).
+  await expect(page.getByTestId("import-result")).toContainText("200 added", { timeout: 30_000 });
+  console.log(`200-row import: ${Date.now() - started} ms`);
 
   const groceries = await categoryId(page, "Groceries");
   const bank = (await apiCall(page, "GET", `/groups/${HOME}/expenses/?source=bank&category=${groceries}`)) as { count: number };

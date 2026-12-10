@@ -188,7 +188,7 @@ export default function DesktopRecurring() {
   const lastRun = status.data ? (status.data.last_run_at ? dateInZone(status.data.last_run_at, zone) : "never") : "…";
 
   return (
-    <section className="flex flex-col gap-4">
+    <section data-desktop-screen="recurring" className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-heading text-xl font-semibold">Recurring expenses</h1>

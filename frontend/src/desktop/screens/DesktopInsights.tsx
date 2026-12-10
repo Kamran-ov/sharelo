@@ -59,7 +59,7 @@ export default function DesktopInsights() {
   if (s.me.isPending) return <LoadingBlock label="insights" />;
   const scopeSwitch = s.options.length > 1 && <ScopeSwitch value={s.scope} onChange={s.change} />;
   return (
-    <div className="space-y-4" data-testid="desktop-insights">
+    <div data-desktop-screen="insights" className="space-y-4" data-testid="desktop-insights">
       {s.needsMain && (
         <section aria-label="Home Insights" className="flex items-center justify-between gap-3 rounded-card border border-line bg-card px-4 py-3" data-testid="needs-main">
           <span className="text-sm">Choose your main group to see Home Insights</span>

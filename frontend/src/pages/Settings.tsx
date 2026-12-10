@@ -15,6 +15,7 @@ import NotificationSettings from "./NotificationSettings";
 import BankFormats from "./BankFormats";
 import ShopRules from "./ShopRules";
 import { groupKey } from "./GroupShell";
+import { useAddPerson } from "./useAddPerson";
 
 const STATUS_LABEL: Record<GroupDetail["members"][number]["status"], string> = {
   joined: "joined",
@@ -25,28 +26,14 @@ const STATUS_LABEL: Record<GroupDetail["members"][number]["status"], string> = {
 export const SOLO_ADD_NOTE = "The group becomes shared. Past expenses stay yours.";
 
 function AddPerson({ groupId, solo }: { groupId: number; solo: boolean }) {
-  const qc = useQueryClient();
   const [name, setName] = useState("");
-  const add = useMutation({
-    mutationFn: () => api("POST", `/groups/${groupId}/members/`, { display_name: name }),
-    onSuccess: async () => {
-      setName("");
-      // A second member ends solo mode (036): the tabs, hero and groups-list tag all change.
-      await Promise.all([
-        qc.invalidateQueries({ queryKey: groupKey(String(groupId)) }),
-        qc.invalidateQueries({ queryKey: ["groups"] }),
-        qc.invalidateQueries({ queryKey: ["spent", groupId] }),
-        qc.invalidateQueries({ queryKey: ["balances", groupId] }),
-      ]);
-    },
-  });
-  const error = add.error instanceof ApiError ? add.error.detail || add.error.code : null;
+  const { add, error } = useAddPerson(groupId, () => setName(""));
   return (
     <form
       className="space-y-2"
       onSubmit={(e) => {
         e.preventDefault();
-        add.mutate();
+        add.mutate(name);
       }}
     >
       <label className="block">

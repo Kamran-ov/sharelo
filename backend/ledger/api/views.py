@@ -2,7 +2,7 @@ import datetime
 from typing import Any
 
 from django.db import transaction
-from django.db.models import Count, Prefetch, Q
+from django.db.models import Count, Max, OuterRef, Prefetch, Q, Subquery
 from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import ensure_csrf_cookie
@@ -97,7 +97,12 @@ def _group_summary(profile, group: Group, link_active: bool | None) -> dict:
     }
 
 
-@extend_schema(methods=["GET"], responses=sz.GroupSummarySerializer(many=True))
+def _latest(model, group_ref: OuterRef):
+    rows = model.objects.filter(group=group_ref).order_by().values("group")
+    return Subquery(rows.annotate(last=Max("date")).values("last")[:1])
+
+
+@extend_schema(methods=["GET"], responses=sz.GroupListRowSerializer(many=True))
 @extend_schema(
     methods=["POST"], request=sz.GroupCreateSerializer, responses=sz.GroupDetailSerializer
 )
@@ -112,9 +117,23 @@ class GroupListView(CsrfProtectedAPIView):
             mine |= Q(members__id__in=ids)
         found = (
             Group.objects.filter(pk__in=Group.objects.filter(mine).values("pk"))
-            .annotate(member_count=Count("members", distinct=True))
+            .annotate(
+                member_count=Count("members", distinct=True),
+                last_expense=_latest(Expense, OuterRef("pk")),
+                last_settlement=_latest(Settlement, OuterRef("pk")),
+            )
             .order_by("-id")
         )
+        # The session's own member per group: its profile's, else a guest member it holds.
+        mine_members = Q(id__in=ids) if ids else Q(pk__in=[])
+        if profile is not None:
+            mine_members |= Q(profile=profile)
+        my_member = dict(
+            Member.objects.filter(mine_members, group__in=found.values("pk")).values_list(
+                "group_id", "id"
+            )
+        )
+        nets = balances.nets_for_members(list(my_member.values()))
         # One query for every row; a guest session has no profile and so no links.
         active = (
             dict(
@@ -125,7 +144,20 @@ class GroupListView(CsrfProtectedAPIView):
             if profile is not None
             else {}
         )
-        return Response([_group_summary(profile, g, active.get(g.id)) for g in found])
+        return Response(
+            [
+                {
+                    **_group_summary(profile, g, active.get(g.id)),
+                    "member_count": g.member_count,
+                    "my_net_cents": nets.get(my_member.get(g.id, -1), 0),
+                    "last_activity": max(
+                        (d for d in (g.last_expense, g.last_settlement) if d is not None),
+                        default=None,
+                    ),
+                }
+                for g in found
+            ]
+        )
 
     def post(self, request):
         profile = require_profile(request)

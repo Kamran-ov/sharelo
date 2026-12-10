@@ -117,7 +117,7 @@ need the CSRF token (see above), guests included.
 
 | Path | Methods | Notes |
 |---|---|---|
-| `groups/` | GET, POST | GET rows: `id, name, currency, is_main, link_active` (`null` for the main group and guest sessions); POST `{name, currency, as_main?}`; first group is the main group; `as_main: true` when a main group exists → 400 `main_group_exists` |
+| `groups/` | GET, POST | GET rows: `id, name, currency, is_main, link_active` (`null` for the main group and guest sessions), and since 055 the overview columns `member_count`, `my_net_cents` (the session's own member's net in the group currency, + is owed / − owes; `balances.nets_for_members`, the same four sums as `net_balances`, 4 queries for any number of groups; 0 in a solo group) and `last_activity` (latest `date` of a live expense or live settlement, `null` when none) — all computed per request, never stored; POST `{name, currency, as_main?}`; first group is the main group; `as_main: true` when a main group exists → 400 `main_group_exists` |
 | `groups/{id}/` | GET | members (with `profile_id`, `is_guest`, `status`: `joined` \| `guest` \| `unclaimed`), `my_member_id`, `is_main`, `link_active`, `share_token` |
 | `groups/{id}/members/` | POST | `{display_name}` → 201 member row (`status: unclaimed`); any member, guests included; `name_taken`, `invalid_display_name` |
 | `groups/{id}/link` | POST | `{active}`; profiles only (guest → 401) |

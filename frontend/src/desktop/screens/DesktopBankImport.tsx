@@ -308,7 +308,7 @@ export default function DesktopBankImport() {
   const retry = () => [list, tree].filter((q) => q.isError).forEach((q) => void q.refetch());
 
   return (
-    <section className="flex flex-col gap-4" aria-label="Import bank file">
+    <section data-desktop-screen="bank-import" className="flex flex-col gap-4" aria-label="Import bank file">
       <h2 className="font-heading text-lg font-semibold">Import bank file</h2>
 
       <div role="group" aria-label="Upload" className="flex flex-wrap items-end gap-4 rounded-card border border-line bg-card p-3">

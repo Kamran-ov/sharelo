@@ -9,6 +9,7 @@ import { dateInZone, localToday } from "../../lib/dates";
 import { buildPatchBody, type FormValues } from "../../lib/expenseBody";
 import { chips, withoutChip } from "../../lib/expenseFilters";
 import { SOURCE_LABELS, SPLIT_LABELS, shareText } from "../../lib/expenseRows";
+import { highlightParts } from "../../lib/highlight";
 import { inlineAmountBlock } from "../../lib/inlineAmount";
 import { centsToInput, formatMoney } from "../../lib/money";
 import { initialValues, type SheetSubmit } from "../../pages/expenseForm";
@@ -24,6 +25,23 @@ import FilterBar from "../ui/FilterBar";
 import SidePanel from "../ui/SidePanel";
 
 const count = (n: number) => n.toLocaleString("en-US");
+
+/** 055: the search words marked in a description (`lib/highlight.ts`; display only). */
+function Highlighted({ text, q }: { text: string; q: string | undefined }) {
+  return (
+    <>
+      {highlightParts(text, q).map((p, i) =>
+        p.match ? (
+          <mark key={i} className="rounded-sm bg-highlight-soft text-ink">
+            {p.text}
+          </mark>
+        ) : (
+          p.text
+        ),
+      )}
+    </>
+  );
+}
 
 /** `-amount` ↔ { id: "amount", dir: "desc" }. */
 function toSort(s: ExpenseSort): Sort {
@@ -80,7 +98,9 @@ export default function DesktopExpenses() {
       header: "Description",
       cell: (r) => (
         <span className="flex min-w-0 flex-col text-left">
-          <span className="break-words">{r.description}</span>
+          <span className="break-words" data-testid="expense-description">
+            <Highlighted text={r.description} q={filters.q} />
+          </span>
           {home && r.group_name && <span className="text-xs text-muted">{r.group_name}</span>}
         </span>
       ),
@@ -167,7 +187,7 @@ export default function DesktopExpenses() {
   const urlChips = chips(filters, { category: () => undefined, payer: () => undefined }, localToday()).filter((c) => URL_ONLY_CHIPS.has(c.key));
 
   return (
-    <section className="flex flex-col gap-4 pb-6" aria-label="Expenses">
+    <section data-desktop-screen="expenses" className="flex flex-col gap-4 pb-6" aria-label="Expenses">
       <header className="flex items-baseline justify-between gap-3">
         <h1 className="font-heading text-xl font-semibold">{home ? "Expenses with linked trips" : "Expenses"}</h1>
       </header>

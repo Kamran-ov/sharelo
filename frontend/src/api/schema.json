@@ -588,7 +588,7 @@
                                 "schema": {
                                     "type": "array",
                                     "items": {
-                                        "$ref": "#/components/schemas/GroupSummary"
+                                        "$ref": "#/components/schemas/GroupListRow"
                                     }
                                 }
                             }
@@ -6121,8 +6121,9 @@
                     "share_token"
                 ]
             },
-            "GroupSummary": {
+            "GroupListRow": {
                 "type": "object",
+                "description": "A `GET groups/` row (055 adds the overview columns; computed per request, never stored).",
                 "properties": {
                     "id": {
                         "type": "integer"
@@ -6143,6 +6144,19 @@
                     "is_solo": {
                         "type": "boolean",
                         "description": "exactly one member: a personal tracker (036)"
+                    },
+                    "member_count": {
+                        "type": "integer"
+                    },
+                    "my_net_cents": {
+                        "type": "integer",
+                        "description": "the session's member's net in the group currency: + is owed, - owes"
+                    },
+                    "last_activity": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true,
+                        "description": "latest date of a live expense or live settlement"
                     }
                 },
                 "required": [
@@ -6150,7 +6164,10 @@
                     "id",
                     "is_main",
                     "is_solo",
+                    "last_activity",
                     "link_active",
+                    "member_count",
+                    "my_net_cents",
                     "name"
                 ]
             },

@@ -14,11 +14,11 @@ export const CURRENCIES = ["EUR", "USD", "GBP", "CHF", "SEK", "NOK", "DKK", "PLN
 
 const badge = "rounded-pill bg-sunken px-2 py-0.5 text-xs text-muted";
 
-type Kind = "shared" | "solo";
+export type Kind = "shared" | "solo";
 
-/** `onCreated` gets the new group and the chosen kind (036). The kind is not stored: a group is
- *  solo while it has one member, so "Just me" only decides where the app opens next. */
-export function NewGroupSheet({
+/** The new-group form's state and request (036), shared by the phone sheet and the desktop
+ *  overview's side panel (055) so both send the same body. */
+export function useNewGroupForm({
   hasMainGroup,
   onClose,
   onCreated,
@@ -46,45 +46,72 @@ export function NewGroupSheet({
     create.mutate();
   };
   const error = create.error instanceof ApiError ? create.error.detail || create.error.code : null;
+  return { hasMainGroup, kind, setKind, name, setName, currency, setCurrency, asMain, setAsMain, create, submit, error };
+}
+
+export type NewGroupFormState = ReturnType<typeof useNewGroupForm>;
+
+/** Every field of the form, without its frame and buttons. */
+export function NewGroupFields({ form }: { form: NewGroupFormState }) {
+  const { kind, setKind, name, setName, currency, setCurrency, asMain, setAsMain, hasMainGroup, error } = form;
+  return (
+    <>
+      <div className={SEG_TRACK} role="group" aria-label="Who is it for">
+        {([["shared", "Shared"], ["solo", "Just me (personal tracker)"]] as [Kind, string][]).map(([value, label]) => (
+          <button key={value} type="button" aria-pressed={kind === value} className={segItem(kind === value)} onClick={() => setKind(value)}>
+            {label}
+          </button>
+        ))}
+      </div>
+      {kind === "solo" && <p className="text-sm text-muted">Only your own spending: no splits, no balances. Add a person later to share it.</p>}
+      <label className="block">
+        <span className="text-sm text-muted">Name</span>
+        <input className={`${INPUT} mt-1.5`} value={name} onChange={(e) => setName(e.target.value)} required />
+      </label>
+      <label className="block">
+        <span className="text-sm text-muted">Currency</span>
+        <select className={`${INPUT} mt-1.5`} value={currency} onChange={(e) => setCurrency(e.target.value)}>
+          {CURRENCIES.map((c) => (
+            <option key={c}>{c}</option>
+          ))}
+        </select>
+      </label>
+      <label className="flex min-h-11 items-center gap-3">
+        <input type="checkbox" className="size-5" checked={asMain} disabled={hasMainGroup} onChange={(e) => setAsMain(e.target.checked)} />
+        <span>Make this my main group</span>
+      </label>
+      {error && <ErrorText>{error}</ErrorText>}
+    </>
+  );
+}
+
+/** `onCreated` gets the new group and the chosen kind (036). The kind is not stored: a group is
+ *  solo while it has one member, so "Just me" only decides where the app opens next. */
+export function NewGroupSheet({
+  hasMainGroup,
+  onClose,
+  onCreated,
+}: {
+  hasMainGroup: boolean;
+  onClose: () => void;
+  onCreated?: (group: GroupDetail, kind: Kind) => void;
+}) {
+  const form = useNewGroupForm({ hasMainGroup, onClose, onCreated });
   return (
     <div className="fixed inset-0 z-10 flex items-end justify-center bg-overlay/60">
       <form
         role="dialog"
         aria-label="New group"
-        onSubmit={submit}
+        onSubmit={form.submit}
         className="w-full max-w-[480px] space-y-4 rounded-t-sheet bg-ground px-5 pb-7 pt-5 text-ink"
       >
         <h2 className="font-heading text-lg font-semibold">New group</h2>
-        <div className={SEG_TRACK} role="group" aria-label="Who is it for">
-          {([["shared", "Shared"], ["solo", "Just me (personal tracker)"]] as [Kind, string][]).map(([value, label]) => (
-            <button key={value} type="button" aria-pressed={kind === value} className={segItem(kind === value)} onClick={() => setKind(value)}>
-              {label}
-            </button>
-          ))}
-        </div>
-        {kind === "solo" && <p className="text-sm text-muted">Only your own spending: no splits, no balances. Add a person later to share it.</p>}
-        <label className="block">
-          <span className="text-sm text-muted">Name</span>
-          <input className={`${INPUT} mt-1.5`} value={name} onChange={(e) => setName(e.target.value)} required />
-        </label>
-        <label className="block">
-          <span className="text-sm text-muted">Currency</span>
-          <select className={`${INPUT} mt-1.5`} value={currency} onChange={(e) => setCurrency(e.target.value)}>
-            {CURRENCIES.map((c) => (
-              <option key={c}>{c}</option>
-            ))}
-          </select>
-        </label>
-        <label className="flex min-h-11 items-center gap-3">
-          <input type="checkbox" className="size-5" checked={asMain} disabled={hasMainGroup} onChange={(e) => setAsMain(e.target.checked)} />
-          <span>Make this my main group</span>
-        </label>
-        {error && <ErrorText>{error}</ErrorText>}
+        <NewGroupFields form={form} />
         <div className="flex gap-3">
           <Button className="min-h-14 flex-1" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" variant="primary" className="flex-1" disabled={create.isPending}>
+          <Button type="submit" variant="primary" className="flex-1" disabled={form.create.isPending}>
             Create group
           </Button>
         </div>

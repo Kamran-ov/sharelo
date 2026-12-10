@@ -8,9 +8,9 @@ import { dateInZone } from "../lib/dates";
 import { splitLabel, type Params } from "../lib/bankImport";
 import { storedPercent } from "../lib/presets";
 
-type Who = "half" | "personal" | "all_other" | "custom" | "kept";
+export type Who = "half" | "personal" | "all_other" | "custom" | "kept";
 
-function whoOf(rule: ShopRule): Who {
+export function whoOf(rule: ShopRule): Who {
   if (rule.preset === "equal") return "half";
   if (rule.preset === "personal") return "personal";
   if (rule.preset === "full_for_other") return "all_other";
@@ -19,7 +19,7 @@ function whoOf(rule: ShopRule): Who {
 }
 
 /** Same choices as the default-split selector; `kept` leaves a split the form cannot express unchanged. */
-function presetBody(who: Who, percent: number, rule: ShopRule): { preset: string; params: Params } {
+export function presetBody(who: Who, percent: number, rule: ShopRule): { preset: string; params: Params } {
   if (who === "half") return { preset: "equal", params: {} };
   if (who === "personal") return { preset: "personal", params: {} };
   if (who === "all_other") return { preset: "full_for_other", params: {} };
