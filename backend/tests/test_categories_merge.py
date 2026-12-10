@@ -273,6 +273,7 @@ def test_merge_moves_only_the_counted_rows(world, monkeypatch):
     monkeypatch.setattr(categories, "Expense", Spy)
     result = categories.merge(s.household, s.vet, s.target, 1)
     monkeypatch.undo()
+    print("recorded order:", events)  # shown with -s in the REPORT's proof
     assert events == ["lock", "insert committed", "update"]
     assert result["moved_expenses"] == 1
     assert Expense.objects.get(pk=counted.pk).category_id == s.target.id
