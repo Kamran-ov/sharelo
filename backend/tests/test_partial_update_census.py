@@ -37,6 +37,7 @@ from ledger.models import (
     CategoryDefault,
     ExchangeRate,
     Expense,
+    Group,
     GroupLink,
     RecurringRule,
 )
@@ -563,6 +564,19 @@ BANK_FORMAT = Entry(
     echoed=("name",),
 )
 
+# 056: the group's type, the one group field edited after creation.
+GROUP = Entry(
+    "groups/{g}/",
+    "PATCH",
+    sz.GroupPatchSerializer,
+    lambda c, t: f"/api/groups/{c.w.rome.id}/",
+    lambda c, t: model_to_dict(Group.objects.get(pk=c.w.rome.pk), exclude=["id"]),
+    lambda client, c, t: client.get(f"/api/groups/{c.w.rome.id}/").json(),
+    [Row(("kind",), lambda c: {"kind": "trip"})],
+    echoed=("kind",),
+    exclude=(),
+)
+
 CENSUS: list[Entry] = [
     EXPENSE,
     RULE,
@@ -575,6 +589,7 @@ CENSUS: list[Entry] = [
     NOTIFICATIONS,
     DEFAULTS,
     LINK,
+    GROUP,
 ]
 
 # Every other POST, with why a partial-update census does not apply.
@@ -601,6 +616,8 @@ NOT_UPDATES: dict[str, str] = {
     "groups/{g}/settlements/": "creates a settlement",
     "groups/{g}/move-to-home": "creates a twin settlement pair",
     "groups/{g}/make-main": "an action without a body: moves the caller's main group and links",
+    "groups/{g}/hide": "a per-person toggle (056): sets or clears the caller's own hidden_at, "
+    "never a field of the group",
     "groups/{g}/recurring/": "creates a rule",
     "groups/{g}/bank-imports/": "stages rows from a file",
     "groups/{g}/bank-formats/": "creates a format from a file",

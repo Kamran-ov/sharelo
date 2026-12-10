@@ -20,6 +20,8 @@
   /* Errors and destructive actions (added by ticket 023; not money) */
   --danger: #B42318;
   --danger-soft: #FDE7E5;
+  --tag-main: #0B6F6A;             /* 056: "Main · Home" tag, unlike the grey tags */
+  --tag-main-text: #FFFFFF;
 
   /* Surfaces and text */
   --surface-ground: #F4F9F8;       /* page background (mist) */
@@ -84,6 +86,8 @@
     --money-neutral: #A9C2C4;
     --danger: #FF8A80;
     --danger-soft: #4A1F1C;
+    --tag-main: #2BB3A6;
+    --tag-main-text: #0F2E33;
     --surface-ground: #0F2E33;
     --surface-card: #15393F;
     --surface-sunken: #0B2428;

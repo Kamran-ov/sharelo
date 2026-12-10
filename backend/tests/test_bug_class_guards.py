@@ -196,6 +196,10 @@ ALLOWED_DATETIME_RANGES = {
         "accounts/services/account.py",
         "for s in Session.objects.filter(expire_date__gt=timezone.now()).iterator()",
     ): "a datetime vs now()",
+    (
+        "ledger/services/group_list.py",
+        "Q(created_at__gt=hidden_ref) | Q(deleted_at__gt=hidden_ref)",
+    ): "056: a datetime vs the stored hidden_at datetime, no date involved",
 }
 
 

@@ -12,11 +12,20 @@ def new_share_token() -> str:
     return secrets.token_urlsafe(16)
 
 
+class GroupKind(models.TextChoices):
+    """What a group is for (056): the default comes from `services.groups.default_kind`."""
+
+    HOME = "home"
+    TRIP = "trip"
+    OTHER = "other"
+
+
 class Group(models.Model):
     name = models.CharField(max_length=200)
     currency = models.CharField(max_length=3)
     share_token = models.CharField(max_length=40, unique=True, default=new_share_token)
     created_at = models.DateTimeField(auto_now_add=True)
+    kind = models.CharField(max_length=10, choices=GroupKind.choices, default=GroupKind.OTHER)
 
 
 class Member(models.Model):
@@ -47,6 +56,21 @@ class Member(models.Model):
                 condition=Q(profile__isnull=False),
                 name="uniq_member_group_profile",
             ),
+        ]
+
+
+class GroupPreference(models.Model):
+    """One person's own view of one group (056). `hidden_at` NULL = shown; unhiding clears it,
+    nothing is deleted. Whether a hidden group is still hidden is computed per read
+    (`services/group_list.py`): any activity after `hidden_at` brings it back."""
+
+    profile = models.ForeignKey("accounts.Profile", on_delete=models.CASCADE, related_name="+")
+    group = models.ForeignKey(Group, on_delete=models.PROTECT, related_name="+")
+    hidden_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["profile", "group"], name="uniq_group_preference")
         ]
 
 

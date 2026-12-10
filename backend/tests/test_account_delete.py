@@ -216,6 +216,7 @@ PERSON_FKS = {
     ("auth.User_user_permissions", "user", "CASCADE"): "M2M rows removed",
     ("ledger.Member", "profile", "SET_NULL"): "set NULL explicitly first, member kept as guest",
     ("ledger.GroupLink", "profile", "CASCADE"): "own links removed",
+    ("ledger.GroupPreference", "profile", "CASCADE"): "own view of a group (056), nobody else's",
     ("ledger.Budget", "created_by", "SET_NULL"): "budget kept without a creator",
     ("accounts.PushSubscription", "profile", "CASCADE"): "devices removed",
     ("accounts.NotificationSent", "profile", "CASCADE"): "claims removed",

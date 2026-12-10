@@ -4,6 +4,7 @@ import { Link, Navigate, useOutletContext, useSearchParams } from "react-router-
 
 import { api, ApiError, type GroupDetail, type Me, type RecurringStatus } from "../../api";
 import { useMe, useServerZone } from "../../auth";
+import { GroupTypeCard } from "../../components/groupList";
 import Icon from "../../components/Icon";
 import { ErrorText, LoadFailure, LoadingBlock } from "../../components/ui";
 import { dateInZone } from "../../lib/dates";
@@ -90,6 +91,7 @@ function GroupSection({ group }: { group: GroupDetail }) {
   return (
     <div className="max-w-xl space-y-4">
       <SectionHead title="Group" />
+      <GroupTypeCard group={group} />
       {group.link_active !== null && (
         <div className="space-y-2 rounded-card border border-line bg-card p-4">
           <label className="flex min-h-11 items-center gap-3">

@@ -2,7 +2,7 @@ import datetime
 from typing import Any
 
 from django.db import transaction
-from django.db.models import Count, Max, OuterRef, Prefetch, Q, Subquery
+from django.db.models import Prefetch
 from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import ensure_csrf_cookie
@@ -37,6 +37,7 @@ from ledger.services import (
     balances,
     budgets,
     expenses,
+    group_list,
     groups,
     notifications,
     rates,
@@ -94,12 +95,8 @@ def _group_summary(profile, group: Group, link_active: bool | None) -> dict:
         "is_main": profile is not None and profile.main_group_id == group.id,
         "link_active": link_active,
         "is_solo": _member_count(group) == 1,
+        "kind": group.kind,
     }
-
-
-def _latest(model, group_ref: OuterRef):
-    rows = model.objects.filter(group=group_ref).order_by().values("group")
-    return Subquery(rows.annotate(last=Max("date")).values("last")[:1])
 
 
 @extend_schema(methods=["GET"], responses=sz.GroupListRowSerializer(many=True))
@@ -109,53 +106,23 @@ def _latest(model, group_ref: OuterRef):
 class GroupListView(CsrfProtectedAPIView):
     def get(self, request):
         profile = profile_of(request)
-        mine = Q(pk__in=[])
-        if profile is not None:
-            mine |= Q(members__profile=profile)
-        ids = request.session.get(GUEST_KEY) or []
-        if ids:
-            mine |= Q(members__id__in=ids)
-        found = (
-            Group.objects.filter(pk__in=Group.objects.filter(mine).values("pk"))
-            .annotate(
-                member_count=Count("members", distinct=True),
-                last_expense=_latest(Expense, OuterRef("pk")),
-                last_settlement=_latest(Settlement, OuterRef("pk")),
-            )
-            .order_by("-id")
-        )
-        # The session's own member per group: its profile's, else a guest member it holds.
-        mine_members = Q(id__in=ids) if ids else Q(pk__in=[])
-        if profile is not None:
-            mine_members |= Q(profile=profile)
-        my_member = dict(
-            Member.objects.filter(mine_members, group__in=found.values("pk")).values_list(
-                "group_id", "id"
-            )
-        )
-        nets = balances.nets_for_members(list(my_member.values()))
-        # One query for every row; a guest session has no profile and so no links.
-        active = (
-            dict(
-                GroupLink.objects.filter(profile=profile, sub_group__in=found).values_list(
-                    "sub_group_id", "active"
-                )
-            )
-            if profile is not None
-            else {}
-        )
+        rows = group_list.list_rows(profile, request.session.get(GUEST_KEY) or [], today())
         return Response(
             [
                 {
-                    **_group_summary(profile, g, active.get(g.id)),
-                    "member_count": g.member_count,
-                    "my_net_cents": nets.get(my_member.get(g.id, -1), 0),
-                    "last_activity": max(
-                        (d for d in (g.last_expense, g.last_settlement) if d is not None),
-                        default=None,
-                    ),
+                    **_group_summary(profile, r.group, r.link_active),
+                    "member_count": r.member_count,
+                    "my_net_cents": r.my_net_cents,
+                    "last_activity": r.last_activity,
+                    "first_date": r.first_date,
+                    "last_date": r.last_date,
+                    "years": r.years,
+                    "settled": r.settled,
+                    "has_my_personal": r.has_my_personal,
+                    "hidden_for_me": r.hidden_for_me,
+                    "section": r.section,
                 }
-                for g in found
+                for r in rows
             ]
         )
 
@@ -172,10 +139,33 @@ class GroupListView(CsrfProtectedAPIView):
         return Response(_group_detail(request, group, me), status=201)
 
 
-@extend_schema(responses=sz.GroupDetailSerializer)
+@extend_schema(methods=["GET"], responses=sz.GroupDetailSerializer)
+@extend_schema(
+    methods=["PATCH"], request=sz.GroupPatchSerializer, responses=sz.GroupDetailSerializer
+)
 class GroupDetailView(GroupScopedView):
     def get(self, request, group_id):
         return Response(_group_detail(request, self.group, self.me))
+
+    def patch(self, request, group_id):
+        """056: the group's type; the only group field edited after creation so far."""
+        require_profile(request)
+        data = sz.GroupPatchSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        groups.set_kind(self.group, data.validated_data["kind"])
+        return Response(_group_detail(request, self.group, self.me))
+
+
+@extend_schema(request=sz.HideSerializer, responses=sz.HideResultSerializer)
+class HideView(GroupScopedView):
+    """Hides or unhides the group in this person's own list (056)."""
+
+    def post(self, request, group_id):
+        profile = require_profile(request)
+        data = sz.HideSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        pref = groups.set_hidden(profile, self.group, data.validated_data["hidden"])
+        return Response({"hidden": pref.hidden_at is not None})
 
 
 @extend_schema(request=sz.LinkSerializer, responses=sz.LinkResultSerializer)

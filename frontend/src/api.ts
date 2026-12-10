@@ -3,8 +3,22 @@ import type { components } from "./api/types";
 export type Schemas = components["schemas"];
 export type Me = Schemas["Me"];
 export type GroupListRow = Schemas["GroupListRow"];
-/** The base fields of a group (no overview columns): what most screens read from `GET groups/`. */
-export type GroupSummary = Omit<GroupListRow, "member_count" | "my_net_cents" | "last_activity">;
+/** The list-only columns of `GET groups/` (055 overview, 056 sections and filters). */
+export type GroupListColumns =
+  | "member_count"
+  | "my_net_cents"
+  | "last_activity"
+  | "first_date"
+  | "last_date"
+  | "years"
+  | "settled"
+  | "has_my_personal"
+  | "hidden_for_me"
+  | "section";
+/** The base fields of a group (no list columns): what most screens read from `GET groups/`. */
+export type GroupSummary = Omit<GroupListRow, GroupListColumns>;
+export type GroupKind = GroupListRow["kind"];
+export type GroupSection = GroupListRow["section"];
 export type GroupDetail = Schemas["GroupDetail"];
 export type JoinPreview = Schemas["JoinPreview"];
 export type JoinResult = Schemas["JoinResult"];

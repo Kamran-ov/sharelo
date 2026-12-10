@@ -6,6 +6,7 @@ from ledger.models import (
     ExpensePayer,
     ExpenseSplit,
     Frequency,
+    GroupKind,
     RecurringRule,
     Settlement,
     SplitType,
@@ -68,6 +69,15 @@ class GroupCreateSerializer(serializers.Serializer):
 
 class LinkSerializer(serializers.Serializer):
     active = serializers.BooleanField()
+
+
+class GroupPatchSerializer(serializers.Serializer):
+    # A plain CharField: an unknown kind is `invalid_kind` from the service, one refusal.
+    kind = serializers.CharField(max_length=20)
+
+
+class HideSerializer(serializers.Serializer):
+    hidden = serializers.BooleanField()
 
 
 class JoinSerializer(serializers.Serializer):
@@ -233,6 +243,9 @@ class GroupSummarySerializer(serializers.Serializer):
     is_main = serializers.BooleanField()
     link_active = serializers.BooleanField(allow_null=True)
     is_solo = serializers.BooleanField(help_text="exactly one member: a personal tracker (036)")
+    kind = serializers.ChoiceField(
+        choices=GroupKind.values, help_text="what the group is for (056); editable"
+    )
 
 
 class GroupListRowSerializer(GroupSummarySerializer):
@@ -244,6 +257,22 @@ class GroupListRowSerializer(GroupSummarySerializer):
     )
     last_activity = serializers.DateField(
         allow_null=True, help_text="latest date of a live expense or live settlement"
+    )
+    first_date = serializers.DateField(allow_null=True, help_text="first live expense date")
+    last_date = serializers.DateField(allow_null=True, help_text="last live expense date")
+    years = serializers.ListField(
+        child=serializers.IntegerField(), help_text="years with a live expense, ascending"
+    )
+    settled = serializers.BooleanField(help_text="every member's net in the group is 0")
+    has_my_personal = serializers.BooleanField(
+        help_text="a live personal expense of the session's member"
+    )
+    hidden_for_me = serializers.BooleanField(
+        help_text="hidden by this person and nothing happened since (056)"
+    )
+    section = serializers.ChoiceField(
+        choices=["main", "active", "settled", "hidden"],
+        help_text="where the list shows the row; computed on the server only",
     )
 
 
@@ -272,6 +301,10 @@ class JoinResultSerializer(serializers.Serializer):
 
 class LinkResultSerializer(serializers.Serializer):
     link_active = serializers.BooleanField()
+
+
+class HideResultSerializer(serializers.Serializer):
+    hidden = serializers.BooleanField()
 
 
 class MakeMainResultSerializer(serializers.Serializer):

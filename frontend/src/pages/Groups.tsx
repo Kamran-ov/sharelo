@@ -1,18 +1,20 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
-import { api, ApiError, type GroupDetail, type GroupSummary } from "../api";
+import { api, ApiError, type GroupDetail, type GroupListRow } from "../api";
 import { meKey, useMe } from "../auth";
+import { activeFilterCount, hasFilters, NO_FILTERS, openKey, organise, yearOptions, type Sort } from "../lib/groupList";
 import { signOut } from "../lib/push";
+import { GroupTags, SectionHeading, SectionToggle } from "../components/groupList";
 import Logo from "../components/Logo";
 import { Button, ErrorText, INPUT, LoadFailure, SEG_TRACK, segItem } from "../components/ui";
+import GroupFilterSheet from "./GroupFilterSheet";
 import GuestSignOutSheet from "./GuestSignOutSheet";
+import { useGroupFilters, useGroupRows, useHideGroup, useSort, useStoredOpen } from "./useGroupList";
 
 // EUR first (the default for this household), then common ECB-published currencies.
 export const CURRENCIES = ["EUR", "USD", "GBP", "CHF", "SEK", "NOK", "DKK", "PLN", "CZK", "HUF", "RON", "TRY", "JPY", "CAD", "AUD"];
-
-const badge = "rounded-pill bg-sunken px-2 py-0.5 text-xs text-muted";
 
 export type Kind = "shared" | "solo";
 
@@ -120,13 +122,37 @@ export function NewGroupSheet({
   );
 }
 
+function PhoneGroupRow({ g, action }: { g: GroupListRow; action?: ReactNode }) {
+  return (
+    <li data-testid="group-row" data-group={g.name} data-section={g.section}>
+      <div className="flex min-h-14 items-center gap-2 pr-2">
+        <Link to={`/g/${g.id}/expenses`} className="flex min-h-14 min-w-0 flex-1 items-center justify-between gap-2 py-3 pl-4">
+          <span className="min-w-0 break-words font-semibold">{g.name}</span>
+          <span className="flex shrink-0 flex-wrap items-center justify-end gap-1">
+            <GroupTags g={g} currency />
+          </span>
+        </Link>
+        {action}
+      </div>
+    </li>
+  );
+}
+
+const LIST = "overflow-hidden rounded-card border border-line bg-card [&>li+li]:border-t [&>li+li]:border-line-subtle";
+
 export default function Groups() {
   const { data: me } = useMe();
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [sheet, setSheet] = useState(false);
+  const [filterSheet, setFilterSheet] = useState(false);
   const [guestSignOut, setGuestSignOut] = useState(false);
-  const groups = useQuery({ queryKey: ["groups"], queryFn: () => api<GroupSummary[]>("GET", "/groups/") });
+  const groups = useGroupRows();
+  const [filters, setFilters] = useGroupFilters();
+  const [sort, setSort] = useSort();
+  const [settledOpen, toggleSettled] = useStoredOpen(openKey("groups", "settled"));
+  const [hiddenOpen, toggleHidden] = useStoredOpen(openKey("groups", "hidden"));
+  const hide = useHideGroup();
   const logout = useMutation({
     // 033: forgets this device's push subscription first, so the next person here gets none of ours.
     mutationFn: signOut,
@@ -136,6 +162,11 @@ export default function Groups() {
     },
   });
   const signedIn = me?.authenticated ?? false;
+  const rows = groups.data ?? [];
+  const parts = organise(rows, filters, sort);
+  const shown = parts.main.length + parts.active.length + parts.settled.length + parts.hidden.length;
+  const filtered = hasFilters(filters);
+  const count = activeFilterCount(filters);
   return (
     <main className="space-y-4 px-5 pb-8 pt-5">
       <header className="flex items-center justify-between gap-2">
@@ -161,25 +192,102 @@ export default function Groups() {
       {logout.isError && <ErrorText className="text-right">Could not sign out: {logout.error instanceof Error ? logout.error.message : "try again"}.</ErrorText>}
       {groups.isPending && <p className="text-muted">Loading…</p>}
       {groups.isError && <LoadFailure label="your groups" error={groups.error} retrying={groups.isFetching} onRetry={() => void groups.refetch()} />}
-      <ul className="overflow-hidden rounded-card border border-line bg-card empty:hidden [&>li+li]:border-t [&>li+li]:border-line-subtle">
-        {groups.data?.map((g) => (
-          <li key={g.id}>
-            <Link to={`/g/${g.id}/expenses`} className="flex min-h-14 items-center justify-between gap-2 px-4 py-3">
-              <span className="min-w-0 break-words font-semibold">{g.name}</span>
-              <span className="flex shrink-0 flex-wrap items-center justify-end gap-1">
-                <span className={badge}>{g.currency}</span>
-                {g.is_solo && <span className={badge}>just you</span>}
-                {g.is_main && <span className={badge}>main</span>}
-                {g.link_active === true && <span className={badge}>linked to Home</span>}
-              </span>
-            </Link>
-          </li>
-        ))}
-      </ul>
+      {rows.length > 0 && (
+        <div className="space-y-2">
+          <div className="flex gap-2">
+            <input
+              type="search"
+              aria-label="Search groups"
+              placeholder="Search groups"
+              className={INPUT}
+              value={filters.q}
+              onChange={(e) => setFilters({ ...filters, q: e.target.value })}
+            />
+            <Button className="min-h-11 shrink-0" aria-label={count ? `Filters, ${count} on` : "Filters"} onClick={() => setFilterSheet(true)}>
+              Filters{count ? ` · ${count}` : ""}
+            </Button>
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <label className="flex items-center gap-2 text-sm text-muted">
+              Sort
+              <select aria-label="Sort groups" className="min-h-10 rounded-md border border-line bg-card px-2 text-sm text-ink" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
+                <option value="activity">Last activity</option>
+                <option value="name">Name</option>
+              </select>
+            </label>
+            {filtered && (
+              <button type="button" className="min-h-10 px-1 text-sm text-muted underline" onClick={() => setFilters(NO_FILTERS)}>
+                Clear all
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+      {parts.main.length > 0 && (
+        <ul className={LIST} aria-label="Main group">
+          {parts.main.map((g) => (
+            <PhoneGroupRow key={g.id} g={g} />
+          ))}
+        </ul>
+      )}
+      {parts.active.length > 0 && (
+        <section className="space-y-2" aria-label="Active">
+          <SectionHeading>Active</SectionHeading>
+          <ul className={LIST}>
+            {parts.active.map((g) => (
+              <PhoneGroupRow key={g.id} g={g} />
+            ))}
+          </ul>
+        </section>
+      )}
+      {parts.settled.length > 0 && (
+        <section className="space-y-2" aria-label="Settled">
+          <SectionToggle id="settled-groups" label="Settled" count={parts.settled.length} open={settledOpen} onToggle={toggleSettled} />
+          {settledOpen && (
+            <ul id="settled-groups" className={LIST}>
+              {parts.settled.map((g) => (
+                <PhoneGroupRow key={g.id} g={g} />
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+      {parts.hidden.length > 0 && (
+        <section className="space-y-2" aria-label="Hidden">
+          <SectionToggle id="hidden-groups" label="Hidden" count={parts.hidden.length} open={hiddenOpen} onToggle={toggleHidden} />
+          {hiddenOpen && (
+            <ul id="hidden-groups" className={LIST}>
+              {parts.hidden.map((g) => (
+                <PhoneGroupRow
+                  key={g.id}
+                  g={g}
+                  action={
+                    <Button className="min-h-10 shrink-0 px-3 text-sm" disabled={hide.isPending} onClick={() => hide.mutate({ id: g.id, hidden: false })}>
+                      Unhide
+                    </Button>
+                  }
+                />
+              ))}
+            </ul>
+          )}
+          {hide.isError && <ErrorText>Could not unhide: {hide.error instanceof Error ? hide.error.message : "try again"}.</ErrorText>}
+        </section>
+      )}
+      {filtered && shown === parts.main.length && rows.length > parts.main.length && (
+        <p className="text-sm text-muted" data-testid="no-match">
+          No groups match.{" "}
+          <button type="button" className="underline" onClick={() => setFilters(NO_FILTERS)}>
+            Clear all
+          </button>
+        </p>
+      )}
       {signedIn && (
         <Button variant="primary" className="w-full" onClick={() => setSheet(true)}>
           New group
         </Button>
+      )}
+      {filterSheet && (
+        <GroupFilterSheet filters={filters} years={yearOptions(rows)} shown={shown} onChange={setFilters} onClose={() => setFilterSheet(false)} />
       )}
       {guestSignOut && <GuestSignOutSheet onClose={() => setGuestSignOut(false)} />}
       {sheet && (

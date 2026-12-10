@@ -4,6 +4,7 @@ import { Link, useOutletContext } from "react-router-dom";
 
 import { api, ApiError, type GroupDetail, type Me, type RecurringStatus } from "../api";
 import { useMe, useServerZone } from "../auth";
+import { GroupTypeCard } from "../components/groupList";
 import Icon from "../components/Icon";
 import { Button, Card, ErrorText, INPUT, LoadFailure } from "../components/ui";
 import { dateInZone } from "../lib/dates";
@@ -182,6 +183,7 @@ export default function Settings() {
         Recurring expenses are created by the daily job; last run: {status.isError ? "unknown" : lastRun}
       </p>
       {status.isError && <LoadFailure label="the daily job status" error={status.error} retrying={status.isFetching} onRetry={() => void status.refetch()} />}
+      <GroupTypeCard group={group} />
       {group.link_active !== null && (
         <div className="space-y-2 rounded-card border border-line bg-card p-4">
           <label className="flex min-h-11 items-center gap-3">

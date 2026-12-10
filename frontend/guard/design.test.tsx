@@ -137,6 +137,7 @@ describe("contrast from tokens.css", () => {
     ["--danger", "--danger-soft"],
     ["--text-on-primary", "--danger"],
     ["--text", "--danger-soft"],
+    ["--tag-main-text", "--tag-main"],
     ["--surface-ground", "--text"],
   ];
   test.each(["light", "dark"] as const)("test_text_tokens_meet_4_5_contrast_on_their_surfaces (%s)", (mode) => {

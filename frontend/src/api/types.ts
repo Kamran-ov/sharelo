@@ -263,7 +263,8 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /** @description 056: the group's type; the only group field edited after creation so far. */
+        patch: operations["groups_partial_update"];
         trace?: never;
     };
     "/api/groups/{group_id}/analytics/": {
@@ -774,6 +775,23 @@ export interface paths {
         put?: never;
         /** @description Desktop bulk bar (053): one transaction, all or nothing (`expenses.bulk_update`). */
         post: operations["groups_expenses_bulk_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{group_id}/hide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Hides or unhides the group in this person's own list (056). */
+        post: operations["groups_hide_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1978,10 +1996,25 @@ export interface components {
             link_active: boolean | null;
             /** @description exactly one member: a personal tracker (036) */
             is_solo: boolean;
+            /**
+             * @description what the group is for (056); editable
+             *
+             *     * `home` - home
+             *     * `trip` - trip
+             *     * `other` - other
+             */
+            kind: components["schemas"]["GroupKindEnum"];
             share_token: string;
             members: components["schemas"]["Member"][];
             my_member_id: number;
         };
+        /**
+         * @description * `home` - home
+         *     * `trip` - trip
+         *     * `other` - other
+         * @enum {string}
+         */
+        GroupKindEnum: "home" | "trip" | "other";
         /** @description A `GET groups/` row (055 adds the overview columns; computed per request, never stored). */
         GroupListRow: {
             id: number;
@@ -1991,6 +2024,14 @@ export interface components {
             link_active: boolean | null;
             /** @description exactly one member: a personal tracker (036) */
             is_solo: boolean;
+            /**
+             * @description what the group is for (056); editable
+             *
+             *     * `home` - home
+             *     * `trip` - trip
+             *     * `other` - other
+             */
+            kind: components["schemas"]["GroupKindEnum"];
             member_count: number;
             /** @description the session's member's net in the group currency: + is owed, - owes */
             my_net_cents: number;
@@ -1999,11 +2040,44 @@ export interface components {
              * @description latest date of a live expense or live settlement
              */
             last_activity: string | null;
+            /**
+             * Format: date
+             * @description first live expense date
+             */
+            first_date: string | null;
+            /**
+             * Format: date
+             * @description last live expense date
+             */
+            last_date: string | null;
+            /** @description years with a live expense, ascending */
+            years: number[];
+            /** @description every member's net in the group is 0 */
+            settled: boolean;
+            /** @description a live personal expense of the session's member */
+            has_my_personal: boolean;
+            /** @description hidden by this person and nothing happened since (056) */
+            hidden_for_me: boolean;
+            /**
+             * @description where the list shows the row; computed on the server only
+             *
+             *     * `main` - main
+             *     * `active` - active
+             *     * `settled` - settled
+             *     * `hidden` - hidden
+             */
+            section: components["schemas"]["SectionEnum"];
         };
         GuestRefused: {
             member_id: number;
             group_id: number;
             code: string;
+        };
+        Hide: {
+            hidden: boolean;
+        };
+        HideResult: {
+            hidden: boolean;
         };
         HomeExpenseOut: {
             readonly id: number;
@@ -2212,6 +2286,9 @@ export interface components {
             split_type?: components["schemas"]["SplitTypeEnum"];
             notes?: string;
         };
+        PatchedGroupPatch: {
+            kind?: string;
+        };
         PatchedNotificationPrefs: {
             expenses?: boolean;
             payments?: boolean;
@@ -2419,6 +2496,14 @@ export interface components {
             total_cents: number;
             our_share_cents: number;
         };
+        /**
+         * @description * `main` - main
+         *     * `active` - active
+         *     * `settled` - settled
+         *     * `hidden` - hidden
+         * @enum {string}
+         */
+        SectionEnum: "main" | "active" | "settled" | "hidden";
         SettlementOut: {
             readonly id: number;
             from_member: number;
@@ -3455,6 +3540,33 @@ export interface operations {
             };
         };
     };
+    groups_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedGroupPatch"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedGroupPatch"];
+                "multipart/form-data": components["schemas"]["PatchedGroupPatch"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupDetail"];
+                };
+            };
+        };
+    };
     groups_analytics_retrieve: {
         parameters: {
             query?: {
@@ -4213,6 +4325,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ExpenseBulkResult"];
+                };
+            };
+        };
+    };
+    groups_hide_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Hide"];
+                "application/x-www-form-urlencoded": components["schemas"]["Hide"];
+                "multipart/form-data": components["schemas"]["Hide"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HideResult"];
                 };
             };
         };
