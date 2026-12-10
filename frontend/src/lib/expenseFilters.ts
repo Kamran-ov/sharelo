@@ -3,6 +3,7 @@
  * sheet, a removed chip, the back button and Insights links all read and write the same query
  * string, so they cannot disagree. Money is integer cents; dates are local calendar days.
  */
+import { SPLIT_LABELS } from "./expenseRows";
 import { formatMoney } from "./money";
 
 export type Source = "manual" | "bank" | "splitwise" | "recurring";
@@ -12,6 +13,11 @@ export const SOURCES: { value: Source; label: string }[] = [
   { value: "splitwise", label: "Splitwise" },
   { value: "recurring", label: "Recurring" },
 ];
+
+/** 057: the six stored split types (FACTS "split_type enum"), with the table's labels. */
+export const SPLIT_TYPES = ["equal", "personal", "full_for_other", "percentage", "exact", "shares"] as const;
+export type SplitType = (typeof SPLIT_TYPES)[number];
+export const SPLIT_TYPE_LABELS = SPLIT_LABELS as Record<SplitType, string>;
 
 export interface Filters {
   q?: string;
@@ -24,6 +30,7 @@ export interface Filters {
   min?: number; // cents
   max?: number; // cents
   source?: Source;
+  splitTypes?: SplitType[]; // 057: any of these; sent as split_type=a,b
   home?: boolean; // include linked trips: read home/expenses/
 }
 
@@ -54,6 +61,8 @@ export function fromSearch(p: URLSearchParams): Filters {
   if (max !== undefined) f.max = max;
   const source = p.get("source");
   if (SOURCES.some((s) => s.value === source)) f.source = source as Source;
+  const splits = (p.get("split_type") ?? "").split(",").filter((t): t is SplitType => (SPLIT_TYPES as readonly string[]).includes(t));
+  if (splits.length) f.splitTypes = SPLIT_TYPES.filter((t) => splits.includes(t));
   if (p.get("home") === "1") f.home = true;
   return f;
 }
@@ -78,6 +87,7 @@ export function apiParams(f: Filters): URLSearchParams {
   if (f.min !== undefined) p.set("min_amount", String(f.min));
   if (f.max !== undefined) p.set("max_amount", String(f.max));
   if (f.source) p.set("source", f.source);
+  if (f.splitTypes?.length) p.set("split_type", f.splitTypes.join(","));
   return p;
 }
 
@@ -155,6 +165,7 @@ export function chips(f: Filters, names: ChipNames, today: string): FilterChip[]
   else if (f.min !== undefined) out.push({ key: "amount", label: `≥ ${formatMoney(f.min)}`, remove: ["min"] });
   else if (f.max !== undefined) out.push({ key: "amount", label: `≤ ${formatMoney(f.max)}`, remove: ["max"] });
   if (f.source) out.push({ key: "source", label: SOURCES.find((s) => s.value === f.source)!.label, remove: ["source"] });
+  if (f.splitTypes?.length) out.push({ key: "split", label: `Split: ${f.splitTypes.map((t) => SPLIT_TYPE_LABELS[t]).join(", ")}`, remove: ["splitTypes"] });
   if (f.home) out.push({ key: "home", label: "With linked trips", remove: ["home"] });
   return out;
 }
@@ -169,6 +180,16 @@ export interface SearchSummary {
   count: number;
   total_cents: number;
   our_share_cents: number;
+  /** 057: the amount range's bounds over every filter but min/max (null = no row). */
+  amount_min_cents?: number | null;
+  amount_max_cents?: number | null;
+}
+
+/** The slider's bounds: whole units of the currency, rounded outward so the extreme rows are
+ *  always inside (amounts are positive cents, DB constraint `expense_amount_positive`). */
+export function roundedBounds(min: number | null | undefined, max: number | null | undefined): { min: number; max: number } | null {
+  if (min == null || max == null) return null;
+  return { min: Math.floor(min / 100) * 100, max: Math.ceil(max / 100) * 100 };
 }
 
 /** "37 expenses · 1,840.20 · our share 920.10"; a solo group (036) says "my spending". */

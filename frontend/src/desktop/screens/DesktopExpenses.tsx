@@ -10,12 +10,14 @@ import { buildPatchBody, type FormValues } from "../../lib/expenseBody";
 import { chips, withoutChip } from "../../lib/expenseFilters";
 import { SOURCE_LABELS, SPLIT_LABELS, shareText } from "../../lib/expenseRows";
 import { highlightParts } from "../../lib/highlight";
-import { inlineAmountBlock } from "../../lib/inlineAmount";
+import { allowedSort, type ExpenseSort } from "../../lib/expenseSort";
+import { inlineBlock, splitChoices, whoOfRow, type InlineField, type PanelField } from "../../lib/inlineEdit";
+import { otherOf, type Who } from "../../lib/presets";
 import { centsToInput, formatMoney } from "../../lib/money";
 import { initialValues, type SheetSubmit } from "../../pages/expenseForm";
 import { useGroup } from "../../pages/GroupShell";
 import { errorText, useExpenseActions } from "../../pages/useExpenseActions";
-import { useExpenseList, type AnyRow, type ExpenseSort } from "../../pages/useExpenseList";
+import { useExpenseList, type AnyRow } from "../../pages/useExpenseList";
 import ExpensePanel from "../ExpensePanel";
 import CategoryCombo, { categoryOptions } from "../ui/CategoryCombo";
 import DataTable, { type Column, type Sort } from "../ui/DataTable";
@@ -55,7 +57,19 @@ function nextServerSort(current: Sort, picked: Sort | null): ExpenseSort {
 }
 
 /** The URL-only filters (032) the bar has no field for: shown as removable chips. */
-const URL_ONLY_CHIPS = new Set(["merchant", "amount", "source"]);
+const URL_ONLY_CHIPS = new Set(["merchant", "source"]);
+
+/** 057: the Notes cell shows the first line; the full note is in the tooltip. */
+function NotePreview({ notes }: { notes: string }) {
+  if (!notes) return <span className="text-muted">—</span>;
+  const [first, ...rest] = notes.split("\n");
+  return (
+    <span className="block truncate text-left" title={notes}>
+      {first}
+      {rest.length > 0 ? " …" : ""}
+    </span>
+  );
+}
 
 /**
  * Desktop expenses (053 §1): one server-sorted, server-paged table over the same list read as
@@ -68,7 +82,7 @@ export default function DesktopExpenses() {
   const { list, tree, home, rows, summary, currency, filters, setFilters } = L;
   const defaults = useQuery({ queryKey: ["defaults", group.id], queryFn: () => api<CategoryDefaults>("GET", `/groups/${group.id}/category-defaults/`) });
   const actions = useExpenseActions(group, defaults.data);
-  const [opened, setOpened] = useState<AnyRow | null>(null);
+  const [opened, setOpened] = useState<{ row: AnyRow; focus?: PanelField } | null>(null);
   const me = group.my_member_id;
 
   const categoryLabel = useMemo(() => new Map(categoryOptions(tree.data ?? []).map((o) => [o.id, o.label])), [tree.data]);
@@ -83,19 +97,35 @@ export default function DesktopExpenses() {
 
   const ownRow = (r: AnyRow) => r.group_id === undefined || r.group_id === group.id;
   const editable = !home;
+  const memberIds = group.members.map((m) => m.id);
+
+  /** 057: the form's reading of a row, and what an inline edit of `field` may do with it. */
+  const formOf = (r: AnyRow) => initialValues(group, [], tree.data ?? [], defaults.data ?? {}, r);
+  const verdict = (r: AnyRow, field: InlineField) =>
+    inlineBlock(field, { split_type: r.split_type, payerCount: r.payers.length, foreign: foreignOf(r), who: formOf(r).who }, group);
+  /** A cell that cannot edit in place opens the panel at its field instead. */
+  const toPanel = (field: InlineField) => (r: AnyRow) => {
+    const v = verdict(r, field);
+    if (v.kind !== "panel") return false;
+    setOpened({ row: r, focus: v.focus });
+    return true;
+  };
+  const sortable = (id: string) => (allowedSort(id as ExpenseSort, home) ? () => 0 : undefined);
+  const PANEL = "__panel";
 
   const columns: Column<AnyRow>[] = [
     {
       id: "date",
       header: "Date",
       width: "8.5rem",
-      sortValue: (r) => r.date,
+      sortValue: sortable("date"),
       cell: (r) => <span className="tabular-nums">{r.date}</span>,
       edit: editable ? { kind: "date", value: (r) => r.date, label: (r) => `Date of ${r.description}`, save: (r, v) => saveField(r, { date: String(v) }) } : undefined,
     },
     {
       id: "description",
       header: "Description",
+      sortValue: sortable("description"),
       cell: (r) => (
         <span className="flex min-w-0 flex-col text-left">
           <span className="break-words" data-testid="expense-description">
@@ -109,20 +139,33 @@ export default function DesktopExpenses() {
     {
       id: "category",
       header: "Category",
+      sortValue: sortable("category"),
       cell: (r) => <span className="break-words text-left">{categoryLabel.get(r.category) ?? ""}</span>,
       edit: editable ? { kind: "category", value: (r) => r.category, label: (r) => `Category of ${r.description}`, save: (r, v) => saveField(r, { category: Number(v) }) } : undefined,
     },
     {
       id: "payer",
       header: "Paid by",
+      sortValue: sortable("payer"),
       cell: (r) => (!ownRow(r) ? "" : r.payers.length > 1 ? "Several people" : r.payers[0]?.member === me ? "You" : L.memberName(r.payers[0]?.member)),
+      edit:
+        editable && !group.is_solo
+          ? {
+              kind: "select",
+              value: (r) => String(r.payers[0]?.member ?? ""),
+              options: () => group.members.map((m) => ({ value: String(m.id), label: m.id === me ? `${m.display_name} (you)` : m.display_name })),
+              label: (r) => `Paid by of ${r.description}`,
+              intercept: toPanel("payer"),
+              save: (r, v) => saveField(r, { payerId: Number(v) }),
+            }
+          : undefined,
     },
     {
       id: "amount",
       header: `Amount (${currency})`,
       align: "end",
       width: "9rem",
-      sortValue: (r) => r.amount_cents,
+      sortValue: sortable("amount"),
       cell: (r) => (
         <span className="flex flex-col items-end">
           <span>{formatMoney(home ? (r.home_amount_cents ?? r.amount_cents) : r.amount_cents)}</span>
@@ -144,16 +187,58 @@ export default function DesktopExpenses() {
             value: (r) => r.amount_cents,
             label: (r) => `Amount of ${r.description}`,
             save: async (r, v) => {
-              const reason = inlineAmountBlock({ split_type: r.split_type, payerCount: r.payers.length, foreign: foreignOf(r) });
-              if (reason) throw new CellRefusal(reason);
+              const check = verdict(r, "amount");
+              if (check.kind === "refuse") throw new CellRefusal(check.reason);
               await saveField(r, { amountText: centsToInput(Number(v)) }); // money-input: the form's amount field
             },
           }
         : undefined,
     },
-    { id: "share", header: "My share", cell: (r) => (ownRow(r) ? shareText(r, me) : "") },
-    { id: "split", header: "Split", cell: (r) => SPLIT_LABELS[r.split_type] ?? r.split_type },
-    { id: "source", header: "Source", cell: (r) => SOURCE_LABELS[r.source ?? "manual"] ?? r.source },
+    { id: "share", header: "My share", sortValue: sortable("share"), cell: (r) => (ownRow(r) ? shareText(r, me) : "") },
+    {
+      id: "split",
+      header: "Split",
+      sortValue: sortable("split"),
+      cell: (r) => SPLIT_LABELS[r.split_type] ?? r.split_type,
+      edit:
+        editable && !group.is_solo
+          ? {
+              kind: "select",
+              value: (r) => whoOfRow(formOf(r).who),
+              options: (r) => [
+                ...splitChoices(memberIds.length, L.memberName(otherOf(r.payers[0]?.member ?? me ?? memberIds[0], memberIds))).map((c) => ({ value: c.who, label: c.label })),
+                { value: PANEL, label: "Custom… (opens the panel)" },
+              ],
+              label: (r) => `Split of ${r.description}`,
+              intercept: toPanel("split"),
+              save: async (r, v) => {
+                if (v === PANEL) {
+                  setOpened({ row: r, focus: "split" });
+                  return;
+                }
+                await saveField(r, { who: v as Who, mode: "none" });
+              },
+            }
+          : undefined,
+    },
+    { id: "source", header: "Source", sortValue: sortable("source"), cell: (r) => SOURCE_LABELS[r.source ?? "manual"] ?? r.source },
+    {
+      id: "notes",
+      header: "Notes",
+      width: "10rem",
+      cell: (r) => <NotePreview notes={r.notes ?? ""} />,
+      edit: editable
+        ? {
+            kind: "multiline",
+            value: (r) => r.notes ?? "",
+            label: (r) => `Notes of ${r.description}`,
+            save: async (r, v) => {
+              await actions.patch(r.id, { notes: String(v) });
+              await actions.refresh();
+            },
+          }
+        : undefined,
+    },
   ];
 
   const sort = toSort(L.sort);
@@ -170,7 +255,7 @@ export default function DesktopExpenses() {
         <td className="whitespace-nowrap px-3 text-right tabular-nums" data-testid="footer-total">
           Total {formatMoney(summary.total_cents)} {currency}
         </td>
-        <td colSpan={3} />
+        <td colSpan={4} />
       </tr>
       <tr className="h-(--table-row-height)">
         <td colSpan={lead} className="px-3 font-normal text-muted">
@@ -179,7 +264,7 @@ export default function DesktopExpenses() {
         <td className="whitespace-nowrap px-3 text-right tabular-nums" data-testid="footer-our-share">
           {group.is_solo ? "My spending" : "Our share"} {formatMoney(summary.our_share_cents)} {currency}
         </td>
-        <td colSpan={3} />
+        <td colSpan={4} />
       </tr>
     </>
   );
@@ -196,7 +281,13 @@ export default function DesktopExpenses() {
       ) : tree.isPending ? (
         <LoadingBlock label="filters" />
       ) : (
-        <FilterBar value={filters} onChange={setFilters} tree={tree.data} members={group.members.map((m) => ({ id: m.id, name: m.display_name }))} />
+        <FilterBar
+          value={filters}
+          onChange={setFilters}
+          tree={tree.data}
+          members={group.members.map((m) => ({ id: m.id, name: m.display_name }))}
+          amount={{ currency, boundMin: summary?.amount_min_cents, boundMax: summary?.amount_max_cents }}
+        />
       )}
       {urlChips.length > 0 && (
         <ul className="flex flex-wrap gap-2" aria-label="Other filters">
@@ -226,17 +317,17 @@ export default function DesktopExpenses() {
         hasMore={list.hasNextPage}
         loadingMore={list.isFetchingNextPage}
         onLoadMore={() => void list.fetchNextPage()}
-        onOpen={setOpened}
+        onOpen={(r) => setOpened({ row: r })}
         selectable={selectable}
         bulkActions={selectable ? (selected, clear) => <BulkActions tree={tree.data ?? []} labels={categoryLabel} selected={selected} clear={clear} bulk={actions.bulk} refresh={actions.refresh} /> : undefined}
         footer={footer || undefined}
       />
       {opened &&
         tree.data &&
-        (ownRow(opened) ? (
-          <EditPanel key={opened.id} group={group} row={opened} tree={tree.data} recent={rows} onClose={() => setOpened(null)} onChanged={actions.refresh} />
+        (ownRow(opened.row) ? (
+          <EditPanel key={`${opened.row.id}:${opened.focus ?? ""}`} group={group} row={opened.row} focus={opened.focus} tree={tree.data} recent={rows} onClose={() => setOpened(null)} onChanged={actions.refresh} />
         ) : (
-          <OtherGroupPanel key={opened.id} groupId={opened.group_id as number} row={opened} tree={tree.data} onClose={() => setOpened(null)} onChanged={actions.refresh} />
+          <OtherGroupPanel key={opened.row.id} groupId={opened.row.group_id as number} row={opened.row} tree={tree.data} onClose={() => setOpened(null)} onChanged={actions.refresh} />
         ))}
     </section>
   );
@@ -334,7 +425,23 @@ function Details({ row, groupId }: { row: AnyRow; groupId: number }) {
 }
 
 /** The 052 edit panel for one row of `group`, with the Details block; writes via that group's actions. */
-function EditPanel({ group, row, tree, recent, onClose, onChanged }: { group: GroupDetail; row: AnyRow; tree: CategoryNode[]; recent: ExpenseRow[]; onClose: () => void; onChanged: () => Promise<unknown> }) {
+function EditPanel({
+  group,
+  row,
+  focus,
+  tree,
+  recent,
+  onClose,
+  onChanged,
+}: {
+  group: GroupDetail;
+  row: AnyRow;
+  focus?: PanelField;
+  tree: CategoryNode[];
+  recent: ExpenseRow[];
+  onClose: () => void;
+  onChanged: () => Promise<unknown>;
+}) {
   const defaults = useQuery({ queryKey: ["defaults", group.id], queryFn: () => api<CategoryDefaults>("GET", `/groups/${group.id}/category-defaults/`) });
   const actions = useExpenseActions(group, defaults.data);
   const [busy, setBusy] = useState(false);
@@ -371,6 +478,7 @@ function EditPanel({ group, row, tree, recent, onClose, onChanged }: { group: Gr
       onDelete={() => void write(() => actions.destroy(row.id))}
       onClose={onClose}
       after={<Details row={row} groupId={group.id} />}
+      focusField={focus}
     />
   );
 }

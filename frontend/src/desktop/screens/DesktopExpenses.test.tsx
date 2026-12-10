@@ -1,3 +1,6 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { Outlet, Route, Routes, useLocation } from "react-router-dom";
 
@@ -79,6 +82,7 @@ async function editCell(name: string) {
 afterEach(() => {
   resetWidth();
   vi.unstubAllGlobals();
+  window.localStorage.clear(); // 057: the chosen sort is remembered per device
 });
 
 test("test_columns_and_one_row_per_expense", async () => {
@@ -89,7 +93,8 @@ test("test_columns_and_one_row_per_expense", async () => {
     .getAllByRole("columnheader")
     .map((h) => h.textContent?.replace(/[▲▼]/g, "").trim())
     .filter(Boolean);
-  expect(headers).toEqual(["Date", "Description", "Category", "Paid by", "Amount (EUR)", "My share", "Split", "Source"]);
+  // 057 added the Notes column (editable in place).
+  expect(headers).toEqual(["Date", "Description", "Category", "Paid by", "Amount (EUR)", "My share", "Split", "Source", "Notes"]);
   const milk = bodyRows(t)[2];
   expect(milk).toHaveTextContent("Food and drink › Groceries");
   expect(milk).toHaveTextContent("Personal");
@@ -302,4 +307,191 @@ describe("search results (055)", () => {
     await waitFor(() => expect(within(t).getAllByTestId("expense-description")).toHaveLength(3));
     expect(t.querySelectorAll("mark")).toHaveLength(0);
   });
+});
+
+// --- 057: sort by every column, inline Paid by / Split / Notes --------------------------------
+
+const FIXTURE = path.resolve(__dirname, "../../../../backend/tests/fixtures/057_inline_payer_body.json");
+
+/** 2 members, 50/50 of 10.01 paid by Ann (Ann owes the odd cent, lowest member id). */
+const dinner = row({ id: 8, description: "Dinner", amount_cents: 1001, payers: [{ member: 1, paid_cents: 1001 }], splits: [{ member: 1, owed_cents: 501 }, { member: 2, owed_cents: 500 }] });
+
+const patches = (calls: Call[]) => calls.filter((c) => c.method === "PATCH");
+
+async function pickInCell(name: string, value: string) {
+  await editCell(name);
+  fireEvent.change(screen.getByRole("combobox", { name }), { target: { value } });
+}
+
+/** The edit panel's body for the same change (the form the cell must match). */
+async function panelBody(calls: Call[], description: string, change: () => void) {
+  const t = await table();
+  fireEvent.click(within(t).getByRole("row", { name: new RegExp(`^${description},`) }));
+  const panel = await screen.findByRole("dialog", { name: "Edit expense" });
+  change();
+  const before = patches(calls).length;
+  fireEvent.click(within(panel).getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(patches(calls).length).toBe(before + 1));
+  return patches(calls)[before].body;
+}
+
+test("clicking Amount then Paid by asks the server for -amount then -payer", async () => {
+  const calls = renderScreen(routes(() => page(three)));
+  const t = await table();
+  await waitFor(() => expect(bodyRows(t)).toHaveLength(3));
+  fireEvent.click(within(t).getByRole("button", { name: /Amount \(EUR\)/ }));
+  await waitFor(() => expect(lists(calls).some((c) => c.path.includes("sort=-amount"))).toBe(true));
+  fireEvent.click(within(await table()).getByRole("button", { name: /^Paid by/ }));
+  await waitFor(() => expect(lists(calls).some((c) => c.path.includes("sort=-payer"))).toBe(true));
+  // The rows show in the order the server returned them (the server sorts, 057 §1).
+  expect(bodyRows(await table()).map((r) => r.getAttribute("aria-label"))).toEqual(three.map((r) => `${r.description}, ${r.date}`));
+  expect(window.localStorage.getItem("sharelo.expenses.sort")).toBe("-payer");
+});
+
+test("a remembered sort is used when the URL has none", async () => {
+  window.localStorage.setItem("sharelo.expenses.sort", "-amount");
+  const calls = renderScreen(routes(() => page(three)));
+  await table();
+  await waitFor(() => expect(lists(calls)[0].path).toContain("sort=-amount"));
+  expect(within(await table()).getByRole("columnheader", { name: /Amount/ })).toHaveAttribute("aria-sort", "descending");
+});
+
+test("every header is sortable in a group and Paid by / My share are not on Home", async () => {
+  renderScreen(routes(() => page(three)));
+  let t = await table();
+  await waitFor(() => expect(bodyRows(t)).toHaveLength(3));
+  const sortable = (tbl: HTMLElement) =>
+    within(tbl)
+      .getAllByRole("columnheader")
+      .filter((h) => h.hasAttribute("aria-sort"))
+      .map((h) => h.textContent?.replace(/[▲▼]/g, "").trim());
+  expect(sortable(t)).toEqual(["Date", "Description", "Category", "Paid by", "Amount (EUR)", "My share", "Split", "Source"]);
+  document.body.innerHTML = "";
+  const homeRows = [{ ...row(), group_id: 1, group_name: "Home", home_amount_cents: 4210 }];
+  renderScreen(routes(() => page([]), { "GET /home/expenses/": () => ({ json: { ...page(homeRows), currency: "EUR" } }) }), { path: "/g/1/expenses?home=1" });
+  t = await table();
+  await waitFor(() => expect(bodyRows(t)).toHaveLength(1));
+  expect(sortable(t)).toEqual(["Date", "Description", "Category", "Amount (EUR)", "Split", "Source"]);
+});
+
+test("Paid by dropdown sends the same body as the panel", async () => {
+  const calls = renderScreen(routes(() => page([dinner])));
+  await pickInCell("Paid by of Dinner", "2");
+  await waitFor(() => expect(patches(calls)).toHaveLength(1));
+  const cell = patches(calls)[0].body as Record<string, unknown>;
+  expect(cell).toEqual({ description: "Dinner", date: "2026-10-01", category: 12, payer_member: 2, preset: "half" });
+
+  const panel = await panelBody(calls, "Dinner", () => fireEvent.change(screen.getByLabelText("Who paid"), { target: { value: "2" } }));
+  expect(cell).toEqual(panel);
+
+  // The committed fixture the backend test PATCHes (057 §4): compared, never written by a test run.
+  const pinned = { ...cell, category: "$category", payer_member: "$new_payer" };
+  if (process.env.UPDATE_FIXTURES === "1") {
+    expect(process.env.CI, "UPDATE_FIXTURES is refused under CI").toBeFalsy();
+    const old = JSON.parse(readFileSync(FIXTURE, "utf8"));
+    writeFileSync(FIXTURE, `${JSON.stringify({ ...old, body: pinned }, null, 2)}\n`);
+  }
+  expect(JSON.parse(readFileSync(FIXTURE, "utf8")).body).toEqual(pinned);
+});
+
+test("Split select sends the same body as the panel", async () => {
+  const calls = renderScreen(routes(() => page([dinner])));
+  await pickInCell("Split of Dinner", "personal");
+  await waitFor(() => expect(patches(calls)).toHaveLength(1));
+  const cell = patches(calls)[0].body;
+  expect(cell).toEqual({ description: "Dinner", date: "2026-10-01", category: 12, preset: "personal" });
+  const panel = await panelBody(calls, "Dinner", () => fireEvent.click(within(screen.getByRole("group", { name: "Split type" })).getByRole("button", { name: "Only me" })));
+  expect(cell).toEqual(panel);
+});
+
+test("a multi-payer Paid by opens the panel at the payer field", async () => {
+  const two = row({ id: 6, description: "Two", payers: [{ member: 1, paid_cents: 2105 }, { member: 2, paid_cents: 2105 }] });
+  const exact = row({ id: 9, description: "Odd", split_type: "exact", splits: [{ member: 1, owed_cents: 3000 }, { member: 2, owed_cents: 1210 }] });
+  const calls = renderScreen(routes(() => page([two, exact])));
+  await editCell("Paid by of Two");
+  expect(await screen.findByRole("dialog", { name: "Edit expense" })).toBeInTheDocument();
+  expect(screen.queryByRole("combobox", { name: "Paid by of Two" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  // A split the form cannot read: the panel opens with the payer field focused.
+  await editCell("Paid by of Odd");
+  await screen.findByRole("dialog", { name: "Edit expense" });
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Who paid")));
+  expect(patches(calls)).toEqual([]);
+});
+
+test("a percentage Split opens the panel at the split field", async () => {
+  const pct = row({ id: 9, description: "Pct", split_type: "percentage", splits: [{ member: 1, owed_cents: 2947 }, { member: 2, owed_cents: 1263 }] });
+  const calls = renderScreen(routes(() => page([pct])));
+  await editCell("Split of Pct");
+  await screen.findByRole("dialog", { name: "Edit expense" });
+  await waitFor(() => expect(screen.getByRole("group", { name: "Split type" }).contains(document.activeElement)).toBe(true));
+  expect(screen.queryByRole("combobox", { name: "Split of Pct" })).toBeNull();
+  expect(patches(calls)).toEqual([]);
+});
+
+test("a one-line note edits and saves notes alone", async () => {
+  const calls = renderScreen(routes(() => page([row({ notes: "keys" })])));
+  await editCell("Notes of Rent");
+  const area = screen.getByRole("textbox", { name: "Notes of Rent" });
+  fireEvent.change(area, { target: { value: "keys under the mat" } });
+  fireEvent.keyDown(area, { key: "Enter" });
+  await waitFor(() => expect(patches(calls)).toHaveLength(1));
+  expect(patches(calls)[0]).toEqual({ method: "PATCH", path: "/groups/1/expenses/5/", body: { notes: "keys under the mat" } });
+});
+
+test("a note with a newline is saved unchanged", async () => {
+  const calls = renderScreen(routes(() => page([row({ notes: "Bought at:\nthe markt" })])));
+  const t = await table();
+  await waitFor(() => expect(bodyRows(t)).toHaveLength(1));
+  expect(bodyRows(t)[0]).toHaveTextContent("Bought at: …");
+  await editCell("Notes of Rent");
+  const area = screen.getByRole("textbox", { name: "Notes of Rent" });
+  expect(area).toHaveValue("Bought at:\nthe markt");
+  fireEvent.change(area, { target: { value: "Bought at:\nthe market" } });
+  fireEvent.keyDown(area, { key: "Enter" });
+  await waitFor(() => expect(patches(calls)).toHaveLength(1));
+  expect(patches(calls)[0].body).toEqual({ notes: "Bought at:\nthe market" });
+});
+
+test("Shift+Enter adds a newline in the notes editor", async () => {
+  const calls = renderScreen(routes(() => page([row({ notes: "a" })])));
+  await editCell("Notes of Rent");
+  const area = screen.getByRole("textbox", { name: "Notes of Rent" });
+  fireEvent.keyDown(area, { key: "Enter", shiftKey: true });
+  expect(screen.getByRole("textbox", { name: "Notes of Rent" })).toBeInTheDocument(); // still editing
+  expect(patches(calls)).toEqual([]);
+});
+
+test("Esc cancels a Paid by edit and sends nothing", async () => {
+  const calls = renderScreen(routes(() => page([dinner])));
+  await editCell("Paid by of Dinner");
+  fireEvent.keyDown(screen.getByRole("combobox", { name: "Paid by of Dinner" }), { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("combobox", { name: "Paid by of Dinner" })).toBeNull());
+  expect(calls.filter((c) => c.method !== "GET")).toEqual([]);
+});
+
+test("a server refusal shows on the cell", async () => {
+  renderScreen(routes(() => page([dinner]), { "PATCH /groups/1/expenses/": () => ({ status: 400, json: { code: "invalid_member", detail: "not a member of this group" } }) }));
+  await pickInCell("Paid by of Dinner", "2");
+  expect(await screen.findByRole("alert")).toHaveTextContent("not a member of this group");
+  expect(screen.getByRole("combobox", { name: "Paid by of Dinner" })).toBeInTheDocument();
+});
+
+test("solo group: Paid by and Split are not editable", async () => {
+  const solo = makeGroup({}, ["Ann"]);
+  renderScreen(routes(() => page([row({ split_type: "personal", splits: [{ member: 1, owed_cents: 4210 }] })])), { group: solo });
+  await screen.findByRole("button", { name: "Edit Amount of Rent" });
+  expect(screen.queryByRole("button", { name: "Edit Paid by of Rent" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Edit Split of Rent" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Edit Notes of Rent" })).toBeInTheDocument();
+});
+
+test("phone: a non-date sort drops the month headers", async () => {
+  renderScreen(routes(() => page(three)), { width: 390, path: "/g/1/expenses?sort=-amount" });
+  expect(await screen.findAllByTestId("expense-row")).toHaveLength(3);
+  expect(screen.queryByTestId("month-2026-10")).toBeNull();
+  expect(screen.getAllByTestId("expense-row").map((r) => r.textContent?.includes("Rent"))).toEqual([true, false, false]);
+  document.body.innerHTML = "";
+  renderScreen(routes(() => page(three)), { width: 390 });
+  expect(await screen.findByTestId("month-2026-10")).toBeInTheDocument();
 });

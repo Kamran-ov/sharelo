@@ -88,3 +88,31 @@ describe("categoryListLink", () => {
     expect(categoryListLink(4, 12, range, "spread")).toBe("/g/4/expenses?from=2026-11-01&to=2026-11-30&category=12&home=1");
   });
 });
+
+describe("split type filter (057)", () => {
+  it("split types combine with category and date in the API query", () => {
+    const f = fromSearch(new URLSearchParams("split_type=personal,equal&category=7&from=2026-10-01&to=2026-10-31"));
+    expect(f).toEqual({ splitTypes: ["equal", "personal"], category: 7, from: "2026-10-01", to: "2026-10-31" });
+    const p = apiParams(f);
+    expect(p.get("split_type")).toBe("equal,personal");
+    expect(p.get("category")).toBe("7");
+    expect([p.get("from"), p.get("to")]).toEqual(["2026-10-01", "2026-10-31"]);
+  });
+
+  it("split types round-trip through the URL", () => {
+    const f: Filters = { splitTypes: ["full_for_other", "shares"], q: "x" };
+    expect(fromSearch(toSearch(f))).toEqual(f);
+  });
+
+  it("unknown split types are dropped", () => {
+    expect(fromSearch(new URLSearchParams("split_type=half,personal,"))).toEqual({ splitTypes: ["personal"] });
+    expect(fromSearch(new URLSearchParams("split_type=half"))).toEqual({});
+  });
+
+  it("split chip removes only split_type", () => {
+    const f: Filters = { splitTypes: ["equal", "personal"], category: 7 };
+    const chip = chips(f, names, localToday()).find((c) => c.key === "split")!;
+    expect(chip.label).toBe("Split: Equal, Personal");
+    expect(withoutChip(f, chip)).toEqual({ category: 7 });
+  });
+});

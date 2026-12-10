@@ -70,7 +70,11 @@ main group's Home list with `home=1`; disabled without a main group), and the on
 ## Inline editing (`EditableCell`)
 
 Kinds `text`, `amount`, `date`, `category` (`CategoryCombo`: "Parent › Child", type to filter,
-↑/↓, Enter). Start with double-click, Enter or F2 on the cell; **Enter saves, Esc cancels, Tab
+↑/↓, Enter), `select` (057: a native select, picking a choice saves) and `multiline` (057: a
+textarea — **Enter saves, Shift+Enter adds a new line**, the text is sent exactly as edited).
+A column's `intercept` runs instead of the editor: when it returns true (the cell cannot edit in
+place) nothing starts editing — the expenses table uses it to open the side panel at the payer or
+split field (`lib/inlineEdit.ts`, one rule for which cells edit, refuse or open the panel). Start with double-click, Enter or F2 on the cell; **Enter saves, Esc cancels, Tab
 saves and moves on**. Amounts are parsed to integer cents with `lib/money.parseAmount`; an
 unparseable amount says "Enter an amount" and saves nothing. A server error shows under the cell
 (`role="alert"`, `aria-invalid`) and the editor stays open with what was typed. An unchanged
@@ -94,7 +98,11 @@ Ctrl/⌘+Enter saves, Delete asks in a `Dialog`. Its state and request body come
 ## Filter bar (`desktop/ui/FilterBar.tsx`)
 
 One row above a table: From, To, Category, member, Search (debounced 300 ms), Clear all (only when
-something is set; keeps the `home` scope). Controlled by the 032 `Filters`; the page keeps them in
+something is set; keeps the `home` scope). The expenses table (057) adds `amount`: an Amount range
+(`desktop/ui/AmountRange.tsx`: Min/Max inputs + a two-thumb slider over the list's
+`summary.amount_min/max_cents` rounded outward to whole units; no bounds → no slider, equal
+bounds → disabled slider, inputs always work; the slider writes on release) and a Split
+multi-select. Controlled by the 032 `Filters`; the page keeps them in
 the URL with `fromSearch`/`toSearch`.
 
 ## Keyboard
@@ -131,8 +139,16 @@ Only tokens (the 023 guards apply in `desktop/` too). Every screenshot is taken 
 
 Rules these screens add:
 
-- **Server-paged lists sort only what the server sorts.** Expenses sort on Date and Amount through
-  the `sort` parameter; other columns are not sortable (a client sort would order 50 loaded rows).
+- **Server-paged lists sort only what the server sorts.** Expenses sort on every column (057)
+  through the `sort` parameter (a client sort would order 50 loaded rows); Notes is not sortable,
+  and Home (`home=1`) has no Paid by / My share sort. The chosen sort is remembered per device
+  (`localStorage["sharelo.expenses.sort"]`, `lib/expenseSort.ts`); the URL's `sort` wins.
+- **Expenses cells (057)**: Date, Description, Category, Amount, Paid by (`select` of the group's
+  members), Split (the form's simple choices for the group size, "Custom…" opens the panel) and
+  Notes (`multiline`) edit in place in a group; each sends the edit form's body (`buildPatchBody`,
+  Notes alone `{notes}`). A multi-payer row or a split the form cannot read opens the panel at
+  Paid by; a percentage/exact/shares split opens it at Split. A solo group has no Paid by / Split
+  editor. Home rows and the phone never edit in place.
 - **A totals row always says what it sums**: "All N filtered", plus "50 of 312 loaded" while more
   pages exist. A footer figure that is not the column's sum gets its own label ("Our share" is the
   household figure, not a sum of the My share column).
