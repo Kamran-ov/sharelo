@@ -1,4 +1,3 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
@@ -8,9 +7,7 @@ import { GroupTags, SectionHeading, SectionToggle } from "../../components/group
 import { Amount, Button, ErrorText } from "../../components/ui";
 import { hasFilters, KIND_LABEL, NO_FILTERS, openKey, organise, yearOptions, type GroupFilters, type Sort, type Status } from "../../lib/groupList";
 import { formatMoney } from "../../lib/money";
-import { signOut } from "../../lib/push";
 import { NewGroupFields, useNewGroupForm, type Kind } from "../../pages/Groups";
-import { GuestSignOutBody } from "../../pages/GuestSignOutSheet";
 import { useGroupFilters, useGroupRows, useHideGroup, useSort, useStoredOpen } from "../../pages/useGroupList";
 import DataTable, { type Column } from "../ui/DataTable";
 import SidePanel from "../ui/SidePanel";
@@ -110,23 +107,14 @@ function FilterRow({ rows, filters, onChange, sort, onSort }: { rows: GroupListR
  */
 export default function DesktopGroups() {
   const { data: me } = useMe();
-  const qc = useQueryClient();
   const navigate = useNavigate();
-  const [panel, setPanel] = useState<"new" | "guest-sign-out" | null>(null);
+  const [panel, setPanel] = useState<"new" | null>(null);
   const groups = useGroupRows();
   const [filters, setFilters] = useGroupFilters();
   const [sort, setSort] = useSort();
   const [settledOpen, toggleSettled] = useStoredOpen(openKey("groups", "settled"));
   const [hiddenOpen, toggleHidden] = useStoredOpen(openKey("groups", "hidden"));
   const hide = useHideGroup();
-  const logout = useMutation({
-    // 033: forgets this device's push subscription first, so the next person here gets none of ours.
-    mutationFn: signOut,
-    onSuccess: () => {
-      qc.clear();
-      navigate("/login", { replace: true });
-    },
-  });
   const signedIn = me?.authenticated ?? false;
   const rows = groups.data ?? [];
   const parts = organise(rows, filters, sort);
@@ -199,13 +187,6 @@ export default function DesktopGroups() {
           <p className="text-sm text-muted">Balances are in each group's own currency.</p>
         </div>
         <div className="flex items-center gap-2">
-          <Button
-            className="min-h-10"
-            disabled={logout.isPending}
-            onClick={() => (me && !me.authenticated ? setPanel("guest-sign-out") : logout.mutate())}
-          >
-            {logout.isPending ? "Signing out…" : "Sign out"}
-          </Button>
           {signedIn && me?.profile && (
             <Link to="/import" className="inline-flex min-h-10 items-center rounded-md border border-line bg-card px-4 font-medium" data-testid="groups-import">
               Import
@@ -226,7 +207,6 @@ export default function DesktopGroups() {
           </Link>
         </div>
       )}
-      {logout.isError && <ErrorText>Could not sign out: {logout.error instanceof Error ? logout.error.message : "try again"}.</ErrorText>}
       {rows.length > 0 && <FilterRow rows={rows} filters={filters} onChange={setFilters} sort={sort} onSort={setSort} />}
       {(groups.isPending || groups.isError || nothing) && (
         <DataTable
@@ -274,11 +254,6 @@ export default function DesktopGroups() {
           onClose={() => setPanel(null)}
           onCreated={(g) => navigate(`/g/${g.id}/expenses`)}
         />
-      )}
-      {panel === "guest-sign-out" && (
-        <SidePanel title="Sign out" onClose={() => setPanel(null)}>
-          <GuestSignOutBody onClose={() => setPanel(null)} />
-        </SidePanel>
       )}
     </section>
   );

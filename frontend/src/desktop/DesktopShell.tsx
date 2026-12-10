@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { Outlet, useMatch, useNavigate } from "react-router-dom";
 
 import { api, type ExpenseRow, type GroupDetail, type GroupSummary } from "../api";
@@ -9,7 +9,7 @@ import { useExpenseActions } from "../pages/useExpenseActions";
 import AddExpensePanel from "./AddExpensePanel";
 import ShortcutList from "./ShortcutList";
 import { useShortcuts, type Action } from "./shortcuts";
-import Sidebar, { readCollapsed, writeCollapsed } from "./Sidebar";
+import Sidebar, { effectiveWidth, maxWidthFor, readCollapsed, SIDEBAR_DEFAULT, readWidth, writeCollapsed, writeWidth } from "./Sidebar";
 import TopBar from "./TopBar";
 
 const GO: Partial<Record<Action, string>> = {
@@ -57,6 +57,17 @@ function SavedToast({ row, group, onDone }: { row: ExpenseRow; group: GroupDetai
   );
 }
 
+/** The window's width, followed on resize (059: the sidebar's narrow-window cap). */
+function useViewportWidth(): number {
+  const [w, setW] = useState(() => window.innerWidth);
+  useEffect(() => {
+    const on = () => setW(window.innerWidth);
+    window.addEventListener("resize", on);
+    return () => window.removeEventListener("resize", on);
+  }, []);
+  return w;
+}
+
 /**
  * The desktop frame (052, docs/design/desktop.md): sidebar, top bar, full-width main area, the
  * shell's Add expense panel and the keyboard shortcuts. No bottom nav, no 480 px column.
@@ -72,6 +83,13 @@ export default function DesktopShell() {
   const mainGroupId = me?.profile?.main_group_id ?? null;
 
   const [collapsed, setCollapsed] = useState(readCollapsed);
+  const [storedWidth, setStoredWidth] = useState(readWidth);
+  const viewport = useViewportWidth();
+  const width = effectiveWidth(storedWidth, viewport);
+  const resize = useCallback((w: number | null, commit: boolean) => {
+    setStoredWidth(w);
+    if (commit) writeWidth(w);
+  }, []);
   const [adding, setAdding] = useState(false);
   const [help, setHelp] = useState(false);
   const [saved, setSaved] = useState<{ row: ExpenseRow; group: GroupDetail } | null>(null);
@@ -111,7 +129,13 @@ export default function DesktopShell() {
   };
 
   return (
-    <div className="flex min-h-dvh" data-testid="desktop-shell">
+    // 059: the variable lives on the shell root so every reader inside the frame sees the same
+    // width; unset (the token's 248 px) until the person resizes or the window caps it.
+    <div
+      className="flex min-h-dvh"
+      data-testid="desktop-shell"
+      style={storedWidth === null && width === SIDEBAR_DEFAULT ? undefined : ({ "--sidebar-width": `${width}px` } as CSSProperties)}
+    >
       <Sidebar
         groups={groups.data}
         groupsError={groups.isError ? groups.error : undefined}
@@ -120,6 +144,9 @@ export default function DesktopShell() {
         me={me}
         collapsed={collapsed}
         onToggle={toggle}
+        width={width}
+        maxWidth={maxWidthFor(viewport)}
+        onResize={resize}
       />
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar groups={groups.data ?? []} currentId={currentId} section={section} mainGroupId={mainGroupId} searchRef={searchRef} onAdd={openAdd} />

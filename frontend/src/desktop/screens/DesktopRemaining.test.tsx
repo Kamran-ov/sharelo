@@ -125,7 +125,20 @@ describe("groups overview (055 §2)", () => {
     await waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent("/g/9/expenses"));
   });
 
-  it("a profile's Sign out signs out (033 signOut); a guest's opens the warning first", async () => {
+  it("test_groups_header_has_no_sign_out", async () => {
+    renderApp("/groups", routes());
+    const screenEl = await waitFor(() => {
+      const el = document.querySelector<HTMLElement>("[data-desktop-screen=groups]");
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    await within(screenEl).findByRole("button", { name: "New group" });
+    // 059: Sign out lives in the sidebar's account area only.
+    expect(within(screenEl).queryByRole("button", { name: /Sign out/ })).toBeNull();
+    expect(within(screen.getByRole("navigation", { name: "Sidebar" })).getByRole("button", { name: "Sign out" })).toBeInTheDocument();
+  });
+
+  it("a profile's sidebar Sign out signs out (033 signOut); a guest's opens the warning first", async () => {
     let calls = renderApp("/groups", routes());
     fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
     await waitFor(() => expect(writes(calls, "POST", "/auth/logout")).toHaveLength(1));
