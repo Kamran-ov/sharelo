@@ -101,7 +101,7 @@ export default function Expenses() {
   const counter = useRef(0);
   const base = `/groups/${group.id}`;
   // 032: the URL is the filter state (search field, Filters sheet, chips, Insights links).
-  const { me, canIncludeTrips, search, filters, filtered, setFilters, sort, setSort, home, currency, list, tree, categoryName, parentName, memberName, rows, firstPage, totals, summary } = useExpenseList(group);
+  const { me, canIncludeTrips, search, filters, filtered, setFilters, sort, applyFiltersAndSort, home, currency, list, tree, categoryName, parentName, memberName, rows, firstPage, totals, summary } = useExpenseList(group);
   const [filterSheet, setFilterSheet] = useState(false);
   const [text, setText] = useState(filters.q ?? "");
   const urlQ = filters.q ?? "";
@@ -427,8 +427,7 @@ export default function Expenses() {
           bounds={summary}
           onApply={(f, nextSort) => {
             setFilterSheet(false);
-            setFilters({ ...f, q: filters.q });
-            if (nextSort !== sort) setSort(nextSort);
+            applyFiltersAndSort({ ...f, q: filters.q }, nextSort);
           }}
           onClose={() => setFilterSheet(false)}
         />

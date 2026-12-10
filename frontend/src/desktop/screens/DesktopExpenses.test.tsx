@@ -495,3 +495,15 @@ test("phone: a non-date sort drops the month headers", async () => {
   renderScreen(routes(() => page(three)), { width: 390 });
   expect(await screen.findByTestId("month-2026-10")).toBeInTheDocument();
 });
+
+test("phone: Apply in the filter sheet writes the filters and the sort together", async () => {
+  renderScreen(routes(() => page(three)), { width: 390 });
+  await screen.findAllByTestId("expense-row");
+  fireEvent.click(screen.getByRole("button", { name: "Filters" }));
+  const sheet = await screen.findByRole("dialog", { name: "Filters" });
+  fireEvent.change(within(sheet).getByRole("combobox", { name: "Sort by" }), { target: { value: "-amount" } });
+  fireEvent.click(within(within(sheet).getByRole("group", { name: "Split type" })).getByRole("button", { name: "Personal" }));
+  fireEvent.click(within(sheet).getByRole("button", { name: "Show results" }));
+  await waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent("split_type=personal"));
+  expect(screen.getByTestId("where")).toHaveTextContent("sort=-amount");
+});

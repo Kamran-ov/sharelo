@@ -53,6 +53,18 @@ export function useExpenseList(group: GroupDetail) {
       ),
     [setSearch],
   );
+  /** Filters and sort in ONE URL write (057, the phone sheet's Apply): two writes in a row would
+   *  each start from the same location and the second would drop the first. */
+  const applyFiltersAndSort = useCallback(
+    (f: Filters, s: ExpenseSort) => {
+      storeSort(s);
+      setStored(s === DEFAULT_SORT ? null : s);
+      const next = toSearch(f);
+      if (s !== DEFAULT_SORT) next.set("sort", s);
+      setSearch(next, { replace: true });
+    },
+    [setSearch],
+  );
   const setSort = useCallback(
     (s: ExpenseSort) => {
       storeSort(s);
@@ -109,6 +121,7 @@ export function useExpenseList(group: GroupDetail) {
     filtered,
     setFilters,
     setSort,
+    applyFiltersAndSort,
     list,
     tree,
     categoryName,
