@@ -377,6 +377,9 @@ class SearchSummarySerializer(serializers.Serializer):
     count = serializers.IntegerField()
     total_cents = serializers.IntegerField()
     our_share_cents = serializers.IntegerField()
+    # 057: bounds of the amount range over every filter except min/max; null = no row
+    amount_min_cents = serializers.IntegerField(allow_null=True)
+    amount_max_cents = serializers.IntegerField(allow_null=True)
 
 
 class ExpensePageSerializer(serializers.Serializer):

@@ -373,7 +373,14 @@ def test_home_amount_filter_compares_converted_amounts(iw):
     # a Tokyo row is 1040 in JPY-cents but 6 in EUR-cents: the filter reads the 6
     six = home_listing(iw.a, min_amount=6, max_amount=6).json()
     assert {r["group_name"] for r in six["results"]} == {"Tokyo"}
-    assert six["summary"] == {"count": 2, "total_cents": 12, "our_share_cents": 13}
+    # 057 added the range's bounds (over every filter but min/max), on the same converted amount
+    assert six["summary"] == {
+        "count": 2,
+        "total_cents": 12,
+        "our_share_cents": 13,
+        "amount_min_cents": 6,
+        "amount_max_cents": 100000,
+    }
     assert home_listing(iw.a, min_amount=1040, max_amount=1040).json()["count"] == 0
 
 

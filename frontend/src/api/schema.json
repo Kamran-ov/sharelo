@@ -2099,12 +2099,24 @@
                             "type": "string",
                             "enum": [
                                 "-amount",
+                                "-category",
                                 "-date",
+                                "-description",
+                                "-payer",
+                                "-share",
+                                "-source",
+                                "-split",
                                 "amount",
-                                "date"
+                                "category",
+                                "date",
+                                "description",
+                                "payer",
+                                "share",
+                                "source",
+                                "split"
                             ]
                         },
-                        "description": "default -date; ties by id in the same direction (053)"
+                        "description": "default -date; ties by id in the same direction (053, 057)"
                     },
                     {
                         "in": "query",
@@ -2118,6 +2130,14 @@
                                 "splitwise"
                             ]
                         }
+                    },
+                    {
+                        "in": "query",
+                        "name": "split_type",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "comma-separated split types (equal,personal,…); any of them (057)"
                     },
                     {
                         "in": "query",
@@ -3910,12 +3930,20 @@
                             "type": "string",
                             "enum": [
                                 "-amount",
+                                "-category",
                                 "-date",
+                                "-description",
+                                "-source",
+                                "-split",
                                 "amount",
-                                "date"
+                                "category",
+                                "date",
+                                "description",
+                                "source",
+                                "split"
                             ]
                         },
-                        "description": "default -date; ties by id in the same direction (053)"
+                        "description": "default -date; ties by id in the same direction (053, 057)"
                     },
                     {
                         "in": "query",
@@ -3929,6 +3957,14 @@
                                 "splitwise"
                             ]
                         }
+                    },
+                    {
+                        "in": "query",
+                        "name": "split_type",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "comma-separated split types (equal,personal,…); any of them (057)"
                     },
                     {
                         "in": "query",
@@ -7802,9 +7838,19 @@
                     },
                     "our_share_cents": {
                         "type": "integer"
+                    },
+                    "amount_min_cents": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "amount_max_cents": {
+                        "type": "integer",
+                        "nullable": true
                     }
                 },
                 "required": [
+                    "amount_max_cents",
+                    "amount_min_cents",
                     "count",
                     "our_share_cents",
                     "total_cents"
