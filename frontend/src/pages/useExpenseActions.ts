@@ -1,0 +1,61 @@
+import { useQueryClient } from "@tanstack/react-query";
+
+import { api, ApiError, type CategoryDefaults, type ExpenseRow, type GroupDetail } from "../api";
+import type { FormValues } from "../lib/expenseBody";
+import { whoFromDefault } from "../lib/presets";
+import { groupKey } from "./GroupShell";
+
+// Ticket 052: the expense writes and what follows them, shared by the phone Expenses page and the
+// desktop side panel. Pending rows, toasts and which sheet is open stay with each caller.
+
+export const SOLO_JOINED = "Someone joined this group — choose how to split.";
+
+export const errorText = (e: unknown) => (e instanceof ApiError ? e.detail || e.code : "Something went wrong");
+
+export interface Reopen {
+  draft: FormValues;
+  error: string;
+}
+
+export function useExpenseActions(group: GroupDetail, defaults: CategoryDefaults | undefined) {
+  const qc = useQueryClient();
+  const base = `/groups/${group.id}`;
+  const solo = group.is_solo;
+
+  const refresh = () =>
+    Promise.all([
+      qc.invalidateQueries({ queryKey: ["expenses", group.id] }),
+      qc.invalidateQueries({ queryKey: ["balances", group.id] }),
+      qc.invalidateQueries({ queryKey: ["spent", group.id] }),
+    ]);
+
+  const create = (body: Record<string, unknown>) => api<ExpenseRow>("POST", `${base}/expenses/`, body);
+  const patch = (id: number, body: Record<string, unknown>) => api("PATCH", `${base}/expenses/${id}/`, body);
+  const destroy = (id: number) => api("DELETE", `${base}/expenses/${id}/`);
+  /** 053 desktop bulk bar: one request, all or nothing on the server. */
+  const bulk = (ids: number[], action: "set_category" | "delete", category?: number) =>
+    api<{ updated?: number; deleted?: number }>("POST", `${base}/expenses/bulk/`, action === "set_category" ? { ids, action, category } : { ids, action });
+
+  /** A form opened while solo, after someone joined elsewhere: refetch the group and, if it is
+   *  shared now, reopen the shared form with every typed field and the category's default split. */
+  const afterSoloRefusal = async (values: FormValues, e: unknown): Promise<Reopen> => {
+    if (!(solo && e instanceof ApiError && e.status === 400)) return { draft: values, error: errorText(e) };
+    const fresh = await qc.fetchQuery({ queryKey: groupKey(String(group.id)), queryFn: () => api<GroupDetail>("GET", `${base}/`), staleTime: 0 });
+    if (fresh.is_solo) return { draft: values, error: errorText(e) };
+    const ids = fresh.members.map((m) => m.id);
+    const payerId = fresh.my_member_id ?? ids[0];
+    const { who, percent } = whoFromDefault(defaults?.[String(values.category)], ids.length, payerId);
+    return { draft: { ...values, payerId, who, percent, mode: "none", subset: ids }, error: SOLO_JOINED };
+  };
+
+  /** The reopen state after a failed add; a failed group re-read still reopens with the first error. */
+  const reopenAfter = async (values: FormValues, e: unknown): Promise<Reopen> => {
+    try {
+      return await afterSoloRefusal(values, e);
+    } catch {
+      return { draft: values, error: errorText(e) };
+    }
+  };
+
+  return { refresh, create, patch, destroy, bulk, reopenAfter };
+}

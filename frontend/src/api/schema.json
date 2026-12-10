@@ -588,7 +588,7 @@
                                 "schema": {
                                     "type": "array",
                                     "items": {
-                                        "$ref": "#/components/schemas/GroupSummary"
+                                        "$ref": "#/components/schemas/GroupListRow"
                                     }
                                 }
                             }
@@ -1475,6 +1475,63 @@
                 }
             }
         },
+        "/api/groups/{group_id}/bank-rows/resolve-chosen": {
+            "post": {
+                "operationId": "groups_bank_rows_resolve_chosen_create",
+                "description": "Desktop review Import (053): the person's choice per row. Each row commits on its own,\nlike resolve-suggested; flagged rows need `add_anyway` (re-checked under the row lock).",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ResolveChosen"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ResolveChosen"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ResolveChosen"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChosenResult"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/groups/{group_id}/bank-rows/resolve-suggested": {
             "post": {
                 "operationId": "groups_bank_rows_resolve_suggested_create",
@@ -1983,6 +2040,20 @@
                     },
                     {
                         "in": "query",
+                        "name": "sort",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "-amount",
+                                "-date",
+                                "amount",
+                                "date"
+                            ]
+                        },
+                        "description": "default -date; ties by id in the same direction (053)"
+                    },
+                    {
+                        "in": "query",
                         "name": "source",
                         "schema": {
                             "type": "string",
@@ -2177,6 +2248,63 @@
                 "responses": {
                     "204": {
                         "description": "No response body"
+                    }
+                }
+            }
+        },
+        "/api/groups/{group_id}/expenses/bulk/": {
+            "post": {
+                "operationId": "groups_expenses_bulk_create",
+                "description": "Desktop bulk bar (053): one transaction, all or nothing (`expenses.bulk_update`).",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ExpenseBulk"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ExpenseBulk"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ExpenseBulk"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ExpenseBulkResult"
+                                }
+                            }
+                        },
+                        "description": ""
                     }
                 }
             }
@@ -3666,6 +3794,20 @@
                     },
                     {
                         "in": "query",
+                        "name": "sort",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "-amount",
+                                "-date",
+                                "amount",
+                                "date"
+                            ]
+                        },
+                        "description": "default -date; ties by id in the same direction (053)"
+                    },
+                    {
+                        "in": "query",
                         "name": "source",
                         "schema": {
                             "type": "string",
@@ -4254,6 +4396,14 @@
     },
     "components": {
         "schemas": {
+            "ActionEnum": {
+                "enum": [
+                    "set_category",
+                    "delete"
+                ],
+                "type": "string",
+                "description": "* `set_category` - set_category\n* `delete` - delete"
+            },
             "Analytics": {
                 "type": "object",
                 "properties": {
@@ -5354,6 +5504,85 @@
                     "name"
                 ]
             },
+            "ChosenItem": {
+                "type": "object",
+                "properties": {
+                    "row": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": 0
+                    },
+                    "decision": {
+                        "$ref": "#/components/schemas/ResolveDecisionEnum"
+                    },
+                    "category": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": 0
+                    },
+                    "preset": {
+                        "type": "string"
+                    },
+                    "params": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    },
+                    "description": {
+                        "type": "string",
+                        "maxLength": 300
+                    },
+                    "remember": {
+                        "type": "boolean",
+                        "default": false
+                    },
+                    "add_anyway": {
+                        "type": "boolean",
+                        "default": false,
+                        "description": "the person saw this row's possibly-added flag and adds it anyway"
+                    }
+                },
+                "required": [
+                    "decision",
+                    "row"
+                ]
+            },
+            "ChosenResult": {
+                "type": "object",
+                "properties": {
+                    "created": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/BulkCreated"
+                        }
+                    },
+                    "refused": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/BulkRefused"
+                        }
+                    },
+                    "totals": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/CurrencyTotal"
+                        },
+                        "description": "over the created rows only"
+                    },
+                    "skipped": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        },
+                        "description": "row ids skipped"
+                    }
+                },
+                "required": [
+                    "created",
+                    "refused",
+                    "skipped",
+                    "totals"
+                ]
+            },
             "Claim": {
                 "type": "object",
                 "properties": {
@@ -5504,6 +5733,45 @@
                 ],
                 "type": "string",
                 "description": "* `utf-8` - utf-8\n* `cp1252` - cp1252\n* `latin-1` - latin-1"
+            },
+            "ExpenseBulk": {
+                "type": "object",
+                "properties": {
+                    "ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer",
+                            "maximum": 2147483647,
+                            "minimum": 0
+                        },
+                        "description": "expense ids",
+                        "maxItems": 500,
+                        "minItems": 1
+                    },
+                    "action": {
+                        "$ref": "#/components/schemas/ActionEnum"
+                    },
+                    "category": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "action",
+                    "ids"
+                ]
+            },
+            "ExpenseBulkResult": {
+                "type": "object",
+                "properties": {
+                    "updated": {
+                        "type": "integer",
+                        "description": "with set_category"
+                    },
+                    "deleted": {
+                        "type": "integer",
+                        "description": "with delete"
+                    }
+                }
             },
             "ExpenseOut": {
                 "type": "object",
@@ -5853,8 +6121,9 @@
                     "share_token"
                 ]
             },
-            "GroupSummary": {
+            "GroupListRow": {
                 "type": "object",
+                "description": "A `GET groups/` row (055 adds the overview columns; computed per request, never stored).",
                 "properties": {
                     "id": {
                         "type": "integer"
@@ -5875,6 +6144,19 @@
                     "is_solo": {
                         "type": "boolean",
                         "description": "exactly one member: a personal tracker (036)"
+                    },
+                    "member_count": {
+                        "type": "integer"
+                    },
+                    "my_net_cents": {
+                        "type": "integer",
+                        "description": "the session's member's net in the group currency: + is owed, - owes"
+                    },
+                    "last_activity": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true,
+                        "description": "latest date of a live expense or live settlement"
                     }
                 },
                 "required": [
@@ -5882,7 +6164,10 @@
                     "id",
                     "is_main",
                     "is_solo",
+                    "last_activity",
                     "link_active",
+                    "member_count",
+                    "my_net_cents",
                     "name"
                 ]
             },
@@ -6943,6 +7228,20 @@
                     "decision"
                 ]
             },
+            "ResolveChosen": {
+                "type": "object",
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ChosenItem"
+                        }
+                    }
+                },
+                "required": [
+                    "items"
+                ]
+            },
             "ResolveDecisionEnum": {
                 "enum": [
                     "shared",
@@ -7769,6 +8068,13 @@
                             "$ref": "#/components/schemas/SplitwiseApiRow"
                         }
                     },
+                    "table": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SplitwiseTableRow"
+                        },
+                        "description": "every Splitwise row (053)"
+                    },
                     "balances": {
                         "type": "array",
                         "items": {
@@ -7836,6 +8142,7 @@
                     "refusal_code",
                     "rows",
                     "splitwise_group_name",
+                    "table",
                     "target",
                     "unknown_category_names"
                 ]
@@ -8334,6 +8641,13 @@
                         },
                         "description": "the first 20 rows of the file"
                     },
+                    "table": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SplitwiseTableRow"
+                        },
+                        "description": "every row of the file (053)"
+                    },
                     "balances": {
                         "type": "array",
                         "items": {
@@ -8410,7 +8724,8 @@
                     "rates_missing",
                     "refusal",
                     "refusal_code",
-                    "rows"
+                    "rows",
+                    "table"
                 ]
             },
             "SplitwiseCsvRequest": {
@@ -8960,6 +9275,108 @@
                 },
                 "required": [
                     "splitwise_group_id"
+                ]
+            },
+            "SplitwiseTableRow": {
+                "type": "object",
+                "description": "One row of the desktop preview table (053), the same shape for the CSV and API routes.",
+                "properties": {
+                    "ref": {
+                        "type": "string",
+                        "description": "the CSV line number or the Splitwise expense id"
+                    },
+                    "date": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "description": {
+                        "type": "string"
+                    },
+                    "category": {
+                        "type": "string"
+                    },
+                    "amount_cents": {
+                        "type": "integer",
+                        "description": "group currency; a skipped row: its own cost in `currency`"
+                    },
+                    "currency": {
+                        "type": "string"
+                    },
+                    "original_amount_cents": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "original_currency": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "converted": {
+                        "type": "boolean",
+                        "description": "converted from another currency"
+                    },
+                    "status": {
+                        "$ref": "#/components/schemas/SplitwiseTableRowStatusEnum"
+                    },
+                    "skip_reason": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "existing | zero_cost | no_effect | personal_skipped | unassigned | deleted"
+                    },
+                    "payers": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SplitwiseTableShare"
+                        },
+                        "description": "paid, group currency"
+                    },
+                    "shares": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SplitwiseTableShare"
+                        },
+                        "description": "owed, group currency; a payment: who received it"
+                    }
+                },
+                "required": [
+                    "amount_cents",
+                    "category",
+                    "converted",
+                    "currency",
+                    "date",
+                    "description",
+                    "original_amount_cents",
+                    "original_currency",
+                    "payers",
+                    "ref",
+                    "shares",
+                    "skip_reason",
+                    "status"
+                ]
+            },
+            "SplitwiseTableRowStatusEnum": {
+                "enum": [
+                    "shared",
+                    "personal",
+                    "payment",
+                    "skipped"
+                ],
+                "type": "string",
+                "description": "* `shared` - shared\n* `personal` - personal\n* `payment` - payment\n* `skipped` - skipped"
+            },
+            "SplitwiseTableShare": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string"
+                    },
+                    "cents": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "cents",
+                    "name"
                 ]
             },
             "SplitwiseTarget": {

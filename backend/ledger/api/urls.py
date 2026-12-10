@@ -13,6 +13,7 @@ urlpatterns = [
     path("categories/", views.CategoryListView.as_view()),
     path("groups/<int:group_id>/category-defaults/", views.CategoryDefaultsView.as_view()),
     path("groups/<int:group_id>/expenses/", views.ExpenseListView.as_view()),
+    path("groups/<int:group_id>/expenses/bulk/", views.ExpenseBulkView.as_view()),
     path("groups/<int:group_id>/expenses/<int:eid>/", views.ExpenseDetailView.as_view()),
     path("groups/<int:group_id>/rate/", views.RateView.as_view()),
     path("groups/<int:group_id>/balances/", views.BalancesView.as_view()),

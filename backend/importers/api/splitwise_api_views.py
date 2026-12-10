@@ -12,7 +12,13 @@ from accounts.api.csrf import CsrfProtectedAPIView
 from importers.api import serializers as sz
 from importers.splitwise import api_import, person_map
 from importers.splitwise.client import SplitwiseClient, client_for
-from importers.splitwise.mapper import MappedExpense, MappedSettlement
+from importers.splitwise.mapper import (
+    MappedExpense,
+    MappedSettlement,
+    Skipped,
+    parse_cents,
+    rome_date,
+)
 from ledger.api.access import require_profile
 from ledger.errors import LedgerError
 from ledger.models import Group
@@ -115,6 +121,68 @@ def _row_body(row, names: dict[int, str], labels: dict[int, str], currency: str)
     }
 
 
+def _named(shares: dict[int, int], names: dict[int, str]) -> list[dict]:
+    return [{"name": names.get(m, "?"), "cents": c} for m, c in sorted(shares.items())]
+
+
+def _skipped_row(row: Skipped, raw: dict[str, Any]) -> dict:
+    """A row the import leaves out (deleted, zero cost, already imported): shown as Splitwise
+    has it, in its own currency."""
+    try:
+        day: Any = rome_date(str(raw.get("date") or ""))[0]
+    except (LedgerError, ValueError, TypeError):
+        day = None
+    try:
+        cents = parse_cents(raw.get("cost", "0"))
+    except LedgerError:
+        cents = 0
+    return {
+        "ref": str(row.sw_id),
+        "date": day,
+        "description": str(raw.get("description") or ""),
+        "category": "",
+        "amount_cents": cents,
+        "currency": str(raw.get("currency_code") or ""),
+        "original_amount_cents": None,
+        "original_currency": None,
+        "converted": False,
+        "status": "skipped",
+        "skip_reason": row.reason,
+        "payers": [],
+        "shares": [],
+    }
+
+
+def _table_row(row, names: dict[int, str], labels: dict[int, str], pre) -> dict:
+    """One desktop table row (053), from the same mapped rows the import writes."""
+    currency = pre.target.currency
+    if isinstance(row, Skipped):
+        return _skipped_row(row, pre.raw_by_sw_id.get(row.sw_id, {}))
+    body = _row_body(row, names, labels, currency)
+    if isinstance(row, MappedSettlement):
+        payers = _named({row.from_member_id: row.amount_cents}, names)
+        shares = _named({row.to_member_id: row.amount_cents}, names)
+        status = "payment"
+    else:
+        payers, shares = _named(row.payers, names), _named(row.splits, names)
+        status = "personal" if row.split_type == "personal" else "shared"
+    return {
+        "ref": str(row.sw_id),
+        "date": row.date,
+        "description": body["description"],
+        "category": body["category"],
+        "amount_cents": row.amount_cents,
+        "currency": currency,
+        "original_amount_cents": body["original_amount_cents"],
+        "original_currency": body["original_currency"],
+        "converted": row.sw_currency != currency,
+        "status": status,
+        "skip_reason": None,
+        "payers": payers,
+        "shares": shares,
+    }
+
+
 def _explain_body(e: api_import.Explanation | None) -> dict | None:
     if e is None:
         return None
@@ -135,7 +203,8 @@ def preview_body(pre: api_import.Preview) -> dict:
     skipped = result.skipped if result is not None else {}
     expenses = [r for r in to_create if isinstance(r, MappedExpense)]
     rows = sorted(to_create, key=lambda r: (r.date, r.sw_id))[: api_import.PREVIEW_ROWS]
-    labels = api_import.category_labels() if rows else {}
+    every = result.rows if result is not None else []
+    labels = api_import.category_labels() if every else {}
     unknown = sorted({r.unknown_category for r in expenses if r.unknown_category})
     data = pre.refusal_data or {}
     return {
@@ -158,6 +227,7 @@ def preview_body(pre: api_import.Preview) -> dict:
         },
         "unknown_category_names": unknown,
         "rows": [_row_body(r, names, labels, currency) for r in rows],
+        "table": [_table_row(r, names, labels, pre) for r in every],
         "balances": [
             {
                 "name": b.name,

@@ -2,7 +2,7 @@ import datetime
 from typing import Any
 
 from django.db import transaction
-from django.db.models import Count, Prefetch, Q
+from django.db.models import Count, Max, OuterRef, Prefetch, Q, Subquery
 from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import ensure_csrf_cookie
@@ -97,7 +97,12 @@ def _group_summary(profile, group: Group, link_active: bool | None) -> dict:
     }
 
 
-@extend_schema(methods=["GET"], responses=sz.GroupSummarySerializer(many=True))
+def _latest(model, group_ref: OuterRef):
+    rows = model.objects.filter(group=group_ref).order_by().values("group")
+    return Subquery(rows.annotate(last=Max("date")).values("last")[:1])
+
+
+@extend_schema(methods=["GET"], responses=sz.GroupListRowSerializer(many=True))
 @extend_schema(
     methods=["POST"], request=sz.GroupCreateSerializer, responses=sz.GroupDetailSerializer
 )
@@ -112,9 +117,23 @@ class GroupListView(CsrfProtectedAPIView):
             mine |= Q(members__id__in=ids)
         found = (
             Group.objects.filter(pk__in=Group.objects.filter(mine).values("pk"))
-            .annotate(member_count=Count("members", distinct=True))
+            .annotate(
+                member_count=Count("members", distinct=True),
+                last_expense=_latest(Expense, OuterRef("pk")),
+                last_settlement=_latest(Settlement, OuterRef("pk")),
+            )
             .order_by("-id")
         )
+        # The session's own member per group: its profile's, else a guest member it holds.
+        mine_members = Q(id__in=ids) if ids else Q(pk__in=[])
+        if profile is not None:
+            mine_members |= Q(profile=profile)
+        my_member = dict(
+            Member.objects.filter(mine_members, group__in=found.values("pk")).values_list(
+                "group_id", "id"
+            )
+        )
+        nets = balances.nets_for_members(list(my_member.values()))
         # One query for every row; a guest session has no profile and so no links.
         active = (
             dict(
@@ -125,7 +144,20 @@ class GroupListView(CsrfProtectedAPIView):
             if profile is not None
             else {}
         )
-        return Response([_group_summary(profile, g, active.get(g.id)) for g in found])
+        return Response(
+            [
+                {
+                    **_group_summary(profile, g, active.get(g.id)),
+                    "member_count": g.member_count,
+                    "my_net_cents": nets.get(my_member.get(g.id, -1), 0),
+                    "last_activity": max(
+                        (d for d in (g.last_expense, g.last_settlement) if d is not None),
+                        default=None,
+                    ),
+                }
+                for g in found
+            ]
+        )
 
     def post(self, request):
         profile = require_profile(request)
@@ -319,9 +351,12 @@ _FILTER_PARAMS = (
 )
 
 
-def _filters(request) -> tuple[search.ExpenseFilters, int]:
-    """The query string as `ExpenseFilters` and the page; all filter rules live in the service."""
+def _filters(request) -> tuple[search.ExpenseFilters, int, str]:
+    """The query string as `ExpenseFilters`, the page and the sort; all filter rules live in the
+    service."""
     raw = request.query_params
+    sort = params_.choice_param(raw, "sort", search.SORTS, default="-date")
+    assert sort is not None
     q = sz.ExpenseQuerySerializer(data={k: raw[src] for k, src in _FILTER_PARAMS if src in raw})
     q.is_valid(raise_exception=True)
     d = q.validated_data
@@ -337,7 +372,7 @@ def _filters(request) -> tuple[search.ExpenseFilters, int]:
         max_cents=d.get("max_amount"),
         source=d.get("source"),
     )
-    return filters, d.get("page", 1)
+    return filters, d.get("page", 1), sort
 
 
 _LIST_PARAMS = [
@@ -357,6 +392,12 @@ _LIST_PARAMS = [
     OpenApiParameter("max_amount", int, description="integer cents, inclusive"),
     OpenApiParameter("source", str, enum=list(search.SOURCES)),
     OpenApiParameter("page", int),
+    OpenApiParameter(
+        "sort",
+        str,
+        enum=list(search.SORTS),
+        description="default -date; ties by id in the same direction (053)",
+    ),
 ]
 
 
@@ -380,7 +421,7 @@ class ExpenseListView(GroupScopedView):
         responses=sz.ExpensePageSerializer,
     )
     def get(self, request, group_id):
-        filters, page = _filters(request)
+        filters, page, sort = _filters(request)
         qs = search.filter_expenses(Expense.objects.filter(group=self.group), filters)
         if filters.payer is not None:
             search.check_payer(self.group, filters.payer)
@@ -392,7 +433,7 @@ class ExpenseListView(GroupScopedView):
         if page > 1 and (page - 1) * PAGE_SIZE >= found.count:
             raise exceptions.NotFound("no such page")
         rows = list(
-            _with_rows(qs).order_by("-date", "-id")[(page - 1) * PAGE_SIZE : page * PAGE_SIZE]
+            search.order_rows(_with_rows(qs), sort)[(page - 1) * PAGE_SIZE : page * PAGE_SIZE]
         )
         months = {r.date.strftime("%Y-%m") for r in rows}
         return Response(
@@ -413,6 +454,18 @@ class ExpenseListView(GroupScopedView):
         expense = _create_expense(self.group, data.validated_data, solo)
         notifications.notify_expense_added(expense, self.me)
         return Response(_expense_body(expense), status=201)
+
+
+class ExpenseBulkView(GroupScopedView):
+    """Desktop bulk bar (053): one transaction, all or nothing (`expenses.bulk_update`)."""
+
+    @extend_schema(request=sz.ExpenseBulkSerializer, responses=sz.ExpenseBulkResultSerializer)
+    def post(self, request, group_id):
+        data = sz.ExpenseBulkSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        d = data.validated_data
+        n = expenses.bulk_update(self.group, d["ids"], d["action"], d.get("category"))
+        return Response({"updated": n} if d["action"] == "set_category" else {"deleted": n})
 
 
 class RateView(GroupScopedView):
@@ -875,7 +928,7 @@ class HomeExpenseListView(CsrfProtectedAPIView):
     )
     def get(self, request):
         main_group = _home_group(request)
-        filters, page = _filters(request)
+        filters, page, sort = _filters(request)
         if (
             filters.payer is not None
             and not Member.objects.filter(group=main_group, profile_id=filters.payer).exists()
@@ -883,7 +936,7 @@ class HomeExpenseListView(CsrfProtectedAPIView):
             raise LedgerError(
                 "invalid_member", f"payer={filters.payer}: not a profile of this Home"
             )
-        found = search.home_search(main_group, filters, page, PAGE_SIZE, _with_rows)
+        found = search.home_search(main_group, filters, page, PAGE_SIZE, _with_rows, sort)
         context = {"group_names": found.group_names, "home_cents": found.home_cents}
         return Response(
             {

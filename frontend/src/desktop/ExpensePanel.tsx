@@ -1,0 +1,259 @@
+import { useState, type KeyboardEvent, type ReactNode } from "react";
+
+import type { CategoryDefaults, CategoryNode, ExpenseRow, GroupDetail } from "../api";
+import { Button, ErrorText, LoadFailure, segItem } from "../components/ui";
+import type { FormValues } from "../lib/expenseBody";
+import { exactSum } from "../lib/expenseBody";
+import { formatMoney } from "../lib/money";
+import { otherOf, type Who } from "../lib/presets";
+import { useExpenseForm, type SheetSubmit } from "../pages/expenseForm";
+import { CURRENCIES } from "../pages/Groups";
+import CategoryCombo from "./ui/CategoryCombo";
+import Dialog from "./ui/Dialog";
+import SidePanel from "./ui/SidePanel";
+
+const FIELD = "h-10 w-full min-w-0 rounded-sm border border-line bg-card px-3 text-md text-ink";
+const LABEL = "flex flex-col gap-1 text-sm text-muted";
+
+type Segment = { key: string; label: string; on: boolean; disabled?: boolean; pick: () => void };
+
+/**
+ * Add / edit expense on desktop (052): every field at once in the side panel, the same form
+ * state and request body as the phone sheet (`useExpenseForm`). Ctrl/Cmd+Enter saves, Esc closes,
+ * Delete asks in a Dialog.
+ */
+export default function ExpensePanel({
+  group,
+  recent,
+  tree,
+  defaults,
+  editing,
+  draft,
+  error,
+  busy,
+  onSubmit,
+  onDelete,
+  onClose,
+  before,
+  after,
+}: {
+  group: GroupDetail;
+  recent: ExpenseRow[];
+  tree: CategoryNode[];
+  defaults: CategoryDefaults;
+  editing?: ExpenseRow;
+  draft?: FormValues;
+  error?: string | null;
+  busy?: boolean;
+  onSubmit: (s: SheetSubmit) => void;
+  onDelete?: () => void;
+  onClose: () => void;
+  /** Shown above the fields (the group choice when adding outside a group). */
+  before?: ReactNode;
+  /** Shown below the fields (053: the table's Details block for the opened expense). */
+  after?: ReactNode;
+}) {
+  const form = useExpenseForm({ group, recent, tree, defaults, editing, draft });
+  const { v, set, ids, two, solo, nameOf, otherName, foreign, cents, lookup, rateQuery, noRate, preview, fromHistory, handPicked, valid, multiPayer } = form;
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const title = editing ? "Edit expense" : "Add expense";
+
+  const save = () => {
+    if (busy) return;
+    const next = form.toSubmit();
+    if (next) onSubmit(next);
+  };
+  const keys = (e: KeyboardEvent) => {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      save();
+    }
+  };
+
+  const deleteDialog = confirmDelete && onDelete && (
+    <Dialog title="Delete this expense?" confirmLabel="Delete for good" danger busy={busy} onConfirm={onDelete} onCancel={() => setConfirmDelete(false)}>
+      {editing?.description}
+    </Dialog>
+  );
+  const deleteButton = editing && onDelete && (
+    <Button variant="danger" onClick={() => setConfirmDelete(true)}>
+      Delete
+    </Button>
+  );
+
+  if (multiPayer && editing) {
+    return (
+      <SidePanel title={title} onClose={onClose} footer={<div className="flex justify-end">{deleteButton}</div>}>
+        <p className="mb-4 break-words">{editing.description}</p>
+        <p role="note" className="rounded-md bg-sunken p-3 text-sm">
+          multiple payers — edit not supported yet
+        </p>
+        {after}
+        {deleteDialog}
+      </SidePanel>
+    );
+  }
+
+  const preset = (who: Who, label: string): Segment => ({ key: who, label, on: v.who === who && v.mode === "none", pick: () => set({ who, mode: "none" }) });
+  const segments: Segment[] = [
+    ...(two
+      ? [preset("half", "50/50"), preset("personal", "Only me"), preset("all_other", `All ${otherName}`), preset("custom", "Custom %")]
+      : [preset("equal", "Equal among everyone"), preset("personal", "Only me")]),
+    { key: "exact", label: "Exact amounts", on: v.mode === "exact", disabled: foreign, pick: () => set({ mode: "exact" }) },
+    { key: "shares", label: "Shares", on: v.mode === "shares", pick: () => set({ mode: "shares" }) },
+    { key: "subset", label: "Equal among some", on: v.mode === "subset", pick: () => set({ mode: "subset" }) },
+  ];
+
+  const footer = (
+    <div className="space-y-3">
+      {error && <ErrorText>{error}</ErrorText>}
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-xs text-muted">Ctrl/⌘ + Enter to save · Esc to close</span>
+        <span className="flex gap-2">
+          {deleteButton}
+          <Button type="submit" form="expense-panel-form" variant="primary" className="min-h-10" disabled={!valid || busy}>
+            Save
+          </Button>
+        </span>
+      </div>
+    </div>
+  );
+
+  return (
+    <SidePanel title={title} onClose={onClose} footer={footer}>
+      <form
+        id="expense-panel-form"
+        onKeyDown={keys}
+        onSubmit={(e) => {
+          e.preventDefault();
+          save();
+        }}
+        className="grid grid-cols-2 gap-x-4 gap-y-4"
+      >
+        {before && <div className="col-span-2">{before}</div>}
+        <label className={LABEL}>
+          Amount ({v.currency})
+          <input
+            className={`${FIELD} text-right tabular-nums`}
+            inputMode="decimal"
+            autoFocus
+            value={v.amountText}
+            onChange={(e) => set({ amountText: e.target.value })}
+            aria-invalid={v.amountText !== "" && cents === null}
+          />
+        </label>
+        <label className={LABEL}>
+          Currency
+          <select className={FIELD} value={v.currency} disabled={!!editing} onChange={(e) => set({ currency: e.target.value, mode: v.mode === "exact" ? "none" : v.mode })}>
+            {[group.currency, ...CURRENCIES.filter((c) => c !== group.currency)].map((c) => (
+              <option key={c}>{c}</option>
+            ))}
+          </select>
+        </label>
+        {foreign && cents !== null && (
+          <p className="col-span-2 text-sm text-muted" data-testid="converted">
+            {preview !== null ? `≈ ${formatMoney(preview)} ${group.currency}` : lookup && rateQuery.isPending ? "Looking up the rate…" : ""}
+          </p>
+        )}
+        {foreign && rateQuery.isError && !noRate && !editing && (
+          <LoadFailure className="col-span-2" label="the exchange rate" error={rateQuery.error} retrying={rateQuery.isFetching} onRetry={() => void rateQuery.refetch()} />
+        )}
+        {foreign && noRate && !editing && (
+          <label className="col-span-2 block">
+            <p role="alert" className="break-words text-sm text-danger">
+              No rate for {v.currency} on {v.date}. Enter one ({group.currency} per 1 {v.currency}).
+            </p>
+            <input className={FIELD} inputMode="decimal" aria-label="Manual rate" value={v.manualRate} onChange={(e) => set({ manualRate: e.target.value })} />
+          </label>
+        )}
+
+        <label className={`${LABEL} col-span-2`}>
+          Description
+          <input className={FIELD} value={v.description} onChange={(e) => set({ description: e.target.value })} />
+        </label>
+
+        <div className={LABEL}>
+          <span aria-hidden="true">Category</span>
+          <CategoryCombo tree={tree} value={v.category || null} className={FIELD} label="Category" onChange={(id) => form.pickCategory(id)} />
+          {fromHistory && !handPicked && (
+            <span data-testid="category-from-history" className="text-xs">
+              Category from history
+            </span>
+          )}
+        </div>
+        <label className={LABEL}>
+          Date
+          <input type="date" className={FIELD} value={v.date} onChange={(e) => set({ date: e.target.value })} />
+        </label>
+
+        {!solo && (
+          <label className={`${LABEL} col-span-2`}>
+            Who paid
+            <select className={FIELD} value={v.payerId} onChange={(e) => set({ payerId: Number(e.target.value) })}>
+              {ids.map((id) => (
+                <option key={id} value={id}>
+                  {nameOf(id)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+
+        {!solo && (
+          <fieldset className="col-span-2 space-y-3">
+            <legend className="mb-1 text-sm text-muted">Split</legend>
+            <div className="grid grid-cols-4 gap-1 rounded-md bg-sunken p-1" role="group" aria-label="Split type">
+              {segments.map((s) => (
+                <button key={s.key} type="button" aria-pressed={s.on} disabled={s.disabled} className={`${segItem(s.on)} min-h-10 text-sm`} onClick={s.pick}>
+                  {s.label}
+                </button>
+              ))}
+            </div>
+            {v.who === null && v.mode === "exact" && <p className="text-sm text-muted">Custom split — edit the amounts below</p>}
+            {two && v.who === "custom" && v.mode === "none" && (
+              <label className="block">
+                <span className="text-sm text-muted">
+                  {nameOf(v.payerId)} {v.percent}% · {nameOf(otherOf(v.payerId, ids))} {100 - v.percent}%
+                </span>
+                <input type="range" className="w-full" min={0} max={100} step={5} value={v.percent} onChange={(e) => set({ percent: Number(e.target.value) })} aria-label="Payer's percent" />
+              </label>
+            )}
+            {v.mode === "exact" && (
+              <div className="grid grid-cols-2 gap-3">
+                {group.members.map((m) => (
+                  <label key={m.id} className={LABEL}>
+                    {nameOf(m.id)}
+                    <input className={`${FIELD} text-right tabular-nums`} inputMode="decimal" aria-label={`Exact ${m.display_name}`} value={v.exactTexts[m.id] ?? ""} onChange={(e) => set({ exactTexts: { ...v.exactTexts, [m.id]: e.target.value } })} />
+                  </label>
+                ))}
+                <p className="col-span-2 text-sm text-muted">{cents === null ? "" : `Remaining ${formatMoney(cents - exactSum(v, group))}`}</p>
+              </div>
+            )}
+            {v.mode === "shares" && (
+              <div className="grid grid-cols-2 gap-3">
+                {group.members.map((m) => (
+                  <label key={m.id} className={LABEL}>
+                    {nameOf(m.id)}
+                    <input className={`${FIELD} text-right tabular-nums`} inputMode="numeric" aria-label={`Shares ${m.display_name}`} value={v.sharesTexts[m.id] ?? ""} onChange={(e) => set({ sharesTexts: { ...v.sharesTexts, [m.id]: e.target.value } })} />
+                  </label>
+                ))}
+              </div>
+            )}
+            {v.mode === "subset" && (
+              <div className="flex flex-wrap gap-4">
+                {group.members.map((m) => (
+                  <label key={m.id} className="flex min-h-10 items-center gap-2">
+                    <input type="checkbox" className="size-4" checked={v.subset.includes(m.id)} onChange={(e) => set({ subset: e.target.checked ? [...v.subset, m.id] : v.subset.filter((x) => x !== m.id) })} />
+                    <span className="break-words">{nameOf(m.id)}</span>
+                  </label>
+                ))}
+              </div>
+            )}
+          </fieldset>
+        )}
+      </form>
+      {after}
+      {deleteDialog}
+    </SidePanel>
+  );
+}

@@ -1,0 +1,64 @@
+// Ticket 055 §1: every route of `App.tsx`, with what a 1440 px screen must show for it. The e2e
+// `desktop-routes.spec.ts` opens each one; `routeList.test.ts` fails when `App.tsx` gains a path
+// that is not listed here, so no route can fall back to the phone page on desktop unnoticed.
+
+export interface DesktopRoute {
+  /** The `path` exactly as written in App.tsx (nested ones relative, "" for an index route). */
+  path: string;
+  /** "screen": shows `[data-desktop-screen=<screen>]`; "redirect": lands on `lands` (a RegExp source). */
+  kind: "screen" | "redirect";
+  screen?: string;
+  lands?: string;
+  /** "public" routes are opened signed out; the rest as the fixture user. */
+  auth: "public" | "signed-in";
+  /** A URL to open in the e2e fixture (`e2e_reset`: Home = group 1, Rome trip token). */
+  url: string;
+  /** Screenshot file stem in docs/screenshots/055/. */
+  shot?: string;
+}
+
+export const E2E_HOME = 1;
+export const E2E_ROME_TOKEN = "e2e-rome-token";
+
+export const DESKTOP_ROUTES: DesktopRoute[] = [
+  { path: "/login", kind: "screen", screen: "auth", auth: "public", url: "/login", shot: "login" },
+  { path: "/join/:token", kind: "screen", screen: "auth", auth: "public", url: `/join/${E2E_ROME_TOKEN}`, shot: "join" },
+  { path: "/forgot", kind: "screen", screen: "auth", auth: "public", url: "/forgot", shot: "forgot" },
+  { path: "/reset/:uid/:token", kind: "screen", screen: "auth", auth: "public", url: "/reset/x/y", shot: "reset" },
+  { path: "/verify/:token", kind: "screen", screen: "auth", auth: "public", url: "/verify/x", shot: "verify" },
+  { path: "/confirm-email/:token", kind: "screen", screen: "auth", auth: "public", url: "/confirm-email/x", shot: "confirm-email" },
+  { path: "/groups", kind: "screen", screen: "groups", auth: "signed-in", url: "/groups", shot: "groups" },
+  { path: "/account", kind: "screen", screen: "settings", auth: "signed-in", url: "/account", shot: "account" },
+  { path: "/import/splitwise", kind: "screen", screen: "splitwise-api-import", auth: "signed-in", url: "/import/splitwise", shot: "splitwise-api-import" },
+  { path: "/g/:id", kind: "redirect", lands: `/g/${E2E_HOME}/expenses$`, auth: "signed-in", url: `/g/${E2E_HOME}` },
+  { path: "expenses", kind: "screen", screen: "expenses", auth: "signed-in", url: `/g/${E2E_HOME}/expenses`, shot: "expenses" },
+  { path: "bank-import", kind: "screen", screen: "bank-import", auth: "signed-in", url: `/g/${E2E_HOME}/bank-import`, shot: "bank-import" },
+  { path: "balances", kind: "screen", screen: "balances", auth: "signed-in", url: `/g/${E2E_HOME}/balances`, shot: "balances" },
+  { path: "insights", kind: "screen", screen: "insights", auth: "signed-in", url: `/g/${E2E_HOME}/insights`, shot: "insights" },
+  {
+    path: "insights/category/:cat",
+    kind: "redirect",
+    lands: `/g/${E2E_HOME}/insights\\?view=month&period=2026-11&.*panel=category%3A1%3A%3Alines`,
+    auth: "signed-in",
+    url: `/g/${E2E_HOME}/insights/category/1?view=month&period=2026-11`,
+  },
+  {
+    path: "insights/trip/:trip",
+    kind: "redirect",
+    lands: `/g/${E2E_HOME}/insights\\?view=year&period=2026&.*panel=trip%3A2%3A2026-01-01%3A2026-12-31`,
+    auth: "signed-in",
+    url: `/g/${E2E_HOME}/insights/trip/2?view=year&period=2026`,
+  },
+  { path: "recurring", kind: "screen", screen: "recurring", auth: "signed-in", url: `/g/${E2E_HOME}/recurring`, shot: "recurring" },
+  { path: "settings", kind: "screen", screen: "settings", auth: "signed-in", url: `/g/${E2E_HOME}/settings`, shot: "settings" },
+  { path: "splitwise-import", kind: "screen", screen: "splitwise-csv-import", auth: "signed-in", url: `/g/${E2E_HOME}/splitwise-import`, shot: "splitwise-csv-import" },
+  { path: "", kind: "redirect", lands: `/g/${E2E_HOME}/expenses$`, auth: "signed-in", url: `/g/${E2E_HOME}/` },
+  { path: "*", kind: "redirect", lands: "/groups$", auth: "signed-in", url: "/no-such-page" },
+];
+
+/** Every `path` written in App.tsx source ("" for an `index` route). */
+export function appPaths(source: string): string[] {
+  const paths = [...source.matchAll(/<Route\b[^>]*?\bpath="([^"]*)"/g)].map((m) => m[1]);
+  const indexes = [...source.matchAll(/<Route\b[^>]*?\bindex\b/g)].map(() => "");
+  return [...paths, ...indexes];
+}

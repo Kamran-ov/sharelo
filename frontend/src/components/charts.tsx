@@ -121,3 +121,12 @@ export function Columns({ cols, height = 104, values = false }: { cols: Column[]
     </div>
   );
 }
+
+/** 054: a desktop range URL opened on the phone shows a month instead — said, never silent. */
+export function RangeNotice({ text }: { text: string }) {
+  return (
+    <p role="status" className="rounded-card border border-line bg-highlight-soft px-4 py-2.5 text-sm" data-testid="range-fallback">
+      {text}
+    </p>
+  );
+}

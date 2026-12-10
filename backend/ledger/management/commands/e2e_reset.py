@@ -159,7 +159,7 @@ def seed_insights(home: Group) -> None:
             category=_cat(parent, child),
         )
         if ruled:
-            Expense.objects.filter(pk=expense.pk).update(recurring_rule=rent)
+            Expense.objects.filter(pk=expense.pk).update(recurring_rule=rent, source="recurring")
     for day, description, (parent, child), cents in INSIGHTS_ROME:
         expenses.create_expense_from_preset(
             rome,

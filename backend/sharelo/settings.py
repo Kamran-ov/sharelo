@@ -127,6 +127,10 @@ SPECTACULAR_SETTINGS = {
         # existing SourceEnum keeps its name.
         "SourceEnum": "ledger.models.Source",
         "BankSourceEnum": "importers.models.BankSource",
+        # Three `decision` fields (resolve, resolve-chosen items, suggestion), two choice sets:
+        # name both so the existing names stay (053).
+        "ResolveDecisionEnum": ["shared", "personal", "skip"],
+        "SuggestionDecisionEnum": ["shared", "personal"],
     },
 }
 

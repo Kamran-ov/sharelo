@@ -58,6 +58,16 @@
   --space-6: 24px;
   --tap-min: 44px;     /* minimum touch target */
 
+  /* Desktop layout, >= 1024 px (ticket 052, docs/design/desktop.md). Sizes only: the same in dark mode. */
+  --sidebar-width: 248px;
+  --sidebar-width-collapsed: 64px;
+  --topbar-height: 56px;
+  --content-max: 1600px;
+  --panel-width: 480px;
+  --auth-width: 440px; /* 055: sign-in, join and the other public pages on desktop */
+  --table-row-height: 40px;
+  --table-row-height-compact: 32px;
+
   --shadow-fab: 0 8px 20px rgba(11, 111, 106, 0.35);
   --shadow-segment: 0 1px 3px rgba(15, 46, 51, 0.15);
 }

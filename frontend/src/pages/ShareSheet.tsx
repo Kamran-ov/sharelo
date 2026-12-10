@@ -26,6 +26,15 @@ function fileName(groupName: string): string {
  * since the last share is in what gets shared. The PNG is drawn from that fetch's data only.
  */
 export default function ShareSheet({ group, onClose }: { group: GroupDetail; onClose: () => void }) {
+  return (
+    <Sheet title="Share summary" onClose={onClose}>
+      <ShareSummaryContent group={group} />
+    </Sheet>
+  );
+}
+
+/** The sheet's body, also shown in the desktop side panel (053). */
+export function ShareSummaryContent({ group }: { group: GroupDetail }) {
   const summary = useQuery({
     queryKey: ["summary", group.id],
     queryFn: () => api<ShareSummary>("GET", `/groups/${group.id}/summary/`),
@@ -69,7 +78,7 @@ export default function ShareSheet({ group, onClose }: { group: GroupDetail; onC
   };
 
   return (
-    <Sheet title="Share summary" onClose={onClose}>
+    <>
       {summary.isError && <LoadFailure label="the summary" error={summary.error} retrying={summary.isFetching} onRetry={() => void summary.refetch()} />}
       <div className="flex flex-col gap-3">
         <button type="button" disabled={!fresh} onClick={onText} className="min-h-11 rounded-md bg-primary px-3 font-semibold text-on-primary disabled:opacity-50">
@@ -90,6 +99,6 @@ export default function ShareSheet({ group, onClose }: { group: GroupDetail; onC
         )}
       </div>
       {notice && <Toast message={notice} onDone={closeNotice} />}
-    </Sheet>
+    </>
   );
 }

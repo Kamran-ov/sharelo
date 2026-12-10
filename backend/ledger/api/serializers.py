@@ -144,6 +144,24 @@ class ExpenseWriteSerializer(serializers.Serializer):
         return attrs
 
 
+class ExpenseBulkSerializer(serializers.Serializer):
+    ids = serializers.ListField(
+        child=StrictInt(min_value=0), min_length=1, max_length=500, help_text="expense ids"
+    )
+    action = serializers.ChoiceField(choices=["set_category", "delete"])
+    category = serializers.PrimaryKeyRelatedField(queryset=Category.objects.all(), required=False)
+
+    def validate(self, attrs):
+        if attrs["action"] == "set_category" and "category" not in attrs:
+            raise serializers.ValidationError("set_category needs a category")
+        return attrs
+
+
+class ExpenseBulkResultSerializer(serializers.Serializer):
+    updated = serializers.IntegerField(required=False, help_text="with set_category")
+    deleted = serializers.IntegerField(required=False, help_text="with delete")
+
+
 class SettlementWriteSerializer(serializers.Serializer):
     from_member = StrictInt()
     to_member = StrictInt()
@@ -215,6 +233,18 @@ class GroupSummarySerializer(serializers.Serializer):
     is_main = serializers.BooleanField()
     link_active = serializers.BooleanField(allow_null=True)
     is_solo = serializers.BooleanField(help_text="exactly one member: a personal tracker (036)")
+
+
+class GroupListRowSerializer(GroupSummarySerializer):
+    """A `GET groups/` row (055 adds the overview columns; computed per request, never stored)."""
+
+    member_count = serializers.IntegerField()
+    my_net_cents = serializers.IntegerField(
+        help_text="the session's member's net in the group currency: + is owed, - owes"
+    )
+    last_activity = serializers.DateField(
+        allow_null=True, help_text="latest date of a live expense or live settlement"
+    )
 
 
 class GroupDetailSerializer(GroupSummarySerializer):

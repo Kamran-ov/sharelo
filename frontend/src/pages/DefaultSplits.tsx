@@ -3,26 +3,8 @@ import { useState } from "react";
 
 import { api, ApiError, type CategoryDefaults, type CategoryNode, type GroupDetail } from "../api";
 import { LoadFailure, LoadingBlock } from "../components/ui";
+import { choiceOf, defaultsBody, LABELS, type Choice } from "../lib/defaultSplits";
 import { storedPercent } from "../lib/presets";
-
-type Choice = "none" | "half" | "personal" | "all_other" | "custom" | "kept";
-
-const LABELS: [Choice, string][] = [
-  ["none", "No default"],
-  ["half", "50/50"],
-  ["personal", "Only me"],
-  ["all_other", "All the other"],
-  ["custom", "Custom %"],
-];
-
-function choiceOf(d: CategoryDefaults[string] | undefined): Choice {
-  if (!d) return "none";
-  if (d.preset === "equal" || d.preset === "half") return "half";
-  if (d.preset === "personal") return "personal";
-  if (d.preset === "full_for_other") return "all_other";
-  if (d.preset === "percentage") return "custom";
-  return "kept";
-}
 
 export default function DefaultSplits({ group }: { group: GroupDetail }) {
   const qc = useQueryClient();
@@ -40,12 +22,7 @@ export default function DefaultSplits({ group }: { group: GroupDetail }) {
   if (!tree.data || !defaults.data) return <LoadingBlock label="default splits" />;
 
   const save = async (category: number, choice: Choice, percent: number) => {
-    const next: Record<string, unknown> = { ...defaults.data };
-    delete next[String(category)];
-    if (choice === "half") next[category] = { preset: "equal", params: {} };
-    if (choice === "personal") next[category] = { preset: "personal", params: {} };
-    if (choice === "all_other") next[category] = { preset: "full_for_other", params: {} };
-    if (choice === "custom") next[category] = { preset: "percentage", params: { percent_payer: percent } };
+    const next = defaultsBody(defaults.data, category, choice, percent);
     setSaving(category);
     try {
       setError(null);

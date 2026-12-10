@@ -8,6 +8,15 @@ import { ErrorText, LoadFailure } from "../components/ui";
 
 /** A guest's session is their only key; say so before throwing it away. */
 export default function GuestSignOutSheet({ onClose }: { onClose: () => void }) {
+  return (
+    <Sheet title="Sign out" onClose={onClose}>
+      <GuestSignOutBody onClose={onClose} />
+    </Sheet>
+  );
+}
+
+/** The sheet's content, also shown in the desktop groups overview's side panel (055). */
+export function GuestSignOutBody({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [copied, setCopied] = useState<number | null>(null);
@@ -36,7 +45,6 @@ export default function GuestSignOutSheet({ onClose }: { onClose: () => void }) 
     }
   };
   return (
-    <Sheet title="Sign out" onClose={onClose}>
       <div className="space-y-4">
         <p className="break-words font-medium">
           You will lose access on this device. Save the group link or create an account first.
@@ -70,6 +78,5 @@ export default function GuestSignOutSheet({ onClose }: { onClose: () => void }) 
           Cancel
         </button>
       </div>
-    </Sheet>
   );
 }

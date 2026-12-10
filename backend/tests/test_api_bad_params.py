@@ -53,6 +53,7 @@ LIST = (
     "min_amount",
     "max_amount",
     "source",
+    "sort",
 )
 
 Body = Any  # None, or a factory taking the World
@@ -119,6 +120,7 @@ PARAM_ROUTES: list[tuple[str, str, tuple[str, ...], str, dict, Body, int]] = [
         lambda w: w.expense_body(w.home, w.a),
         201,
     ),
+    ("groups/{g}/expenses/bulk/", "POST", (), "rome", {}, lambda w: {}, 400),
     ("groups/{g}/expenses/{e}/", "PATCH", (), "rome", {}, lambda w: {"description": "x"}, 200),
     ("groups/{g}/expenses/{e}/", "DELETE", (), "rome", {}, None, 204),
     (
@@ -168,6 +170,15 @@ PARAM_ROUTES: list[tuple[str, str, tuple[str, ...], str, dict, Body, int]] = [
         {},
         lambda w: {"all": True},
         200,
+    ),
+    (
+        "groups/{g}/bank-rows/resolve-chosen",
+        "POST",
+        (),
+        "rome",
+        {},
+        lambda w: {},
+        400,
     ),
     (
         "groups/{g}/bank-rows/{w}/resolve",
