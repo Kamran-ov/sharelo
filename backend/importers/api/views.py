@@ -15,6 +15,7 @@ from ledger.api.access import GroupScopedView, require_profile
 from ledger.api.presets import to_service_preset
 from ledger.errors import LedgerError
 from ledger.models import Category, ImportBatch, Member, MerchantMemory
+from ledger.services import categories as category_rules
 from ledger.services import groups, merchants
 from sharelo import params as params_
 
@@ -64,10 +65,12 @@ class BankImportDetailView(GroupScopedView):
         return Response(sz.BankImportSerializer({"batch": batch, "rows": rows}).data)
 
 
-def _category(category_id: int) -> Category:
+def _category(category_id: int, household: int | None, keep: int | None = None) -> Category:
     category = Category.objects.filter(pk=category_id).first()
     if category is None:
         raise LedgerError("not_found")
+    # 058: only a category of the writer's household (or the one the rule already has).
+    category_rules.require_usable(household, category, keep=keep)
     return category
 
 
@@ -125,7 +128,9 @@ class ReviewListView(GroupScopedView):
         splits = (
             {}
             if groups.is_solo(self.group)
-            else review.shared_splits_for_group(self.group, self.me.id)
+            else review.shared_splits_for_group(
+                self.group, self.me.id, review.leaf_categories(self.household)
+            )
         )
         return Response(
             {
@@ -166,7 +171,7 @@ class ResolveView(ReviewRowView):
         data = sz.ResolveSerializer(data=request.data)
         data.is_valid(raise_exception=True)
         body = data.validated_data
-        category = _category(body["category"]) if "category" in body else None
+        category = _category(body["category"], self.household) if "category" in body else None
         preset, params = body.get("preset"), body.get("params")
         if preset is not None:
             member_ids = sorted(self.group.members.values_list("id", flat=True))
@@ -250,7 +255,7 @@ class ResolveChosenView(GroupScopedView):
             category = None
             if "category" in item:
                 cid = item["category"]
-                category = categories.get(cid) or _category(cid)
+                category = categories.get(cid) or _category(cid, self.household)
                 categories[cid] = category
             preset, params = item.get("preset"), item.get("params")
             if preset is not None:
@@ -289,7 +294,7 @@ def _rule_values(view: GroupScopedView, data: dict) -> dict:
     preset, params = to_service_preset(data["preset"], data.get("params"), view.me.id, member_ids)
     return {
         "match_text": data["match_text"],
-        "category": _category(data["category"]),
+        "category": _category(data["category"], view.household),
         "preset": preset,
         "params": params,
     }
@@ -324,7 +329,9 @@ class ShopRuleDetailView(GroupScopedView):
         data.is_valid(raise_exception=True)
         changes = dict(data.validated_data)
         if "category" in changes:
-            changes["category"] = _category(changes["category"])
+            changes["category"] = _category(
+                changes["category"], self.household, keep=rule.category_id
+            )
         member_ids = sorted(self.group.members.values_list("id", flat=True))
         rule = shop_rules.patch_rule(
             rule,

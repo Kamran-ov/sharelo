@@ -43,7 +43,22 @@ def wipe() -> None:
         cur.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")
         tables = sorted(t for (t,) in cur.fetchall() if t not in KEEP_TABLES)
         quoted = ", ".join(connection.ops.quote_name(t) for t in tables)
+        # Household categories (058) point at ledger_group, so the CASCADE below empties
+        # ledger_category too: keep the default tree with its ids and put it back.
+        cur.execute(
+            "CREATE TEMP TABLE e2e_default_categories AS "
+            "SELECT * FROM ledger_category WHERE is_default"
+        )
         cur.execute(f"TRUNCATE {quoted} RESTART IDENTITY CASCADE")
+        cur.execute(
+            "INSERT INTO ledger_category SELECT * FROM e2e_default_categories "
+            "ORDER BY parent_id NULLS FIRST, id"
+        )
+        cur.execute(
+            "SELECT setval(pg_get_serial_sequence('ledger_category', 'id'), "
+            "(SELECT max(id) FROM ledger_category))"
+        )
+        cur.execute("DROP TABLE e2e_default_categories")
 
 
 def _profile(email: str, display_name: str) -> Profile:
@@ -61,7 +76,9 @@ def seed() -> None:
     Group.objects.filter(pk=rome.pk).update(share_token=ROME_TOKEN)
     # General is the category the add sheet preselects in a group with no expenses.
     CategoryDefault.objects.create(
-        group=home, category=Category.objects.get(name="General"), split_type="equal"
+        group=home,
+        category=Category.objects.get(is_default=True, name="General"),
+        split_type="equal",
     )
     # ledger_exchangerate survives the wipe, so these are idempotent rather than created.
     ExchangeRate.objects.filter(currency="GBP").delete()
@@ -86,7 +103,7 @@ def seed_recurring_run(home: Group) -> None:
         payer=alice,
         split_type="equal",
         split_params={},
-        category=Category.objects.get(name="General"),
+        category=Category.objects.get(is_default=True, name="General"),
         frequency="monthly",
         day_of_month=1,
         start_date=datetime.date(2026, 1, 1),
@@ -96,7 +113,7 @@ def seed_recurring_run(home: Group) -> None:
 
 
 def _cat(parent: str, name: str) -> Category:
-    return Category.objects.get(parent__name=parent, name=name)
+    return Category.objects.get(is_default=True, parent__name=parent, name=name)
 
 
 # (date, description, (parent, child), cents, from the Rent rule). Owed 50/50 by Alice and Bea.
@@ -335,7 +352,7 @@ def seed_group_list(home: Group) -> None:
     settled trips created long ago, and Oslo (settled, hidden by Alice, not by Bea)."""
     alice = Profile.objects.get(user__email="a@example.com")
     bea = Profile.objects.get(user__email="b@example.com")
-    category = Category.objects.get(name="General")
+    category = Category.objects.get(is_default=True, name="General")
     long_ago = timezone.make_aware(datetime.datetime(2023, 1, 1))
 
     def group(name: str, day: str, shared: bool) -> Group:

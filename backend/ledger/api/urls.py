@@ -1,6 +1,6 @@
 from django.urls import path
 
-from ledger.api import views
+from ledger.api import category_views, views
 
 urlpatterns = [
     path("groups/", views.GroupListView.as_view()),
@@ -11,7 +11,9 @@ urlpatterns = [
     path("join/<str:token>/", views.JoinView.as_view()),
     path("join/<str:token>/claim", views.ClaimView.as_view()),
     path("groups/<int:group_id>/members/", views.MemberListView.as_view()),
-    path("categories/", views.CategoryListView.as_view()),
+    path("categories/", category_views.CategoryListView.as_view()),
+    path("categories/<int:cid>/", category_views.CategoryDetailView.as_view()),
+    path("categories/<int:cid>/merge/", category_views.CategoryMergeView.as_view()),
     path("groups/<int:group_id>/category-defaults/", views.CategoryDefaultsView.as_view()),
     path("groups/<int:group_id>/expenses/", views.ExpenseListView.as_view()),
     path("groups/<int:group_id>/expenses/bulk/", views.ExpenseBulkView.as_view()),

@@ -543,6 +543,16 @@
         "/api/categories/": {
             "get": {
                 "operationId": "categories_list",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "group",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "also label the categories this group's rows use"
+                    }
+                ],
                 "tags": [
                     "categories"
                 ],
@@ -561,6 +571,203 @@
                                     "items": {
                                         "$ref": "#/components/schemas/CategoryTree"
                                     }
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
+            "post": {
+                "operationId": "categories_create",
+                "tags": [
+                    "categories"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CategoryCreate"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CategoryCreate"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CategoryCreate"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CategoryNode"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/categories/{cid}/": {
+            "patch": {
+                "operationId": "categories_partial_update",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "cid",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "categories"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedCategoryPatch"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedCategoryPatch"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedCategoryPatch"
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CategoryNode"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/categories/{cid}/merge/": {
+            "get": {
+                "operationId": "categories_merge_retrieve",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "cid",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "into",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "categories"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MergePreview"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
+            "post": {
+                "operationId": "categories_merge_create",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "cid",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "categories"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/MergeRequest"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/MergeRequest"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/MergeRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MergeResult"
                                 }
                             }
                         },
@@ -5388,6 +5595,19 @@
                 "type": "string",
                 "description": "* `rule` - rule\n* `history` - history\n* `none` - none"
             },
+            "BlankEnum": {
+                "enum": [
+                    ""
+                ]
+            },
+            "BudgetEnum": {
+                "enum": [
+                    "move",
+                    "drop"
+                ],
+                "type": "string",
+                "description": "* `move` - move\n* `drop` - drop"
+            },
             "BudgetOut": {
                 "type": "object",
                 "properties": {
@@ -5613,6 +5833,104 @@
                     "totals"
                 ]
             },
+            "CategoryCreate": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "maxLength": 200
+                    },
+                    "parent": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": -2147483648,
+                        "nullable": true
+                    },
+                    "icon": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/IconEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            }
+                        ]
+                    },
+                    "color": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ColorEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            }
+                        ]
+                    }
+                },
+                "required": [
+                    "name"
+                ]
+            },
+            "CategoryNode": {
+                "type": "object",
+                "description": "One saved node (058): a level-1 node carries its children, a level-2 node does not.",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "own": {
+                        "type": "boolean"
+                    },
+                    "archived": {
+                        "type": "boolean"
+                    },
+                    "hidden": {
+                        "type": "boolean"
+                    },
+                    "foreign": {
+                        "type": "boolean"
+                    },
+                    "icon": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/IconEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            }
+                        ]
+                    },
+                    "color": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ColorEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            }
+                        ]
+                    },
+                    "children": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SubCategory"
+                        }
+                    }
+                },
+                "required": [
+                    "archived",
+                    "color",
+                    "foreign",
+                    "hidden",
+                    "icon",
+                    "id",
+                    "name",
+                    "own"
+                ]
+            },
             "CategorySplit": {
                 "type": "object",
                 "properties": {
@@ -5638,6 +5956,38 @@
                     "name": {
                         "type": "string"
                     },
+                    "own": {
+                        "type": "boolean"
+                    },
+                    "archived": {
+                        "type": "boolean"
+                    },
+                    "hidden": {
+                        "type": "boolean"
+                    },
+                    "foreign": {
+                        "type": "boolean"
+                    },
+                    "icon": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/IconEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            }
+                        ]
+                    },
+                    "color": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ColorEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            }
+                        ]
+                    },
                     "children": {
                         "type": "array",
                         "items": {
@@ -5646,9 +5996,15 @@
                     }
                 },
                 "required": [
+                    "archived",
                     "children",
+                    "color",
+                    "foreign",
+                    "hidden",
+                    "icon",
                     "id",
-                    "name"
+                    "name",
+                    "own"
                 ]
             },
             "ChosenItem": {
@@ -5740,6 +6096,20 @@
                 "required": [
                     "member_id"
                 ]
+            },
+            "ColorEnum": {
+                "enum": [
+                    "cat-1",
+                    "cat-2",
+                    "cat-3",
+                    "cat-4",
+                    "cat-5",
+                    "cat-6",
+                    "cat-7",
+                    "cat-8"
+                ],
+                "type": "string",
+                "description": "* `` - \n* `cat-1` - cat-1\n* `cat-2` - cat-2\n* `cat-3` - cat-3\n* `cat-4` - cat-4\n* `cat-5` - cat-5\n* `cat-6` - cat-6\n* `cat-7` - cat-7\n* `cat-8` - cat-8"
             },
             "CurrencyTotal": {
                 "type": "object",
@@ -6579,6 +6949,24 @@
                 "type": "string",
                 "description": "* `marker` - marker\n* `hand` - hand"
             },
+            "IconEnum": {
+                "enum": [
+                    "tag",
+                    "cart",
+                    "food",
+                    "home",
+                    "car",
+                    "bolt",
+                    "ticket",
+                    "heart",
+                    "paw",
+                    "gift",
+                    "plane",
+                    "book"
+                ],
+                "type": "string",
+                "description": "* `` - \n* `tag` - tag\n* `cart` - cart\n* `food` - food\n* `home` - home\n* `car` - car\n* `bolt` - bolt\n* `ticket` - ticket\n* `heart` - heart\n* `paw` - paw\n* `gift` - gift\n* `plane` - plane\n* `book` - book"
+            },
             "Join": {
                 "type": "object",
                 "properties": {
@@ -6907,6 +7295,140 @@
                     "preset"
                 ]
             },
+            "MergeLeftOut": {
+                "type": "object",
+                "properties": {
+                    "group_id": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "expenses": {
+                        "type": "integer"
+                    },
+                    "shared_with": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "required": [
+                    "expenses",
+                    "group_id",
+                    "name",
+                    "shared_with"
+                ]
+            },
+            "MergePreview": {
+                "type": "object",
+                "properties": {
+                    "expenses": {
+                        "type": "integer"
+                    },
+                    "rules": {
+                        "type": "integer"
+                    },
+                    "shop_rules": {
+                        "type": "integer"
+                    },
+                    "memories": {
+                        "type": "integer"
+                    },
+                    "defaults": {
+                        "type": "integer"
+                    },
+                    "budget": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/BudgetEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "left_out": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/MergeLeftOut"
+                        }
+                    },
+                    "source_after": {
+                        "$ref": "#/components/schemas/SourceAfterEnum"
+                    }
+                },
+                "required": [
+                    "budget",
+                    "defaults",
+                    "expenses",
+                    "left_out",
+                    "memories",
+                    "rules",
+                    "shop_rules",
+                    "source_after"
+                ]
+            },
+            "MergeRequest": {
+                "type": "object",
+                "properties": {
+                    "into": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": -2147483648
+                    },
+                    "expected_expenses": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": 0
+                    }
+                },
+                "required": [
+                    "expected_expenses",
+                    "into"
+                ]
+            },
+            "MergeResult": {
+                "type": "object",
+                "properties": {
+                    "moved_expenses": {
+                        "type": "integer"
+                    },
+                    "rules": {
+                        "type": "integer"
+                    },
+                    "shop_rules": {
+                        "type": "integer"
+                    },
+                    "memories": {
+                        "type": "integer"
+                    },
+                    "defaults": {
+                        "type": "integer"
+                    },
+                    "budget": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/BudgetEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    }
+                },
+                "required": [
+                    "budget",
+                    "defaults",
+                    "memories",
+                    "moved_expenses",
+                    "rules",
+                    "shop_rules"
+                ]
+            },
             "MissingRates": {
                 "type": "object",
                 "properties": {
@@ -7057,6 +7579,41 @@
                         "type": "integer",
                         "maximum": 2147483647,
                         "minimum": -2147483648
+                    }
+                }
+            },
+            "PatchedCategoryPatch": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "maxLength": 200
+                    },
+                    "icon": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/IconEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            }
+                        ]
+                    },
+                    "color": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ColorEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            }
+                        ]
+                    },
+                    "archived": {
+                        "type": "boolean"
+                    },
+                    "hidden": {
+                        "type": "boolean"
                     }
                 }
             },
@@ -8083,6 +8640,14 @@
                     "id",
                     "name"
                 ]
+            },
+            "SourceAfterEnum": {
+                "enum": [
+                    "archived",
+                    "hidden"
+                ],
+                "type": "string",
+                "description": "* `archived` - archived\n* `hidden` - hidden"
             },
             "SourceEnum": {
                 "enum": [
@@ -9688,11 +10253,49 @@
                     },
                     "name": {
                         "type": "string"
+                    },
+                    "own": {
+                        "type": "boolean"
+                    },
+                    "archived": {
+                        "type": "boolean"
+                    },
+                    "hidden": {
+                        "type": "boolean"
+                    },
+                    "foreign": {
+                        "type": "boolean"
+                    },
+                    "icon": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/IconEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            }
+                        ]
+                    },
+                    "color": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ColorEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            }
+                        ]
                     }
                 },
                 "required": [
+                    "archived",
+                    "color",
+                    "foreign",
+                    "hidden",
+                    "icon",
                     "id",
-                    "name"
+                    "name",
+                    "own"
                 ]
             },
             "Suggestion": {

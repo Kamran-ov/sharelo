@@ -111,10 +111,12 @@ def test_group_list_has_profile_and_guest_groups(world, api_c):
 
 def test_categories_tree_is_two_levels(db):
     tree = APIClient().get("/api/categories/").json()
-    assert tree and all(set(c) == {"id", "name", "children"} for c in tree)
+    # 058 added the picker flags and the own style to every node; the shape stays two levels.
+    flags = {"id", "name", "own", "archived", "hidden", "foreign", "icon", "color"}
+    assert tree and all(set(c) == flags | {"children"} for c in tree)
     food = next(c for c in tree if c["name"] == "Food and drink")
     assert "Groceries" in [k["name"] for k in food["children"]]
-    assert all("children" not in k for k in food["children"])
+    assert all(set(k) == flags for k in food["children"])
     assert Category.objects.filter(parent__isnull=True).count() == len(tree)
 
 

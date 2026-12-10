@@ -110,8 +110,13 @@ def test_upsert_guard_sees_todays_calls():
 ROW_WRITERS = {"create", "get_or_create", "update_or_create", "bulk_create"}
 
 
+# 058: household categories are created by this one service, always with an owner; the
+# shipped (default) tree still changes only by migration.
+CATEGORY_SERVICE = "ledger/services/categories.py"
+
+
 def category_seed_offenders(source: Source) -> list[str]:
-    if source.is_migration:
+    if source.is_migration or source.path.endswith(CATEGORY_SERVICE):
         return []
     out = []
     for call in calls(source.tree):
@@ -128,9 +133,11 @@ def category_seed_offenders(source: Source) -> list[str]:
     return out
 
 
-def test_categories_are_created_only_by_migrations():
+def test_categories_are_created_only_by_migrations_or_the_category_service():
     """A seed change must be a new data migration (update_or_create), never an edit of 0002 or
-    a create in app code that old databases never run (docs/testing.md "Seeds")."""
+    a create in app code that old databases never run (docs/testing.md "Seeds"). The one app
+    writer is the household-category service (058), whose creates always carry an owner (see
+    test_category_service_creates_only_owned_rows)."""
     assert [o for s in backend_sources() for o in category_seed_offenders(s)] == []
 
 
@@ -138,6 +145,25 @@ def test_category_seed_guard_catches_a_planted_create():
     planted = "Category.objects.get_or_create(name='Pets', defaults={'is_default': True})\n"
     assert category_seed_offenders(Source("ledger/services/x.py", planted))
     assert category_seed_offenders(Source("ledger/migrations/0099_x.py", planted)) == []
+    assert category_seed_offenders(Source("ledger/services/categories_extra.py", planted))
+
+
+def test_category_service_creates_only_owned_rows():
+    """The exemption above covers household rows only: every Category create in the service
+    passes `owner_id=`, so it can never add a default."""
+    src = next(s for s in backend_sources() if s.path.endswith(CATEGORY_SERVICE))
+    creates = [
+        c
+        for c in calls(src.tree)
+        if isinstance(c.func, ast.Attribute)
+        and c.func.attr in ROW_WRITERS
+        and isinstance(c.func.value, ast.Attribute)
+        and isinstance(c.func.value.value, ast.Name)
+        and c.func.value.value.id == "Category"
+    ]
+    assert creates, "the service no longer creates categories; drop the exemption"
+    for c in creates:
+        assert "owner_id" in {k.arg for k in c.keywords}, src.line(c.lineno)
 
 
 # ---- class 7: who may sum paid/owed cents ----

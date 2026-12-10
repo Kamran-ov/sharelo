@@ -233,7 +233,9 @@ def map_fetched(
         return prepared
 
     categories = CategoryMap.build(
-        fetched.categories_json, Category.objects.values_list("id", "parent__name", "name")
+        # Defaults only (058): a household's "Groceries" must never catch an import by name.
+        fetched.categories_json,
+        Category.objects.filter(is_default=True).values_list("id", "parent__name", "name"),
     )
 
     def rate_for(day: datetime.date, from_currency: str):
