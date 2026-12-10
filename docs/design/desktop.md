@@ -32,14 +32,15 @@ Sizes are tokens like colours: add a token (and mirror `docs/design/tokens.css`,
 
 ## Sidebar
 
-- Logo; **Home** (`/groups`, the groups overview table, 055); a compact "Search groups" field
+- Logo; **Home** (`/groups`, the groups overview table, 055); **Import** (`/import`, 058, profiles
+  only); a compact "Search groups" field
   (name only, local to the sidebar); the groups as on the list (056): the main group first with
   the coloured "Main · Home" tag (`--tag-main`), then Active, then "Settled · n" and "Hidden · n"
   collapsed (per device, `sharelo.sidebar.open.*`); with more than 10 settled groups, Settled is
   nested by the year of last activity ("2025 · 6"); a section holding the current group, or any
   section while searching, is shown open; "just you" on solo groups (036); under the **current** group only, its sections: Expenses, Balances (not in a solo
-  group), Recurring, Insights, Import. Settings (current group) and Account at the bottom; a guest
-  sees "Create account".
+  group), Recurring, Insights, Import. "Group settings" (current group) and
+  "Settings" (the app's Settings, `/settings`, 058) at the bottom; a guest sees "Create account".
 - Collapsible to icons; every icon keeps its name (`sr-only` label + `title`). Remembered per
   device in `localStorage["sharelo.sidebar.collapsed"]`, every access in try/catch.
 

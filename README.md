@@ -46,8 +46,8 @@ rule failed. Example cron line (scheduling it on a server is the release step):
 
 ## Import from Splitwise
 
-**From the app with your Splitwise API key (exact, recommended; 046).** Settings → *Import from
-Splitwise* → *With your Splitwise API key*. Get the key at secure.splitwise.com/apps (register an
+**From the app with your Splitwise API key (exact, recommended; 046).** *Import* (desktop
+sidebar under Home, the groups list's *Menu*, or Settings; 058) → *Splitwise, with your API key*. Get the key at secure.splitwise.com/apps (register an
 application and copy its API key). Paste it, choose *Fetch my groups*, tick the groups and pick a
 target for each (a new Sharelo group, linked to your Home, or an existing group). Then go through
 each group in turn: match the people, check the preview, and import. Import is enabled only when
@@ -64,8 +64,8 @@ import". Change a choice to overwrite it.
 
 **From the app (CSV export).**
 1. In Splitwise, open the group and choose Settings → *Export as spreadsheet*.
-2. In this app, go to the group's Settings → *Import from Splitwise*. The link is also on an
-   empty group's expense list. Upload the CSV.
+2. In this app, open *Import* → *Splitwise CSV file* and pick the group (058; the link is also
+   on an empty group's expense list, which opens it with that group chosen). Upload the CSV.
 3. Match each Splitwise person to a member, or choose *Add as new person*. Exact name matches
    are pre-selected.
 4. Check the preview. Import is enabled only when every person's balance after the import
