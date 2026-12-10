@@ -379,10 +379,6 @@ test("Paid by dropdown sends the same body as the panel", async () => {
   await pickInCell("Paid by of Dinner", "2");
   await waitFor(() => expect(patches(calls)).toHaveLength(1));
   const cell = patches(calls)[0].body as Record<string, unknown>;
-  expect(cell).toEqual({ description: "Dinner", date: "2026-10-01", category: 12, payer_member: 2, preset: "half" });
-
-  const panel = await panelBody(calls, "Dinner", () => fireEvent.change(screen.getByLabelText("Who paid"), { target: { value: "2" } }));
-  expect(cell).toEqual(panel);
 
   // The committed fixture the backend test PATCHes (057 §4): compared, never written by a test run.
   const pinned = { ...cell, category: "$category", payer_member: "$new_payer" };
@@ -391,7 +387,11 @@ test("Paid by dropdown sends the same body as the panel", async () => {
     const old = JSON.parse(readFileSync(FIXTURE, "utf8"));
     writeFileSync(FIXTURE, `${JSON.stringify({ ...old, body: pinned }, null, 2)}\n`);
   }
-  expect(JSON.parse(readFileSync(FIXTURE, "utf8")).body).toEqual(pinned);
+  expect(pinned, "the Paid by cell's body differs from backend/tests/fixtures/057_inline_payer_body.json").toEqual(JSON.parse(readFileSync(FIXTURE, "utf8")).body);
+  expect(cell).toEqual({ description: "Dinner", date: "2026-10-01", category: 12, payer_member: 2, preset: "half" });
+
+  const panel = await panelBody(calls, "Dinner", () => fireEvent.change(screen.getByLabelText("Who paid"), { target: { value: "2" } }));
+  expect(cell).toEqual(panel);
 });
 
 test("Split select sends the same body as the panel", async () => {
