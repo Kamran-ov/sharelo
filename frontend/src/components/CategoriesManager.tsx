@@ -61,7 +61,7 @@ export default function CategoriesManager() {
         const restore = restorable(data);
         const labels = labelMap(data);
         const actions = (n: CategoryLeaf, level: 1 | 2, childless: boolean) => (
-          <span className="flex flex-wrap items-center justify-end gap-x-1">
+          <span className="ml-auto flex flex-wrap items-center justify-end gap-x-1">
             {level === 1 && (
               <button type="button" className={LINK} data-testid={`category-add-child-${n.id}`} onClick={() => setEditing({ mode: "add", parent: n as CategoryNode })}>
                 Add sub-category
@@ -93,7 +93,8 @@ export default function CategoriesManager() {
           return (
             <div className="flex min-w-0 flex-wrap items-center gap-3 px-4 py-3" data-testid={`category-row-${n.id}`}>
               {level === 1 ? <IconTile name={style.icon} tile={style.tile} /> : <span className="w-10 shrink-0" aria-hidden />}
-              <span className="min-w-0 flex-1 break-words font-medium">
+              {/* min width: on a phone the actions wrap under the name instead of squeezing it */}
+              <span className="min-w-[9rem] flex-1 break-words font-medium">
                 {n.name}
                 {n.own && <span className="ml-2 rounded-pill bg-sunken px-2 py-0.5 text-xs text-muted">yours</span>}
               </span>

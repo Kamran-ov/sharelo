@@ -28,7 +28,8 @@ export default function DesktopSplitwiseImport({ group: chosen }: { group?: Grou
   }
 
   return (
-    <section data-desktop-screen="splitwise-csv-import" className="space-y-6" data-testid="sw-desktop-csv">
+    // 058: rendered inside the Import page, whose `data-desktop-screen="import"` is the marker.
+    <section className="space-y-6" data-testid="sw-desktop-csv">
       <div className="flex items-center justify-between gap-4">
         <h1 className="font-heading text-xl font-semibold">Import from Splitwise (CSV)</h1>
         <Link to="/import" className="text-sm text-primary">

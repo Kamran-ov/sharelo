@@ -85,7 +85,10 @@ test("test_amount_range_and_split_filter_total_the_visible_rows", async ({ page 
   await expect(rows(page)).toHaveCount(4);
   const bar = page.getByRole("search", { name: "Filters" });
   await bar.getByLabel(/^Split filter/).click();
-  await bar.getByRole("checkbox", { name: "Personal" }).check();
+  // The box is controlled by the URL, which updates after the click (in a transition): click and
+  // then wait for it, because check() reads the state at once (red on develop at 1ab3bc2 too).
+  await bar.getByRole("checkbox", { name: "Personal" }).click();
+  await expect(bar.getByRole("checkbox", { name: "Personal" })).toBeChecked();
   await expect(page).toHaveURL(/split_type=personal/);
   await expect(rows(page)).toHaveCount(3);
   // Bounds come from the rows matching the other filters (the split filter): 3.00 – 1,200.00.

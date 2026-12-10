@@ -17,7 +17,7 @@ export default function CategoryPicker({
   onPick: (id: number) => void;
 }) {
   // 058: archived/hidden/foreign categories are never offered; the current one stays shown.
-  const tree = pickerTree(fullTree, current);
+  const tree = pickerTree(fullTree, current).filter((p) => p.children.length > 0); // load-state: no query here; a tab needs a child to pick
   const used = (c: CategoryNode) => c.children.reduce((n, k) => n + (counts.get(k.id) ?? 0), 0);
   const parents = orderByUse(
     tree.map((c) => ({ ...c, id: c.id })),

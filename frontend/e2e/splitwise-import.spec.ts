@@ -18,7 +18,7 @@ async function openFromEmptyGroup(page: Page) {
   await page.goto(`/g/${HOME}/expenses`);
   await expect(page.getByText("No expenses yet.")).toBeVisible();
   await page.getByTestId("empty-splitwise-import").click();
-  await expect(page).toHaveURL(/\/splitwise-import$/);
+  await expect(page).toHaveURL(new RegExp(`/import\\?source=splitwise-csv&group=${HOME}$`)); // 058
 }
 
 async function upload(page: Page, file: string | { name: string; mimeType: string; buffer: Buffer } = FILE) {
@@ -81,8 +81,9 @@ test("test_reupload_shows_nothing_new_and_import_disabled", async ({ page }, tes
   await page.getByRole("button", { name: "Import" }).click();
   await expect(page.getByTestId("splitwise-result")).toBeVisible();
 
-  await page.goto(`/g/${HOME}/settings`);
-  await page.getByTestId("splitwise-import-link").click();
+  // 058: the old group URL lands on the app-level Import page with this group chosen.
+  await page.goto(`/g/${HOME}/splitwise-import`);
+  await expect(page).toHaveURL(new RegExp(`/import\\?source=splitwise-csv&group=${HOME}$`));
   await upload(page);
   await page.getByRole("button", { name: "Match people" }).click();
   await expect(page.getByLabel("Match Sam").locator("option:checked")).toHaveText("Sam");

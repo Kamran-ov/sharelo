@@ -24,6 +24,7 @@ async function signIn(page: Page, email: string, password: string) {
 
 async function openAccount(page: Page) {
   await loginAsFixtureUser(page);
+  await page.getByTestId("groups-menu").click(); // 058: Account sits in the groups header menu
   await page.getByTestId("account-link").click();
   await expect(page.getByRole("heading", { name: "Account", exact: true })).toBeVisible();
 }
@@ -98,6 +99,7 @@ test("delete-account", async ({ page }, testInfo) => {
   expect(before.ok()).toBe(true);
   const balancesBefore = ((await before.json()) as { nets: unknown }).nets;
 
+  await page.getByTestId("groups-menu").click(); // 058: Account sits in the groups header menu
   await page.getByTestId("account-link").click();
   await page.getByTestId("delete-account").click();
   const summary = page.getByTestId("delete-summary");
