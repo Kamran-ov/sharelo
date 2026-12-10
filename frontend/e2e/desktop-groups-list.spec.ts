@@ -40,7 +40,10 @@ test("test_desktop_groups_overview_sections_filters_and_hide", async ({ page }) 
   await filters.getByLabel("Type").selectOption("trip");
   await filters.getByLabel("Year").selectOption("2025");
   await filters.getByLabel("Status").selectOption("settled");
+  // Home is neither a trip nor settled: it would be filtered out, but stays first with its tag.
   await expect(main.locator('[data-group="Home"]')).toBeVisible();
+  await expect(main.getByTestId("main-tag")).toHaveText("Main · Home");
+  await expect(page.getByTestId("group-row").first()).toHaveAttribute("data-group", "Home");
   await expect(page.getByTestId("section-settled")).toHaveText("Settled · 6");
   await snap(page, "02-filter-row");
   await filters.getByRole("button", { name: "Clear all" }).click();
