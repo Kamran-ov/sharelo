@@ -4,7 +4,7 @@ import { ApiError, type CategoryNode } from "../../api";
 import { centsToInput, parseAmount } from "../../lib/money";
 import CategoryCombo from "./CategoryCombo";
 
-export type EditKind = "text" | "amount" | "date" | "category";
+export type EditKind = "text" | "amount" | "date" | "category" | "select" | "multiline";
 
 /** What a column needs for inline editing (052). Amounts travel as integer cents only. */
 export interface CellEdit<T> {
@@ -14,6 +14,11 @@ export interface CellEdit<T> {
   save: (row: T, value: string | number) => Promise<void>;
   /** Accessible name of the editor, e.g. "Description of Rent". */
   label: (row: T) => string;
+  /** `select` (057): the choices; `value` then returns one of their values ("" = none). */
+  options?: (row: T) => { value: string; label: string }[];
+  /** 057: called instead of opening the editor; true = handled elsewhere (e.g. the side panel
+   *  opened at this field), so the cell does not start editing. */
+  intercept?: (row: T) => boolean;
 }
 
 export const AMOUNT_REQUIRED = "Enter an amount";
@@ -96,8 +101,15 @@ export function EditableCell<T>({
     }
   };
 
-  const key = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter") {
+  const begin = () => {
+    if (edit.intercept?.(row)) return;
+    onStart();
+  };
+
+  const key = (e: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
+    if (e.key === "Enter" && edit.kind === "multiline" && e.shiftKey) {
+      e.stopPropagation(); // 057: Shift+Enter is a new line in a note; Enter saves
+    } else if (e.key === "Enter") {
       e.preventDefault();
       e.stopPropagation();
       void commit(text);
@@ -123,14 +135,14 @@ export function EditableCell<T>({
         className="w-full min-w-0 cursor-text rounded-sm px-1 hover:bg-sunken"
         onDoubleClick={(e) => {
           e.stopPropagation();
-          onStart();
+          begin();
         }}
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.key === "F2") {
             e.preventDefault();
             e.stopPropagation();
-            onStart();
+            begin();
           }
         }}
       >
@@ -160,6 +172,41 @@ export function EditableCell<T>({
               onDone("cancelled");
             } else e.stopPropagation();
           }}
+        />
+      ) : edit.kind === "select" ? (
+        <select
+          autoFocus
+          aria-label={edit.label(row)}
+          aria-invalid={invalid}
+          className={`${EDITOR} ${invalid ? "border-danger" : ""}`}
+          value={text}
+          disabled={busy}
+          onChange={(e) => {
+            setText(e.target.value);
+            void commit(e.target.value);
+          }}
+          onKeyDown={key}
+          onClick={(e) => e.stopPropagation()}
+        >
+          {text === "" && <option value="">—</option>}
+          {(edit.options?.(row) ?? []).map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      ) : edit.kind === "multiline" ? (
+        <textarea
+          autoFocus
+          rows={3}
+          aria-label={edit.label(row)}
+          aria-invalid={invalid}
+          className={`${EDITOR} h-auto py-1 ${invalid ? "border-danger" : ""}`}
+          value={text}
+          disabled={busy}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={key}
+          onClick={(e) => e.stopPropagation()}
         />
       ) : (
         <input

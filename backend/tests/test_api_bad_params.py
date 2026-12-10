@@ -53,6 +53,7 @@ LIST = (
     "min_amount",
     "max_amount",
     "source",
+    "split_type",
     "sort",
 )
 

@@ -14,6 +14,7 @@ import type { FormValues } from "../lib/expenseBody";
 import { formatMoney, parseAmount } from "../lib/money";
 import { shareFor } from "../lib/presets";
 import ExpenseSheet, { type SheetSubmit } from "./ExpenseSheet";
+import { columnOf } from "../lib/expenseSort";
 import FilterSheet from "./FilterSheet";
 import ExpensePanel from "../desktop/ExpensePanel";
 import { useIsDesktop } from "../desktop/useIsDesktop";
@@ -100,7 +101,7 @@ export default function Expenses() {
   const counter = useRef(0);
   const base = `/groups/${group.id}`;
   // 032: the URL is the filter state (search field, Filters sheet, chips, Insights links).
-  const { me, canIncludeTrips, search, filters, filtered, setFilters, list, tree, categoryName, parentName, memberName, rows, firstPage, totals, summary } = useExpenseList(group);
+  const { me, canIncludeTrips, search, filters, filtered, setFilters, sort, applyFiltersAndSort, home, currency, list, tree, categoryName, parentName, memberName, rows, firstPage, totals, summary } = useExpenseList(group);
   const [filterSheet, setFilterSheet] = useState(false);
   const [text, setText] = useState(filters.q ?? "");
   const urlQ = filters.q ?? "";
@@ -200,11 +201,12 @@ export default function Expenses() {
   const closeToast = useCallback(() => setToast(null), []);
 
   type Item = { pending: Pending } | { row: AnyRow };
-  const items: (Item & { date: string })[] = [
-    ...pending.map((p) => ({ pending: p, date: p.date })),
-    ...rows.map((r) => ({ row: r, date: r.date })),
-  ].sort((a, b) => b.date.localeCompare(a.date));
-  const months = [...new Set(items.map((i) => monthKey(i.date)))];
+  // 057: month headers only under a date sort; any other sort keeps the server's order in one
+  // list (pending rows first), since month totals mean nothing across it.
+  const byDate = columnOf(sort) === "date";
+  const unsorted: (Item & { date: string })[] = [...pending.map((p) => ({ pending: p, date: p.date })), ...rows.map((r) => ({ row: r, date: r.date }))];
+  const items = byDate ? unsorted.sort((a, b) => (sort === "date" ? a.date.localeCompare(b.date) : b.date.localeCompare(a.date))) : unsorted;
+  const months = byDate ? [...new Set(items.map((i) => monthKey(i.date)))] : [""];
 
   // 052: at >= 1024 px the same `open` shows the desktop side panel; the shell's top bar adds.
   const desktop = useIsDesktop();
@@ -280,16 +282,18 @@ export default function Expenses() {
         </Link>
       )}
       {months.map((m) => (
-        <div key={m}>
-          <h2 className="flex items-baseline justify-between gap-2 px-1 pb-2 pt-5" data-testid={`month-${m}`}>
-            <span className="font-heading text-md font-semibold">{monthLabel(m)}</span>
-            <span className="text-sm font-normal text-muted" data-testid={`month-total-${m}`}>
-              {m in totals ? `${formatMoney(totals[m])} ${group.currency}` : ""}
-            </span>
-          </h2>
+        <div key={m} className={m === "" ? "pt-4" : undefined}>
+          {m !== "" && (
+            <h2 className="flex items-baseline justify-between gap-2 px-1 pb-2 pt-5" data-testid={`month-${m}`}>
+              <span className="font-heading text-md font-semibold">{monthLabel(m)}</span>
+              <span className="text-sm font-normal text-muted" data-testid={`month-total-${m}`}>
+                {m in totals ? `${formatMoney(totals[m])} ${group.currency}` : ""}
+              </span>
+            </h2>
+          )}
           <List>
             {items
-              .filter((i) => monthKey(i.date) === m)
+              .filter((i) => m === "" || monthKey(i.date) === m)
               .map((item) =>
                 "pending" in item ? (
                   <li key={item.pending.tempId} aria-busy="true" className="text-muted">
@@ -417,9 +421,13 @@ export default function Expenses() {
           tree={tree.data}
           value={filters}
           canIncludeTrips={canIncludeTrips}
-          onApply={(f) => {
+          sort={sort}
+          home={home}
+          currency={currency}
+          bounds={summary}
+          onApply={(f, nextSort) => {
             setFilterSheet(false);
-            setFilters({ ...f, q: filters.q });
+            applyFiltersAndSort({ ...f, q: filters.q }, nextSort);
           }}
           onClose={() => setFilterSheet(false)}
         />

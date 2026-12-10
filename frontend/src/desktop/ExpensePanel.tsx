@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import type { CategoryDefaults, CategoryNode, ExpenseRow, GroupDetail } from "../api";
 import { Button, ErrorText, LoadFailure, segItem } from "../components/ui";
@@ -36,6 +36,7 @@ export default function ExpensePanel({
   onClose,
   before,
   after,
+  focusField,
 }: {
   group: GroupDetail;
   recent: ExpenseRow[];
@@ -52,10 +53,20 @@ export default function ExpensePanel({
   before?: ReactNode;
   /** Shown below the fields (053: the table's Details block for the opened expense). */
   after?: ReactNode;
+  /** 057: a table cell that cannot edit in place opens the panel at this field. */
+  focusField?: "payer" | "split";
 }) {
   const form = useExpenseForm({ group, recent, tree, defaults, editing, draft });
   const { v, set, ids, two, solo, nameOf, otherName, foreign, cents, lookup, rateQuery, noRate, preview, fromHistory, handPicked, valid, multiPayer } = form;
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const payerRef = useRef<HTMLSelectElement>(null);
+  const splitRef = useRef<HTMLFieldSetElement>(null);
+  useEffect(() => {
+    const target = focusField === "payer" ? payerRef.current : focusField === "split" ? splitRef.current?.querySelector<HTMLElement>("button[aria-pressed='true'], button") : null;
+    if (!target) return;
+    target.scrollIntoView?.({ block: "center" });
+    target.focus();
+  }, [focusField]);
   const title = editing ? "Edit expense" : "Add expense";
 
   const save = () => {
@@ -136,7 +147,7 @@ export default function ExpensePanel({
           <input
             className={`${FIELD} text-right tabular-nums`}
             inputMode="decimal"
-            autoFocus
+            autoFocus={!focusField}
             value={v.amountText}
             onChange={(e) => set({ amountText: e.target.value })}
             aria-invalid={v.amountText !== "" && cents === null}
@@ -189,7 +200,7 @@ export default function ExpensePanel({
         {!solo && (
           <label className={`${LABEL} col-span-2`}>
             Who paid
-            <select className={FIELD} value={v.payerId} onChange={(e) => set({ payerId: Number(e.target.value) })}>
+            <select ref={payerRef} className={FIELD} value={v.payerId} onChange={(e) => set({ payerId: Number(e.target.value) })}>
               {ids.map((id) => (
                 <option key={id} value={id}>
                   {nameOf(id)}
@@ -200,7 +211,7 @@ export default function ExpensePanel({
         )}
 
         {!solo && (
-          <fieldset className="col-span-2 space-y-3">
+          <fieldset ref={splitRef} className="col-span-2 space-y-3">
             <legend className="mb-1 text-sm text-muted">Split</legend>
             <div className="grid grid-cols-4 gap-1 rounded-md bg-sunken p-1" role="group" aria-label="Split type">
               {segments.map((s) => (

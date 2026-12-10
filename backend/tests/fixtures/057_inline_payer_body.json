@@ -1,0 +1,10 @@
+{
+  "body": {
+    "description": "Dinner",
+    "date": "2026-10-01",
+    "category": "$category",
+    "payer_member": "$new_payer",
+    "preset": "half"
+  },
+  "note": "057: the PATCH body the desktop Paid by cell sends for a 2-member 50/50 expense whose payer changes. Compared (never written) by frontend/src/desktop/screens/DesktopExpenses.test.tsx; regenerate only with UPDATE_FIXTURES=1."
+}

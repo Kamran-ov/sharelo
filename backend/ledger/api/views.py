@@ -341,11 +341,13 @@ _FILTER_PARAMS = (
 )
 
 
-def _filters(request) -> tuple[search.ExpenseFilters, int, str]:
+def _filters(
+    request, sorts: tuple[str, ...] = search.SORTS
+) -> tuple[search.ExpenseFilters, int, str]:
     """The query string as `ExpenseFilters`, the page and the sort; all filter rules live in the
     service."""
     raw = request.query_params
-    sort = params_.choice_param(raw, "sort", search.SORTS, default="-date")
+    sort = params_.choice_param(raw, "sort", sorts, default="-date")
     assert sort is not None
     q = sz.ExpenseQuerySerializer(data={k: raw[src] for k, src in _FILTER_PARAMS if src in raw})
     q.is_valid(raise_exception=True)
@@ -361,6 +363,7 @@ def _filters(request) -> tuple[search.ExpenseFilters, int, str]:
         min_cents=d.get("min_amount"),
         max_cents=d.get("max_amount"),
         source=d.get("source"),
+        split_types=search.split_types_param(raw.get("split_type")),
     )
     return filters, d.get("page", 1), sort
 
@@ -381,14 +384,22 @@ _LIST_PARAMS = [
     OpenApiParameter("min_amount", int, description="integer cents, inclusive"),
     OpenApiParameter("max_amount", int, description="integer cents, inclusive"),
     OpenApiParameter("source", str, enum=list(search.SOURCES)),
-    OpenApiParameter("page", int),
     OpenApiParameter(
+        "split_type",
+        str,
+        description="comma-separated split types (equal,personal,…); any of them (057)",
+    ),
+    OpenApiParameter("page", int),
+]
+
+
+def _sort_param(sorts: tuple[str, ...]) -> OpenApiParameter:
+    return OpenApiParameter(
         "sort",
         str,
-        enum=list(search.SORTS),
-        description="default -date; ties by id in the same direction (053)",
-    ),
-]
+        enum=list(sorts),
+        description="default -date; ties by id in the same direction (053, 057)",
+    )
 
 
 def _expense_qs(group: Group, manager=Expense.objects):
@@ -406,24 +417,33 @@ class ExpenseListView(GroupScopedView):
     @extend_schema(
         parameters=[
             *_LIST_PARAMS,
+            _sort_param(search.SORTS),
             OpenApiParameter("payer", int, description="a member of this group who paid"),
         ],
         responses=sz.ExpensePageSerializer,
     )
     def get(self, request, group_id):
         filters, page, sort = _filters(request)
-        qs = search.filter_expenses(Expense.objects.filter(group=self.group), filters)
+        unbounded = search.filter_expenses(
+            Expense.objects.filter(group=self.group), filters, amounts=False
+        )
         if filters.payer is not None:
             search.check_payer(self.group, filters.payer)
-            qs = search.payer_filter(qs, [filters.payer])
+            unbounded = search.payer_filter(unbounded, [filters.payer])
+        qs = search.amount_filter(unbounded, filters)
         profile = profile_of(request)
         found = search.summary(
-            qs, search.household(profile.main_group_id if profile else None, self.me)
+            qs,
+            search.household(profile.main_group_id if profile else None, self.me),
+            unbounded,
+            search.amount_q(filters),
         )
         if page > 1 and (page - 1) * PAGE_SIZE >= found.count:
             raise exceptions.NotFound("no such page")
         rows = list(
-            search.order_rows(_with_rows(qs), sort)[(page - 1) * PAGE_SIZE : page * PAGE_SIZE]
+            search.order_rows(_with_rows(qs), sort, self.me.id if self.me else None)[
+                (page - 1) * PAGE_SIZE : page * PAGE_SIZE
+            ]
         )
         months = {r.date.strftime("%Y-%m") for r in rows}
         return Response(
@@ -912,13 +932,14 @@ class HomeExpenseListView(CsrfProtectedAPIView):
     @extend_schema(
         parameters=[
             *_LIST_PARAMS,
+            _sort_param(search.HOME_SORTS),
             OpenApiParameter("payer", int, description="a profile of this Home who paid"),
         ],
         responses=sz.HomeExpensePageSerializer,
     )
     def get(self, request):
         main_group = _home_group(request)
-        filters, page, sort = _filters(request)
+        filters, page, sort = _filters(request, search.HOME_SORTS)
         if (
             filters.payer is not None
             and not Member.objects.filter(group=main_group, profile_id=filters.payer).exists()

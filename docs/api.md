@@ -467,15 +467,20 @@ indexed `Expense.merchant_key` (same meaning, same predicate, one subquery).
 | `member` | paid or owes (unchanged) |
 | `min_amount`, `max_amount` | **integer cents**, inclusive, on `amount_cents` (group currency); min > max → 400 `invalid_range` |
 | `source` | `manual`, `bank` (= revolut + wise), `splitwise`, `recurring`; anything else → 400 `invalid_source` |
-| `sort` | (053) `-date` (default), `date`, `-amount`, `amount`; ties by id in the same direction, so pages never overlap; anything else → 400 `invalid_parameter`. Home `amount` sorts by `home_amount_cents` |
+| `split_type` | (057) comma-separated split types, any of them: `split_type=equal,personal`; values from `equal`, `personal`, `full_for_other`, `percentage`, `exact`, `shares`; blank parts ignored (empty = no filter); anything else → 400 `invalid_parameter` naming `split_type` |
+| `sort` | (053, every column 057) `±date` (default `-date`), `±amount`, `±description`, `±category`, `±payer`, `±share`, `±split`, `±source` (`-x` = descending); ties by id in the same direction, so pages never overlap; anything else → 400 `invalid_parameter`. Text sorts fold case and accents (`public.sharelo_fold`) then the raw text ("Émile" before "Zoe"); `category` = the label "Parent › Child" (a level-1 category before its children); `payer` = the single payer's name, rows with several payers after every single payer (ascending); `share` = the viewer's member's owed cents (0 when none); `split`/`source` = the stored enum string. Home `amount` sorts by `home_amount_cents`; Home refuses `payer` and `share` (400 `invalid_parameter`: those cells are blank for linked-trip rows) |
 
 `POST groups/{id}/expenses/bulk/` (053, the desktop bulk bar) `{ids: [id, …] (1–500), action:
 set_category|delete, category?}` → 200 `{updated: n}` / `{deleted: n}`. One transaction, all or
 nothing: an id that is not a live expense of this group → 404 `not_found` naming it, nothing
 written. Each row goes through the single edit (category) or the soft delete.
 
-The page adds `summary: {count, total_cents, our_share_cents}` over the **whole** filtered set, not
-the page. `total_cents` sums `amount_cents` (personal rows included, as `month_totals`).
+The page adds `summary: {count, total_cents, our_share_cents, amount_min_cents, amount_max_cents}`
+over the **whole** filtered set, not the page. `amount_min_cents`/`amount_max_cents` (057) are the
+lowest and highest amount over the rows matching **every filter except `min_amount`/`max_amount`**
+(the range's bounds; null when no row), in the list's currency — the amount the Amount column shows,
+never `original_amount_cents` (Home: the converted Home amount). Amounts are always > 0 (DB
+constraint `expense_amount_positive`). `total_cents` sums `amount_cents` (personal rows included, as `month_totals`).
 `our_share_cents` is the household's owed share: the members whose profile is in the viewer's main
 group (the household), plus the viewer's own member; a guest session counts only itself. In the main
 group this is Insights' `profiles_only` figure, so a category/date filter gives the Insights

@@ -2495,6 +2495,8 @@ export interface components {
             count: number;
             total_cents: number;
             our_share_cents: number;
+            amount_min_cents: number | null;
+            amount_max_cents: number | null;
         };
         /**
          * @description * `main` - main
@@ -4203,9 +4205,11 @@ export interface operations {
                 payer?: number;
                 /** @description every word in description, notes or shop; case/accent-free */
                 q?: string;
-                /** @description default -date; ties by id in the same direction (053) */
-                sort?: "-amount" | "-date" | "amount" | "date";
+                /** @description default -date; ties by id in the same direction (053, 057) */
+                sort?: "-amount" | "-category" | "-date" | "-description" | "-payer" | "-share" | "-source" | "-split" | "amount" | "category" | "date" | "description" | "payer" | "share" | "source" | "split";
                 source?: "bank" | "manual" | "recurring" | "splitwise";
+                /** @description comma-separated split types (equal,personal,…); any of them (057) */
+                split_type?: string;
                 to?: string;
             };
             header?: never;
@@ -5052,9 +5056,11 @@ export interface operations {
                 payer?: number;
                 /** @description every word in description, notes or shop; case/accent-free */
                 q?: string;
-                /** @description default -date; ties by id in the same direction (053) */
-                sort?: "-amount" | "-date" | "amount" | "date";
+                /** @description default -date; ties by id in the same direction (053, 057) */
+                sort?: "-amount" | "-category" | "-date" | "-description" | "-source" | "-split" | "amount" | "category" | "date" | "description" | "source" | "split";
                 source?: "bank" | "manual" | "recurring" | "splitwise";
+                /** @description comma-separated split types (equal,personal,…); any of them (057) */
+                split_type?: string;
                 to?: string;
             };
             header?: never;

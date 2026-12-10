@@ -1,10 +1,10 @@
 ---
 id: 057
 title: Expenses — sort by any column, amount range and split type filters, edit every cell in place
-status: ready
+status: done
 risk: normal
 depends_on: [056]
-pr:
+pr: 86
 ---
 
 ## Goal

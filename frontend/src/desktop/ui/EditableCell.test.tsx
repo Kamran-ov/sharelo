@@ -10,14 +10,20 @@ interface Row {
   cents: number;
   date: string;
   category: number;
+  payer: string;
+  notes: string;
 }
-const row: Row = { description: "Rent", cents: 4210, date: "2026-10-01", category: 12 };
+const row: Row = { description: "Rent", cents: 4210, date: "2026-10-01", category: 12, payer: "1", notes: "line one\nline two" };
 
-const FIELDS: Record<EditKind, keyof Row> = { text: "description", amount: "cents", date: "date", category: "category" };
+const FIELDS: Record<EditKind, keyof Row> = { text: "description", amount: "cents", date: "date", category: "category", select: "payer", multiline: "notes" };
+const OPTIONS = [
+  { value: "1", label: "Ann" },
+  { value: "2", label: "Bea" },
+];
 
 function Cell({ kind, save }: { kind: EditKind; save: CellEdit<Row>["save"] }) {
   const [editing, setEditing] = useState(false);
-  const edit: CellEdit<Row> = { kind, value: (r) => r[FIELDS[kind]], save, label: () => `Field ${kind}` };
+  const edit: CellEdit<Row> = { kind, value: (r) => r[FIELDS[kind]], save, label: () => `Field ${kind}`, options: () => OPTIONS };
   return (
     <EditableCell row={row} edit={edit} tree={tree} editing={editing} onStart={() => setEditing(true)} onDone={() => setEditing(false)}>
       shown
@@ -118,4 +124,34 @@ test("test_unchanged_value_closes_without_saving", async () => {
   await act(async () => {});
   expect(save).not.toHaveBeenCalled();
   expect(screen.queryByRole("textbox")).toBeNull();
+});
+
+test("select editor saves on Enter and cancels on Esc", async () => {
+  const save = start("select");
+  const select = screen.getByRole("combobox", { name: "Field select" });
+  expect(select).toHaveValue("1");
+  fireEvent.change(select, { target: { value: "2" } });
+  await act(async () => {});
+  expect(save).toHaveBeenCalledWith(row, "2");
+  expect(screen.queryByRole("combobox", { name: "Field select" })).toBeNull();
+
+  const untouched = vi.fn(async () => {});
+  document.body.innerHTML = "";
+  start("select", untouched);
+  fireEvent.keyDown(screen.getByRole("combobox", { name: "Field select" }), { key: "Escape" });
+  expect(screen.queryByRole("combobox", { name: "Field select" })).toBeNull();
+  expect(untouched).not.toHaveBeenCalled();
+});
+
+test("multiline editor saves on Enter and keeps Shift+Enter newlines", async () => {
+  const save = start("multiline");
+  const area = screen.getByRole("textbox", { name: "Field multiline" });
+  expect(area.tagName).toBe("TEXTAREA");
+  expect(area).toHaveValue("line one\nline two");
+  fireEvent.keyDown(area, { key: "Enter", shiftKey: true });
+  expect(save).not.toHaveBeenCalled(); // Shift+Enter is a new line, not a save
+  fireEvent.change(area, { target: { value: "line one\nline 2\n" } });
+  fireEvent.keyDown(area, { key: "Enter" });
+  await act(async () => {});
+  expect(save).toHaveBeenCalledWith(row, "line one\nline 2\n");
 });
