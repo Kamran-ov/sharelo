@@ -16,7 +16,8 @@ import NotificationSettings from "../../pages/NotificationSettings";
 import { EmailOffBanner, VerifyEmailGate } from "../../pages/Settings";
 import { AccountSection, DangerSection, ExportSection, MainGroupSection } from "../settings/AccountSections";
 import { MembersSection } from "../settings/MembersSection";
-import { BankFormatsSection, BudgetsSection, CategoriesSection, SectionHead, ShopRulesSection } from "../settings/RuleSections";
+import { BankFormatsList } from "../../pages/BankFormatsSettings";
+import { BudgetsSection, CategoriesSection, SectionHead, ShopRulesSection } from "../settings/RuleSections";
 
 export interface SettingsSection {
   key: string;
@@ -26,8 +27,8 @@ export interface SettingsSection {
 
 /**
  * Which sections a person sees. Since 058 there are two areas: a group's settings hold only the
- * group's own things (members, default splits, budgets in the main group, shop rules, bank
- * formats, the group itself) and the app's Settings (`/settings`) hold everything about you and
+ * group's own things (members, default splits, budgets in the main group, shop rules, the
+ * group itself; bank formats moved to the app's Settings in 060) and the app's Settings (`/settings`) hold everything about you and
  * your household (account, main group, categories, imports, notifications, export, danger zone).
  */
 export function settingsSections(group: GroupDetail | null, me: Me | undefined, homeId: number | null): SettingsSection[] {
@@ -38,7 +39,6 @@ export function settingsSections(group: GroupDetail | null, me: Me | undefined, 
     if (group.my_member_id !== null) out.push({ key: "default-splits", label: "Default splits", render: () => <CategoriesSection group={group} /> });
     if (homeId === group.id) out.push({ key: "budgets", label: "Budgets", render: () => <BudgetsSection group={group} /> });
     out.push({ key: "shop-rules", label: "Shop rules", render: () => <ShopRulesSection group={group} /> });
-    out.push({ key: "bank-formats", label: "Bank formats", render: () => <BankFormatsSection group={group} /> });
     out.push({ key: "group", label: "Group", render: () => <GroupSection group={group} /> });
     return out;
   }
@@ -46,6 +46,7 @@ export function settingsSections(group: GroupDetail | null, me: Me | undefined, 
     out.push({ key: "account", label: "Account", render: () => <AccountSection profile={profile} /> });
     out.push({ key: "main-group", label: "Main group", render: () => <MainGroupSection profile={profile} /> });
     out.push({ key: "categories", label: "Categories", render: () => <CategoriesAppSection /> });
+    out.push({ key: "bank-formats", label: "Bank formats", render: () => <BankFormatsAppSection /> });
     out.push({ key: "imports", label: "Import", render: () => <ImportsSection /> });
     if (me.push_public_key) out.push({ key: "notifications", label: "Notifications", render: () => <NotificationsSection me={me} /> });
     out.push({ key: "export", label: "Data export", render: () => <ExportSection /> });
@@ -59,6 +60,15 @@ function CategoriesAppSection() {
     <div className="space-y-4">
       <SectionHead title="Categories">Your household's categories: add your own, archive or hide the ones you never use, and move expenses from one to another.</SectionHead>
       <CategoriesManager />
+    </div>
+  );
+}
+
+function BankFormatsAppSection() {
+  return (
+    <div className="space-y-4">
+      <SectionHead title="Bank formats">Your banks, each mapped once from a sample export (CSV or XLSX). Yours only; used by Import from bank in any of your groups.</SectionHead>
+      <BankFormatsList desktop />
     </div>
   );
 }

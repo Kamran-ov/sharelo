@@ -822,6 +822,7 @@ class BankFormatSerializer(serializers.ModelSerializer):
             "updated_at",
             "last_used_at",
         ]
+        read_only_fields = ["file_type"]
 
     @extend_schema_field(serializers.ListField(child=serializers.CharField()))
     def get_column_keys(self, fmt: BankFormat) -> list[str]:

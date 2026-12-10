@@ -12,7 +12,6 @@ import { versionText } from "../lib/version";
 import BudgetSettings from "./BudgetSettings";
 import { useHomeId } from "./budgetQueries";
 import DefaultSplits from "./DefaultSplits";
-import BankFormats from "./BankFormats";
 import ShopRules from "./ShopRules";
 import { groupKey } from "./GroupShell";
 import { useAddPerson } from "./useAddPerson";
@@ -156,14 +155,13 @@ export default function Settings() {
       </div>
       {me?.profile && (
         <Link to="/settings" data-testid="app-settings-link" className="flex min-h-11 items-center justify-between gap-2 rounded-card border border-line bg-card px-4 font-medium">
-          App settings: account, categories, import, notifications
+          App settings: account, categories, bank formats, import, notifications
           <Icon name="chevronRight" size={18} />
         </Link>
       )}
       <DefaultSplits group={group} />
       {homeId === group.id && <BudgetSettings group={group} />}
       <ShopRules group={group} />
-      <BankFormats group={group} />
       <p className="px-1 text-sm text-muted" data-testid="recurring-status">
         Recurring expenses are created by the daily job; last run: {status.isError ? "unknown" : lastRun}
       </p>

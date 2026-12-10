@@ -33,6 +33,10 @@ export default function AppSettings() {
           Categories
           <Icon name="chevronRight" size={18} />
         </Link>
+        <Link to="/settings/bank-formats" className={ROW} data-testid="settings-bank-formats-link">
+          Bank formats
+          <Icon name="chevronRight" size={18} />
+        </Link>
         <Link to="/import" className={ROW} data-testid="settings-import-link">
           Import from Splitwise or a bank
           <Icon name="chevronRight" size={18} />

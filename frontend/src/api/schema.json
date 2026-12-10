@@ -5131,7 +5131,12 @@
                         "maxLength": 60
                     },
                     "file_type": {
-                        "$ref": "#/components/schemas/BankFormatFileTypeEnum"
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/BankFormatFileTypeEnum"
+                            }
+                        ],
+                        "readOnly": true
                     },
                     "columns": {
                         "type": "array",
@@ -5184,6 +5189,7 @@
                     "column_keys",
                     "columns",
                     "created_at",
+                    "file_type",
                     "id",
                     "imports_count",
                     "mapping",

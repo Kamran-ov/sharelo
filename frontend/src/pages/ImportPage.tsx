@@ -15,7 +15,7 @@ import SplitwiseImport from "./SplitwiseImport";
 const HINT: Record<ImportSource, string> = {
   "splitwise-api": "Exact: who paid and who owes for every row, one or many groups at once.",
   "splitwise-csv": "The spreadsheet Splitwise exports for one group, into a group you already have.",
-  bank: "A Revolut, Wise or other bank file, reviewed row by row inside one group.",
+  bank: "A file from your bank, read with one of your bank formats (Settings › Bank formats), reviewed row by row inside one group.",
 };
 
 /**

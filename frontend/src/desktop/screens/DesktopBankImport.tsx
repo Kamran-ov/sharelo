@@ -1,5 +1,5 @@
 // Ticket 053: the bank review on desktop — one table of the pending rows, choices kept on the page
-// as drafts until one Import. Upload, wizard, list and bulk accept are the phone page's
+// as drafts until one Import. Upload, list and bulk accept are the phone page's
 // (`pages/useBankImport.ts`); every request body comes from `lib/bankImport.ts`.
 import { useMemo, useState } from "react";
 import { Link, useOutletContext } from "react-router-dom";
@@ -34,7 +34,9 @@ import CategoryCombo from "../ui/CategoryCombo";
 import { labelMap } from "../../lib/categories";
 import DataTable, { type Column } from "../ui/DataTable";
 import Dialog from "../ui/Dialog";
-import DesktopBankFormatWizard from "./DesktopBankFormatWizard";
+import { hintsText } from "../../lib/bankFormats";
+import BankUploadForm from "../../pages/BankUploadForm";
+import RefundLinkSheet from "../../pages/RefundLinkSheet";
 
 const STATE_CHIPS: { state: ReviewState; label: string }[] = [
   { state: "to_review", label: "To review" },
@@ -53,7 +55,8 @@ const money = (rows: ReviewRow[], currency: string) => totalsText(sumByCurrency(
 export default function DesktopBankImport() {
   const group = useOutletContext<GroupDetail>();
   const bank = useBankImport(group);
-  const { state, tree, list, upload, wizard, opening, fromDate, setFromDate, bulk, setBulk } = bank;
+  const { state, tree, list, bulk, setBulk } = bank;
+  const [refund, setRefund] = useState<ReviewRow | null>(null);
   const solo = group.is_solo;
   const me = group.my_member_id ?? 0;
   const memberIds = group.members.map((m) => m.id);
@@ -158,6 +161,16 @@ export default function DesktopBankImport() {
         <span className="block min-w-0">
           <span className="block break-words">{r.description}</span>
           {r.merchant && r.merchant !== r.description && <span className="block break-words text-xs text-muted">{r.merchant}</span>}
+          {r.direction === "in" && (
+            <span data-testid="money-in-badge" className="mt-1 inline-block rounded-pill bg-highlight-soft px-2 text-xs font-medium">
+              Money in
+            </span>
+          )}
+          {r.hints.length > 0 && (
+            <span data-testid="row-hints" className="block break-words text-xs text-muted">
+              {hintsText(r.hints)}
+            </span>
+          )}
         </span>
       ),
     },
@@ -213,7 +226,7 @@ export default function DesktopBankImport() {
               onClick={(e) => e.stopPropagation()}
               onChange={(e) => update([r], () => ({ decision: e.target.value as Decision }))}
             >
-              {decisions.map((o) => (
+              {(r.direction === "in" ? decisions.filter((o) => o.decision === "skip") : decisions).map((o) => (
                 <option key={o.decision} value={o.decision}>
                   {o.label}
                 </option>
@@ -248,6 +261,11 @@ export default function DesktopBankImport() {
                 Maybe imported before · {dayMonth(r.possibly_reimported.date)}
               </span>
             ) : null}
+            {r.direction === "in" && (
+              <button type="button" className="block text-primary underline" data-testid="refund-link" onClick={(e) => { e.stopPropagation(); setRefund(r); }}>
+                Link to an expense…
+              </button>
+            )}
             {reasons[r.id] && (
               <span className="block text-danger" data-testid="refused-reason">
                 Not added: {reasons[r.id]}
@@ -290,20 +308,6 @@ export default function DesktopBankImport() {
   const bulkIds = pending.filter((r) => r.bulk_eligible).map((r) => r.id);
   const showAccept = !decidedView && bulkSummary && bulkSummary.count > 0 && bulkIds.length === bulkSummary.count;
 
-  if (wizard) {
-    return (
-      <DesktopBankFormatWizard
-        group={group}
-        file={wizard.file}
-        mode={wizard.mode}
-        stage={wizard.stage}
-        fromDate={fromDate}
-        onDone={(r) => void bank.wizardDone(r)}
-        onClose={() => bank.setWizard(null)}
-      />
-    );
-  }
-
   const loading = (list.isPending || tree.isPending) && !list.isError && !tree.isError;
   const loadError = list.isError ? list.error : tree.isError ? tree.error : undefined;
   const retry = () => [list, tree].filter((q) => q.isError).forEach((q) => void q.refetch());
@@ -312,42 +316,7 @@ export default function DesktopBankImport() {
     <section data-desktop-screen="bank-import" className="flex flex-col gap-4" aria-label="Import bank file">
       <h2 className="font-heading text-lg font-semibold">Import bank file</h2>
 
-      <div role="group" aria-label="Upload" className="flex flex-wrap items-end gap-4 rounded-card border border-line bg-card p-3">
-        <label className="flex flex-col gap-1 text-xs text-muted">
-          Revolut or Wise statement, or any bank’s CSV
-          <input type="file" accept=".csv,text/csv" aria-label="Bank file" disabled={upload.busy} className="text-sm text-ink" onChange={(e) => void bank.onFile(e.target.files?.[0])} />
-        </label>
-        <label className="flex flex-col gap-1 text-xs text-muted">
-          Import from (optional)
-          <input type="date" data-testid="from-date" value={fromDate} disabled={upload.busy} className={SELECT} onChange={(e) => setFromDate(e.target.value)} />
-        </label>
-        <div className="flex min-w-0 flex-1 flex-col gap-1 text-sm">
-          {upload.busy && <span className="text-muted">Reading the file…</span>}
-          {upload.line && (
-            <span data-testid="upload-result" className="text-muted">
-              {upload.line}
-            </span>
-          )}
-          {upload.readAs && upload.file && (
-            <span data-testid="read-as" className="text-muted">
-              Read as {upload.readAs.name} ·{" "}
-              <button type="button" className="text-primary" disabled={opening} onClick={() => void bank.editFormat(upload.readAs!, upload.file!, false)}>
-                change
-              </button>
-            </span>
-          )}
-          {upload.error && (
-            <span role="alert" data-testid="upload-error" className="break-words text-danger">
-              {upload.error}
-            </span>
-          )}
-        </div>
-        {upload.editable && upload.file && (
-          <Button data-testid="edit-format" disabled={opening} onClick={() => void bank.editFormat(upload.editable!, upload.file!, true)}>
-            Edit format
-          </Button>
-        )}
-      </div>
+      <BankUploadForm group={group} bank={bank} desktop />
 
       <div className="flex flex-wrap items-center gap-2">
         <div role="group" aria-label="Filter bank rows" className="flex flex-wrap gap-2">
@@ -443,6 +412,18 @@ export default function DesktopBankImport() {
         />
       )}
 
+      {refund && (
+        <RefundLinkSheet
+          group={group}
+          row={refund}
+          desktop
+          onClose={() => setRefund(null)}
+          onLinked={async () => {
+            setRefund(null);
+            await bank.refreshAfterWrite();
+          }}
+        />
+      )}
       {result && (
         <Dialog title="Import finished" onCancel={() => setResult(null)}>
           <div data-testid="import-result" className="space-y-2">
