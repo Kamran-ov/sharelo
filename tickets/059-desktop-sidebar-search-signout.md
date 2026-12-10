@@ -4,7 +4,7 @@ title: Desktop fixes — resizable sidebar, one search box, sign out in the side
 status: in-review
 risk: low
 depends_on: [058]
-pr:
+pr: 88
 ---
 
 ## Goal
