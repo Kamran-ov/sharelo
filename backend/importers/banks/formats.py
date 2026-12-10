@@ -54,10 +54,11 @@ MAPPING_KEYS = {
     "reference_column",
     "currency_column",
     "hint_columns",
+    "fee_column",
     "status",
     "money_in",
 }
-OPTIONAL_COLUMNS = ("merchant_column", "reference_column", "currency_column")
+OPTIONAL_COLUMNS = ("merchant_column", "reference_column", "currency_column", "fee_column")
 
 
 def _invalid(message: str) -> LedgerError:
@@ -213,7 +214,7 @@ def mapped_columns(mapping: dict) -> list[str]:
     else:
         cols += [amount["debit"], amount["credit"]]
     cols += list(mapping["description_columns"])
-    cols += [mapping[k] for k in OPTIONAL_COLUMNS if mapping[k] is not None]
+    cols += [mapping[k] for k in OPTIONAL_COLUMNS if mapping.get(k) is not None]
     cols += list(mapping.get("hint_columns") or [])
     if mapping.get("status"):
         cols.append(mapping["status"]["column"])
@@ -257,6 +258,7 @@ def spec_for(
         merchant_column=mapping["merchant_column"],
         reference_column=mapping["reference_column"],
         currency_column=mapping["currency_column"],
+        fee_column=mapping.get("fee_column"),
         status_column=status["column"] if status else None,
         status_keep=_folded(status["keep"]) if status else frozenset(),
         money_in=bool(mapping.get("money_in")),
@@ -563,7 +565,7 @@ def display_mapping(mapping: dict, columns: list[str]) -> dict:
         display_column(c, columns) for c in mapping["description_columns"]
     ]
     for key in OPTIONAL_COLUMNS:
-        out[key] = display_column(mapping[key], columns)
+        out[key] = display_column(mapping.get(key), columns)
     out["hint_columns"] = [display_column(c, columns) for c in mapping.get("hint_columns") or []]
     if mapping.get("status"):
         out["status"] = {

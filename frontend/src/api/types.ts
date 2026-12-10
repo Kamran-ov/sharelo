@@ -1656,6 +1656,7 @@ export interface components {
             status_column: string | null;
             status_keep: string[];
             hint_columns: string[];
+            fee_column: string | null;
         };
         BankHint: {
             column: string;
@@ -1683,6 +1684,8 @@ export interface components {
             merchant_column: string | null;
             reference_column: string | null;
             currency_column: string | null;
+            /** @description a fee added to what left the account (Revolut `Fee`) */
+            fee_column: string | null;
             hint_columns: string[];
             status: components["schemas"]["BankStatusFilter"] | null;
             money_in: boolean;

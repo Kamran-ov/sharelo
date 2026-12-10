@@ -13,6 +13,7 @@ NEW_KEYS = {
     "hint_columns": [],
     "status": None,
     "money_in": False,
+    "fee_column": None,
 }
 
 

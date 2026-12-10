@@ -815,6 +815,7 @@ class BankFormatSniffView(CsrfProtectedAPIView):
             "status_column": show(g.status_column),
             "status_keep": list(g.status_keep),
             "hint_columns": [show(c) for c in g.hint_columns],
+            "fee_column": show(g.fee_column),
         }
         diff = None
         if against is not None:

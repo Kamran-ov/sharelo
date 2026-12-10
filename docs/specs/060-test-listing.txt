@@ -601,6 +601,7 @@ PASSED tests/test_bank_formats_account.py::test_create_format_needs_a_profile
 PASSED tests/test_bank_formats_account.py::test_create_then_delete_keeps_past_rows 
 PASSED tests/test_bank_formats_account.py::test_datetime_dates_keep_the_written_day 
 PASSED tests/test_bank_formats_account.py::test_direction_value_in_two_lists_is_refused 
+PASSED tests/test_bank_formats_account.py::test_format_without_fee_role_imports_amount_only 
 PASSED tests/test_bank_formats_account.py::test_formats_are_per_profile 
 PASSED tests/test_bank_formats_account.py::test_guest_cannot_import_bank_file 
 PASSED tests/test_bank_formats_account.py::test_hint_matching_default_category_suggests_it_never_bulk 
@@ -622,6 +623,7 @@ PASSED tests/test_bank_formats_account.py::test_refund_link_teaches_no_shop_memo
 PASSED tests/test_bank_formats_account.py::test_refund_links_to_purchase_already_linked_by_out_row 
 PASSED tests/test_bank_formats_account.py::test_reimport_through_bank_row_id_creates_nothing 
 PASSED tests/test_bank_formats_account.py::test_reordered_columns_import 
+PASSED tests/test_bank_formats_account.py::test_revolut_format_payment_with_fee_imports_amount_plus_fee 
 PASSED tests/test_bank_formats_account.py::test_same_size_same_day_different_reference_is_not_flagged 
 PASSED tests/test_bank_formats_account.py::test_same_statement_in_another_group_is_not_flagged 
 PASSED tests/test_bank_formats_account.py::test_saving_or_uploading_never_creates_expenses 
@@ -633,6 +635,7 @@ PASSED tests/test_bank_formats_account.py::test_two_partners_same_coffee_without
 PASSED tests/test_bank_formats_account.py::test_unknown_direction_at_import_names_the_format 
 PASSED tests/test_bank_formats_account.py::test_unknown_direction_listed_value_passes 
 PASSED tests/test_bank_formats_account.py::test_unknown_direction_value_is_a_cell_error 
+PASSED tests/test_bank_formats_account.py::test_unreadable_fee_is_a_cell_error 
 PASSED tests/test_bank_formats_account.py::test_upload_response_counts_and_format 
 PASSED tests/test_bank_formats_account.py::test_wise_format_keeps_only_completed_money_out 
 PASSED tests/test_bank_formats_account.py::test_xlsx_float_cell_becomes_exact_cents 
@@ -1247,6 +1250,7 @@ tests/test_bank_formats_migration.py::test_0009_moves_formats_to_people_and_keep
 tests/test_bank_formats_migration.py::test_old_mapping_reads_the_same_rows_and_ids_after_the_migration PASSED [ 87%]
 tests/test_bank_formats_migration.py::test_migrated_format_owner_change_still_flags_old_rows PASSED [100%]
  ✓ src/lib/bankFormats.test.ts > wise guesses become a direction mapping with OUT out, IN in and NEUTRAL still undecided
+ ✓ src/lib/bankFormats.test.ts > a Fee column is a role of its own and is sent as fee_column
  ✓ src/lib/bankFormats.test.ts > choosing Skip for NEUTRAL puts it in the skip list; the body is the shown state
  ✓ src/lib/bankFormats.test.ts > a direction column with no money-out value is not ready yet
  ✓ src/lib/bankFormats.test.ts > a status column needs at least one kept value; toggling a chip adds and removes it
@@ -1283,11 +1287,11 @@ tests/test_bank_formats_migration.py::test_migrated_format_owner_change_still_fl
  ✓ src/desktop/screens/DesktopBankImport.test.tsx > test_solo_group_offers_personal_and_skip_only
  ✓ src/desktop/screens/DesktopBankImport.test.tsx > test_mismatch_shows_the_columns_and_edit_format_with_this_file_opens_the_editor_beside_the_table
  ✓ src/desktop/screens/DesktopRemaining.test.tsx > groups overview (055 §2) > shows every group with its marks, member count, my balance in words and last activity
- ✓ src/desktop/screens/DesktopRemaining.test.tsx > groups overview (055 §2) > New group in the side panel sends the phone sheet's body
  ✓ src/bank060.test.tsx > test_no_formats_shows_only_the_empty_state_linking_to_settings
  ✓ src/bank060.test.tsx > test_guest_sees_create_an_account_and_no_upload
  ✓ src/bank060.test.tsx > test_money_in_row_offers_link_and_skip_only_and_shows_hints
  ✓ src/bank060.test.tsx > test_file_picker_is_a_button_and_shows_the_chosen_name
+ ✓ src/desktop/screens/DesktopRemaining.test.tsx > groups overview (055 §2) > New group in the side panel sends the phone sheet's body
  ✓ src/desktop/screens/DesktopRemaining.test.tsx > groups overview (055 §2) > test_groups_header_has_no_sign_out
  ✓ src/desktop/screens/DesktopRemaining.test.tsx > groups overview (055 §2) > a profile's sidebar Sign out signs out (033 signOut); a guest's opens the warning first
  ✓ src/desktop/screens/DesktopRemaining.test.tsx > groups overview (055 §2) > the phone keeps its list page

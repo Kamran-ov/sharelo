@@ -33,13 +33,13 @@ def stage(group, member, name, extra: bytes = b"", from_date=None):
 
 def test_same_rows_twice_second_batch_creates_nothing_and_skips_every_row(group, members):
     ann = members[0]
-    # 060: through a user's Revolut format the fee-only line has amount 0 and is skipped.
+    # 060: through a user's Revolut format with its Fee role (fee added, as the 020 preset did).
     first = stage(group, ann, "revolut_2026_09.csv").batch
-    assert (first.rows_seen, first.rows_created, first.rows_skipped) == (6, 6, 0)
+    assert (first.rows_seen, first.rows_created, first.rows_skipped) == (7, 7, 0)
 
     second = stage(group, ann, "revolut_2026_09.csv", extra=b"\n").batch
-    assert (second.rows_seen, second.rows_created, second.rows_skipped) == (6, 0, 6)
-    assert PendingBankRow.objects.count() == 6
+    assert (second.rows_seen, second.rows_created, second.rows_skipped) == (7, 0, 7)
+    assert PendingBankRow.objects.count() == 7
     assert not PendingBankRow.objects.filter(import_batch=second).exists()
 
 
@@ -47,8 +47,8 @@ def test_overlapping_months_skip_overlap_and_create_new_rows(group, members):
     ann = members[0]
     stage(group, ann, "revolut_2026_09.csv")
     oct_ = stage(group, ann, "revolut_2026_10.csv").batch
-    assert (oct_.rows_seen, oct_.rows_created, oct_.rows_skipped) == (6, 4, 2)
-    assert PendingBankRow.objects.count() == 10
+    assert (oct_.rows_seen, oct_.rows_created, oct_.rows_skipped) == (7, 4, 3)
+    assert PendingBankRow.objects.count() == 11
     assert sorted(oct_.bank_rows.values_list("description", flat=True)) == [
         "Coop",
         "Netflix",
@@ -97,15 +97,10 @@ def test_dry_run_writes_nothing_and_reports_what_staging_would(group, members):
     assert not ImportBatch.objects.exists()
     assert not PendingBankRow.objects.exists()
     assert dry.format == fmt
-    assert (dry.rows_seen, dry.ignored, dry.would_create, dry.would_skip) == (6, 0, 6, 0)
-    # 2340 + 1250 + 120 + 120 + 10000 EUR; 875 USD (060: Amount only, no fee column)
-    assert dry.cents_by_currency == {"EUR": 13830, "USD": 875}
-    assert dry.skipped == {
-        "money_in": 1,
-        "status:DECLINED": 1,
-        "status:REVERTED": 1,
-        "zero": 1,
-    }
+    assert (dry.rows_seen, dry.ignored, dry.would_create, dry.would_skip) == (7, 0, 7, 0)
+    # 2340 + 1280 (12.50 + 0.30 fee) + 120 + 120 + 199 (fee only) + 10000 EUR; 875 USD
+    assert dry.cents_by_currency == {"EUR": 14059, "USD": 875}
+    assert dry.skipped == {"money_in": 1, "status:DECLINED": 1, "status:REVERTED": 1}
 
     real = stage(group, ann, "revolut_2026_09.csv")
     b = real.batch
@@ -124,7 +119,7 @@ def test_dry_run_writes_nothing_and_reports_what_staging_would(group, members):
     dry_oct = staging.dry_run(group, ann, fmt, upload("revolut_2026_10.csv"))
     oct_ = stage(group, ann, "revolut_2026_10.csv").batch
     assert (dry_oct.would_create, dry_oct.would_skip) == (oct_.rows_created, oct_.rows_skipped)
-    assert (dry_oct.would_create, dry_oct.would_skip) == (4, 2)
+    assert (dry_oct.would_create, dry_oct.would_skip) == (4, 3)
 
     # Two identical lines in one file are two purchases under a format's content id (ADR 010
     # occurrence): both paths create both.
@@ -205,10 +200,10 @@ def test_stage_bank_file_command_dry_run_prints_totals_and_exits_0(group, member
         stdout=out,
     )
     text = out.getvalue()
-    assert "DRY RUN Revolut  seen 6  ignored 0  would create 6  would skip 0" in text
-    assert "EUR  total 138.30  rows 5" in text
+    assert "DRY RUN Revolut  seen 7  ignored 0  would create 7  would skip 0" in text
+    assert "EUR  total 140.59  rows 6" in text
     assert "USD  total 8.75  rows 1" in text
-    assert "skipped: money_in 1, status:DECLINED 1, status:REVERTED 1, zero 1" in text
+    assert "skipped: money_in 1, status:DECLINED 1, status:REVERTED 1" in text
     assert "Nothing written." in text
     assert not ImportBatch.objects.exists()
 
@@ -224,8 +219,8 @@ def test_stage_bank_file_command_dry_run_prints_totals_and_exits_0(group, member
         str(fmt.pk),
         stdout=out,
     )
-    assert "seen 6  created 6  duplicate 0  ignored 0" in out.getvalue()
-    assert PendingBankRow.objects.count() == 6
+    assert "seen 7  created 7  duplicate 0  ignored 0" in out.getvalue()
+    assert PendingBankRow.objects.count() == 7
 
 
 def test_stage_bank_file_command_mismatched_file_exits_1(group, members):
@@ -251,7 +246,7 @@ def test_stage_inserts_rows_in_external_id_order(group, members):
     batch = stage(group, members[0], "revolut_2026_09.csv").batch
     by_id = list(batch.bank_rows.order_by("id").values_list("external_id", flat=True))
     assert by_id == sorted(by_id)
-    assert len(by_id) == 6
+    assert len(by_id) == 7
 
 
 # ---- 041: byte-identical re-upload, from_date ----
@@ -297,30 +292,25 @@ def test_same_rows_in_a_different_file_still_stage_as_zero_new(group, members):
     ann = members[0]
     stage(group, ann, "revolut_2026_09.csv")
     second = stage(group, ann, "revolut_2026_09.csv", extra=b"\n").batch
-    assert (second.rows_created, second.rows_skipped) == (0, 6)
+    assert (second.rows_created, second.rows_skipped) == (0, 7)
 
 
 def test_same_file_in_another_group_is_not_refused(group, members):
     stage(group, members[0], "revolut_2026_09.csv")
     other = Group.objects.create(name="Trip", currency="EUR")
     zed = Member.objects.create(group=other, display_name="Zed")
-    assert stage(other, zed, "revolut_2026_09.csv").batch.rows_created == 6
+    assert stage(other, zed, "revolut_2026_09.csv").batch.rows_created == 7
 
 
 def test_rows_before_from_date_are_counted_not_staged(group, members):
     result = stage(group, members[0], "revolut_2026_09.csv", from_date=datetime.date(2026, 9, 29))
     b = result.batch
     assert result.before_start == 3
-    assert (b.rows_seen, b.rows_created, b.rows_skipped) == (3, 3, 0)
+    assert (b.rows_seen, b.rows_created, b.rows_skipped) == (4, 4, 0)
     assert b.from_date == datetime.date(2026, 9, 29)
     assert min(b.bank_rows.values_list("date", flat=True)) == datetime.date(2026, 9, 29)
     # not money out: unchanged by the start date
-    assert result.skipped == {
-        "money_in": 1,
-        "status:DECLINED": 1,
-        "status:REVERTED": 1,
-        "zero": 1,
-    }
+    assert result.skipped == {"money_in": 1, "status:DECLINED": 1, "status:REVERTED": 1}
 
 
 def test_from_date_does_not_change_any_id(group, members):
@@ -339,7 +329,7 @@ def test_reupload_with_earlier_from_date_is_allowed_and_stages_the_older_rows(gr
     with pytest.raises(LedgerError):
         stage(group, ann, "revolut_2026_09.csv", from_date=datetime.date(2026, 9, 30))
     again = stage(group, ann, "revolut_2026_09.csv", from_date=datetime.date(2026, 9, 1)).batch
-    assert (again.rows_seen, again.rows_created, again.rows_skipped) == (6, 3, 3)
+    assert (again.rows_seen, again.rows_created, again.rows_skipped) == (7, 3, 4)
     # Now an upload without a start date covers everything: any later identical upload refuses.
     stage(group, ann, "revolut_2026_09.csv")
     with pytest.raises(LedgerError) as exc:
@@ -373,4 +363,4 @@ def test_stage_bank_file_command_takes_from_date(group, members):
         from_date=datetime.date(2026, 9, 29),
         stdout=out,
     )
-    assert "created 3" in out.getvalue() and "before start 3" in out.getvalue()
+    assert "created 4" in out.getvalue() and "before start 3" in out.getvalue()

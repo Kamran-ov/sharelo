@@ -285,6 +285,7 @@ const WISE_FORMAT = {
     merchant_column: null,
     reference_column: null,
     currency_column: null,
+    fee_column: null,
     hint_columns: [],
     status: null,
     money_in: false,

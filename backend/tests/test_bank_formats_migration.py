@@ -142,6 +142,7 @@ def test_0009_moves_formats_to_people_and_keeps_every_row():
         "hint_columns": [],
         "status": None,
         "money_in": False,
+        "fee_column": None,
     }
     assert formats.clean_mapping(by_ann.mapping) == by_ann.mapping
     # test_0009_backfills_bank_upload

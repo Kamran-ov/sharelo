@@ -53,6 +53,8 @@ export interface MappingState {
   merchant: string; // "" = not mapped
   reference: string; // the bank row id
   currency: string;
+  /** A fee added to what left the account (Revolut "Fee"); "" = none. */
+  fee: string;
   statusColumn: string;
   statusKeep: string[];
   hints: string[];
@@ -96,6 +98,7 @@ export function mappingFromSniff(sniff: BankSniff): MappingState {
     merchant: pick(g.merchant_column, cols),
     reference: pick(g.reference_column, cols),
     currency: pick(g.currency_column, cols),
+    fee: pick(g.fee_column, cols),
     statusColumn: pick(g.status_column, cols),
     statusKeep: [...g.status_keep],
     hints: g.hint_columns.filter((h) => cols.includes(h)),
@@ -131,6 +134,7 @@ export function mappingFromFormat(format: BankFormat, columns: string[], fileTyp
     merchant: pick(m.merchant_column, columns),
     reference: pick(m.reference_column, columns),
     currency: pick(m.currency_column, columns),
+    fee: pick(m.fee_column, columns),
     statusColumn: pick(m.status?.column, columns),
     statusKeep: [...(m.status?.keep ?? [])],
     hints: m.hint_columns.filter((h) => columns.includes(h)),
@@ -187,6 +191,7 @@ export function mappingBody(s: MappingState): BankMapping | null {
     merchant_column: nullable(s.merchant),
     reference_column: nullable(s.reference),
     currency_column: nullable(s.currency),
+    fee_column: nullable(s.fee),
     hint_columns: [...s.hints],
     status: s.statusColumn ? { column: s.statusColumn, keep: [...s.statusKeep] } : null,
     money_in: s.moneyIn,
@@ -305,6 +310,7 @@ export type ColumnRole =
   | "merchant"
   | "reference"
   | "currency"
+  | "fee"
   | "status"
   | "hint";
 
@@ -321,6 +327,7 @@ export const COLUMN_ROLES: { role: ColumnRole; label: string }[] = [
   { role: "merchant", label: "Shop / merchant" },
   { role: "reference", label: "Bank row id" },
   { role: "currency", label: "Currency" },
+  { role: "fee", label: "Fee (added to the amount)" },
   { role: "status", label: "Status" },
   { role: "hint", label: "Hint (shown in review)" },
 ];
@@ -349,6 +356,7 @@ export function roleOf(s: MappingState, column: string): ColumnRole {
   if (s.merchant === column) return "merchant";
   if (s.reference === column) return "reference";
   if (s.currency === column) return "currency";
+  if (s.fee === column) return "fee";
   if (s.statusColumn === column) return "status";
   if (s.hints.includes(column)) return "hint";
   return "ignore";
@@ -379,6 +387,7 @@ export function withRole(s: MappingState, column: string, role: ColumnRole): Map
     merchant: free(s.merchant),
     reference: free(s.reference),
     currency: free(s.currency),
+    fee: free(s.fee),
     statusColumn: free(s.statusColumn),
     statusKeep: s.statusColumn === column ? [] : s.statusKeep,
     directions: s.directionColumn === column ? {} : s.directions,
@@ -405,6 +414,8 @@ export function withRole(s: MappingState, column: string, role: ColumnRole): Map
       return take("reference");
     case "currency":
       return take("currency");
+    case "fee":
+      return take("fee");
     case "status":
       return { ...take("statusColumn"), statusKeep: [] };
     case "hint":

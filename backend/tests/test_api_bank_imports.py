@@ -71,10 +71,10 @@ def test_upload_same_rows_again_returns_created_0(world, api_a):
     res = post(api_a, world.home, "revolut_2026_09.csv", extra=b"\n")
     assert res.status_code == 201
     batch = res.json()["batch"]
-    assert (batch["rows_seen"], batch["rows_created"], batch["rows_skipped"]) == (6, 0, 6)
-    assert (res.json()["created"], res.json()["duplicate"]) == (0, 6)
+    assert (batch["rows_seen"], batch["rows_created"], batch["rows_skipped"]) == (7, 0, 7)
+    assert (res.json()["created"], res.json()["duplicate"]) == (0, 7)
     assert res.json()["rows"] == []
-    assert PendingBankRow.objects.count() == 6
+    assert PendingBankRow.objects.count() == 7
 
 
 def test_unknown_csv_is_400_mismatch_with_missing_columns(world, api_a):
@@ -168,7 +168,7 @@ def test_upload_accepts_from_date_and_reports_before_start(world, api_a):
     assert res.status_code == 201, res.content
     body = res.json()
     assert body["before_start"] == 3
-    assert body["batch"]["rows_created"] == 3
+    assert body["batch"]["rows_created"] == 4
     assert all(r["date"] >= "2026-09-29" for r in body["rows"])
 
 

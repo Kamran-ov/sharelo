@@ -28,6 +28,8 @@ REVOLUT = {
     "merchant_column": None,
     "reference_column": None,
     "currency_column": "Currency",
+    # 060 review round 1: Revolut's Fee is added to the amount, as the 020 preset did.
+    "fee_column": "Fee",
     "hint_columns": ["Type"],
     "status": {"column": "State", "keep": ["COMPLETED"]},
     "money_in": False,

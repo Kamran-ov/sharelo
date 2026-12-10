@@ -47,6 +47,7 @@ const guesses = (over: Partial<BankSniff["guesses"]> = {}): BankSniff["guesses"]
   status_column: null,
   status_keep: [],
   hint_columns: [],
+  fee_column: null,
   ...over,
 });
 
@@ -141,10 +142,21 @@ test("wise guesses become a direction mapping with OUT out, IN in and NEUTRAL st
     merchant_column: "Target name",
     reference_column: "ID",
     currency_column: "Source currency",
+    fee_column: null,
     hint_columns: ["Category", "Note"],
     status: { column: "Status", keep: ["COMPLETED"] },
     money_in: false,
   });
+});
+
+test("a Fee column is a role of its own and is sent as fee_column", () => {
+  const sniff: BankSniff = { ...WISE_SNIFF, columns: [...WISE_SNIFF.columns, col("Fee")], guesses: guesses({ ...WISE_SNIFF.guesses, fee_column: "Fee" }) };
+  const s = mappingFromSniff(sniff);
+  expect(roleOf(s, "Fee")).toBe("fee");
+  expect(mappingBody(s)!.fee_column).toBe("Fee");
+  const names = sniff.columns.map((c) => c.name);
+  expect(roleOptions(s, "Note", names).map((o) => o.role)).not.toContain("fee");
+  expect(mappingBody(withRole(s, "Fee", "ignore"))!.fee_column).toBeNull();
 });
 
 test("choosing Skip for NEUTRAL puts it in the skip list; the body is the shown state", () => {

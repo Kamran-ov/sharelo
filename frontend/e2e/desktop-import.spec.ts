@@ -94,11 +94,14 @@ test("test_desktop_create_format_import_and_expenses_only_after_import", async (
   expect(before.results).toHaveLength(0);
   await page.getByTestId("import-chosen").click();
   const result = page.getByTestId("import-result");
-  await expect(result).toContainText(/\d+ added/);
-  const added = Number(/(\d+) added/.exec((await result.textContent()) ?? "")![1]);
-  expect(added).toBeGreaterThan(0);
+  // The E2E fixture has EUR→USD rates only: the 8 EUR rows are added, the 2 GBP rows are
+  // refused with no_rate (per row, nothing half-written) and stay for later.
+  await expect(result).toContainText("8 added");
+  await expect(result).toContainText("2 not added");
+  await expect(result.getByTestId("import-refused")).toHaveCount(2);
+  await expect(result.getByTestId("import-refused").first()).toContainText("no exchange rate for that day");
   const after = (await apiCall(page, "GET", `/groups/${HOME}/expenses/`)) as { results: unknown[] };
-  expect(after.results).toHaveLength(added);
+  expect(after.results).toHaveLength(8);
 });
 
 test("test_desktop_mismatch_opens_the_editor_beside_the_review", async ({ page }, testInfo) => {

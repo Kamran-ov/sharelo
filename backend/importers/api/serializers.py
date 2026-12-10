@@ -664,6 +664,9 @@ class BankMappingSerializer(serializers.Serializer):
     merchant_column = serializers.CharField(allow_null=True)
     reference_column = serializers.CharField(allow_null=True)
     currency_column = serializers.CharField(allow_null=True)
+    fee_column = serializers.CharField(
+        allow_null=True, help_text="a fee added to what left the account (Revolut `Fee`)"
+    )
     hint_columns = serializers.ListField(child=serializers.CharField())
     status = BankStatusFilterSerializer(allow_null=True)
     money_in = serializers.BooleanField()
@@ -689,6 +692,7 @@ class BankGuessesSerializer(serializers.Serializer):
     status_column = serializers.CharField(allow_null=True)
     status_keep = serializers.ListField(child=serializers.CharField())
     hint_columns = serializers.ListField(child=serializers.CharField())
+    fee_column = serializers.CharField(allow_null=True)
 
 
 class BankRawLineSerializer(serializers.Serializer):

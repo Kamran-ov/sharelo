@@ -51,6 +51,9 @@ class MappedSpec:
     debit_column: str | None = None
     credit_column: str | None = None
     merchant_column: str | None = None
+    # A fee charged on the line (Revolut "Fee", 060 review round 1): added to what left the
+    # account, so an expense is what the bank debited. Read by magnitude; blank = 0.
+    fee_column: str | None = None
     reference_column: str | None = None
     currency_column: str | None = None
     # Lines whose status (folded) is not in `status_keep` are skipped (060).
@@ -218,6 +221,14 @@ def _read_line(
         column = spec.amount_column or f"{spec.debit_column}/{spec.credit_column}"
         bad.add(line, column, " / ".join(amount_texts), exc.code)
         return failed()
+    if spec.fee_column is not None:
+        fee_text = _cell(line, spec.fee_column)
+        try:
+            # The fee leaves the account whichever way the amount went (020's Revolut rule:
+            # money out = Fee − Amount), so a fee-only line is a payment of the fee.
+            out += abs(spec.amount.parse(fee_text)) if fee_text.strip() else 0
+        except CellError as exc:
+            bad.add(line, spec.fee_column, fee_text, exc.code)
     if bad.cells:
         return failed()
     if out == 0:

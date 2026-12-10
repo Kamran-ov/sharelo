@@ -43,5 +43,9 @@ groups mapped their bank twice, and two formats could not share one header ("Wis
 - Migration `importers 0009` gives each 042 format to its creator's profile (a guest's to the
   last uploader through it; with nobody left it is soft-deleted) and records which format read
   each batch (`BankUpload`). Format pks never change, so ADR 010 ids stay valid.
-- A Revolut fee column has no role: through a format, a fee-only line has amount 0 and is
-  skipped (the 020 parser added the fee to the amount).
+- **Fees.** A format may map a **Fee** column, added (by magnitude) to what left the account, so
+  an expense is what the bank debited — the 020 Revolut rule (money out = Fee − Amount), now a
+  choice of the format: a card payment of 12.50 with a 0.30 fee imports 12.80, and a fee-only
+  line (amount 0, fee 1.99) is a payment of 1.99. A format that maps no Fee imports Amount alone:
+  every fee on a paying line is dropped and a fee-only line is skipped as `zero`. The editor
+  guesses Fee from a column named "Fee"/"Fees"/"Commissione"; Revolut exports have one.

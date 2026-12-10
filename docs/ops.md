@@ -800,6 +800,12 @@ made once in Settings › Bank formats.
    No expense exists for them until "Import" in the review.
 4. Upload the same Wise file with one extra empty line at the end → "0 new, N already imported".
 5. Revolut: create a format from a recent Revolut export (date "Completed Date", amount "Amount"
-   negative = out, status "State" keep COMPLETED). Uploading a month you imported before 060 shows
+   negative = out, **fee "Fee"**, status "State" keep COMPLETED). Pick one line of the export
+   with a non-zero Fee (e.g. a card payment abroad): after import and review its expense must be
+   |Amount| + Fee to the cent (difference from |Amount| = exactly the Fee; 0 means the Fee role
+   is missing from the format):
+   ```sh
+   sudo $COMPOSE exec db psql -U sharelo -d sharelo -c "SELECT r.raw->>'amount', r.raw->>'fee', r.amount_cents, e.amount_cents FROM importers_pendingbankrow r LEFT JOIN ledger_expense e ON e.id = r.expense_id WHERE r.source = 'bank' AND r.raw->>'fee' NOT IN ('', '0', '0.00') ORDER BY r.id DESC LIMIT 5"
+   ``` Uploading a month you imported before 060 shows
    its rows under **Possibly added › Maybe imported before** (new ids, flagged by step 2's rule):
    skip them there.

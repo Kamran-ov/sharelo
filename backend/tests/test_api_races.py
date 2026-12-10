@@ -117,9 +117,9 @@ def test_concurrent_stage_same_file_rows_created_once(world):
 
     assert outcomes == [201] * N
     batches = ImportBatch.objects.filter(group=world.rome, source="bank")
-    assert sorted(b.rows_created for b in batches) == [0] * (N - 1) + [6]
-    assert all(b.rows_seen == 6 and b.rows_created + b.rows_skipped == 6 for b in batches)
-    assert PendingBankRow.objects.filter(group=world.rome).count() == 6
+    assert sorted(b.rows_created for b in batches) == [0] * (N - 1) + [7]
+    assert all(b.rows_seen == 7 and b.rows_created + b.rows_skipped == 7 for b in batches)
+    assert PendingBankRow.objects.filter(group=world.rome).count() == 7
 
 
 def test_upsert_rule_race_updates_the_winner(world, monkeypatch):

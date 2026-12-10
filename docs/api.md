@@ -259,7 +259,8 @@ date_column, date_format: "DD.MM.YYYY"|"DD/MM/YYYY"|"DD-MM-YYYY"|"YYYY-MM-DD"|"D
 "negative"|"positive"} | {mode: "direction", column, direction_column, out: [..], in: [..],
 skip: [..]} | {mode: "debit_credit", debit, credit}, decimal, thousands, description_columns:
 [1–3], merchant_column, reference_column (the bank row id), currency_column (null → the group's
-currency), hint_columns: [0–10], status: null | {column, keep: [..]}, money_in: bool}`. A column
+currency), fee_column (null → no fee; a fee is added by magnitude to what left the account, so a
+fee-only line is a payment of the fee), hint_columns: [0–10], status: null | {column, keep: [..]}, money_in: bool}`. A column
 serves one role only (Ignore = not named). Direction and status values compare trimmed and
 case-folded; a value may sit in one list only. XLSX cells are read as text (a number as its
 shortest exact text, a date-time as `YYYY-MM-DD HH:MM:SS`). Codes: `mapping_invalid`,

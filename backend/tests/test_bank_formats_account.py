@@ -710,3 +710,36 @@ def test_create_then_delete_keeps_past_rows(world, api_a):
     assert api_a.get("/api/bank-formats/").json() == []
     assert PendingBankRow.objects.count() == 10
     assert BankFormat.all_objects.get(pk=fid).deleted_at is not None
+
+
+# ---- fees (060 result review round 1) ----
+
+
+def test_revolut_format_payment_with_fee_imports_amount_plus_fee(world):
+    """A card payment with a fee is imported as what the bank debited (Amount + Fee), the 020
+    preset's rule; without the Fee role the expense would be silently smaller than the debit."""
+    member = world.member(world.a, world.home)
+    result = stage(world.home, member, "revolut_2026_09.csv")
+    rows = {r.description: r.amount_cents for r in result.batch.bank_rows.all()}
+    assert rows["Taxi Milano"] == 1250 + 30  # -12.50 with a 0.30 fee
+    assert rows["Metal plan fee"] == 199  # a fee-only line is a payment of the fee
+    assert rows["Esselunga"] == 2340  # 0.00 fee changes nothing
+
+
+def test_format_without_fee_role_imports_amount_only(world):
+    """The companion: a format that maps no Fee reads Amount alone and skips a fee-only line."""
+    member = world.member(world.a, world.home)
+    fmt = make_format(world.a, "revolut", name="Revolut without fee", fee_column=None)
+    result = stage(world.home, member, "revolut_2026_09.csv", fmt=fmt)
+    rows = {r.description: r.amount_cents for r in result.batch.bank_rows.all()}
+    assert rows["Taxi Milano"] == 1250
+    assert "Metal plan fee" not in rows
+    assert result.skipped["zero"] == 1
+
+
+def test_unreadable_fee_is_a_cell_error():
+    data = read("revolut_2026_09.csv").replace(b",0.30,", b",0.3x,", 1)
+    result = formats.preview_file(data, mapping("revolut"), currency="EUR")
+    assert not result.clean
+    codes = {(p.column, p.code) for r in result.preview.lines for p in r.problems}
+    assert codes == {("fee", "amount_invalid")}

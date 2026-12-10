@@ -5292,6 +5292,10 @@
                         "items": {
                             "type": "string"
                         }
+                    },
+                    "fee_column": {
+                        "type": "string",
+                        "nullable": true
                     }
                 },
                 "required": [
@@ -5307,6 +5311,7 @@
                     "direction_column",
                     "direction_in",
                     "direction_out",
+                    "fee_column",
                     "hint_columns",
                     "merchant_column",
                     "money_out",
@@ -5415,6 +5420,11 @@
                         "type": "string",
                         "nullable": true
                     },
+                    "fee_column": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "a fee added to what left the account (Revolut `Fee`)"
+                    },
                     "hint_columns": {
                         "type": "array",
                         "items": {
@@ -5442,6 +5452,7 @@
                     "delimiter",
                     "description_columns",
                     "encoding",
+                    "fee_column",
                     "file_type",
                     "hint_columns",
                     "merchant_column",

@@ -25,6 +25,7 @@ REVOLUT = {
     "merchant_column": None,
     "reference_column": None,
     "currency_column": "Currency",
+    "fee_column": "Fee",
     "hint_columns": ["Type"],
     "status": {"column": "State", "keep": ["COMPLETED"]},
     "money_in": False,
