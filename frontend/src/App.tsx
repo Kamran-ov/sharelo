@@ -8,8 +8,6 @@ import DesktopBalances from "./desktop/screens/DesktopBalances";
 import DesktopBankImport from "./desktop/screens/DesktopBankImport";
 import DesktopExpenses from "./desktop/screens/DesktopExpenses";
 import DesktopRecurring from "./desktop/screens/DesktopRecurring";
-import DesktopSplitwiseApiImport from "./desktop/screens/DesktopSplitwiseApiImport";
-import DesktopSplitwiseImport from "./desktop/screens/DesktopSplitwiseImport";
 import DesktopInsights from "./desktop/screens/DesktopInsights";
 import AuthFrame from "./desktop/AuthFrame";
 import { CategoryDrillDownRedirect, TripDrillDownRedirect } from "./desktop/insights/DrillDownRedirect";
@@ -17,13 +15,18 @@ import DesktopGroups from "./desktop/screens/DesktopGroups";
 import DesktopSettings, { DesktopAccount } from "./desktop/screens/DesktopSettings";
 import { useIsDesktop } from "./desktop/useIsDesktop";
 import Account from "./pages/Account";
+import AppSettings from "./pages/AppSettings";
+import BankFormatEditPage from "./pages/BankFormatEditPage";
+import BankFormatsSettings from "./pages/BankFormatsSettings";
 import BankImport from "./pages/BankImport";
+import CategorySettings from "./pages/CategorySettings";
 import Balances from "./pages/Balances";
 import ConfirmEmail from "./pages/ConfirmEmail";
 import Expenses from "./pages/Expenses";
 import ForgotPassword from "./pages/ForgotPassword";
 import GroupShell from "./pages/GroupShell";
 import Groups from "./pages/Groups";
+import ImportPage, { LegacyImportRedirect } from "./pages/ImportPage";
 import Insights from "./pages/Insights";
 import InsightsCategory from "./pages/InsightsCategory";
 import InsightsTrip from "./pages/InsightsTrip";
@@ -32,8 +35,6 @@ import Login from "./pages/Login";
 import Recurring from "./pages/Recurring";
 import ResetPassword from "./pages/ResetPassword";
 import Settings from "./pages/Settings";
-import SplitwiseApiImport from "./pages/SplitwiseApiImport";
-import SplitwiseImport from "./pages/SplitwiseImport";
 import VerifyEmail from "./pages/VerifyEmail";
 
 // Ticket 052: one route tree for both layouts, so crossing 1024 px keeps the page (the URL);
@@ -60,8 +61,14 @@ export default function App() {
         <Route element={<RequireAccess />}>
           <Route element={desktop ? <DesktopShell /> : <Outlet />}>
             <Route path="/groups" element={desktop ? <DesktopGroups /> : <Groups />} />
-            <Route path="/account" element={desktop ? <DesktopAccount /> : <Account />} />
-            <Route path="/import/splitwise" element={desktop ? <DesktopSplitwiseApiImport /> : <SplitwiseApiImport />} />
+            <Route path="/account" element={desktop ? <Navigate to="/settings?section=account" replace /> : <Account />} />
+            <Route path="/settings" element={desktop ? <DesktopAccount /> : <AppSettings />} />
+            <Route path="/settings/categories" element={desktop ? <Navigate to="/settings?section=categories" replace /> : <CategorySettings />} />
+            <Route path="/settings/bank-formats" element={desktop ? <Navigate to="/settings?section=bank-formats" replace /> : <BankFormatsSettings />} />
+            <Route path="/settings/bank-formats/new" element={<BankFormatEditPage />} />
+            <Route path="/settings/bank-formats/:fid" element={<BankFormatEditPage />} />
+            <Route path="/import" element={<ImportPage desktop={desktop} />} />
+            <Route path="/import/splitwise" element={<LegacyImportRedirect kind="splitwise-api" />} />
             <Route path="/g/:id" element={desktop ? <DesktopGroupFrame /> : <GroupShell />}>
               <Route index element={<Navigate to="expenses" replace />} />
               <Route path="expenses" element={desktop ? <DesktopExpenses /> : <Expenses />} />
@@ -72,7 +79,7 @@ export default function App() {
               <Route path="insights/trip/:trip" element={desktop ? <TripDrillDownRedirect /> : <InsightsTrip />} />
               <Route path="recurring" element={desktop ? <DesktopRecurring /> : <Recurring />} />
               <Route path="settings" element={desktop ? <DesktopSettings /> : <Settings />} />
-              <Route path="splitwise-import" element={desktop ? <DesktopSplitwiseImport /> : <SplitwiseImport />} />
+              <Route path="splitwise-import" element={<LegacyImportRedirect kind="splitwise-csv" />} />
             </Route>
           </Route>
         </Route>

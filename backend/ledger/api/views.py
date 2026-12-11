@@ -2,7 +2,7 @@ import datetime
 from typing import Any
 
 from django.db import transaction
-from django.db.models import Count, Max, OuterRef, Prefetch, Q, Subquery
+from django.db.models import Prefetch
 from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import ensure_csrf_cookie
@@ -10,7 +10,6 @@ from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import exceptions
 from rest_framework.response import Response
-from rest_framework.views import APIView
 
 from accounts.api.csrf import CsrfProtectedAPIView
 from accounts.services.access import GUEST_KEY, add_guest_member, member_for, remember_invite
@@ -36,7 +35,9 @@ from ledger.services import (
     analytics_report,
     balances,
     budgets,
+    categories,
     expenses,
+    group_list,
     groups,
     notifications,
     rates,
@@ -94,12 +95,8 @@ def _group_summary(profile, group: Group, link_active: bool | None) -> dict:
         "is_main": profile is not None and profile.main_group_id == group.id,
         "link_active": link_active,
         "is_solo": _member_count(group) == 1,
+        "kind": group.kind,
     }
-
-
-def _latest(model, group_ref: OuterRef):
-    rows = model.objects.filter(group=group_ref).order_by().values("group")
-    return Subquery(rows.annotate(last=Max("date")).values("last")[:1])
 
 
 @extend_schema(methods=["GET"], responses=sz.GroupListRowSerializer(many=True))
@@ -109,53 +106,23 @@ def _latest(model, group_ref: OuterRef):
 class GroupListView(CsrfProtectedAPIView):
     def get(self, request):
         profile = profile_of(request)
-        mine = Q(pk__in=[])
-        if profile is not None:
-            mine |= Q(members__profile=profile)
-        ids = request.session.get(GUEST_KEY) or []
-        if ids:
-            mine |= Q(members__id__in=ids)
-        found = (
-            Group.objects.filter(pk__in=Group.objects.filter(mine).values("pk"))
-            .annotate(
-                member_count=Count("members", distinct=True),
-                last_expense=_latest(Expense, OuterRef("pk")),
-                last_settlement=_latest(Settlement, OuterRef("pk")),
-            )
-            .order_by("-id")
-        )
-        # The session's own member per group: its profile's, else a guest member it holds.
-        mine_members = Q(id__in=ids) if ids else Q(pk__in=[])
-        if profile is not None:
-            mine_members |= Q(profile=profile)
-        my_member = dict(
-            Member.objects.filter(mine_members, group__in=found.values("pk")).values_list(
-                "group_id", "id"
-            )
-        )
-        nets = balances.nets_for_members(list(my_member.values()))
-        # One query for every row; a guest session has no profile and so no links.
-        active = (
-            dict(
-                GroupLink.objects.filter(profile=profile, sub_group__in=found).values_list(
-                    "sub_group_id", "active"
-                )
-            )
-            if profile is not None
-            else {}
-        )
+        rows = group_list.list_rows(profile, request.session.get(GUEST_KEY) or [], today())
         return Response(
             [
                 {
-                    **_group_summary(profile, g, active.get(g.id)),
-                    "member_count": g.member_count,
-                    "my_net_cents": nets.get(my_member.get(g.id, -1), 0),
-                    "last_activity": max(
-                        (d for d in (g.last_expense, g.last_settlement) if d is not None),
-                        default=None,
-                    ),
+                    **_group_summary(profile, r.group, r.link_active),
+                    "member_count": r.member_count,
+                    "my_net_cents": r.my_net_cents,
+                    "last_activity": r.last_activity,
+                    "first_date": r.first_date,
+                    "last_date": r.last_date,
+                    "years": r.years,
+                    "settled": r.settled,
+                    "has_my_personal": r.has_my_personal,
+                    "hidden_for_me": r.hidden_for_me,
+                    "section": r.section,
                 }
-                for g in found
+                for r in rows
             ]
         )
 
@@ -172,10 +139,33 @@ class GroupListView(CsrfProtectedAPIView):
         return Response(_group_detail(request, group, me), status=201)
 
 
-@extend_schema(responses=sz.GroupDetailSerializer)
+@extend_schema(methods=["GET"], responses=sz.GroupDetailSerializer)
+@extend_schema(
+    methods=["PATCH"], request=sz.GroupPatchSerializer, responses=sz.GroupDetailSerializer
+)
 class GroupDetailView(GroupScopedView):
     def get(self, request, group_id):
         return Response(_group_detail(request, self.group, self.me))
+
+    def patch(self, request, group_id):
+        """056: the group's type; the only group field edited after creation so far."""
+        require_profile(request)
+        data = sz.GroupPatchSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        groups.set_kind(self.group, data.validated_data["kind"])
+        return Response(_group_detail(request, self.group, self.me))
+
+
+@extend_schema(request=sz.HideSerializer, responses=sz.HideResultSerializer)
+class HideView(GroupScopedView):
+    """Hides or unhides the group in this person's own list (056)."""
+
+    def post(self, request, group_id):
+        profile = require_profile(request)
+        data = sz.HideSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        pref = groups.set_hidden(profile, self.group, data.validated_data["hidden"])
+        return Response({"hidden": pref.hidden_at is not None})
 
 
 @extend_schema(request=sz.LinkSerializer, responses=sz.LinkResultSerializer)
@@ -271,24 +261,6 @@ class MemberListView(GroupScopedView):
         return Response(_member_row(member), status=201)
 
 
-@extend_schema(responses=sz.CategoryTreeSerializer(many=True))
-class CategoryListView(APIView):
-    def get(self, request):
-        roots = Category.objects.filter(parent__isnull=True).prefetch_related(
-            Prefetch("children", queryset=Category.objects.order_by("id"))
-        )
-        return Response(
-            [
-                {
-                    "id": c.id,
-                    "name": c.name,
-                    "children": [{"id": k.id, "name": k.name} for k in c.children.all()],
-                }
-                for c in roots.order_by("id")
-            ]
-        )
-
-
 class CategoryDefaultsView(GroupScopedView):
     # The body is an object keyed by category id, not a list (039 shape guard).
     @extend_schema(responses={200: sz.CATEGORY_DEFAULTS_MAP})
@@ -306,6 +278,9 @@ class CategoryDefaultsView(GroupScopedView):
         if not isinstance(request.data, dict):
             raise exceptions.ParseError("expected an object keyed by category id")
         member_ids = sorted(self.group.members.values_list("id", flat=True))
+        stored = set(
+            CategoryDefault.objects.filter(group=self.group).values_list("category_id", flat=True)
+        )
         parsed: list[tuple[int, str, dict[str, Any]]] = []
         for key, value in request.data.items():
             body = sz.CategoryDefaultSerializer(data=value)
@@ -324,6 +299,9 @@ class CategoryDefaultsView(GroupScopedView):
             split_for_preset(split_type, 100, member_ids, self.me.id, params)
             if not Category.objects.filter(pk=category_id).exists():
                 raise LedgerError("not_found")
+            categories.require_usable_id(
+                self.household, category_id, keep=category_id if category_id in stored else None
+            )
             parsed.append((category_id, split_type, params))
         with transaction.atomic():
             CategoryDefault.objects.filter(group=self.group).delete()
@@ -351,11 +329,13 @@ _FILTER_PARAMS = (
 )
 
 
-def _filters(request) -> tuple[search.ExpenseFilters, int, str]:
+def _filters(
+    request, sorts: tuple[str, ...] = search.SORTS
+) -> tuple[search.ExpenseFilters, int, str]:
     """The query string as `ExpenseFilters`, the page and the sort; all filter rules live in the
     service."""
     raw = request.query_params
-    sort = params_.choice_param(raw, "sort", search.SORTS, default="-date")
+    sort = params_.choice_param(raw, "sort", sorts, default="-date")
     assert sort is not None
     q = sz.ExpenseQuerySerializer(data={k: raw[src] for k, src in _FILTER_PARAMS if src in raw})
     q.is_valid(raise_exception=True)
@@ -371,6 +351,7 @@ def _filters(request) -> tuple[search.ExpenseFilters, int, str]:
         min_cents=d.get("min_amount"),
         max_cents=d.get("max_amount"),
         source=d.get("source"),
+        split_types=search.split_types_param(raw.get("split_type")),
     )
     return filters, d.get("page", 1), sort
 
@@ -391,14 +372,22 @@ _LIST_PARAMS = [
     OpenApiParameter("min_amount", int, description="integer cents, inclusive"),
     OpenApiParameter("max_amount", int, description="integer cents, inclusive"),
     OpenApiParameter("source", str, enum=list(search.SOURCES)),
-    OpenApiParameter("page", int),
     OpenApiParameter(
+        "split_type",
+        str,
+        description="comma-separated split types (equal,personal,…); any of them (057)",
+    ),
+    OpenApiParameter("page", int),
+]
+
+
+def _sort_param(sorts: tuple[str, ...]) -> OpenApiParameter:
+    return OpenApiParameter(
         "sort",
         str,
-        enum=list(search.SORTS),
-        description="default -date; ties by id in the same direction (053)",
-    ),
-]
+        enum=list(sorts),
+        description="default -date; ties by id in the same direction (053, 057)",
+    )
 
 
 def _expense_qs(group: Group, manager=Expense.objects):
@@ -416,24 +405,33 @@ class ExpenseListView(GroupScopedView):
     @extend_schema(
         parameters=[
             *_LIST_PARAMS,
+            _sort_param(search.SORTS),
             OpenApiParameter("payer", int, description="a member of this group who paid"),
         ],
         responses=sz.ExpensePageSerializer,
     )
     def get(self, request, group_id):
         filters, page, sort = _filters(request)
-        qs = search.filter_expenses(Expense.objects.filter(group=self.group), filters)
+        unbounded = search.filter_expenses(
+            Expense.objects.filter(group=self.group), filters, amounts=False
+        )
         if filters.payer is not None:
             search.check_payer(self.group, filters.payer)
-            qs = search.payer_filter(qs, [filters.payer])
+            unbounded = search.payer_filter(unbounded, [filters.payer])
+        qs = search.amount_filter(unbounded, filters)
         profile = profile_of(request)
         found = search.summary(
-            qs, search.household(profile.main_group_id if profile else None, self.me)
+            qs,
+            search.household(profile.main_group_id if profile else None, self.me),
+            unbounded,
+            search.amount_q(filters),
         )
         if page > 1 and (page - 1) * PAGE_SIZE >= found.count:
             raise exceptions.NotFound("no such page")
         rows = list(
-            search.order_rows(_with_rows(qs), sort)[(page - 1) * PAGE_SIZE : page * PAGE_SIZE]
+            search.order_rows(_with_rows(qs), sort, self.me.id if self.me else None)[
+                (page - 1) * PAGE_SIZE : page * PAGE_SIZE
+            ]
         )
         months = {r.date.strftime("%Y-%m") for r in rows}
         return Response(
@@ -451,6 +449,7 @@ class ExpenseListView(GroupScopedView):
         solo = groups.check_solo_body(self.group, _keys(request), groups.SOLO_SPLIT_KEYS)
         data = sz.ExpenseWriteSerializer(data=request.data, context={"solo": solo is not None})
         data.is_valid(raise_exception=True)
+        categories.require_usable(self.household, data.validated_data["category"])
         expense = _create_expense(self.group, data.validated_data, solo)
         notifications.notify_expense_added(expense, self.me)
         return Response(_expense_body(expense), status=201)
@@ -464,6 +463,8 @@ class ExpenseBulkView(GroupScopedView):
         data = sz.ExpenseBulkSerializer(data=request.data)
         data.is_valid(raise_exception=True)
         d = data.validated_data
+        if d.get("category") is not None:
+            categories.require_usable(self.household, d["category"])
         n = expenses.bulk_update(self.group, d["ids"], d["action"], d.get("category"))
         return Response({"updated": n} if d["action"] == "set_category" else {"deleted": n})
 
@@ -553,6 +554,10 @@ class ExpenseDetailView(GroupScopedView):
         solo = groups.check_solo_body(self.group, _keys(request), groups.SOLO_SPLIT_KEYS)
         data = sz.ExpenseWriteSerializer(data=request.data, partial=True)
         data.is_valid(raise_exception=True)
+        if "category" in data.validated_data:
+            categories.require_usable(
+                self.household, data.validated_data["category"], keep=expense.category_id
+            )
         _update_expense(self.group, expense, data.validated_data, solo)
         return Response(_expense_body(expense))
 
@@ -701,8 +706,12 @@ class RecurringScopedView(GroupScopedView):
         return rule
 
 
-def _rule_fields(group: Group, d: dict[str, Any]) -> dict[str, Any]:
+def _rule_fields(
+    group: Group, d: dict[str, Any], household: int | None, keep: int | None = None
+) -> dict[str, Any]:
     fields = dict(d)
+    if "category" in fields:
+        categories.require_usable(household, fields["category"], keep=keep)
     if "payer" in fields:
         payer = Member.objects.filter(group=group, pk=fields["payer"]).first()
         if payer is None:
@@ -722,7 +731,7 @@ class RuleListView(RecurringScopedView):
         solo = groups.check_solo_body(self.group, _keys(request), groups.SOLO_RULE_SPLIT_KEYS)
         data = sz.RuleWriteSerializer(data=request.data, context={"solo": solo is not None})
         data.is_valid(raise_exception=True)
-        fields = _rule_fields(self.group, data.validated_data)
+        fields = _rule_fields(self.group, data.validated_data, self.household)
         if solo is not None:
             fields.update(payer=solo, split_type=SplitType.PERSONAL, split_params={})
         rule = recurring.create_rule(self.group, **fields)
@@ -736,7 +745,8 @@ class RuleDetailView(RecurringScopedView):
         groups.check_solo_body(self.group, _keys(request), groups.SOLO_RULE_SPLIT_KEYS)
         data = sz.RuleWriteSerializer(data=request.data, partial=True)
         data.is_valid(raise_exception=True)
-        recurring.update_rule(rule, today=today(), **_rule_fields(self.group, data.validated_data))
+        fields = _rule_fields(self.group, data.validated_data, self.household, rule.category_id)
+        recurring.update_rule(rule, today=today(), **fields)
         # A fresh read: generate_due may have moved next_date since this request loaded the rule.
         rule.refresh_from_db()
         return Response(sz.RuleOutSerializer(rule).data)
@@ -922,13 +932,14 @@ class HomeExpenseListView(CsrfProtectedAPIView):
     @extend_schema(
         parameters=[
             *_LIST_PARAMS,
+            _sort_param(search.HOME_SORTS),
             OpenApiParameter("payer", int, description="a profile of this Home who paid"),
         ],
         responses=sz.HomeExpensePageSerializer,
     )
     def get(self, request):
         main_group = _home_group(request)
-        filters, page, sort = _filters(request)
+        filters, page, sort = _filters(request, search.HOME_SORTS)
         if (
             filters.payer is not None
             and not Member.objects.filter(group=main_group, profile_id=filters.payer).exists()
@@ -996,6 +1007,7 @@ class BudgetListView(BudgetScopedView):
         category = Category.objects.filter(pk=data.validated_data["category"]).first()
         if category is None:
             raise LedgerError("invalid_category", "unknown category")
+        categories.require_usable(self.household, category)
         budget = budgets.create_budget(
             self.group, category, data.validated_data["amount_cents"], self.profile, today()
         )

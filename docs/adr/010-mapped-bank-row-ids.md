@@ -72,3 +72,15 @@ no duplicates"), which must test it end to end.
   `test_recreated_format_reupload_is_all_flagged_through_the_upload`
   (`backend/tests/test_importers_bank_formats.py`).
 - Recognition and the wizard are recorded in ADR 011.
+
+## Addendum (ticket 060)
+
+- **Money-in rows** (staged only when a format has "Import money in" on) take the same recipe
+  under their own prefix: `bkin:<format_id>:` + the `bk:` sha over (format_id, date, positive
+  cents, normalised description, occurrence among identical *money-in* lines). FROZEN, pinned in
+  `test_in_and_out_rows_with_same_text_get_distinct_ids`. With a reference column every row is
+  `bkref:<format_id>:<ref>` whatever its direction.
+- A reference is checked for uniqueness only among lines that become rows; a skipped line
+  (status, direction `skip`, zero, money in off) never collides.
+- `format_id` belongs to a person since 060 (ADR 019): two people reading one statement get two
+  id sets; `review.reimport_candidates` flags the second.

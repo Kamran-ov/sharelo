@@ -15,11 +15,11 @@ STATUS = {
     "not_found": 404,
     "push_disabled": 404,
     "registration_closed": 403,
+    "profile_required": 403,
     "google_disabled": 503,
     "throttled": 429,
     "email_send_failed": 502,
     "import_conflict": 409,
-    "bank_format_exists": 409,
     "file_already_uploaded": 409,
     "conflict": 409,
     "budget_exists": 409,
@@ -30,6 +30,9 @@ STATUS = {
     "expense_already_linked": 409,
     # Account delete (043): the groups changed after the confirm screen was shown.
     "delete_preview_stale": 409,
+    # Household categories (058): a sibling with the same folded name; a merge whose count moved.
+    "category_name_taken": 409,
+    "merge_preview_stale": 409,
     # Splitwise API import (046). A wrong key is 400, not 401: our 401 means "sign in to Sharelo".
     "splitwise_group_not_found": 404,
     "splitwise_rate_limited": 429,

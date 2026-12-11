@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 
-import { expect, type Page, type TestInfo } from "@playwright/test";
+import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
 
 import { test } from "./fixtures";
 import { BACKEND_ENV } from "../playwright.config";
@@ -157,4 +157,14 @@ export async function homeScope(page: Page) {
       // storage blocked: the spec then sees the group scope and fails loudly
     }
   });
+}
+
+/**
+ * 060: upload a bank file in the open group's import page through one of MY formats (seeded by
+ * `e2e_reset --with-bank-formats`: Alice has "Revolut" and "Wise"). Nothing is guessed.
+ */
+export async function uploadBank(page: Page, file: Parameters<Locator["setInputFiles"]>[0], format = "Revolut") {
+  await page.getByRole("combobox", { name: "Bank format" }).selectOption({ label: format });
+  await page.getByLabel("Bank file", { exact: true }).setInputFiles(file);
+  await page.getByTestId("bank-import-file").click();
 }

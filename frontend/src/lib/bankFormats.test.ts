@@ -1,209 +1,314 @@
 import { expect, test } from "vitest";
 
 import { ApiError, type BankFormat, type BankPreview, type BankSniff } from "../api";
-import { canSave, cellErrorText, changedText, COLUMN_ROLES, editableFormat, mappingBody, mappingFromFormat, mappingFromSniff, missingFields, previewCountsLine, roleOf, withRole } from "./bankFormats";
+import {
+  canSave,
+  cellErrorText,
+  chipValues,
+  columnDiff,
+  editableFormat,
+  hintsText,
+  mappingBody,
+  mappingFromFormat,
+  mappingFromSniff,
+  mismatchLines,
+  missingFields,
+  previewCountsLine,
+  roleOf,
+  roleOptions,
+  setDirection,
+  skippedLine,
+  toggleKeep,
+  withAmountMode,
+  withRole,
+  type ColumnRole,
+} from "./bankFormats";
 import { formatMoney } from "./money";
 
-const INTESA_SNIFF: BankSniff = {
+const col = (name: string, values: string[] = []) => ({ name, key: name.toLowerCase().replace(/\s+/g, " "), values });
+
+const guesses = (over: Partial<BankSniff["guesses"]> = {}): BankSniff["guesses"] => ({
+  date_column: null,
+  date_format: null,
+  amount_mode: null,
+  amount_column: null,
+  debit_column: null,
+  credit_column: null,
+  money_out: "negative",
+  decimal: null,
+  thousands: null,
+  description_columns: [],
+  merchant_column: null,
+  reference_column: null,
+  currency_column: null,
+  direction_column: null,
+  direction_out: [],
+  direction_in: [],
+  status_column: null,
+  status_keep: [],
+  hint_columns: [],
+  fee_column: null,
+  ...over,
+});
+
+const WISE_SNIFF: BankSniff = {
+  file_type: "csv",
+  sheets: [],
+  sheet: null,
   encoding: "utf-8",
+  delimiter: ",",
+  header_row: 1,
+  columns: [
+    col("ID"),
+    col("Status", ["COMPLETED", "CANCELLED", "REFUNDED"]),
+    col("Direction", ["OUT", "IN", "NEUTRAL"]),
+    col("Created on"),
+    col("Source amount (after fees)"),
+    col("Source currency"),
+    col("Target name"),
+    col("Reference"),
+    col("Category"),
+    col("Note"),
+  ],
+  guesses: guesses({
+    date_column: "Created on",
+    date_format: "YYYY-MM-DD HH:MM:SS",
+    amount_mode: "direction",
+    amount_column: "Source amount (after fees)",
+    decimal: ".",
+    description_columns: ["Reference"],
+    merchant_column: "Target name",
+    reference_column: "ID",
+    currency_column: "Source currency",
+    direction_column: "Direction",
+    direction_out: ["OUT"],
+    direction_in: ["IN"],
+    status_column: "Status",
+    status_keep: ["COMPLETED"],
+    hint_columns: ["Category", "Note"],
+  }),
+  lines: [],
+  diff: null,
+};
+const WISE_COLUMNS = WISE_SNIFF.columns.map((c) => c.name);
+
+const INTESA_SNIFF: BankSniff = {
+  ...WISE_SNIFF,
   delimiter: ";",
   header_row: 4,
-  columns: ["Data contabile", "Data valuta", "Descrizione", "Causale", "Dare", "Avere"],
-  guesses: {
+  columns: ["Data contabile", "Data valuta", "Descrizione", "Causale", "Dare", "Avere"].map((n) => col(n)),
+  guesses: guesses({
     date_column: "Data contabile",
     date_format: "DD/MM/YYYY",
     amount_mode: "debit_credit",
-    amount_column: null,
     debit_column: "Dare",
     credit_column: "Avere",
-    money_out: "negative",
     decimal: ",",
     thousands: ".",
     description_columns: ["Descrizione", "Causale"],
-    merchant_column: null,
-    reference_column: null,
-    currency_column: null,
-  },
-  lines: [],
-};
-
-const ENGLISH_SNIFF: BankSniff = {
-  ...INTESA_SNIFF,
-  delimiter: ",",
-  header_row: 1,
-  columns: ["Date", "Description", "Merchant", "Amount", "Currency", "Reference"],
-  guesses: {
-    date_column: "Date",
-    date_format: "YYYY-MM-DD",
-    amount_mode: "signed",
-    amount_column: "Amount",
-    debit_column: null,
-    credit_column: null,
-    money_out: "negative",
-    decimal: ".",
-    thousands: ",",
-    description_columns: ["Description"],
-    merchant_column: "Merchant",
-    reference_column: "Reference",
-    currency_column: "Currency",
-  },
+  }),
 };
 
 const preview = (over: Partial<BankPreview> = {}): BankPreview => ({
-  header_row: 4,
-  columns: INTESA_SNIFF.columns,
+  header_row: 1,
+  columns: WISE_COLUMNS,
   clean: true,
-  counts: { out: 5, in_or_ignored: 2, errors: 0 },
-  totals: [{ currency: "EUR", cents: 213226 }],
+  counts: { out: 10, in: 0, skipped: 8, ignored: 0, errors: 0 },
+  skipped: { money_in: 3, "direction:NEUTRAL": 2, "status:CANCELLED": 2, "status:REFUNDED": 1 },
+  totals: [{ currency: "EUR", cents: 211815 }],
   file_errors: [],
   rows: [],
   ...over,
 });
 
-test("test_save_is_disabled_while_any_preview_cell_has_an_error", () => {
-  // KEY pair on the client: an unclean preview disables Save, the fixed mapping's clean one enables it.
-  expect(canSave("Intesa", preview({ clean: false, counts: { out: 4, in_or_ignored: 2, errors: 1 } }), false)).toBe(false);
-  expect(canSave("Intesa", preview(), false)).toBe(true);
-});
+// ---- guesses and the body ----
 
-test("test_save_is_disabled_while_the_preview_is_loading_or_the_name_is_blank", () => {
-  expect(canSave("Intesa", undefined, true)).toBe(false);
-  expect(canSave("Intesa", preview(), true)).toBe(false);
-  expect(canSave("   ", preview(), false)).toBe(false);
-});
-
-test("test_debit_credit_guesses_become_the_sent_mapping", () => {
-  const state = mappingFromSniff(INTESA_SNIFF);
-  expect(mappingBody(state)).toEqual({
-    date_column: "Data contabile",
-    date_format: "DD/MM/YYYY",
-    amount: { mode: "debit_credit", debit: "Dare", credit: "Avere" },
-    decimal: ",",
-    thousands: ".",
-    description_columns: ["Descrizione", "Causale"],
-    merchant_column: null,
-    reference_column: null,
-    currency_column: null,
-    encoding: null,
-    delimiter: ";",
-  });
-});
-
-test("test_signed_guesses_become_the_sent_mapping", () => {
-  expect(mappingBody(mappingFromSniff(ENGLISH_SNIFF))).toEqual({
-    date_column: "Date",
-    date_format: "YYYY-MM-DD",
-    amount: { mode: "signed", column: "Amount", money_out: "negative" },
-    decimal: ".",
-    thousands: ",",
-    description_columns: ["Description"],
-    merchant_column: "Merchant",
-    reference_column: "Reference",
-    currency_column: "Currency",
+test("wise guesses become a direction mapping with OUT out, IN in and NEUTRAL still undecided", () => {
+  const s = mappingFromSniff(WISE_SNIFF);
+  expect(s.amountMode).toBe("direction");
+  expect(s.directions).toEqual({ OUT: "out", IN: "in" });
+  expect(missingFields(s)).toEqual([]);
+  expect(mappingBody(s)).toEqual({
+    file_type: "csv",
+    sheet: null,
     encoding: null,
     delimiter: ",",
+    date_column: "Created on",
+    date_format: "YYYY-MM-DD HH:MM:SS",
+    amount: { mode: "direction", column: "Source amount (after fees)", direction_column: "Direction", out: ["OUT"], in: ["IN"], skip: [] },
+    decimal: ".",
+    thousands: null,
+    description_columns: ["Reference"],
+    merchant_column: "Target name",
+    reference_column: "ID",
+    currency_column: "Source currency",
+    fee_column: null,
+    hint_columns: ["Category", "Note"],
+    status: { column: "Status", keep: ["COMPLETED"] },
+    money_in: false,
   });
 });
 
-test("test_an_incomplete_mapping_sends_nothing_and_names_what_is_missing", () => {
-  const state = { ...mappingFromSniff(INTESA_SNIFF), debitColumn: "", decimal: "" };
-  expect(mappingBody(state)).toBeNull();
-  expect(missingFields(state)).toEqual(["money out column", "decimal separator"]);
+test("a Fee column is a role of its own and is sent as fee_column", () => {
+  const sniff: BankSniff = { ...WISE_SNIFF, columns: [...WISE_SNIFF.columns, col("Fee")], guesses: guesses({ ...WISE_SNIFF.guesses, fee_column: "Fee" }) };
+  const s = mappingFromSniff(sniff);
+  expect(roleOf(s, "Fee")).toBe("fee");
+  expect(mappingBody(s)!.fee_column).toBe("Fee");
+  const names = sniff.columns.map((c) => c.name);
+  expect(roleOptions(s, "Note", names).map((o) => o.role)).not.toContain("fee");
+  expect(mappingBody(withRole(s, "Fee", "ignore"))!.fee_column).toBeNull();
 });
 
-test("test_edit_mode_keeps_present_columns_and_empties_a_missing_one", () => {
-  const format = {
-    id: 3,
-    name: "Intesa",
-    columns: INTESA_SNIFF.columns,
-    created_by_name: "Ann",
-    created_at: "",
-    updated_at: "",
-    last_used_at: null,
-    mapping: { ...mappingBody(mappingFromSniff(INTESA_SNIFF))!, encoding: "cp1252", delimiter: "," },
-  } as BankFormat;
-  const renamed = { ...INTESA_SNIFF, columns: INTESA_SNIFF.columns.map((c) => (c === "Dare" ? "Addebito" : c)) };
-  const state = mappingFromFormat(format, renamed);
-  expect(state.debitColumn).toBe("");
-  expect(state.creditColumn).toBe("Avere");
-  expect(state.encoding).toBe("cp1252");
-  expect(state.delimiter).toBe(";"); // the file's own delimiter
+test("choosing Skip for NEUTRAL puts it in the skip list; the body is the shown state", () => {
+  const s = setDirection(mappingFromSniff(WISE_SNIFF), "NEUTRAL", "skip");
+  const amount = mappingBody(s)!.amount as { skip: string[] };
+  expect(amount.skip).toEqual(["NEUTRAL"]);
 });
 
-test("test_changed_text_is_never_empty", () => {
-  const format = { id: 1, name: "Intesa" };
-  expect(changedText({ format, missing: ["Dare"], added: ["Addebito"] })).toBe('Intesa: the file has no column "Dare"');
-  expect(changedText({ format, missing: [], added: ["Note"] })).toBe('Intesa: the file has new columns "Note"');
-  expect(changedText({ format, missing: [], added: [], delimiter: { expected: ",", found: ";" } })).toBe('Intesa: columns are separated by ";" here, "," in the format');
-  expect(changedText({ format, missing: [], added: [], encoding: { expected: "utf-8", found: "cp1252" } })).toBe("Intesa: the file is not utf-8 text");
-  expect(changedText(undefined)).not.toBe("");
+test("a direction column with no money-out value is not ready yet", () => {
+  const s = setDirection(mappingFromSniff(WISE_SNIFF), "OUT", "skip");
+  expect(missingFields(s)).toContain("which direction is money out");
+  expect(mappingBody(s)).toBeNull();
 });
 
-test("test_edit_format_link_appears_for_a_changed_or_failing_recognised_file", () => {
-  const format = { id: 7, name: "Intesa" };
-  expect(editableFormat(new ApiError(400, "bank_format_changed", "x", { format, missing: ["Dare"] }))).toEqual(format);
-  expect(editableFormat(new ApiError(400, "bad_bank_row", "line 5", { format }))).toEqual(format);
-  expect(editableFormat(new ApiError(400, "bad_bank_row", "line 5"))).toBeNull();
-  expect(editableFormat(new ApiError(400, "unknown_bank_format", "x"))).toBeNull();
-  expect(editableFormat(new Error("boom"))).toBeNull();
+test("a status column needs at least one kept value; toggling a chip adds and removes it", () => {
+  let s = toggleKeep(mappingFromSniff(WISE_SNIFF), "COMPLETED");
+  expect(s.statusKeep).toEqual([]);
+  expect(missingFields(s)).toContain("which statuses to keep");
+  s = toggleKeep(s, "COMPLETED");
+  expect(missingFields(s)).toEqual([]);
 });
 
-test("test_cell_error_codes_read_as_words", () => {
-  expect(cellErrorText("amount_invalid")).toBe("not an amount in this format");
-  expect(cellErrorText("date_invalid")).toBe("not a date in this format");
+test("intesa guesses keep the debit/credit mode and no 060 extras", () => {
+  const body = mappingBody(mappingFromSniff(INTESA_SNIFF))!;
+  expect(body.amount).toEqual({ mode: "debit_credit", debit: "Dare", credit: "Avere" });
+  expect(body.money_in).toBe(false);
+  expect(body.status).toBeNull();
+  expect(body.hint_columns).toEqual([]);
+});
+
+test("an xlsx mapping names its sheet and sends no encoding or delimiter", () => {
+  const sniff: BankSniff = { ...INTESA_SNIFF, file_type: "xlsx", sheets: ["Info", "Movements"], sheet: "Movements", encoding: null, delimiter: null };
+  const body = mappingBody(mappingFromSniff(sniff))!;
+  expect([body.file_type, body.sheet, body.encoding, body.delimiter]).toEqual(["xlsx", "Movements", null, null]);
+});
+
+// ---- one column, one role (KEY vitest of 060 §7) ----
+
+test("one role per column: a used role disappears from the other dropdowns, Ignore and Hint stay", () => {
+  const s = mappingFromSniff(WISE_SNIFF);
+  const roles = (column: string): ColumnRole[] => roleOptions(s, column, WISE_COLUMNS).map((o) => o.role);
+  // "Note" is a hint; "Created on" holds Date, so no other column offers Date.
+  expect(roles("Note")).not.toContain("date");
+  expect(roles("Created on")).toContain("date");
+  expect(roles("Note")).toEqual(expect.arrayContaining(["ignore", "hint"]));
+  // Every single role is offered by exactly one column (its holder) or by the free ones.
+  for (const role of ["date", "amount", "direction", "merchant", "reference", "currency", "status"] as ColumnRole[]) {
+    expect(WISE_COLUMNS.filter((c) => roles(c).includes(role))).toEqual(WISE_COLUMNS.filter((c) => roleOf(s, c) === role));
+  }
+  // Debit/credit roles do not exist in the direction mode.
+  expect(roles("Note")).not.toContain("debit");
+});
+
+test("setting a column back to Ignore frees its role for the other columns", () => {
+  const s = withRole(mappingFromSniff(WISE_SNIFF), "Target name", "ignore");
+  expect(roleOf(s, "Target name")).toBe("ignore");
+  expect(roleOptions(s, "Note", WISE_COLUMNS).map((o) => o.role)).toContain("merchant");
+});
+
+test("a column taking a role loses its old one; the role's old holder is freed", () => {
+  const s = withRole(mappingFromSniff(WISE_SNIFF), "Note", "merchant");
+  expect(roleOf(s, "Note")).toBe("merchant");
+  expect(roleOf(s, "Target name")).toBe("ignore");
+  expect(s.hints).toEqual(["Category"]);
+});
+
+test("any number of columns may be hints", () => {
+  let s = withRole(mappingFromSniff(WISE_SNIFF), "Target name", "hint");
+  s = withRole(s, "Reference", "hint");
+  expect(s.hints).toEqual(["Category", "Note", "Target name", "Reference"]);
+});
+
+test("changing the amount mode keeps the columns and shows the matching roles", () => {
+  const s = withAmountMode(mappingFromSniff(WISE_SNIFF), "signed");
+  expect(roleOf(s, "Direction")).toBe("ignore"); // not a role of the signed mode
+  expect(roleOf(s, "Source amount (after fees)")).toBe("amount");
+  expect(withAmountMode(s, "direction").directionColumn).toBe("Direction");
+});
+
+// ---- edit: a new sample against the saved format (vitest of 060 §2 Edit) ----
+
+const SAVED: BankFormat = {
+  id: 7,
+  name: "Wise",
+  file_type: "csv",
+  columns: WISE_COLUMNS,
+  column_keys: WISE_SNIFF.columns.map((c) => c.key),
+  column_count: WISE_COLUMNS.length,
+  mapping: { ...mappingBody(setDirection(mappingFromSniff(WISE_SNIFF), "NEUTRAL", "skip"))! },
+  imports_count: 1,
+  created_at: "2026-12-10T10:00:00Z",
+  updated_at: "2026-12-10T10:00:00Z",
+  last_used_at: null,
+};
+
+test("a new sample shows the new and the missing columns by the server's keys", () => {
+  const sample = [...WISE_SNIFF.columns.filter((c) => c.name !== "Status"), col("Fee")];
+  expect(columnDiff({ names: SAVED.columns, keys: SAVED.column_keys }, sample)).toEqual({ missing: ["Status"], added: ["Fee"] });
+  expect(columnDiff({ names: SAVED.columns, keys: SAVED.column_keys }, WISE_SNIFF.columns)).toEqual({ missing: [], added: [] });
+});
+
+test("the saved mapping over a sample without a column leaves that role empty", () => {
+  const s = mappingFromFormat(SAVED, WISE_COLUMNS.filter((c) => c !== "Status"));
+  expect(s.statusColumn).toBe("");
+  expect(s.directions).toEqual({ OUT: "out", IN: "in", NEUTRAL: "skip" });
+});
+
+test("chips show the sample's values plus the ones the format already lists", () => {
+  expect(chipValues(["OUT", "IN"], ["out", "NEUTRAL"])).toEqual(["OUT", "IN", "NEUTRAL"]);
+});
+
+// ---- texts ----
+
+test("save is enabled only with a name and a clean preview of the current mapping", () => {
+  expect(canSave("Wise", preview(), false)).toBe(true);
+  expect(canSave(" ", preview(), false)).toBe(false);
+  expect(canSave("Wise", preview({ clean: false }), false)).toBe(false);
+  expect(canSave("Wise", preview(), true)).toBe(false);
+  expect(canSave("Wise", undefined, false)).toBe(false);
+});
+
+test("the preview line counts payments, money and each skip reason", () => {
+  expect(previewCountsLine(preview(), formatMoney)).toBe(
+    "10 payments out · 2,118.15 EUR · skipped: 3 money in · 2 NEUTRAL · 2 status CANCELLED · 1 status REFUNDED",
+  );
+  expect(previewCountsLine(preview({ totals: [{ currency: "", cents: 100 }] }), formatMoney, "EUR (the group’s)")).toContain("1.00 EUR (the group’s)");
+  expect(skippedLine({})).toBe("");
+});
+
+test("cell errors read in words, the 060 codes included", () => {
+  expect(cellErrorText("direction_unknown")).toMatch(/not chosen/);
+  expect(cellErrorText("amount_sign_unexpected")).toMatch(/negative/);
   expect(cellErrorText("something_new")).toBe("something new");
 });
 
-test("test_preview_counts_line", () => {
-  expect(previewCountsLine(preview(), formatMoney)).toBe("5 payments out · 2,132.26 EUR · 2 other lines skipped");
-  expect(previewCountsLine(preview({ counts: { out: 1, in_or_ignored: 0, errors: 1 }, totals: [{ currency: "EUR", cents: 120 }] }), formatMoney)).toBe(
-    "1 payment out · 1.20 EUR · 1 line with errors",
-  );
+test("a mismatch says which columns are missing and new, and is never only a title", () => {
+  expect(mismatchLines({ format: { id: 1, name: "Wise" }, missing: ["Status"], added: ["Fee"] })).toEqual([
+    "This file doesn’t match Wise.",
+    "Missing columns: Status",
+    "New columns: Fee",
+  ]);
+  expect(mismatchLines({ format: { id: 1, name: "Wise" }, sheet_missing: true })[1]).toMatch(/sheet/);
+  expect(mismatchLines(undefined)).toHaveLength(2);
 });
 
-// ---- 053: role dropdowns above each column ----
-
-test("test_role_of_and_with_role_round_trip", () => {
-  const start = mappingFromSniff(ENGLISH_SNIFF);
-  expect(ENGLISH_SNIFF.columns.map((c) => roleOf(start, c))).toEqual(["date", "description1", "merchant", "amount", "currency", "reference"]);
-  for (const { role } of COLUMN_ROLES) {
-    const next = withRole(start, "Reference", role);
-    expect(roleOf(next, "Reference")).toBe(role);
-  }
-  // Re-applying every column's own role changes nothing that is sent.
-  const same = ENGLISH_SNIFF.columns.reduce((s, c) => withRole(s, c, roleOf(start, c)), start);
-  expect(mappingBody(same)).toEqual(mappingBody(start));
-  // Ignore frees the column: the description slot empties and the body says what is missing.
-  const ignored = withRole(start, "Description", "ignore");
-  expect(roleOf(ignored, "Description")).toBe("ignore");
-  expect(mappingBody(ignored)).toBeNull();
-  expect(missingFields(ignored)).toEqual(["description column"]);
+test("only an error that names a format can be edited with the file", () => {
+  expect(editableFormat(new ApiError(400, "bank_format_mismatch", "x", { format: { id: 3, name: "Wise" } }))).toEqual({ id: 3, name: "Wise" });
+  expect(editableFormat(new ApiError(400, "format_required", "x"))).toBeNull();
+  expect(editableFormat(new Error("x"))).toBeNull();
 });
 
-test("test_picking_a_held_role_frees_the_other_column", () => {
-  const start = mappingFromSniff(INTESA_SNIFF);
-  expect(roleOf(start, "Data contabile")).toBe("date");
-  const next = withRole(start, "Data valuta", "date");
-  expect(roleOf(next, "Data valuta")).toBe("date");
-  expect(roleOf(next, "Data contabile")).toBe("ignore");
-  expect(INTESA_SNIFF.columns.filter((c) => roleOf(next, c) === "date")).toEqual(["Data valuta"]);
-  // A column changing role leaves its old one: Causale was Description 2.
-  const moved = withRole(start, "Causale", "merchant");
-  expect(moved.descriptions).toEqual(["Descrizione", "", ""]);
-  expect(mappingBody(moved)?.merchant_column).toBe("Causale");
-});
-
-test("test_debit_or_credit_switches_amount_mode", () => {
-  const signed = mappingFromSniff(ENGLISH_SNIFF);
-  expect(signed.amountMode).toBe("signed");
-  const debit = withRole(signed, "Amount", "debit");
-  expect(debit.amountMode).toBe("debit_credit");
-  expect(roleOf(debit, "Amount")).toBe("debit");
-  const both = withRole(debit, "Reference", "credit");
-  expect(mappingBody(both)?.amount).toEqual({ mode: "debit_credit", debit: "Amount", credit: "Reference" });
-  const back = withRole(both, "Amount", "amount");
-  expect(back.amountMode).toBe("signed");
-  expect(mappingBody(back)?.amount).toEqual({ mode: "signed", column: "Amount", money_out: "negative" });
-  // The credit column no longer holds a role once the mode is signed again.
-  expect(roleOf(back, "Reference")).toBe("ignore");
+test("hints read as column: value", () => {
+  expect(hintsText([{ column: "Category", value: "Groceries" }, { column: "Note", value: "x" }])).toBe("Category: Groceries · Note: x");
+  expect(hintsText(undefined)).toBe("");
 });

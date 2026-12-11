@@ -126,7 +126,8 @@ test("test_row_click_opens_the_edit_panel_and_saves", async ({ page }) => {
   await loginAsFixtureUser(page);
   await seedExpense(page, { description: "Desk lamp", amount_cents: 2490 });
   await page.goto(`/g/${HOME}/expenses`);
-  await expenseRows(page).filter({ hasText: "Desk lamp" }).locator("td").nth(4).click(); // Paid by: a plain cell
+  // My share: a plain cell (057 made Paid by editable in place; an editable cell does not open the row).
+  await expenseRows(page).filter({ hasText: "Desk lamp" }).locator("td").nth(6).click();
   const panel = page.getByRole("dialog", { name: "Edit expense" });
   await expect(panel).toHaveAttribute("aria-modal", "false");
   await panel.getByLabel("Description").fill("Desk lamp (LED)");

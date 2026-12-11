@@ -3,9 +3,9 @@ import path from "node:path";
 import type { Page, TestInfo } from "@playwright/test";
 
 import { expect, test } from "./fixtures";
-import { expectNoHorizontalScroll, HOME, loginAsFixtureUser, resetFixture, shot } from "./helpers";
+import { expectNoHorizontalScroll, HOME, loginAs, loginAsFixtureUser, resetFixture, shot, uploadBank } from "./helpers";
 
-test.beforeEach(() => resetFixture());
+test.beforeEach(() => resetFixture("--with-bank-formats"));
 
 const snap = (page: Page, info: TestInfo, suffix = "") => shot(page, info, "021", suffix);
 const fixture = (name: string) => path.resolve(process.cwd(), "e2e/fixtures", name);
@@ -16,7 +16,7 @@ async function openImport(page: Page, file = "revolut_review.csv") {
   await page.goto(`/g/${HOME}/expenses`);
   await page.getByRole("link", { name: /Import bank file/ }).click();
   await expect(page).toHaveURL(/\/bank-import$/);
-  await page.getByLabel(/Revolut or Wise statement/).setInputFiles(fixture(file));
+  await uploadBank(page, fixture(file));
   await expect(page.getByTestId("upload-result")).toBeVisible();
 }
 
@@ -42,7 +42,7 @@ async function reviewThree(page: Page, info?: TestInfo) {
 
 test("test_review_three_rows_with_three_decisions_creates_two_expenses", async ({ page }, testInfo) => {
   await openImport(page);
-  await expect(page.getByTestId("upload-result")).toHaveText("3 new, 0 already imported, 0 not money out");
+  await expect(page.getByTestId("upload-result")).toHaveText("3 new to review, 0 already imported");
   await reviewThree(page, testInfo);
   await expectNoHorizontalScroll(page);
   await snap(page, testInfo, "-after");
@@ -79,8 +79,8 @@ test("test_undo_returns_row_to_pending_and_removes_expense", async ({ page }, te
 test("test_remembered_shop_prefills_the_next_upload", async ({ page }, testInfo) => {
   await openImport(page);
   await reviewThree(page);
-  await page.getByLabel(/Revolut or Wise statement/).setInputFiles(fixture("revolut_review_next.csv"));
-  await expect(page.getByTestId("upload-result")).toHaveText("1 new, 0 already imported, 0 not money out");
+  await uploadBank(page, fixture("revolut_review_next.csv"));
+  await expect(page.getByTestId("upload-result")).toHaveText("1 new to review, 0 already imported");
   const next = bankRow(page, "ESSELUNGA MILANO");
   await expect(next.locator("select option:checked")).toHaveText("Groceries");
   await expect(next.getByTestId("split-label")).toHaveText("50/50");
@@ -102,8 +102,8 @@ test("test_second_upload_prefills_from_history", async ({ page }, testInfo) => {
   await first.getByRole("button", { name: "Shared" }).click();
   await expect(first.getByTestId("result-line")).toHaveText("Shared · Mercado · Groceries · 50/50");
 
-  await page.getByLabel(/Revolut or Wise statement/).setInputFiles(fixture("merchant_second.csv"));
-  await expect(page.getByTestId("upload-result")).toHaveText("1 new, 0 already imported, 0 not money out");
+  await uploadBank(page, fixture("merchant_second.csv"));
+  await expect(page.getByTestId("upload-result")).toHaveText("1 new to review, 0 already imported");
   const second = bankRow(page, "Esselunga S.p.A. 0921");
   await expect(second.getByLabel("Description for Esselunga S.p.A. 0921")).toHaveValue("Mercado");
   await expect(second.getByTestId("bank-text")).toHaveText("Esselunga S.p.A. 0921");
@@ -165,4 +165,34 @@ test("test_learned_shop_can_be_forgotten_and_made_a_rule", async ({ page }, test
   await shop.getByRole("button", { name: "Forget" }).click();
   await page.getByRole("button", { name: "Forget it" }).click();
   await expect(page.getByTestId("learned-shop")).toHaveCount(0);
+});
+
+// ---- 060: no built-in banks; the import page offers only MY formats (KEY, e2e half) ----
+
+test("test_no_formats_import_page_shows_only_the_empty_state", async ({ page }, testInfo) => {
+  resetFixture(); // no --with-bank-formats: Alice has no format at all
+  const uploads: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST" && r.url().includes("/bank-imports/")) uploads.push(r.url());
+  });
+  await loginAsFixtureUser(page);
+  await page.goto(`/g/${HOME}/bank-import`);
+  const empty = page.getByTestId("no-bank-formats");
+  await expect(empty).toContainText("No bank formats yet.");
+  await expect(empty.getByRole("link", { name: "Create one in Settings › Bank formats" })).toHaveAttribute("href", /\/settings\/bank-formats\/new\?from=/);
+  // No format, no file control, no Import: a Wise or Revolut file cannot be uploaded at all.
+  await expect(page.getByLabel("Bank file", { exact: true })).toHaveCount(0);
+  await expect(page.getByTestId("bank-import-file")).toHaveCount(0);
+  await expect(page.getByText(/Revolut or Wise/)).toHaveCount(0);
+  expect(uploads).toEqual([]);
+  await shot(page, testInfo, "060", "-empty-phone-light");
+});
+
+test("test_import_page_lists_only_my_own_formats", async ({ page }) => {
+  // --with-bank-formats: Alice has Revolut and Wise; Bea has her own Wise in the same Home.
+  await loginAs(page, "b@example.com");
+  await page.goto(`/g/${HOME}/bank-import`);
+  await expect(page.getByRole("combobox", { name: "Bank format" }).locator("option")).toHaveText(["Wise"]);
+  await page.goto("/settings/bank-formats");
+  await expect(page.getByTestId("format-row")).toHaveCount(1);
 });

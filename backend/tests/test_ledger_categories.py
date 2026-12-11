@@ -2,7 +2,7 @@ import pytest
 from django.db import IntegrityError, transaction
 
 from ledger.errors import LedgerError
-from ledger.models import Category
+from ledger.models import Category, Group
 
 pytestmark = pytest.mark.django_db
 
@@ -59,8 +59,23 @@ def test_self_parent_and_cycle_are_rejected_without_looping():
 
 
 def test_root_names_are_unique_despite_null_parent():
-    Category.objects.create(name="Solo")
+    # 058: the DB guards default rows and each household's rows separately (an orphan, neither
+    # default nor owned, is never created by app code); the property kept is "no two roots
+    # with one name in the same tree", now asserted for both trees.
+    Category.objects.create(name="Solo", is_default=True)
     with pytest.raises(IntegrityError), transaction.atomic():
-        Category.objects.create(name="Solo")
-    parent = Category.objects.create(name="P")
-    assert Category.objects.create(name="Solo", parent=parent).pk
+        Category.objects.create(name="Solo", is_default=True)
+    parent = Category.objects.create(name="P", is_default=True)
+    assert Category.objects.create(name="Solo", parent=parent, is_default=True).pk
+    home = Group.objects.create(name="Home", currency="EUR")
+    Category.objects.create(name="Solo", owner=home)
+    with pytest.raises(IntegrityError), transaction.atomic():
+        Category.objects.create(name="Solo", owner=home)
+    other = Group.objects.create(name="Other", currency="EUR")
+    assert Category.objects.create(name="Solo", owner=other).pk
+
+
+def test_a_default_row_cannot_have_an_owner():
+    home = Group.objects.create(name="Home", currency="EUR")
+    with pytest.raises(IntegrityError), transaction.atomic():
+        Category.objects.create(name="Bad", is_default=True, owner=home)

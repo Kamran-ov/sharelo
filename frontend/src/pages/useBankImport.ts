@@ -3,12 +3,15 @@ import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 
 import { api, ApiError, type BankFormat, type Schemas, type BankUploadResult, type BulkResult, type CategoryNode, type GroupDetail, type ReviewList, type ReviewRow } from "../api";
-import { changedText, editableFormat, type FormatRef } from "../lib/bankFormats";
+import { useMe } from "../auth";
+import { editableFormat, mismatchLines, type FormatRef, type MismatchData } from "../lib/bankFormats";
 import { reviewState, serverMessage, uploadLine } from "../lib/bankImport";
-import type { WizardMode } from "./BankFormatWizard";
+import { useCategories } from "../lib/categories";
+import { useMyBankFormats } from "./BankFormatsSettings";
 
-// Ticket 053: the bank page's upload, format wizard, review list and bulk accept, shared by the
-// phone page (`BankImport.tsx`, DOM unchanged) and the desktop table (`DesktopBankImport.tsx`).
+// Ticket 053: the bank page's upload, review list and bulk accept, shared by the phone page
+// (`BankImport.tsx`) and the desktop table (`DesktopBankImport.tsx`). Since 060 an upload names
+// one of MY formats; a file that does not match it offers "Edit format with this file".
 // Per-row choices stay with each caller: the phone decides one card at a time, the desktop
 // keeps drafts until Import.
 
@@ -36,15 +39,35 @@ export interface UploadState {
   busy: boolean;
   line?: string;
   error?: string;
-  readAs?: FormatRef;
+  /** 060: `bank_format_mismatch` — the lines to show. */
+  mismatch?: string[];
+  /** The format the error lets the person edit with the chosen file. */
   editable?: FormatRef;
-  file?: File;
 }
 
-export interface WizardState {
+/** "Edit format with this file": the editor over the chosen file, then the upload again. */
+export interface EditorState {
+  format: BankFormat;
   file: File;
-  mode: WizardMode;
-  stage: boolean;
+}
+
+const FORMAT_KEY = "sharelo.bank.format";
+
+function readFormat(): number | null {
+  try {
+    const v = Number(window.localStorage.getItem(FORMAT_KEY));
+    return Number.isInteger(v) && v > 0 ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeFormat(id: number): void {
+  try {
+    window.localStorage.setItem(FORMAT_KEY, String(id));
+  } catch {
+    // a blocked storage only loses the remembered choice
+  }
 }
 
 export type ChosenResult = Schemas["ChosenResult"];
@@ -55,15 +78,25 @@ export function useBankImport(group: GroupDetail) {
   const qc = useQueryClient();
   const [search, setSearch] = useSearchParams();
   const state = reviewState(search.get("state"));
-  const tree = useQuery({ queryKey: ["categories"], queryFn: () => api<CategoryNode[]>("GET", "/categories/") });
+  const tree = useCategories(group.id);
   const list = useQuery({
     queryKey: [...bankRowsKey(group.id), state],
     queryFn: () => api<ReviewList>("GET", `/groups/${group.id}/bank-rows/${state === "to_review" ? "" : `?state=${state}`}`),
   });
+  const { data: me } = useMe();
+  const formats = useMyBankFormats(!!me?.profile);
   const [upload, setUpload] = useState<UploadState>({ busy: false });
-  const [wizard, setWizard] = useState<WizardState | null>(null);
-  const [opening, setOpening] = useState(false);
+  const [editor, setEditor] = useState<EditorState | null>(null);
+  const [chosenFormat, setChosenFormat] = useState<number | null>(readFormat);
+  const [file, setFile] = useState<File | null>(null);
   const [fromDate, setFromDate] = useState("");
+  // The remembered format only while it is still one of mine; else the first.
+  const formatId = formats.data?.some((f) => f.id === chosenFormat) ? chosenFormat : (formats.data?.[0]?.id ?? null);
+  const chooseFormat = (id: number) => {
+    setChosenFormat(id);
+    writeFormat(id);
+    setUpload({ busy: false });
+  };
   const [bulk, setBulk] = useState<BulkSheet | null>(null);
 
   const names = useMemo(() => {
@@ -83,58 +116,53 @@ export function useBankImport(group: GroupDetail) {
 
   const pickState = (next: string) => setSearch(next === "to_review" ? {} : { state: next }, { replace: true });
 
-  const showResult = async (res: BankUploadResult, file: File) => {
-    const b = res.batch;
-    setUpload({ busy: false, line: uploadLine(b.rows_created ?? 0, b.rows_skipped ?? 0, res.ignored, res.before_start), readAs: res.format ?? undefined, file });
+  const showResult = async (res: BankUploadResult) => {
+    setUpload({ busy: false, line: uploadLine(res) });
+    setFile(null);
     await qc.invalidateQueries({ queryKey: bankRowsKey(group.id) });
+    await qc.invalidateQueries({ queryKey: ["bank-formats"] });
   };
 
-  const onFile = async (file: File | undefined) => {
-    if (!file) return;
+  /** Upload the chosen file with the chosen format. Nothing becomes an expense here: review decides. */
+  const startUpload = async (fid = formatId, picked = file) => {
+    if (fid === null || picked === null) return;
     const form = new FormData();
-    form.append("file", file);
+    form.append("file", picked);
+    form.append("format", String(fid));
     if (fromDate) form.append("from_date", fromDate);
     setUpload({ busy: true });
     try {
-      await showResult(await api<BankUploadResult>("POST", `/groups/${group.id}/bank-imports/`, form), file);
+      await showResult(await api<BankUploadResult>("POST", `/groups/${group.id}/bank-imports/`, form));
     } catch (e) {
-      // 042: a bank we do not know opens the wizard instead of an error.
-      if (e instanceof ApiError && e.code === "unknown_bank_format") {
-        setUpload({ busy: false });
-        setWizard({ file, mode: { kind: "create" }, stage: true });
-        return;
-      }
       const editable = editableFormat(e) ?? undefined;
-      const text = e instanceof ApiError && e.code === "bank_format_changed" ? changedText(e.data) : errorText(e);
-      setUpload({ busy: false, error: text, editable, file });
-    }
-  };
-
-  /** "Edit format" / "change": the stored format over the file the user just picked. */
-  // `stage`: after a refused upload, saving uploads the file; "change" after a recognised upload
-  // only edits the format for the next uploads (plan Q3: staged rows stay as they are).
-  const editFormat = async (ref: FormatRef, file: File, stage: boolean) => {
-    setOpening(true);
-    try {
-      const all = await api<BankFormat[]>("GET", `/groups/${group.id}/bank-formats/`);
-      const format = all.find((f) => f.id === ref.id);
-      if (!format) {
-        setUpload((u) => ({ ...u, error: "That bank format was deleted." }));
+      if (e instanceof ApiError && e.code === "bank_format_mismatch") {
+        setUpload({ busy: false, mismatch: mismatchLines(e.data as MismatchData), editable });
         return;
       }
-      setWizard({ file, mode: { kind: "edit", format }, stage });
-    } catch (e) {
-      setUpload((u) => ({ ...u, error: errorText(e) }));
-    } finally {
-      setOpening(false);
+      setUpload({ busy: false, error: errorText(e), editable });
     }
   };
 
-  const wizardDone = async (res: BankUploadResult | null) => {
-    const file = wizard?.file;
-    setWizard(null);
-    if (res && file) await showResult(res, file);
-    else setUpload((u) => ({ ...u, line: "Format saved: your next upload from this bank uses it." }));
+  const pickFile = (picked: File) => {
+    setFile(picked);
+    setUpload({ busy: false });
+  };
+
+  /** "Edit format with this file": the stored format over the file the person chose. */
+  const editWithFile = (ref: FormatRef) => {
+    const format = formats.data?.find((f) => f.id === ref.id);
+    if (!format || !file) {
+      setUpload((u) => ({ ...u, error: "That bank format was deleted." }));
+      return;
+    }
+    setEditor({ format, file });
+  };
+
+  /** After the editor saved: upload the same file again with the edited format. */
+  const editorSaved = async () => {
+    const was = editor;
+    setEditor(null);
+    if (was) await startUpload(was.format.id, was.file);
   };
 
   const runBulk = async (ids: number[], shops: Shops) => {
@@ -164,18 +192,22 @@ export function useBankImport(group: GroupDetail) {
     names,
     upload,
     setUpload,
-    wizard,
-    setWizard,
-    opening,
+    formats,
+    formatId,
+    chooseFormat,
+    file,
+    pickFile,
+    startUpload,
+    editor,
+    setEditor,
+    editWithFile,
+    editorSaved,
     fromDate,
     setFromDate,
     bulk,
     setBulk,
     refreshAfterWrite,
     pickState,
-    onFile,
-    editFormat,
-    wizardDone,
     runBulk,
     openBulk,
     resolveChosen,

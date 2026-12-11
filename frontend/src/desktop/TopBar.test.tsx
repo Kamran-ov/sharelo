@@ -1,10 +1,11 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
 import { createRef } from "react";
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 
 import type { GroupSummary } from "../api";
 import { renderWith } from "./testkit";
 import TopBar, { searchTarget } from "./TopBar";
+import { SEARCH_DEBOUNCE_MS } from "./useUrlSearchText";
 
 const groups = [
   { id: 1, name: "Home", currency: "EUR", is_main: true, link_active: null, is_solo: false },
@@ -87,4 +88,109 @@ test("test_group_switcher_escape_closes_without_navigating", () => {
   fireEvent.keyDown(switcher, { key: "Escape" });
   expect(screen.queryByRole("listbox")).toBeNull();
   expect(screen.getByTestId("where")).toHaveTextContent("/g/1/expenses");
+});
+
+// 059 — on Expenses the top-bar box is the table's text filter (the URL `q`).
+
+/** Navigates like the rest of the page would: a chip ✕ / Clear all (replace), a link (push), Back. */
+function Outside() {
+  const navigate = useNavigate();
+  return (
+    <>
+      <button type="button" onClick={() => navigate("/g/1/expenses?category=12", { replace: true })}>
+        clear-q
+      </button>
+      <button type="button" onClick={() => navigate("/g/1/expenses?q=b")}>
+        push-b
+      </button>
+      <button type="button" onClick={() => navigate(-1)}>
+        back
+      </button>
+    </>
+  );
+}
+
+function showAt(path: string, section = "expenses") {
+  renderWith(
+    <>
+      <TopBar groups={groups} currentId={1} section={section} mainGroupId={1} searchRef={createRef()} onAdd={() => {}} />
+      <Where />
+      <Outside />
+    </>,
+    path,
+  );
+  return screen.getByRole("searchbox", { name: "Search" }) as HTMLInputElement;
+}
+
+const where = () => screen.getByTestId("where").textContent;
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+test("test_on_expenses_the_top_bar_writes_q_after_the_debounce", () => {
+  vi.useFakeTimers();
+  const box = showAt("/g/1/expenses?category=12&home=1&sort=-amount");
+  fireEvent.change(box, { target: { value: "piz" } });
+  fireEvent.change(box, { target: { value: "pizza" } });
+  act(() => vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS - 1));
+  expect(where()).toBe("/g/1/expenses?category=12&home=1&sort=-amount");
+  act(() => vi.advanceTimersByTime(1));
+  expect(where()).toBe("/g/1/expenses?category=12&home=1&sort=-amount&q=pizza");
+});
+
+test("test_on_expenses_the_top_bar_shows_the_url_q", () => {
+  const box = showAt("/g/1/expenses?q=rent&category=12");
+  expect(box.value).toBe("rent");
+  expect(box).toHaveAttribute("placeholder", "Filter these expenses  ( / )");
+  fireEvent.click(screen.getByRole("button", { name: "clear-q" }));
+  expect(box.value).toBe("");
+});
+
+test("test_typing_is_not_rewritten_by_the_url_echo", () => {
+  vi.useFakeTimers();
+  const box = showAt("/g/1/expenses");
+  fireEvent.change(box, { target: { value: "pizza " } });
+  act(() => vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS));
+  expect(where()).toBe("/g/1/expenses?q=pizza");
+  // The URL echo (q=pizza) does not trim the box: the space the person typed stays.
+  expect(box.value).toBe("pizza ");
+  fireEvent.change(box, { target: { value: "pizza m" } });
+  act(() => vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS - 100));
+  fireEvent.change(box, { target: { value: "pizza margherita" } });
+  expect(box.value).toBe("pizza margherita");
+  act(() => vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS));
+  expect(where()).toBe("/g/1/expenses?q=pizza+margherita");
+  expect(box.value).toBe("pizza margherita");
+});
+
+test("test_back_navigation_updates_the_box", () => {
+  const box = showAt("/g/1/expenses?q=a");
+  expect(box.value).toBe("a");
+  fireEvent.click(screen.getByRole("button", { name: "push-b" }));
+  expect(box.value).toBe("b");
+  fireEvent.click(screen.getByRole("button", { name: "back" }));
+  expect(where()).toBe("/g/1/expenses?q=a");
+  expect(box.value).toBe("a");
+});
+
+test("test_on_expenses_enter_and_escape_write_at_once", () => {
+  const box = showAt("/g/1/expenses?category=12");
+  fireEvent.change(box, { target: { value: "rent" } });
+  fireEvent.submit(box.closest("form")!);
+  expect(where()).toBe("/g/1/expenses?category=12&q=rent");
+  fireEvent.keyDown(box, { key: "Escape" });
+  expect(where()).toBe("/g/1/expenses?category=12");
+  expect(box.value).toBe("");
+});
+
+test("test_elsewhere_enter_still_opens_the_expense_search", () => {
+  vi.useFakeTimers();
+  const box = showAt("/g/1/insights", "insights");
+  expect(box).toHaveAttribute("placeholder", "Search expenses  ( / )");
+  fireEvent.change(box, { target: { value: "lamp" } });
+  act(() => vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS * 2));
+  expect(where()).toBe("/g/1/insights");
+  fireEvent.submit(box.closest("form")!);
+  expect(where()).toBe("/g/1/expenses?q=lamp");
 });

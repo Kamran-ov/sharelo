@@ -32,20 +32,42 @@ Sizes are tokens like colours: add a token (and mirror `docs/design/tokens.css`,
 
 ## Sidebar
 
-- Logo; **Home** (`/groups`, the groups overview table, 055); the
-  groups, main group first then by name, "Home" badge on the main group, "just you" on solo
-  groups (036); under the **current** group only, its sections: Expenses, Balances (not in a solo
-  group), Recurring, Insights, Import. Settings (current group) and Account at the bottom; a guest
-  sees "Create account".
+- Logo; **Home** (`/groups`, the groups overview table, 055); **Import** (`/import`, 058, profiles
+  only); a compact "Search groups" field
+  (name only, local to the sidebar); the groups as on the list (056): the main group first with
+  the coloured "Main · Home" tag (`--tag-main`), then Active, then "Settled · n" and "Hidden · n"
+  collapsed (per device, `sharelo.sidebar.open.*`); with more than 10 settled groups, Settled is
+  nested by the year of last activity ("2025 · 6"); a section holding the current group, or any
+  section while searching, is shown open; "just you" on solo groups (036); under the **current** group only, its sections: Expenses, Balances (not in a solo
+  group), Recurring, Insights, Import.
+- **Account area** at the bottom (059), on every page: the person's name (a guest: "Guest"),
+  "Group settings" (current group), "Settings" (the app's Settings, `/settings`, 058) or, for a
+  guest, "Create account", and **Sign out** (`desktop/useSignOut.ts` → `lib/push.ts:signOut`; a
+  guest first gets the `GuestSignOutBody` warning in a SidePanel). The groups overview header has
+  no Sign out of its own.
+- **Resizable** (059): a drag handle on the right edge (`role="separator"`, ←/→ 16 px, Home/End,
+  double-click or Enter resets to the 248 px token) from 200 to 480 px, remembered per device in
+  `localStorage["sharelo.sidebar.width"]` (written once when a drag ends, on release, cancel or
+  lost capture). The shell sets `--sidebar-width` on its root (`DesktopShell`); a width that
+  depends on the sidebar reads `--sidebar-width` inside the shell, never the token value. A narrow
+  window caps it without forgetting: shown = `min(stored ?? 248, max(200, viewport − 760))`
+  (`Sidebar.tsx:effectiveWidth`, `MAIN_MIN_WIDTH = 760`), so at 1024 px it is at most 264 px.
+  Group names truncate only when they do not fit, with the full name as the link's tooltip.
 - Collapsible to icons; every icon keeps its name (`sr-only` label + `title`). Remembered per
   device in `localStorage["sharelo.sidebar.collapsed"]`, every access in try/catch.
 
 ## Top bar
 
 Group name with a keyboard switcher (↑/↓/Enter/Esc; keeps the section, Balances → Expenses in a
-solo group), the group currency, search (Enter opens `/g/<id>/expenses?q=…`; outside a group the
-main group's Home list with `home=1`; disabled without a main group), and the one primary button,
-**Add expense**.
+solo group), the group currency, the one search box, and the one primary button, **Add expense**.
+
+Search (059: the only expense search box on desktop; `/` focuses it): on the Expenses page
+(group or `home=1`) it **is** the table's text filter — it writes the URL `q` 300 ms after the
+last keystroke (Enter at once, Esc clears), keeps every other param, and takes the URL `q` only
+when it differs from the last value it wrote, so its own echo never rewrites typing
+(`desktop/useUrlSearchText.ts`); the page shows `q` as a removable chip and Clear all empties it.
+On other pages Enter opens `/g/<id>/expenses?q=…` (outside a group the main group's Home list
+with `home=1`; disabled without a main group).
 
 ## Tables (`desktop/ui/DataTable.tsx`)
 
@@ -67,7 +89,11 @@ main group's Home list with `home=1`; disabled without a main group), and the on
 ## Inline editing (`EditableCell`)
 
 Kinds `text`, `amount`, `date`, `category` (`CategoryCombo`: "Parent › Child", type to filter,
-↑/↓, Enter). Start with double-click, Enter or F2 on the cell; **Enter saves, Esc cancels, Tab
+↑/↓, Enter), `select` (057: a native select, picking a choice saves) and `multiline` (057: a
+textarea — **Enter saves, Shift+Enter adds a new line**, the text is sent exactly as edited).
+A column's `intercept` runs instead of the editor: when it returns true (the cell cannot edit in
+place) nothing starts editing — the expenses table uses it to open the side panel at the payer or
+split field (`lib/inlineEdit.ts`, one rule for which cells edit, refuse or open the panel). Start with double-click, Enter or F2 on the cell; **Enter saves, Esc cancels, Tab
 saves and moves on**. Amounts are parsed to integer cents with `lib/money.parseAmount`; an
 unparseable amount says "Enter an amount" and saves nothing. A server error shows under the cell
 (`role="alert"`, `aria-invalid`) and the editor stays open with what was typed. An unchanged
@@ -90,8 +116,13 @@ Ctrl/⌘+Enter saves, Delete asks in a `Dialog`. Its state and request body come
 
 ## Filter bar (`desktop/ui/FilterBar.tsx`)
 
-One row above a table: From, To, Category, member, Search (debounced 300 ms), Clear all (only when
-something is set; keeps the `home` scope). Controlled by the 032 `Filters`; the page keeps them in
+One row above a table: From, To, Category, member, Clear all (only when something is set,
+including the top-bar search `q`; keeps the `home` scope). No search field since 059: the top
+bar's box is the one search box. The expenses table (057) adds `amount`: an Amount range
+(`desktop/ui/AmountRange.tsx`: Min/Max inputs + a two-thumb slider over the list's
+`summary.amount_min/max_cents` rounded outward to whole units; no bounds → no slider, equal
+bounds → disabled slider, inputs always work; the slider writes on release) and a Split
+multi-select. Controlled by the 032 `Filters`; the page keeps them in
 the URL with `fromSearch`/`toSearch`.
 
 ## Keyboard
@@ -128,8 +159,16 @@ Only tokens (the 023 guards apply in `desktop/` too). Every screenshot is taken 
 
 Rules these screens add:
 
-- **Server-paged lists sort only what the server sorts.** Expenses sort on Date and Amount through
-  the `sort` parameter; other columns are not sortable (a client sort would order 50 loaded rows).
+- **Server-paged lists sort only what the server sorts.** Expenses sort on every column (057)
+  through the `sort` parameter (a client sort would order 50 loaded rows); Notes is not sortable,
+  and Home (`home=1`) has no Paid by / My share sort. The chosen sort is remembered per device
+  (`localStorage["sharelo.expenses.sort"]`, `lib/expenseSort.ts`); the URL's `sort` wins.
+- **Expenses cells (057)**: Date, Description, Category, Amount, Paid by (`select` of the group's
+  members), Split (the form's simple choices for the group size, "Custom…" opens the panel) and
+  Notes (`multiline`) edit in place in a group; each sends the edit form's body (`buildPatchBody`,
+  Notes alone `{notes}`). A multi-payer row or a split the form cannot read opens the panel at
+  Paid by; a percentage/exact/shares split opens it at Split. A solo group has no Paid by / Split
+  editor. Home rows and the phone never edit in place.
 - **A totals row always says what it sums**: "All N filtered", plus "50 of 312 loaded" while more
   pages exist. A footer figure that is not the column's sum gets its own label ("Our share" is the
   household figure, not a sum of the My share column).

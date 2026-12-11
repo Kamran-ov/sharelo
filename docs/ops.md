@@ -717,3 +717,96 @@ Kamran, with the real Splitwise key, on the server, after `deploy.log` shows the
    (shared Home, same "our shares"); `GET /api/me` for Cami has `main_group_id` = Home's id.
 4. Expected: Kamran's query from step 1 returns the **same count and `{<Home id>}`** as before —
    Cami's Yes moved nothing of his.
+
+## Production checks after deploying ticket 056 (expected values)
+
+Run once right after the deploy that applies migration `ledger 0017_group_kind`, before anyone
+changes a group's type in Settings.
+
+1. Every main group is `home`, and nothing else is:
+   `sudo $COMPOSE run --rm backend python manage.py shell -c "from accounts.models import Profile; from ledger.models import Group; mains = set(Profile.objects.exclude(main_group=None).values_list('main_group_id', flat=True)); homes = set(Group.objects.filter(kind='home').values_list('pk', flat=True)); print(len(mains), len(homes), mains == homes)"`
+   Expected: the two counts are equal (Kamran and Cami share Home, so most likely `1 1 True`) and
+   the last value is **`True`**.
+2. Every other group has the kind its live expense span gives (≤ 60 days inclusive → `trip`, else
+   `other`, no expense → `other`):
+   `sudo $COMPOSE run --rm backend python manage.py shell -c "from ledger.models import Group; from ledger.services.groups import default_kind; print([g.name for g in Group.objects.all() if g.kind != default_kind(g)])"`
+   Expected: **`[]`**. A name in the list means the migration and the service rule differ:
+   record the group's first and last live expense dates in `docs/REVIEW-LOG.md` and open a ticket.
+3. Kamran's `/groups`: Home first with "Main · Home"; every group with an open balance under
+   Active; "Settled · n" collapsed, where n = the groups that are settled and quiet for more than
+   60 days. Cross-check n:
+   `sudo $COMPOSE run --rm backend python manage.py shell -c "from django.utils import timezone; from accounts.models import Profile; from ledger.services import group_list; p = Profile.objects.get(user__email='<kamran>'); print(sum(r.section == 'settled' for r in group_list.list_rows(p, [], timezone.localdate())))"`
+   Expected: the number printed equals the n on the "Settled · n" header.
+
+
+## Production checks after deploying ticket 058 (expected values)
+
+Run once right after the deploy that applies migration `ledger 0018_household_categories`.
+
+1. Before the deploy, the tree is the seed only:
+   `sudo $COMPOSE run --rm backend python manage.py shell -c "from ledger.models import Category; print(Category.objects.count(), Category.objects.filter(is_default=False).count())"`
+   Expected: **`50 0`**. A second number above 0 means rows were written outside the seed; the
+   migration turns them into defaults (everyone's): note them in `docs/REVIEW-LOG.md`.
+2. After the deploy:
+   `sudo $COMPOSE run --rm backend python manage.py shell -c "from ledger.models import Category; print(Category.objects.count(), Category.objects.filter(is_default=True, owner=None).count())"`
+   Expected: **`50 50`**.
+3. As Kamran, `GET /api/categories/`: 7 level-1 nodes and 43 level-2 nodes, every one
+   `own: false, archived: false, hidden: false, foreign: false`.
+4. Kamran: Settings → Categories → Add a category "Pets", then Add sub-category "Vet". Cami
+   opens Settings → Categories: she sees **Pets › Vet** marked "yours". If it was only a test,
+   Kamran archives it (Archive), and it moves under "Archived and hidden".
+5. `/g/<main>/splitwise-import` opens `/import?source=splitwise-csv&group=<main>` with Home
+   chosen; `/import/splitwise` opens `/import?source=splitwise-api`.
+
+## Production checks after deploying ticket 060 (expected values)
+
+Migrations `importers 0008–0010`: formats move from groups to people, `PendingBankRow` gains
+`direction` and `hints`, `BankUpload` records which format read each batch. No staged row, id or
+expense is rewritten. There are no built-in banks any more: Revolut and Wise files need a format
+made once in Settings › Bank formats.
+
+0. **Before** the deploy, record (a) the live formats per group, (b) the row fingerprint, (c)
+   who uploaded through each format:
+   ```sh
+   sudo $COMPOSE exec db psql -U sharelo -d sharelo -c "SELECT count(*) FROM importers_bankformat WHERE deleted_at IS NULL"
+   sudo $COMPOSE exec db psql -U sharelo -d sharelo -c "SELECT source, status, count(*), md5(string_agg(external_id, ',' ORDER BY id)) FROM importers_pendingbankrow GROUP BY 1, 2 ORDER BY 1, 2"
+   sudo $COMPOSE exec db psql -U sharelo -d sharelo -c "SELECT f.id, f.name, m.profile_id AS creator, count(DISTINCT u.profile_id) AS uploaders FROM importers_bankformat f JOIN ledger_member m ON m.id = f.created_by_id LEFT JOIN importers_pendingbankrow r ON r.external_id LIKE 'bk%:' || f.id || ':%' LEFT JOIN ledger_member u ON u.id = r.uploaded_by_id GROUP BY 1, 2, 3"
+   ```
+   Expected (c): every format's only uploader is its creator (likely: only Kamran has uploaded).
+   A format with another uploader: that person must create their own format after the deploy.
+1. **After** the deploy, (b) is identical row for row, and no live format lacks an owner:
+   ```sh
+   sudo $COMPOSE exec db psql -U sharelo -d sharelo -c "SELECT count(*) FROM importers_bankformat WHERE owner_id IS NULL AND deleted_at IS NULL"   # 0
+   sudo $COMPOSE exec db psql -U sharelo -d sharelo -c "SELECT count(*) FROM importers_bankformat WHERE deleted_at IS NULL"   # = (a), minus formats only a guest made and nobody used
+   sudo $COMPOSE exec db psql -U sharelo -d sharelo -c "SELECT count(*) FROM importers_pendingbankrow WHERE direction <> 'out'"   # 0
+   ```
+2. The number of rows the "Maybe imported before" flag marks, predicted by the same SQL the test
+   `test_production_check_sql_counts_the_same_rows_as_the_flag` checks against the code:
+   ```sh
+   sudo $COMPOSE exec db psql -U sharelo -d sharelo -c "SELECT count(DISTINCT r.id) FROM importers_pendingbankrow r JOIN importers_pendingbankrow e ON e.group_id = r.group_id AND e.date = r.date AND e.amount_cents = r.amount_cents AND e.currency = r.currency AND e.import_batch_id < r.import_batch_id AND e.id <> r.id WHERE r.status = 'pending' AND ((r.external_id LIKE 'rv:%' AND e.uploaded_by_id = r.uploaded_by_id AND e.source = r.source) OR ((r.external_id LIKE 'bk:%' OR r.external_id LIKE 'bkin:%' OR r.external_id LIKE 'bkref:%') AND e.direction = r.direction AND NOT (r.external_id LIKE 'bkref:%' AND e.external_id LIKE 'bkref:%' AND regexp_replace(r.external_id, '^bkref:[0-9]+:', '') <> regexp_replace(e.external_id, '^bkref:[0-9]+:', ''))))"
+   ```
+   = the Possibly added chip minus the rows flagged "added by hand" (040), summed over uploaders.
+3. **The Wise export that failed on 2026-12-10.** Settings › Bank formats › Create, name "Wise",
+   choose the file. Expected guesses: date "Created on" (`YYYY-MM-DD HH:MM:SS`), amount "Source
+   amount (after fees)" with direction "Direction" (OUT = out, IN = in), status "Status" keep
+   COMPLETED, bank row id "ID". Put NEUTRAL under Skip; the preview must then be clean. Count in a
+   spreadsheet the lines with Status = COMPLETED and Direction = OUT (= N) and their total per
+   currency (= T). Save, then in the Home group Import from bank › Wise › the same file: the
+   summary says "N new" and the skipped counts per reason add up to (data lines − N); the review
+   shows exactly N rows and their total per currency is T to the cent:
+   ```sh
+   sudo $COMPOSE exec db psql -U sharelo -d sharelo -c "SELECT currency, count(*), sum(amount_cents) FROM importers_pendingbankrow WHERE import_batch_id = (SELECT max(batch_id) FROM importers_bankupload) GROUP BY 1"
+   ```
+   No expense exists for them until "Import" in the review.
+4. Upload the same Wise file with one extra empty line at the end → "0 new, N already imported".
+5. Revolut: create a format from a recent Revolut export (date "Completed Date", amount "Amount"
+   negative = out, **fee "Fee"**, status "State" keep COMPLETED). Pick one line of the export
+   with a non-zero Fee (e.g. a card payment abroad): after import and review its expense must be
+   |Amount| + Fee to the cent (difference from |Amount| = exactly the Fee; 0 means the Fee role
+   is missing from the format). Watch: on a money-in row the fee *reduces* the refund (20.00 in, 0.30 fee → 19.70, 020's
+   "Fee − Amount"); if a real refund shows a fee, add that case to the tests (result review round 2):
+   ```sh
+   sudo $COMPOSE exec db psql -U sharelo -d sharelo -c "SELECT r.raw->>'amount', r.raw->>'fee', r.amount_cents, e.amount_cents FROM importers_pendingbankrow r LEFT JOIN ledger_expense e ON e.id = r.expense_id WHERE r.source = 'bank' AND r.raw->>'fee' NOT IN ('', '0', '0.00') ORDER BY r.id DESC LIMIT 5"
+   ``` Uploading a month you imported before 060 shows
+   its rows under **Possibly added › Maybe imported before** (new ids, flagged by step 2's rule):
+   skip them there.

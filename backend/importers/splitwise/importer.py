@@ -27,7 +27,7 @@ from ledger.models import (
     Settlement,
     Source,
 )
-from ledger.services import rates
+from ledger.services import groups, rates
 from ledger.services.balances import record_settlement
 from ledger.services.expenses import create_expense
 
@@ -233,7 +233,9 @@ def map_fetched(
         return prepared
 
     categories = CategoryMap.build(
-        fetched.categories_json, Category.objects.values_list("id", "parent__name", "name")
+        # Defaults only (058): a household's "Groceries" must never catch an import by name.
+        fetched.categories_json,
+        Category.objects.filter(is_default=True).values_list("id", "parent__name", "name"),
     )
 
     def rate_for(day: datetime.date, from_currency: str):
@@ -324,7 +326,11 @@ def _write(result: ImportResult, group: Group) -> None:
 def _write_rows(group: Group, rows: Iterable[Any], batch: ImportBatch) -> None:
     """Expense-like rows (`payers`/`splits`) through `create_expense`, payment-like rows
     (`from_member_id`/`to_member_id`) through `record_settlement`. Shared by the API import
-    (019) and the CSV import (035); the caller owns the transaction."""
+    (019) and the CSV import (035); the caller owns the transaction.
+
+    A group with no live expense before the import gets its kind from what was imported (056);
+    a group someone already uses keeps the kind it has."""
+    fresh = not groups.had_expenses(group)
     categories = Category.objects.in_bulk()
     members = Member.objects.filter(group=group).in_bulk()
     for row in rows:
@@ -359,6 +365,8 @@ def _write_rows(group: Group, rows: Iterable[Any], batch: ImportBatch) -> None:
                 import_batch=batch,
                 notes=row.notes,
             )
+    if fresh:
+        groups.apply_default_kind(group)
 
 
 def row_nets(row: MappedExpense | MappedSettlement) -> dict[int, int]:

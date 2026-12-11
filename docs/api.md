@@ -117,8 +117,9 @@ need the CSRF token (see above), guests included.
 
 | Path | Methods | Notes |
 |---|---|---|
-| `groups/` | GET, POST | GET rows: `id, name, currency, is_main, link_active` (`null` for the main group and guest sessions), and since 055 the overview columns `member_count`, `my_net_cents` (the session's own member's net in the group currency, + is owed / − owes; `balances.nets_for_members`, the same four sums as `net_balances`, 4 queries for any number of groups; 0 in a solo group) and `last_activity` (latest `date` of a live expense or live settlement, `null` when none) — all computed per request, never stored; POST `{name, currency, as_main?}`; first group is the main group; `as_main: true` when a main group exists → 400 `main_group_exists` |
-| `groups/{id}/` | GET | members (with `profile_id`, `is_guest`, `status`: `joined` \| `guest` \| `unclaimed`), `my_member_id`, `is_main`, `link_active`, `share_token` |
+| `groups/` | GET, POST | GET rows: `id, name, currency, is_main, link_active` (`null` for the main group and guest sessions), and since 055 the overview columns `member_count`, `my_net_cents` (the session's own member's net in the group currency, + is owed / − owes; `balances.nets_for_members`, the same four sums as `net_balances`, 4 queries for any number of groups; 0 in a solo group) and `last_activity` (latest `date` of a live expense or live settlement, `null` when none) — all computed per request, never stored. Since 056 also `kind` (`home` \| `trip` \| `other`, stored), `first_date`/`last_date` (live expense span, `null` when none), `years` (years with a live expense, ascending), `settled` (every member's net in the group is 0), `has_my_personal` (a live `personal` expense of the session's member), `hidden_for_me` (§ Groups list below) and `section` (`main` \| `active` \| `settled` \| `hidden`, the one rule in `services/group_list.py`); a constant number of queries for any number of groups; POST `{name, currency, as_main?}`; first group is the main group; `as_main: true` when a main group exists → 400 `main_group_exists` |
+| `groups/{id}/` | GET, PATCH | members (with `profile_id`, `is_guest`, `status`: `joined` \| `guest` \| `unclaimed`), `my_member_id`, `is_main`, `link_active`, `share_token`, `kind`. PATCH `{kind}` (056): profiles only (guest → 401), unknown value → 400 `invalid_kind`; answers the detail |
+| `groups/{id}/hide` | POST | `{hidden}` → `{hidden}` (056): this person's own list only; profiles only (guest → 401); the caller's main group → 400 `main_group_hidden`; hiding a group that is not settled → 400 `group_not_settled`; unhiding is always allowed |
 | `groups/{id}/members/` | POST | `{display_name}` → 201 member row (`status: unclaimed`); any member, guests included; `name_taken`, `invalid_display_name` |
 | `groups/{id}/link` | POST | `{active}`; profiles only (guest → 401) |
 | `groups/{id}/make-main` | POST | no body → `{main_group_id}`; ticket 051, ADR 016. Profiles only (guest session → 401 `not_authenticated`), non-member → 404; a session whose only member here is a guest → 400 `member_not_in_group`. Already the main group → nothing written, same 200. Changes only the caller's `main_group` and links: no main group yet → every other group of the caller is linked to it; otherwise every link of the caller (active or not, flag kept) moves to the new main group, and the link from the new main group is turned around into an active link from the old one. Other people's Home never changes. Budgets stay with their group: after a change the caller sees the new main group's budgets |
@@ -184,84 +185,87 @@ exactly as the matching GET returns it (039).
 
 New codes: `not_a_sub_group`, `unknown_profile`, `invalid_params` (bad preset params).
 
-## Bank imports (ticket 020)
+## Bank imports (tickets 020, 041; one of my formats since 060)
 
-`POST groups/{id}/bank-imports/` — multipart, field `file`: a Revolut personal-account CSV or a Wise
-statement CSV (the bank is recognised by its header; any column order). Only money-out rows are
-kept (Revolut: `State = COMPLETED`, `Amount ≤ 0`, amount = `Fee − Amount`; Wise: negative
-`Amount`). New rows are stored as pending for the review list (021); rows already staged in this
-group are skipped by id ([ADR 002](adr/002-bank-row-ids.md)). → 201
+`POST groups/{id}/bank-imports/` — multipart: `file` (CSV or XLSX, ≤ 2 MiB), **`format`** (the id
+of one of *my* bank formats, required since 060), optional `from_date` (`YYYY-MM-DD`). Profile
+only (a guest session gets 401: guests have no formats). There are no built-in banks
+([ADR 019](adr/019-bank-formats-per-profile.md)). The file must have exactly the format's
+columns (any order, lines above the header allowed); rows get `source: "bank"` and ids per
+[ADR 010](adr/010-mapped-bank-row-ids.md). New rows wait in the review list (021); nothing
+becomes an expense until a decision there. → 201
 `{batch: {id, source, label, rows_seen, rows_created, rows_skipped, started_at, finished_at},
-ignored, rows: [{id, date, amount_cents, currency, description, merchant, external_id, status}]}`.
-`rows_seen` counts money-out rows only; `ignored` counts the other data rows (top-ups, declined,
-reverted, money in). Foreign-currency rows keep their currency; conversion happens in 021.
+format: {id, name}, created, duplicate, ignored, skipped: {reason: lines}, before_start,
+rows: [{id, date, amount_cents, currency, description, merchant, external_id, direction,
+status}]}`. `duplicate` = rows this group already holds (same id): nothing new, said so.
+`skipped` reasons: `money_in` (money in while the format does not import it), `zero`,
+`status:<VALUE>` (not a kept status), `direction:<VALUE>` (a `skip` direction). `ignored` = lines
+without a date and an amount (balance and total lines). Without a currency column rows take the
+group's currency.
 
-`GET groups/{id}/bank-imports/{batch}/` → the same without `ignored`. A statement is personal:
-a batch with rows is readable by its uploader only (404 for other members). A batch without rows
-(everything was a duplicate) shows its counts to any member. Splitwise batches are not bank
-imports (404).
+`GET groups/{id}/bank-imports/{batch}/` → `{batch, rows}`. A batch with rows is readable by its
+uploader only (404 for other members); a batch without rows shows its counts to any member.
+Splitwise batches are not bank imports (404).
 
-Codes: 400 `unknown_bank_format` (detail: `revolut missing: …; wise missing: …`), 400
-`bad_bank_row` (every unreadable line listed; nothing is staged), 400 `file_too_large` (> 2 MiB),
-400 `invalid_request` (no `file`), 415 for a non-multipart body.
+Codes: 400 `format_required` (no `format`), 404 (a format that is not mine, or deleted),
+400 **`bank_format_mismatch`** (the file's columns differ, or its XLSX sheet is gone) with
+`data: {format: {id, name}, missing: [col], added: [col], sheet_missing}` — the page offers
+"Edit format with this file"; any refusal while parsing (`bad_bank_row` incl. the cell codes
+`direction_unknown`, `amount_sign_unexpected`, `reference_not_unique`, `amount_mixed_signs`)
+carries `data: {format: {id, name}}`; 400 `file_too_large`, 400 `invalid_request` (no `file`),
+415 for a non-multipart body. **041:** rows dated before `from_date` are counted in
+`before_start`, not staged; a byte-identical file already uploaded to this group (by anyone) →
+**409** `file_already_uploaded` ("This file was already uploaded on 3 Nov"), allowed again only
+with an earlier `from_date`.
 
-**041:** optional multipart field `from_date` (`YYYY-MM-DD`, 1900–2999): money-out rows dated
-before it are counted in the response's `before_start` and not staged (`rows_seen` counts only
-the rows considered). Header names match after normalisation (case, spacing, NBSP, NFC); two
-columns that normalise to one required name → 400 `unknown_bank_format`. A byte-identical file
-already uploaded to this group (by anyone) → **409** `file_already_uploaded`, detail "This file
-was already uploaded on 3 Nov" (year added when not this year); allowed again only with an
-**earlier** `from_date` than every earlier upload of it. A bad `from_date` → 400
-`invalid_request`.
+## Bank formats (042; mine, at app level since 060)
 
-**042 — any bank:** a file that is neither Revolut nor Wise is read with a **bank format** of
-this group whose header set it matches ([ADR 011](adr/011-bank-format-recognition.md)); rows get
-`source: "bank"` and ids per [ADR 010](adr/010-mapped-bank-row-ids.md). The 201 body gains
-`format: {id, name} | null` (null for Revolut/Wise). `unknown_bank_format` keeps its code (detail
-"We don't know this bank yet (…)") and means "open the wizard". Error bodies may carry `data`:
-400 `bank_format_changed` (the file looks like a format but differs) with
-`data: {format: {id, name}, missing: [col], added: [col], delimiter: {expected, found} | null,
-encoding: {expected, found} | null}` — never all empty; and any refusal while parsing with a
-recognised format (`bad_bank_row`, `reference_not_unique`, `amount_mixed_signs`) with
-`data: {format: {id, name}}`. No other error has `data`.
+Profile only (anonymous and guest sessions 401). A format is its owner's alone: anyone else's id
+is 404. Every multipart route reads `file` (CSV or XLSX) with the 2 MiB limit. Only create,
+`PATCH`, `remap` and `DELETE` write; **no route stages rows**.
 
-## Bank formats (ticket 042)
-
-Any member of the group. Every multipart route reads `file` with the same 2 MiB limit
-(`file_too_large`) as `bank-imports/`. Nothing but `POST bank-formats/`, `PATCH`, `remap` and
-`DELETE` writes; no route stages rows.
-
-- `POST groups/{id}/bank-formats/sniff` — multipart `file`, optional `encoding`
-  (`utf-8`|`cp1252`|`latin-1`), `delimiter` (`,` `;` tab `|`), `header_row` (a line number among
-  the first 50 non-blank lines) → `{encoding, delimiter, header_row | null, columns, guesses:
-  {date_column, date_format, amount_mode, amount_column, debit_column, credit_column, money_out,
-  decimal, thousands, description_columns, merchant_column, reference_column, currency_column},
-  lines: [{line, cells}]}` (first 50 lines). Guesses use the file's spelling; `null` = no guess.
-- `POST groups/{id}/bank-formats/preview` — multipart `file`, `mapping` (JSON string, below),
-  optional `header_row` → `{header_row, columns, clean, counts: {out, in_or_ignored, errors},
-  totals: [{currency, cents}], file_errors: [{code, message}], rows: [{line, kind:
-  out|in|ignored|error, date, amount_cents, currency, description, merchant, errors: [{column,
-  value, code}]}]}`. The whole file is read; `rows` = the first 10 lines plus every error line
-  (at most 50). `clean` is over the whole file.
-- `GET groups/{id}/bank-formats/` → `[{id, name, columns, mapping, created_by_name, created_at,
-  updated_at, last_used_at}]` (live formats, by name).
-- `POST groups/{id}/bank-formats/` — multipart `file`, `name` (1–60), `mapping`, optional
-  `header_row` → 201 the format. Re-runs the preview: not clean → 400 `mapping_preview_errors`
-  (detail lists the first problems), nothing written. Same header set as a live format → **409**
-  `bank_format_exists`; a Revolut/Wise header → 400 `bank_format_builtin`.
-- `PATCH groups/{id}/bank-formats/{f}/` — `{name}` → the format (`invalid_name`).
-- `POST groups/{id}/bank-formats/{f}/remap` — multipart `file`, `mapping`, optional `name`,
-  `header_row` → the format with new `columns` and `mapping`, **same id**. Same guards as create.
-- `DELETE groups/{id}/bank-formats/{f}/` → 204, soft delete; staged rows stay.
+- `POST bank-formats/sniff` — multipart `file`, optional `sheet` (XLSX), `encoding`
+  (`utf-8`|`cp1252`|`latin-1`), `delimiter` (`,` `;` tab `|`), `header_row`, `format` (one of mine:
+  adds `diff`) → `{file_type, sheets, sheet, encoding, delimiter, header_row | null, columns:
+  [{name, key, values}], guesses: {date_column, date_format, amount_mode, amount_column,
+  debit_column, credit_column, money_out, decimal, thousands, description_columns,
+  merchant_column, reference_column, currency_column, direction_column, direction_out,
+  direction_in, status_column, status_keep, hint_columns}, lines: [{line, cells}], diff:
+  {missing, added} | null}`. `key` is the normalised column name (compare by it); `values` are
+  the column's most frequent cells (≤ 30), for the direction/status chips. An XLSX opens on its
+  first sheet unless `sheet` is sent.
+- `POST bank-formats/preview` — multipart `file`, `mapping` (JSON string), optional `header_row`
+  → `{header_row, columns, clean, counts: {out, in, skipped, ignored, errors}, skipped:
+  {reason: lines}, totals: [{currency, cents}] (money out; currency "" = the group's), file_errors,
+  rows: [{line, kind: out|in|skipped|error, skip_reason, date, amount_cents, currency (null = the
+  group's), description, merchant, hints: [{column, value}], errors: [{column, value, code}]}]}`.
+  `rows` = the first 10 data lines plus every error line (≤ 50); `clean` is over the whole file.
+- `GET bank-formats/` → `[{id, name, file_type, columns, column_keys, column_count, mapping,
+  imports_count, created_at, updated_at, last_used_at}]` (mine, live, by name).
+- `POST bank-formats/` — multipart `file`, `name` (1–60), `mapping`, optional `header_row` → 201
+  the format. Re-runs the preview: not clean → 400 `mapping_preview_errors`. Two formats may
+  share a header set.
+- `PATCH bank-formats/{f}/` — `{name?, mapping?}`: rename, or new settings against the stored
+  columns (no file, so no preview; `mapping_column_missing` for a column the format lacks; the
+  file type changes only with a new sample).
+- `POST bank-formats/{f}/remap` — multipart new sample `file`, `mapping`, optional `name`,
+  `header_row` → the format with new `columns` and `mapping`, **same id**; clean preview required.
+- `DELETE bank-formats/{f}/` → 204, soft delete (the id stays reserved); staged rows stay.
 
 Mapping (column names in any case/spacing; stored normalised, returned in the file's spelling):
-`{date_column, date_format: "DD/MM/YYYY"|"DD.MM.YYYY"|"YYYY-MM-DD"|"DD.MM.YY", amount:
-{mode: "signed", column, money_out: "negative"|"positive"} | {mode: "debit_credit", debit,
-credit}, decimal: "."|",", thousands: null|"."|","|" "|"'", description_columns: [1–3],
-merchant_column, reference_column, currency_column (null → the group's currency), encoding:
-null (automatic) | "utf-8"|"cp1252"|"latin-1", delimiter}`. A column may serve one field only.
-Codes: `mapping_invalid`, `mapping_column_missing` (names the column), `duplicate_column` (two
-header cells normalise to one name), `header_row_invalid`, `invalid_name`.
+`{file_type: "csv"|"xlsx", sheet (xlsx), encoding (csv; null = automatic), delimiter (csv),
+date_column, date_format: "DD.MM.YYYY"|"DD/MM/YYYY"|"DD-MM-YYYY"|"YYYY-MM-DD"|"DD.MM.YY"|
+"YYYY-MM-DD HH:MM:SS" (the written day is kept), amount: {mode: "signed", column, money_out:
+"negative"|"positive"} | {mode: "direction", column, direction_column, out: [..], in: [..],
+skip: [..]} | {mode: "debit_credit", debit, credit}, decimal, thousands, description_columns:
+[1–3], merchant_column, reference_column (the bank row id), currency_column (null → the group's
+currency), fee_column (null → no fee; a fee is added by magnitude to what left the account, so a
+fee-only line is a payment of the fee), hint_columns: [0–10], status: null | {column, keep: [..]}, money_in: bool}`. A column
+serves one role only (Ignore = not named). Direction and status values compare trimmed and
+case-folded; a value may sit in one list only. XLSX cells are read as text (a number as its
+shortest exact text, a date-time as `YYYY-MM-DD HH:MM:SS`). Codes: `mapping_invalid`,
+`mapping_column_missing`, `duplicate_column`, `header_row_invalid`, `invalid_name`,
+`file_unreadable` (not a readable XLSX), `sheet_missing`, `file_type_mismatch`.
 
 ## Bank review list and shop rules (ticket 021)
 
@@ -321,6 +325,21 @@ unknown shop gets no memory (a Link chooses no split). Errors: 404 `not_found` (
 expense of another group / deleted), 400 `link_mismatch` (not a candidate for this row), 409
 `row_already_resolved`, 409 `expense_already_linked`. Undo of a linked row returns it to
 `pending` and leaves the hand-typed expense untouched.
+
+**060 — money in.** Rows carry `direction` (`out` | `in`) and `hints: [{column, value}]` (the
+format's Hint columns, read-only). An `in` row (only from a format with "Import money in") can be
+skipped or linked, never added: resolve with `shared`/`personal`, bulk accept and
+resolve-chosen refuse it with 400 `money_in_row`. Its Link target is any live expense of the group
+the uploader paid part of, at least the refund's size in the row's currency (the original amount
+for a foreign expense), dated on or up to 90 days before it; anything else is 400
+`link_target_invalid`. Several refunds may link to one purchase, also one an `out` row already
+linked; no shop memory is written. `GET groups/{id}/bank-rows/{row}/link-targets` → those
+expenses `[{id, description, date, amount_cents, currency}]` (newest first, ≤ 100; `[]` for an
+`out` row). The suggestion `basis` gains `hint`: no rule and no history, but a hint equals a
+default category's name (never bulk-eligible). `possibly_reimported` since 060 also matches an
+earlier row of the group from **any** uploader for `bk:`/`bkin:`/`bkref:` rows (same date,
+amount, currency and direction; equal references when both have one), so a partner's upload of
+the same statement is flagged.
 
 `POST groups/{id}/bank-rows/resolve-suggested {row_ids: [id, …]}` (1–500) **or** `{all: true}`
 (all my pending rows) → 200 `{created: [{row, expense}], refused: [{row, code, detail}], totals}`
@@ -466,15 +485,20 @@ indexed `Expense.merchant_key` (same meaning, same predicate, one subquery).
 | `member` | paid or owes (unchanged) |
 | `min_amount`, `max_amount` | **integer cents**, inclusive, on `amount_cents` (group currency); min > max → 400 `invalid_range` |
 | `source` | `manual`, `bank` (= revolut + wise), `splitwise`, `recurring`; anything else → 400 `invalid_source` |
-| `sort` | (053) `-date` (default), `date`, `-amount`, `amount`; ties by id in the same direction, so pages never overlap; anything else → 400 `invalid_parameter`. Home `amount` sorts by `home_amount_cents` |
+| `split_type` | (057) comma-separated split types, any of them: `split_type=equal,personal`; values from `equal`, `personal`, `full_for_other`, `percentage`, `exact`, `shares`; blank parts ignored (empty = no filter); anything else → 400 `invalid_parameter` naming `split_type` |
+| `sort` | (053, every column 057) `±date` (default `-date`), `±amount`, `±description`, `±category`, `±payer`, `±share`, `±split`, `±source` (`-x` = descending); ties by id in the same direction, so pages never overlap; anything else → 400 `invalid_parameter`. Text sorts fold case and accents (`public.sharelo_fold`) then the raw text ("Émile" before "Zoe"); `category` = the label "Parent › Child" (a level-1 category before its children); `payer` = the single payer's name, rows with several payers after every single payer (ascending); `share` = the viewer's member's owed cents (0 when none); `split`/`source` = the stored enum string. Home `amount` sorts by `home_amount_cents`; Home refuses `payer` and `share` (400 `invalid_parameter`: those cells are blank for linked-trip rows) |
 
 `POST groups/{id}/expenses/bulk/` (053, the desktop bulk bar) `{ids: [id, …] (1–500), action:
 set_category|delete, category?}` → 200 `{updated: n}` / `{deleted: n}`. One transaction, all or
 nothing: an id that is not a live expense of this group → 404 `not_found` naming it, nothing
 written. Each row goes through the single edit (category) or the soft delete.
 
-The page adds `summary: {count, total_cents, our_share_cents}` over the **whole** filtered set, not
-the page. `total_cents` sums `amount_cents` (personal rows included, as `month_totals`).
+The page adds `summary: {count, total_cents, our_share_cents, amount_min_cents, amount_max_cents}`
+over the **whole** filtered set, not the page. `amount_min_cents`/`amount_max_cents` (057) are the
+lowest and highest amount over the rows matching **every filter except `min_amount`/`max_amount`**
+(the range's bounds; null when no row), in the list's currency — the amount the Amount column shows,
+never `original_amount_cents` (Home: the converted Home amount). Amounts are always > 0 (DB
+constraint `expense_amount_positive`). `total_cents` sums `amount_cents` (personal rows included, as `month_totals`).
 `our_share_cents` is the household's owed share: the members whose profile is in the viewer's main
 group (the household), plus the viewer's own member; a guest session counts only itself. In the main
 group this is Insights' `profiles_only` figure, so a category/date filter gives the Insights
@@ -561,6 +585,25 @@ Push payload `{title, body, url, tag}`; `url` is always a same-origin path:
 The e2e backend listens on 8001 and must be reached as `localhost`, never `127.0.0.1`, or Origin and Host differ
 and CSRF fails. `E2E=1` is the browser-test mode (see `docs/e2e.md`); it is refused unless the database name ends
 in `_e2e`.
+
+
+## Groups list (ticket 056)
+
+- **Type** `kind`: `home` for anyone's main group (a group made or joined as main, or made main
+  later with `make-main`; the old main keeps its kind); otherwise a new group is `other`. The
+  default rule `services/groups.py:default_kind` (main → `home`; live expenses spanning ≤ 60 days
+  inclusive → `trip`; else `other`) ran once for existing groups (migration `ledger 0017`) and runs
+  after a Splitwise import (API, CSV and `import_splitwise`) into a group with no live expense
+  before it; a group already in use keeps its kind. Edited with `PATCH groups/{id}/`.
+- **Sections** (`section` on each row): `main` = the caller's main group; `hidden` = hidden by the
+  caller and still hidden (below); `active` = not settled, or its last activity or its creation
+  date is within 60 days of Rome today (future dates count); else `settled`. The client groups rows
+  by it and filters on `kind`, `years`, `settled`, `has_my_personal` and the name; the main group is
+  never filtered out.
+- **Hide** (`ledger.GroupPreference`, one row per person and group, `hidden_at` cleared on unhide,
+  deleted with the profile): a group counts as hidden while it is settled AND no expense or
+  settlement of it was created or deleted after `hidden_at`. Anything new brings it back by itself;
+  nothing is written when it does. Hiding again sets a new `hidden_at`.
 
 ## Solo groups (ticket 036)
 
@@ -694,7 +737,7 @@ Row ids: `docs/adr/006-splitwise-csv-row-ids.md`.
 
 ## Splitwise API import (046)
 
-`importers/splitwise/api_import.py`, page `/import/splitwise`. Profile only: anonymous and guest
+`importers/splitwise/api_import.py`, page `/import?source=splitwise-api` (058; `/import/splitwise` redirects). Profile only: anonymous and guest
 sessions are 401 `not_authenticated`. All four routes are **POST** and need the header
 `X-Splitwise-Key: <the user's Splitwise API key>`. Each request uses the key once and nothing
 stores it (`docs/adr/013-splitwise-key-per-request.md`). A missing or blank header is 400
@@ -831,6 +874,41 @@ of one name apart). `remembered` resolves your API-route memory against `group` 
 group): a member there, else the account if still shared, else `new` for a remembered name;
 exactly one of `member_id`, `profile_id`, `new` is set. A memory pointing at someone you no
 longer share a group with is left out, and so is your own account outside a group.
+
+## Categories (ticket 058)
+
+Household categories: own ones belong to the caller's main group (ADR 018). Rules in
+`ledger/services/categories.py`; views in `ledger/api/category_views.py`.
+
+- `GET categories/[?group=<id>]` — the caller's tree: defaults in seed order, then own ones by
+  name. Every node `{id, name, own, archived, hidden, foreign, icon, color}`; level-1 nodes carry
+  `children`. Archived own and hidden defaults are **in** the list (flagged) so old rows keep their
+  labels; `archived`/`hidden` on a child is also true when its parent is. `?group=` (members only,
+  else 404) adds every category that group's live rows use and the caller cannot see, flagged
+  `foreign` (label only). Pickers drop `archived`, `hidden` and `foreign`
+  (`frontend/src/lib/categories.ts:pickerTree`); filters keep archived ones, marked.
+- `POST categories/` `{name, parent?, icon?, color?}` → 201 node. Profile with a main group only
+  (guest 401, no main group 400 `no_main_group`). `parent` must be a level-1 category the caller
+  sees (default or own): otherwise `category_not_available`; under a hidden or archived parent
+  `category_parent_hidden`; a level-2 parent `category_depth`.
+- `PATCH categories/{c}/` — own: `{name?, icon?, color?, archived?}`; default: `{hidden}` only
+  (renaming a default → 400 `category_not_own`; `hidden` on an own one → 400 `category_is_own`).
+  Another household's category → 404.
+- Names: 1–60 characters, unique among the siblings the household sees, compared lower-cased and
+  without accents, archived and hidden ones included → 409 `category_name_taken`.
+- `icon` ∈ `tag cart food home car bolt ticket heart paw gift plane book`, `color` ∈ `cat-1`…`cat-8`
+  (tokens `--category-1…8`); blank = derived (the parent's, else the pre-058 icon).
+- `GET categories/{c}/merge/?into=<t>` → `{expenses, rules, shop_rules, memories, defaults,
+  budget: "move"|"drop"|null, left_out: [{group_id, name, expenses, shared_with}],
+  source_after: "archived"|"hidden"}`. `POST categories/{c}/merge/` `{into, expected_expenses}` →
+  `{moved_expenses, rules, shop_rules, memories, defaults, budget}`; a count that changed → 409
+  `merge_preview_stale` with `data.expenses`, nothing written. The source must have no children,
+  the target must be a pickable level-2 category ≠ source, else 400 `category_merge_invalid`.
+  Scope: the household's own Home groups (ADR 018 point 5).
+- Every other write that takes a category (expenses create/PATCH/bulk, recurring rules,
+  budgets, category defaults, shop rules, bank resolve/resolve-chosen) answers 400
+  `category_not_available` for another household's category, unless an edit keeps the row's
+  current one.
 
 ## Unknown paths
 

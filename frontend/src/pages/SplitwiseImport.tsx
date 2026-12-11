@@ -8,6 +8,7 @@ import { formatMoney } from "../lib/money";
 import { accountOptions } from "../lib/splitwiseApi";
 import { canGoToPreview, choiceFromSelect, chooseAll, choosablePeople, importLine, isRememberedMatch, matchValue, personalValue } from "../lib/splitwiseImport";
 import { useSplitwiseCsvImport } from "./useSplitwiseCsvImport";
+import { importPath } from "../lib/importRoute";
 
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 export const signed = (cents: number) => (cents > 0 ? "+" : "") + formatMoney(cents);
@@ -53,8 +54,10 @@ export function HeldList({ title, rows, testid }: { title: string; rows: Held[];
   );
 }
 
-export default function SplitwiseImport() {
-  const group = useOutletContext<GroupDetail>();
+/** 058: rendered by the Import page with the chosen `group`; the old group route redirects there. */
+export default function SplitwiseImport({ group: chosen }: { group?: GroupDetail } = {}) {
+  const outlet = useOutletContext<GroupDetail | undefined>();
+  const group = (chosen ?? outlet) as GroupDetail;
   const {
     me,
     known,
@@ -110,7 +113,7 @@ export default function SplitwiseImport() {
     <section className="space-y-4 px-5 pb-6">
       <div className="flex items-center justify-between gap-2">
         <h2 className="font-heading text-lg font-semibold">Import from Splitwise</h2>
-        <Link to={`/g/${group.id}/settings`} className="min-h-11 content-center text-sm text-primary">
+        <Link to="/import" className="min-h-11 content-center text-sm text-primary">
           Back
         </Link>
       </div>
@@ -121,7 +124,7 @@ export default function SplitwiseImport() {
         </p>
         <p className="text-sm text-muted" data-testid="splitwise-api-hint">
           Importing with your{" "}
-          <Link to="/import/splitwise" className="text-primary">
+          <Link to={importPath("splitwise-api", group.id)} className="text-primary">
             Splitwise API key
           </Link>{" "}
           keeps who paid for every row; the CSV loses it for personal expenses.

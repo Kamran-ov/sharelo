@@ -212,6 +212,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/bank-formats/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["bank_formats_list"];
+        put?: never;
+        post: operations["bank_formats_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/bank-formats/{format_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["bank_formats_destroy"];
+        options?: never;
+        head?: never;
+        patch: operations["bank_formats_partial_update"];
+        trace?: never;
+    };
+    "/api/bank-formats/{format_id}/remap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["bank_formats_remap_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/bank-formats/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["bank_formats_preview_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/bank-formats/sniff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["bank_formats_sniff_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/categories/": {
         parameters: {
             query?: never;
@@ -221,7 +301,39 @@ export interface paths {
         };
         get: operations["categories_list"];
         put?: never;
+        post: operations["categories_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/categories/{cid}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["categories_partial_update"];
+        trace?: never;
+    };
+    "/api/categories/{cid}/merge/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["categories_merge_retrieve"];
+        put?: never;
+        post: operations["categories_merge_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -263,7 +375,8 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /** @description 056: the group's type; the only group field edited after creation so far. */
+        patch: operations["groups_partial_update"];
         trace?: never;
     };
     "/api/groups/{group_id}/analytics/": {
@@ -304,128 +417,6 @@ export interface paths {
         get: operations["groups_balances_retrieve"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/groups/{group_id}/bank-formats/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * @description Every `groups/<group_id>/...` view derives from this; it is the only membership check.
-         *
-         *     CSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.
-         *     A missing group and a non-member get the same 404 so existence is not revealed.
-         */
-        get: operations["groups_bank_formats_list"];
-        put?: never;
-        /**
-         * @description Every `groups/<group_id>/...` view derives from this; it is the only membership check.
-         *
-         *     CSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.
-         *     A missing group and a non-member get the same 404 so existence is not revealed.
-         */
-        post: operations["groups_bank_formats_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/groups/{group_id}/bank-formats/{format_id}/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /**
-         * @description Every `groups/<group_id>/...` view derives from this; it is the only membership check.
-         *
-         *     CSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.
-         *     A missing group and a non-member get the same 404 so existence is not revealed.
-         */
-        delete: operations["groups_bank_formats_destroy"];
-        options?: never;
-        head?: never;
-        /**
-         * @description Every `groups/<group_id>/...` view derives from this; it is the only membership check.
-         *
-         *     CSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.
-         *     A missing group and a non-member get the same 404 so existence is not revealed.
-         */
-        patch: operations["groups_bank_formats_partial_update"];
-        trace?: never;
-    };
-    "/api/groups/{group_id}/bank-formats/{format_id}/remap": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * @description Every `groups/<group_id>/...` view derives from this; it is the only membership check.
-         *
-         *     CSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.
-         *     A missing group and a non-member get the same 404 so existence is not revealed.
-         */
-        post: operations["groups_bank_formats_remap_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/groups/{group_id}/bank-formats/preview": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * @description Every `groups/<group_id>/...` view derives from this; it is the only membership check.
-         *
-         *     CSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.
-         *     A missing group and a non-member get the same 404 so existence is not revealed.
-         */
-        post: operations["groups_bank_formats_preview_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/groups/{group_id}/bank-formats/sniff": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * @description Every `groups/<group_id>/...` view derives from this; it is the only membership check.
-         *
-         *     CSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.
-         *     A missing group and a non-member get the same 404 so existence is not revealed.
-         */
-        post: operations["groups_bank_formats_sniff_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -514,6 +505,23 @@ export interface paths {
          *     A missing group and a non-member get the same 404 so existence is not revealed.
          */
         post: operations["groups_bank_rows_link_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{group_id}/bank-rows/{row_id}/link-targets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Expenses a money-in row may be linked to (060): the same rule `link_row` checks. */
+        get: operations["groups_bank_rows_link_targets_list"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -774,6 +782,23 @@ export interface paths {
         put?: never;
         /** @description Desktop bulk bar (053): one transaction, all or nothing (`expenses.bulk_update`). */
         post: operations["groups_expenses_bulk_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{group_id}/hide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Hides or unhides the group in this person's own list (056). */
+        post: operations["groups_hide_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1543,8 +1568,12 @@ export interface components {
             mode: components["schemas"]["ModeEnum"];
             column?: string;
             money_out?: components["schemas"]["MoneyOutEnum"];
+            direction_column?: string;
+            out?: string[];
+            skip?: string[];
             debit?: string;
             credit?: string;
+            in?: string[];
         };
         BankBatch: {
             readonly id: number;
@@ -1563,16 +1592,37 @@ export interface components {
             value: string;
             code: string;
         };
+        BankColumn: {
+            /** @description as written in the file */
+            name: string;
+            /** @description normalised: compare columns by this, never by name */
+            key: string;
+            /** @description most frequent non-blank cells, at most 30 */
+            values: string[];
+        };
+        BankColumnDiff: {
+            missing: string[];
+            added: string[];
+        };
         BankFileError: {
             code: string;
             message: string;
         };
+        /**
+         * @description * `csv` - csv
+         *     * `xlsx` - xlsx
+         * @enum {string}
+         */
+        BankFileTypeEnum: "csv" | "xlsx";
         BankFormat: {
             readonly id: number;
             name: string;
+            readonly file_type: components["schemas"]["BankFormatFileTypeEnum"];
             readonly columns: string[];
+            readonly column_keys: string[];
+            readonly column_count: number;
             readonly mapping: components["schemas"]["BankMapping"];
-            created_by_name: string;
+            readonly imports_count: number;
             /** Format: date-time */
             readonly created_at: string;
             /** Format: date-time */
@@ -1580,6 +1630,12 @@ export interface components {
             /** Format: date-time */
             last_used_at?: string | null;
         };
+        /**
+         * @description * `csv` - CSV
+         *     * `xlsx` - XLSX
+         * @enum {string}
+         */
+        BankFormatFileTypeEnum: "csv" | "xlsx";
         BankGuesses: {
             date_column: string | null;
             date_format: string | null;
@@ -1594,6 +1650,17 @@ export interface components {
             merchant_column: string | null;
             reference_column: string | null;
             currency_column: string | null;
+            direction_column: string | null;
+            direction_out: string[];
+            direction_in: string[];
+            status_column: string | null;
+            status_keep: string[];
+            hint_columns: string[];
+            fee_column: string | null;
+        };
+        BankHint: {
+            column: string;
+            value: string;
         };
         BankImport: {
             batch: components["schemas"]["BankBatch"];
@@ -1604,6 +1671,10 @@ export interface components {
         };
         /** @description Shape only, for the schema: `formats.clean_mapping` is the one validator. */
         BankMapping: {
+            file_type: components["schemas"]["BankFileTypeEnum"];
+            sheet: string | null;
+            encoding: string | null;
+            delimiter: string | null;
             date_column: string;
             date_format: components["schemas"]["DateFormatEnum"];
             amount: components["schemas"]["BankAmount"];
@@ -1613,22 +1684,31 @@ export interface components {
             merchant_column: string | null;
             reference_column: string | null;
             currency_column: string | null;
-            encoding: string | null;
-            delimiter: string;
+            /** @description a fee added to what left the account (Revolut `Fee`) */
+            fee_column: string | null;
+            hint_columns: string[];
+            status: components["schemas"]["BankStatusFilter"] | null;
+            money_in: boolean;
         };
         BankPreview: {
             header_row: number;
             columns: string[];
             clean: boolean;
             counts: components["schemas"]["BankPreviewCounts"];
+            skipped: {
+                [key: string]: number;
+            };
+            /** @description money out only */
             totals: components["schemas"]["CurrencyTotal"][];
             file_errors: components["schemas"]["BankFileError"][];
             rows: components["schemas"]["BankPreviewRow"][];
         };
         BankPreviewCounts: {
             out: number;
-            in_or_ignored: number;
+            skipped: number;
+            ignored: number;
             errors: number;
+            in: number;
         };
         BankPreviewRequest: {
             /** Format: uri */
@@ -1640,22 +1720,25 @@ export interface components {
         BankPreviewRow: {
             line: number;
             kind: components["schemas"]["BankPreviewRowKindEnum"];
+            skip_reason: string;
             /** Format: date */
             date: string | null;
             amount_cents: number | null;
+            /** @description null: no currency column, rows take the group's currency */
             currency: string | null;
             description: string | null;
             merchant: string | null;
+            hints: components["schemas"]["BankHint"][];
             errors: components["schemas"]["BankCellError"][];
         };
         /**
          * @description * `out` - out
          *     * `in` - in
-         *     * `ignored` - ignored
+         *     * `skipped` - skipped
          *     * `error` - error
          * @enum {string}
          */
-        BankPreviewRowKindEnum: "out" | "in" | "ignored" | "error";
+        BankPreviewRowKindEnum: "out" | "in" | "skipped" | "error";
         BankRawLine: {
             line: number;
             cells: string[];
@@ -1670,19 +1753,26 @@ export interface components {
          */
         BankRowStatusEnum: "pending" | "shared" | "personal" | "skipped" | "linked";
         BankSniff: {
-            encoding: string;
-            delimiter: string;
+            file_type: components["schemas"]["BankFileTypeEnum"];
+            sheets: string[];
+            sheet: string | null;
+            encoding: string | null;
+            delimiter: string | null;
             header_row: number | null;
-            columns: string[];
+            columns: components["schemas"]["BankColumn"][];
             guesses: components["schemas"]["BankGuesses"];
             lines: components["schemas"]["BankRawLine"][];
+            diff: components["schemas"]["BankColumnDiff"] | null;
         };
         BankSniffRequest: {
             /** Format: uri */
             file: string;
+            sheet?: string;
             encoding?: components["schemas"]["EncodingEnum"];
             delimiter?: components["schemas"]["DelimiterEnum"];
             header_row?: number;
+            /** @description one of your formats: adds `diff` against it */
+            format?: number;
         };
         /**
          * @description * `revolut` - Revolut
@@ -1691,9 +1781,15 @@ export interface components {
          * @enum {string}
          */
         BankSourceEnum: "revolut" | "wise" | "bank";
+        BankStatusFilter: {
+            column: string;
+            keep: string[];
+        };
         BankUpload: {
             /** Format: uri */
             file: string;
+            /** @description one of your bank formats (060) */
+            format: number;
             /**
              * Format: date
              * @description rows dated before it are counted as before_start, not staged
@@ -1703,20 +1799,37 @@ export interface components {
         BankUploadResult: {
             batch: components["schemas"]["BankBatch"];
             rows: components["schemas"]["PendingBankRow"][];
-            /** @description the user-mapped bank format that read the file (042), or null */
-            format: components["schemas"]["FormatRef"] | null;
-            /** @description rows that are not money out (top-ups, declined) */
+            /** @description the bank format that read the file (yours, 060) */
+            format: components["schemas"]["FormatRef"];
+            /** @description new rows waiting in review */
+            created: number;
+            /** @description rows this group already holds (same bank row id): nothing new was staged */
+            duplicate: number;
+            /** @description lines without a date and an amount */
             ignored: number;
-            /** @description money-out rows dated before from_date: counted, not staged */
+            /** @description reason -> lines: "money_in", "zero", "status:<VALUE>", "direction:<VALUE>" */
+            skipped: {
+                [key: string]: number;
+            };
+            /** @description rows dated before from_date: counted, not staged */
             before_start: number;
         };
         /**
          * @description * `rule` - rule
          *     * `history` - history
+         *     * `hint` - hint
          *     * `none` - none
          * @enum {string}
          */
-        BasisEnum: "rule" | "history" | "none";
+        BasisEnum: "rule" | "history" | "hint" | "none";
+        /** @enum {unknown} */
+        BlankEnum: "";
+        /**
+         * @description * `move` - move
+         *     * `drop` - drop
+         * @enum {string}
+         */
+        BudgetEnum: "move" | "drop";
         BudgetOut: {
             id: number;
             category: number;
@@ -1772,6 +1885,24 @@ export interface components {
             count: number;
             totals: components["schemas"]["CurrencyTotal"][];
         };
+        CategoryCreate: {
+            name: string;
+            parent?: number | null;
+            icon?: components["schemas"]["IconEnum"] | components["schemas"]["BlankEnum"];
+            color?: components["schemas"]["ColorEnum"] | components["schemas"]["BlankEnum"];
+        };
+        /** @description One saved node (058): a level-1 node carries its children, a level-2 node does not. */
+        CategoryNode: {
+            id: number;
+            name: string;
+            own: boolean;
+            archived: boolean;
+            hidden: boolean;
+            foreign: boolean;
+            icon: components["schemas"]["IconEnum"] | components["schemas"]["BlankEnum"];
+            color: components["schemas"]["ColorEnum"] | components["schemas"]["BlankEnum"];
+            children?: components["schemas"]["SubCategory"][];
+        };
         CategorySplit: {
             preset: string;
             params: {
@@ -1781,6 +1912,12 @@ export interface components {
         CategoryTree: {
             id: number;
             name: string;
+            own: boolean;
+            archived: boolean;
+            hidden: boolean;
+            foreign: boolean;
+            icon: components["schemas"]["IconEnum"] | components["schemas"]["BlankEnum"];
+            color: components["schemas"]["ColorEnum"] | components["schemas"]["BlankEnum"];
             children: components["schemas"]["SubCategory"][];
         };
         ChosenItem: {
@@ -1811,6 +1948,19 @@ export interface components {
         Claim: {
             member_id: number;
         };
+        /**
+         * @description * `` -
+         *     * `cat-1` - cat-1
+         *     * `cat-2` - cat-2
+         *     * `cat-3` - cat-3
+         *     * `cat-4` - cat-4
+         *     * `cat-5` - cat-5
+         *     * `cat-6` - cat-6
+         *     * `cat-7` - cat-7
+         *     * `cat-8` - cat-8
+         * @enum {string}
+         */
+        ColorEnum: "cat-1" | "cat-2" | "cat-3" | "cat-4" | "cat-5" | "cat-6" | "cat-7" | "cat-8";
         CurrencyTotal: {
             currency: string;
             cents: number;
@@ -1818,11 +1968,13 @@ export interface components {
         /**
          * @description * `DD.MM.YYYY` - DD.MM.YYYY
          *     * `DD/MM/YYYY` - DD/MM/YYYY
+         *     * `DD-MM-YYYY` - DD-MM-YYYY
          *     * `YYYY-MM-DD` - YYYY-MM-DD
          *     * `DD.MM.YY` - DD.MM.YY
+         *     * `YYYY-MM-DD HH:MM:SS` - YYYY-MM-DD HH:MM:SS
          * @enum {string}
          */
-        DateFormatEnum: "DD.MM.YYYY" | "DD/MM/YYYY" | "YYYY-MM-DD" | "DD.MM.YY";
+        DateFormatEnum: "DD.MM.YYYY" | "DD/MM/YYYY" | "DD-MM-YYYY" | "YYYY-MM-DD" | "DD.MM.YY" | "YYYY-MM-DD HH:MM:SS";
         /**
          * @description * `dmy` - dmy
          *     * `mdy` - mdy
@@ -1853,6 +2005,12 @@ export interface components {
          * @enum {string}
          */
         DelimiterEnum: "," | ";" | "\t" | "|";
+        /**
+         * @description * `out` - Out
+         *     * `in` - In
+         * @enum {string}
+         */
+        DirectionEnum: "out" | "in";
         EmailChange: {
             new_email: string;
             password: string;
@@ -1978,10 +2136,25 @@ export interface components {
             link_active: boolean | null;
             /** @description exactly one member: a personal tracker (036) */
             is_solo: boolean;
+            /**
+             * @description what the group is for (056); editable
+             *
+             *     * `home` - home
+             *     * `trip` - trip
+             *     * `other` - other
+             */
+            kind: components["schemas"]["GroupKindEnum"];
             share_token: string;
             members: components["schemas"]["Member"][];
             my_member_id: number;
         };
+        /**
+         * @description * `home` - home
+         *     * `trip` - trip
+         *     * `other` - other
+         * @enum {string}
+         */
+        GroupKindEnum: "home" | "trip" | "other";
         /** @description A `GET groups/` row (055 adds the overview columns; computed per request, never stored). */
         GroupListRow: {
             id: number;
@@ -1991,6 +2164,14 @@ export interface components {
             link_active: boolean | null;
             /** @description exactly one member: a personal tracker (036) */
             is_solo: boolean;
+            /**
+             * @description what the group is for (056); editable
+             *
+             *     * `home` - home
+             *     * `trip` - trip
+             *     * `other` - other
+             */
+            kind: components["schemas"]["GroupKindEnum"];
             member_count: number;
             /** @description the session's member's net in the group currency: + is owed, - owes */
             my_net_cents: number;
@@ -1999,11 +2180,44 @@ export interface components {
              * @description latest date of a live expense or live settlement
              */
             last_activity: string | null;
+            /**
+             * Format: date
+             * @description first live expense date
+             */
+            first_date: string | null;
+            /**
+             * Format: date
+             * @description last live expense date
+             */
+            last_date: string | null;
+            /** @description years with a live expense, ascending */
+            years: number[];
+            /** @description every member's net in the group is 0 */
+            settled: boolean;
+            /** @description a live personal expense of the session's member */
+            has_my_personal: boolean;
+            /** @description hidden by this person and nothing happened since (056) */
+            hidden_for_me: boolean;
+            /**
+             * @description where the list shows the row; computed on the server only
+             *
+             *     * `main` - main
+             *     * `active` - active
+             *     * `settled` - settled
+             *     * `hidden` - hidden
+             */
+            section: components["schemas"]["SectionEnum"];
         };
         GuestRefused: {
             member_id: number;
             group_id: number;
             code: string;
+        };
+        Hide: {
+            hidden: boolean;
+        };
+        HideResult: {
+            hidden: boolean;
         };
         HomeExpenseOut: {
             readonly id: number;
@@ -2045,6 +2259,23 @@ export interface components {
          * @enum {string}
          */
         HowEnum: "marker" | "hand";
+        /**
+         * @description * `` -
+         *     * `tag` - tag
+         *     * `cart` - cart
+         *     * `food` - food
+         *     * `home` - home
+         *     * `car` - car
+         *     * `bolt` - bolt
+         *     * `ticket` - ticket
+         *     * `heart` - heart
+         *     * `paw` - paw
+         *     * `gift` - gift
+         *     * `plane` - plane
+         *     * `book` - book
+         * @enum {string}
+         */
+        IconEnum: "tag" | "cart" | "food" | "home" | "car" | "bolt" | "ticket" | "heart" | "paw" | "gift" | "plane" | "book";
         Join: {
             display_name: string;
         };
@@ -2129,6 +2360,34 @@ export interface components {
             /** Format: date-time */
             last_used_at: string;
         };
+        MergeLeftOut: {
+            group_id: number;
+            name: string;
+            expenses: number;
+            shared_with: string[];
+        };
+        MergePreview: {
+            expenses: number;
+            rules: number;
+            shop_rules: number;
+            memories: number;
+            defaults: number;
+            budget: (components["schemas"]["BudgetEnum"] | components["schemas"]["NullEnum"]) | null;
+            left_out: components["schemas"]["MergeLeftOut"][];
+            source_after: components["schemas"]["SourceAfterEnum"];
+        };
+        MergeRequest: {
+            into: number;
+            expected_expenses: number;
+        };
+        MergeResult: {
+            moved_expenses: number;
+            rules: number;
+            shop_rules: number;
+            memories: number;
+            defaults: number;
+            budget: (components["schemas"]["BudgetEnum"] | components["schemas"]["NullEnum"]) | null;
+        };
         MissingRates: {
             currency: string;
             /**
@@ -2146,10 +2405,11 @@ export interface components {
         };
         /**
          * @description * `signed` - signed
+         *     * `direction` - direction
          *     * `debit_credit` - debit_credit
          * @enum {string}
          */
-        ModeEnum: "signed" | "debit_credit";
+        ModeEnum: "signed" | "direction" | "debit_credit";
         /**
          * @description * `negative` - negative
          *     * `positive` - positive
@@ -2182,11 +2442,20 @@ export interface components {
             token: string;
             new_password: string;
         };
-        PatchedBankFormatRename: {
+        PatchedBankFormatPatch: {
             name?: string;
+            /** @description new settings against the stored columns (no file) */
+            mapping?: unknown;
         };
         PatchedBudgetUpdate: {
             amount_cents?: number;
+        };
+        PatchedCategoryPatch: {
+            name?: string;
+            icon?: components["schemas"]["IconEnum"] | components["schemas"]["BlankEnum"];
+            color?: components["schemas"]["ColorEnum"] | components["schemas"]["BlankEnum"];
+            archived?: boolean;
+            hidden?: boolean;
         };
         PatchedExpenseWrite: {
             description?: string;
@@ -2211,6 +2480,9 @@ export interface components {
             };
             split_type?: components["schemas"]["SplitTypeEnum"];
             notes?: string;
+        };
+        PatchedGroupPatch: {
+            kind?: string;
         };
         PatchedNotificationPrefs: {
             expenses?: boolean;
@@ -2256,6 +2528,7 @@ export interface components {
             description: string;
             merchant?: string;
             external_id: string;
+            direction?: components["schemas"]["DirectionEnum"];
             status?: components["schemas"]["BankRowStatusEnum"];
         };
         PossiblyRecorded: {
@@ -2306,6 +2579,14 @@ export interface components {
         RecurringStatus: {
             /** Format: date-time */
             last_run_at: string | null;
+        };
+        RefundTarget: {
+            id: number;
+            description: string;
+            /** Format: date */
+            date: string;
+            amount_cents: number;
+            currency: string;
         };
         Register: {
             email: string;
@@ -2364,6 +2645,8 @@ export interface components {
             description: string;
             merchant?: string;
             source: components["schemas"]["BankSourceEnum"];
+            direction?: components["schemas"]["DirectionEnum"];
+            readonly hints: components["schemas"]["BankHint"][];
             status?: components["schemas"]["BankRowStatusEnum"];
             readonly suggestion: components["schemas"]["Suggestion"] | null;
             readonly possibly_recorded: components["schemas"]["PossiblyRecorded"] | null;
@@ -2418,7 +2701,17 @@ export interface components {
             count: number;
             total_cents: number;
             our_share_cents: number;
+            amount_min_cents: number | null;
+            amount_max_cents: number | null;
         };
+        /**
+         * @description * `main` - main
+         *     * `active` - active
+         *     * `settled` - settled
+         *     * `hidden` - hidden
+         * @enum {string}
+         */
+        SectionEnum: "main" | "active" | "settled" | "hidden";
         SettlementOut: {
             readonly id: number;
             from_member: number;
@@ -2474,6 +2767,12 @@ export interface components {
             name: string;
             expense_count: number;
         };
+        /**
+         * @description * `archived` - archived
+         *     * `hidden` - hidden
+         * @enum {string}
+         */
+        SourceAfterEnum: "archived" | "hidden";
         /**
          * @description * `manual` - Manual
          *     * `splitwise` - Splitwise
@@ -2963,6 +3262,12 @@ export interface components {
         SubCategory: {
             id: number;
             name: string;
+            own: boolean;
+            archived: boolean;
+            hidden: boolean;
+            foreign: boolean;
+            icon: components["schemas"]["IconEnum"] | components["schemas"]["BlankEnum"];
+            color: components["schemas"]["ColorEnum"] | components["schemas"]["BlankEnum"];
         };
         Suggestion: {
             category: number;
@@ -3371,7 +3676,7 @@ export interface operations {
             };
         };
     };
-    categories_list: {
+    bank_formats_list: {
         parameters: {
             query?: never;
             header?: never;
@@ -3385,7 +3690,272 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    "application/json": components["schemas"]["BankFormat"][];
+                };
+            };
+        };
+    };
+    bank_formats_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["FormatSaveRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankFormat"];
+                };
+            };
+        };
+    };
+    bank_formats_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                format_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    bank_formats_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                format_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedBankFormatPatch"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedBankFormatPatch"];
+                "multipart/form-data": components["schemas"]["PatchedBankFormatPatch"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankFormat"];
+                };
+            };
+        };
+    };
+    bank_formats_remap_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                format_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["FormatRemapRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankFormat"];
+                };
+            };
+        };
+    };
+    bank_formats_preview_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["BankPreviewRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankPreview"];
+                };
+            };
+        };
+    };
+    bank_formats_sniff_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["BankSniffRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankSniff"];
+                };
+            };
+        };
+    };
+    categories_list: {
+        parameters: {
+            query?: {
+                /** @description also label the categories this group's rows use */
+                group?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
                     "application/json": components["schemas"]["CategoryTree"][];
+                };
+            };
+        };
+    };
+    categories_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryCreate"];
+                "application/x-www-form-urlencoded": components["schemas"]["CategoryCreate"];
+                "multipart/form-data": components["schemas"]["CategoryCreate"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryNode"];
+                };
+            };
+        };
+    };
+    categories_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedCategoryPatch"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedCategoryPatch"];
+                "multipart/form-data": components["schemas"]["PatchedCategoryPatch"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryNode"];
+                };
+            };
+        };
+    };
+    categories_merge_retrieve: {
+        parameters: {
+            query: {
+                into: number;
+            };
+            header?: never;
+            path: {
+                cid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MergePreview"];
+                };
+            };
+        };
+    };
+    categories_merge_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MergeRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["MergeRequest"];
+                "multipart/form-data": components["schemas"]["MergeRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MergeResult"];
                 };
             };
         };
@@ -3455,6 +4025,33 @@ export interface operations {
             };
         };
     };
+    groups_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedGroupPatch"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedGroupPatch"];
+                "multipart/form-data": components["schemas"]["PatchedGroupPatch"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupDetail"];
+                };
+            };
+        };
+    };
     groups_analytics_retrieve: {
         parameters: {
             query?: {
@@ -3506,177 +4103,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Balances"];
-                };
-            };
-        };
-    };
-    groups_bank_formats_list: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                group_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BankFormat"][];
-                };
-            };
-        };
-    };
-    groups_bank_formats_create: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                group_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "multipart/form-data": components["schemas"]["FormatSaveRequest"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BankFormat"];
-                };
-            };
-        };
-    };
-    groups_bank_formats_destroy: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                format_id: number;
-                group_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description No response body */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    groups_bank_formats_partial_update: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                format_id: number;
-                group_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["PatchedBankFormatRename"];
-                "application/x-www-form-urlencoded": components["schemas"]["PatchedBankFormatRename"];
-                "multipart/form-data": components["schemas"]["PatchedBankFormatRename"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BankFormat"];
-                };
-            };
-        };
-    };
-    groups_bank_formats_remap_create: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                format_id: number;
-                group_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "multipart/form-data": components["schemas"]["FormatRemapRequest"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BankFormat"];
-                };
-            };
-        };
-    };
-    groups_bank_formats_preview_create: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                group_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "multipart/form-data": components["schemas"]["BankPreviewRequest"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BankPreview"];
-                };
-            };
-        };
-    };
-    groups_bank_formats_sniff_create: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                group_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "multipart/form-data": components["schemas"]["BankSniffRequest"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BankSniff"];
                 };
             };
         };
@@ -3775,6 +4201,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Resolved"];
+                };
+            };
+        };
+    };
+    groups_bank_rows_link_targets_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+                row_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefundTarget"][];
                 };
             };
         };
@@ -4091,9 +4539,11 @@ export interface operations {
                 payer?: number;
                 /** @description every word in description, notes or shop; case/accent-free */
                 q?: string;
-                /** @description default -date; ties by id in the same direction (053) */
-                sort?: "-amount" | "-date" | "amount" | "date";
+                /** @description default -date; ties by id in the same direction (053, 057) */
+                sort?: "-amount" | "-category" | "-date" | "-description" | "-payer" | "-share" | "-source" | "-split" | "amount" | "category" | "date" | "description" | "payer" | "share" | "source" | "split";
                 source?: "bank" | "manual" | "recurring" | "splitwise";
+                /** @description comma-separated split types (equal,personal,…); any of them (057) */
+                split_type?: string;
                 to?: string;
             };
             header?: never;
@@ -4213,6 +4663,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ExpenseBulkResult"];
+                };
+            };
+        };
+    };
+    groups_hide_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Hide"];
+                "application/x-www-form-urlencoded": components["schemas"]["Hide"];
+                "multipart/form-data": components["schemas"]["Hide"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HideResult"];
                 };
             };
         };
@@ -4913,9 +5390,11 @@ export interface operations {
                 payer?: number;
                 /** @description every word in description, notes or shop; case/accent-free */
                 q?: string;
-                /** @description default -date; ties by id in the same direction (053) */
-                sort?: "-amount" | "-date" | "amount" | "date";
+                /** @description default -date; ties by id in the same direction (053, 057) */
+                sort?: "-amount" | "-category" | "-date" | "-description" | "-source" | "-split" | "amount" | "category" | "date" | "description" | "source" | "split";
                 source?: "bank" | "manual" | "recurring" | "splitwise";
+                /** @description comma-separated split types (equal,personal,…); any of them (057) */
+                split_type?: string;
                 to?: string;
             };
             header?: never;

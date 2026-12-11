@@ -21,7 +21,9 @@ function bankRow(id: number, over: Record<string, unknown> = {}) {
     currency: "EUR",
     description: `SHOP ${id}`,
     merchant: `SHOP ${id}`,
-    source: "revolut",
+    source: "bank",
+    direction: "out",
+    hints: [] as { column: string; value: string }[],
     status: "pending",
     suggestion,
     possibly_recorded: null,
@@ -256,18 +258,78 @@ test("test_solo_group_offers_personal_and_skip_only", async () => {
   expect(select.value).toBe("personal");
 });
 
-test("test_unknown_bank_format_opens_the_desktop_wizard_in_the_main_area", async () => {
+const PROFILE = { id: 1, email: "ann@example.com", display_name: "Ann", main_group_id: 1, email_verified: true, has_password: true, google_linked: false };
+const ME = { authenticated: true, profile: PROFILE, guest_memberships: [], time_zone: "Europe/Rome" };
+const WISE_FORMAT = {
+  id: 7,
+  name: "Wise",
+  file_type: "csv",
+  columns: ["ID", "Status", "Direction"],
+  column_keys: ["id", "status", "direction"],
+  column_count: 3,
+  imports_count: 1,
+  created_at: "2026-12-01T10:00:00Z",
+  updated_at: "2026-12-01T10:00:00Z",
+  last_used_at: null,
+  mapping: {
+    file_type: "csv",
+    sheet: null,
+    encoding: null,
+    delimiter: ",",
+    date_column: "Created on",
+    date_format: "YYYY-MM-DD HH:MM:SS",
+    amount: { mode: "direction", column: "Amount", direction_column: "Direction", out: ["OUT"], in: ["IN"], skip: [] },
+    decimal: ".",
+    thousands: null,
+    description_columns: ["ID"],
+    merchant_column: null,
+    reference_column: null,
+    currency_column: null,
+    fee_column: null,
+    hint_columns: [],
+    status: null,
+    money_in: false,
+  },
+};
+
+test("test_mismatch_shows_the_columns_and_edit_format_with_this_file_opens_the_editor_beside_the_table", async () => {
   setWidth(1440);
+  const posts: string[] = [];
   // Upload and sniff send FormData, which the JSON mock cannot read: a stub of its own.
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
       const path = `${init?.method ?? "GET"} ${url.replace(/^\/api/, "")}`;
       const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
+      if (path.startsWith("GET /me")) return json(200, ME);
       if (path.startsWith("GET /categories/")) return json(200, tree);
+      if (path.startsWith("GET /bank-formats/")) return json(200, [WISE_FORMAT]);
       if (path.startsWith("GET /groups/1/bank-rows/")) return json(200, listBody([bankRow(1)]));
-      if (path.startsWith("POST /groups/1/bank-imports/")) return json(400, { code: "unknown_bank_format", detail: "unknown_bank_format: we do not know this bank" });
-      if (path.startsWith("POST /groups/1/bank-formats/sniff")) return json(200, { encoding: "utf-8", delimiter: ";", header_row: 1, columns: ["Data", "Importo"], guesses: { description_columns: [] }, lines: [] });
+      if (path.startsWith("POST /groups/1/bank-imports/")) {
+        posts.push(String((init?.body as FormData).get("format")));
+        return json(400, {
+          code: "bank_format_mismatch",
+          detail: "bank_format_mismatch: This file doesn't match ‘Wise’",
+          data: { format: { id: 7, name: "Wise" }, missing: ["Status"], added: ["Fee"], sheet_missing: false },
+        });
+      }
+      if (path.startsWith("POST /bank-formats/sniff"))
+        return json(200, {
+          file_type: "csv",
+          sheets: [],
+          sheet: null,
+          encoding: "utf-8",
+          delimiter: ",",
+          header_row: 1,
+          columns: [
+            { name: "ID", key: "id", values: [] },
+            { name: "Direction", key: "direction", values: ["OUT"] },
+            { name: "Fee", key: "fee", values: [] },
+          ],
+          guesses: { description_columns: [], direction_out: [], direction_in: [], status_keep: [], hint_columns: [] },
+          lines: [],
+          diff: { missing: ["Status"], added: ["Fee"] },
+        });
       return json(404, { code: "not_found", detail: "" });
     }),
   );
@@ -280,12 +342,18 @@ test("test_unknown_bank_format_opens_the_desktop_wizard_in_the_main_area", async
     "/g/1/bank-import",
   );
   await table();
-  fireEvent.change(screen.getByLabelText("Bank file"), { target: { files: [new File(["x"], "intesa.csv", { type: "text/csv" })] } });
-  const wizard = await screen.findByTestId("bank-format-wizard");
-  expect(within(wizard).getByRole("heading", { name: "New bank format" })).toBeInTheDocument();
-  expect(await within(wizard).findByRole("combobox", { name: "Role of Importo" })).toBeInTheDocument();
-  expect(screen.queryByRole("dialog")).toBeNull(); // not the phone sheet
-  expect(screen.queryByRole("table", { name: "Bank rows to review" })).toBeNull();
-  fireEvent.click(within(wizard).getByRole("button", { name: "Cancel" }));
-  expect(await table()).toBeInTheDocument();
+  expect(await screen.findByRole("combobox", { name: "Bank format" })).toHaveValue("7");
+  fireEvent.change(screen.getByLabelText("Bank file"), { target: { files: [new File(["x"], "wise.csv", { type: "text/csv" })] } });
+  fireEvent.click(screen.getByTestId("bank-import-file"));
+  const mismatch = await screen.findByTestId("format-mismatch");
+  expect(mismatch).toHaveTextContent("Missing columns: Status");
+  expect(mismatch).toHaveTextContent("New columns: Fee");
+  expect(posts).toEqual(["7"]);
+  fireEvent.click(screen.getByRole("button", { name: "Edit format with this file" }));
+  const editor = await screen.findByTestId("bank-format-editor");
+  expect(await within(editor).findByTestId("column-diff")).toHaveTextContent("New columns in this file: Fee");
+  expect(within(editor).getByTestId("diff-missing")).toHaveTextContent("Status");
+  // The review table stays: the editor is a side panel, not a page swap.
+  expect(screen.getByRole("table", { name: "Bank rows to review" })).toBeInTheDocument();
 });
+

@@ -6,7 +6,9 @@ import { api, ApiError, type GroupDetail, type ReviewRow } from "../api";
 import Sheet from "../components/Sheet";
 import { Button, Chip, LoadFailure, LoadingBlock } from "../components/ui";
 import { formatMoney } from "../lib/money";
-import BankFormatWizard from "./BankFormatWizard";
+import { hintsText } from "../lib/bankFormats";
+import BankUploadForm from "./BankUploadForm";
+import RefundLinkSheet from "./RefundLinkSheet";
 import {
   bulkConfirmText,
   bulkLabel,
@@ -26,6 +28,7 @@ import {
   type Params,
 } from "../lib/bankImport";
 import { ALREADY_DECIDED, bankRowsKey, errorText, useBankImport } from "./useBankImport";
+import { pickerTree } from "../lib/categories";
 
 export { ALREADY_DECIDED, bankRowsKey };
 
@@ -41,7 +44,8 @@ export default function BankImport() {
   const memberIds = group.members.map((m) => m.id);
   const solo = group.is_solo;
   const bank = useBankImport(group);
-  const { state, tree, list, names, upload, wizard, setWizard, opening, fromDate, setFromDate, bulk, setBulk, refreshAfterWrite, onFile, editFormat, wizardDone, runBulk } = bank;
+  const { state, tree, list, names, bulk, setBulk, refreshAfterWrite, runBulk } = bank;
+  const [refund, setRefund] = useState<ReviewRow | null>(null);
   const [chosen, setChosen] = useState<Record<number, number>>({});
   const [remember, setRemember] = useState<Record<number, boolean>>({});
   const [texts, setTexts] = useState<Record<number, string>>({});
@@ -141,43 +145,7 @@ export default function BankImport() {
           Back to expenses
         </Link>
       </div>
-      <label className="block space-y-1">
-        <span className="text-sm text-muted">Revolut or Wise statement, or any bank’s CSV</span>
-        <input type="file" accept=".csv,text/csv" disabled={upload.busy} className="block w-full text-sm" onChange={(e) => onFile(e.target.files?.[0])} />
-      </label>
-      <label className="block space-y-1">
-        <span className="text-sm text-muted">Import from (optional): older rows are left out</span>
-        <input
-          type="date"
-          data-testid="from-date"
-          value={fromDate}
-          disabled={upload.busy}
-          className="min-h-11 rounded-md border border-line bg-card px-3 text-sm"
-          onChange={(e) => setFromDate(e.target.value)}
-        />
-      </label>
-      {upload.line && <p data-testid="upload-result" className="text-sm text-muted">{upload.line}</p>}
-      {upload.readAs && upload.file && (
-        <p data-testid="read-as" className="text-sm text-muted">
-          Read as {upload.readAs.name} ·{" "}
-          <button type="button" className="min-h-11 text-primary" disabled={opening} onClick={() => void editFormat(upload.readAs!, upload.file!, false)}>
-            change
-          </button>
-        </p>
-      )}
-      {upload.error && (
-        <p role="alert" data-testid="upload-error" className="break-words text-sm text-danger">
-          {upload.error}
-        </p>
-      )}
-      {upload.editable && upload.file && (
-        <Button data-testid="edit-format" disabled={opening} onClick={() => void editFormat(upload.editable!, upload.file!, true)}>
-          Edit format
-        </Button>
-      )}
-      {wizard && (
-        <BankFormatWizard group={group} file={wizard.file} mode={wizard.mode} stage={wizard.stage} fromDate={fromDate} onDone={(r) => void wizardDone(r)} onClose={() => setWizard(null)} />
-      )}
+      <BankUploadForm group={group} bank={bank} />
       <div role="group" aria-label="Filter bank rows" className="flex flex-wrap gap-2">
         {REVIEW_CHIPS.map((c) => (
           <Chip key={c.state} data-testid={`chip-${c.state}`} selected={state === c.state} onClick={() => pickState(c.state)}>
@@ -235,6 +203,41 @@ export default function BankImport() {
               </li>
             );
           }
+          if (row.direction === "in") {
+            // 060: money in never becomes an expense — skip it, or note it against a purchase.
+            return (
+              <li key={row.id} data-testid="bank-row" data-direction="in" className="rounded-card border border-line bg-card p-3">
+                <div className="flex items-start justify-between gap-2">
+                  <span className="min-w-0 break-words font-medium">{shop}</span>
+                  {amount}
+                </div>
+                <div className="text-sm text-muted">
+                  {row.date} ·{" "}
+                  <span data-testid="money-in-badge" className="rounded-pill bg-highlight-soft px-2 text-xs font-medium text-ink">
+                    Money in
+                  </span>
+                </div>
+                {row.hints.length > 0 && (
+                  <div data-testid="row-hints" className="break-words text-xs text-muted">
+                    {hintsText(row.hints)}
+                  </div>
+                )}
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  <Button disabled={busy !== null} data-testid="refund-link" onClick={() => setRefund(row)}>
+                    Link to an expense
+                  </Button>
+                  <Button disabled={busy !== null} onClick={() => decide(row, "skip")}>
+                    Skip
+                  </Button>
+                </div>
+                {errors[row.id] && (
+                  <p role="alert" className="break-words text-sm text-danger">
+                    {errors[row.id]}
+                  </p>
+                )}
+              </li>
+            );
+          }
           const s = row.suggestion;
           const triple = rowChoice(s, list.data?.category_splits ?? {}, chosen[row.id], solo);
           const label = triple ? splitLabel(triple.preset, triple.params as Params, me, memberIds) : "";
@@ -273,6 +276,11 @@ export default function BankImport() {
                   </span>
                 )}
               </div>
+              {row.hints.length > 0 && (
+                <div data-testid="row-hints" className="break-words text-xs text-muted">
+                  {hintsText(row.hints)}
+                </div>
+              )}
               {flagged ? (
                 <div data-testid="possibly-recorded" className="mt-2 space-y-2 rounded-md bg-highlight-soft p-3">
                   <p className="break-words text-sm">{flagLine(flagged)}</p>
@@ -309,7 +317,7 @@ export default function BankImport() {
                       value={triple?.category ?? s.category}
                       onChange={(e) => setChosen((c) => ({ ...c, [row.id]: Number(e.target.value) }))}
                     >
-                      {(tree.data ?? []).map((p) => (
+                      {pickerTree(tree.data ?? [], triple?.category ?? s.category).map((p) => (
                         <optgroup key={p.id} label={p.name}>
                           {p.children.map((k) => (
                             <option key={k.id} value={k.id}>
@@ -358,6 +366,18 @@ export default function BankImport() {
           );
         })}
       </ul>
+      {refund && (
+        <RefundLinkSheet
+          group={group}
+          row={refund}
+          onClose={() => setRefund(null)}
+          onLinked={async (line) => {
+            setDone((d) => ({ ...d, [refund.id]: { row: refund, line } }));
+            setRefund(null);
+            await refreshAfterWrite();
+          }}
+        />
+      )}
       {bulk && (
         <Sheet title="Accept from your rules" onClose={() => bulk.step !== "busy" && setBulk(null)}>
           {bulk.step === "result" ? (

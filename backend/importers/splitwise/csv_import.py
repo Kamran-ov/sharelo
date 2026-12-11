@@ -502,7 +502,10 @@ def _add(into: dict[int, int], nets: Mapping[int, int]) -> None:
 def _map_rows(
     group: Group, file: CsvFile, preview: Preview, decisions: Mapping[int, Decision]
 ) -> None:
-    categories = CategoryMap.by_name(Category.objects.values_list("id", "parent__name", "name"))
+    # Defaults only (058): a household's "Groceries" must never catch an import by name.
+    categories = CategoryMap.by_name(
+        Category.objects.filter(is_default=True).values_list("id", "parent__name", "name")
+    )
 
     def rate_for(day: datetime.date, currency: str):
         return rates.rate(day, currency, group.currency, preview.manual)

@@ -583,3 +583,34 @@ def test_preview_counts_unknown_categories_and_flags_foreign_rows(world, api_a, 
     assert crypto["category"] == "Uncategorized › General"
     eur = next(r for r in body["rows"] if r["sw_id"] == 1)
     assert eur["original_currency"] is None and eur["unknown_category"] is None
+
+
+# ---- 056: the group's kind ----
+
+
+def test_splitwise_api_import_sets_kind_from_span(world, api_a, sw):
+    """The Lisbon fixture runs 1 to 2 May 2022: the new group is a trip."""
+    res = call(api_a, "import", trip_new())
+    assert res.status_code == 201, res.content
+    assert Group.objects.get(pk=res.json()["group_id"]).kind == "trip"
+
+
+def test_splitwise_api_import_into_used_group_keeps_its_kind(world, api_a, sw):
+    me = world.member(world.a, world.rome)
+    expenses_service.create_expense(
+        world.rome,
+        description="Manual",
+        amount_cents=1000,
+        currency="EUR",
+        date=datetime.date(2022, 5, 3),
+        category=world.groceries,
+        payers={me.pk: 1000},
+        splits={me.pk: 1000},
+        split_type="personal",
+    )
+    body = trip_new(target={"group_id": world.rome.id})
+    body["people"][str(BEA)] = world.member(world.b, world.rome).id
+    res = call(api_a, "import", body)
+    assert res.status_code == 201, res.content
+    assert Expense.objects.filter(group=world.rome).count() > 1
+    assert Group.objects.get(pk=world.rome.pk).kind == "other"

@@ -1,0 +1,85 @@
+# 059 test listing — vitest --reporter=verbose over every test file this ticket touched (TZ=Europe/Rome)
+ ✓ src/desktop/Sidebar.test.tsx > test_main_group_first_and_solo_marked
+ ✓ src/desktop/Sidebar.test.tsx > test_sections_only_under_the_current_group
+ ✓ src/desktop/Sidebar.test.tsx > test_no_group_open_has_no_sections_and_no_settings
+ ✓ src/desktop/Sidebar.test.tsx > test_import_sits_under_home_above_the_groups
+ ✓ src/desktop/Sidebar.test.tsx > test_solo_group_has_no_balances_section
+ ✓ src/desktop/Sidebar.test.tsx > test_collapsed_sidebar_keeps_every_link_named
+ ✓ src/desktop/Sidebar.test.tsx > test_collapse_is_remembered_per_device
+ ✓ src/desktop/Sidebar.test.tsx > test_sidebar_works_when_storage_throws
+ ✓ src/desktop/Sidebar.test.tsx > test_guest_sees_create_account_which_opens_the_account_sheet
+ ✓ src/desktop/Sidebar.test.tsx > test_width_is_clamped_to_200_480
+ ✓ src/desktop/Sidebar.test.tsx > test_width_is_remembered_and_unreadable_storage_means_default
+ ✓ src/desktop/Sidebar.test.tsx > test_effective_width_caps_a_narrow_window
+ ✓ src/desktop/Sidebar.test.tsx > test_collapsed_sidebar_ignores_the_remembered_width
+ ✓ src/desktop/Sidebar.test.tsx > test_long_group_name_has_the_full_name_as_tooltip
+ ✓ src/desktop/Sidebar.test.tsx > test_account_area_shows_the_person_s_name
+ ✓ src/desktop/Sidebar.test.tsx > test_sign_out_is_in_the_sidebar_and_uses_push_sign_out
+ ✓ src/desktop/Sidebar.test.tsx > test_sign_out_failure_is_shown_in_the_sidebar
+ ✓ src/desktop/Sidebar.test.tsx > test_guest_sign_out_warns_first
+ ✓ src/desktop/Sidebar.test.tsx > test_collapsed_account_area_keeps_sign_out
+ ✓ src/desktop/App.desktop.test.tsx > test_phone_width_renders_the_phone_shell_not_the_desktop_one
+ ✓ src/desktop/screens/DesktopRemaining.test.tsx > groups overview (055 §2) > shows every group with its marks, member count, my balance in words and last activity
+ ✓ src/desktop/expenses.desktop.test.tsx > test_row_click_on_desktop_opens_the_edit_panel_not_the_sheet
+ ✓ src/desktop/expenses.desktop.test.tsx > test_row_click_on_phone_opens_the_sheet_not_the_panel
+ ✓ src/desktop/App.desktop.test.tsx > test_desktop_width_renders_sidebar_and_top_bar_without_bottom_nav
+ ✓ src/desktop/screens/DesktopRemaining.test.tsx > groups overview (055 §2) > New group in the side panel sends the phone sheet's body
+ ✓ src/desktop/App.desktop.test.tsx > test_resize_keeps_the_current_route
+ ✓ src/desktop/App.desktop.test.tsx > 059 sidebar width > test_width_is_set_on_the_shell_root
+ ✓ src/desktop/App.desktop.test.tsx > 059 sidebar width > test_dragging_the_handle_resizes_and_remembers_on_release
+ ✓ src/desktop/screens/DesktopRemaining.test.tsx > groups overview (055 §2) > test_groups_header_has_no_sign_out
+ ✓ src/desktop/App.desktop.test.tsx > 059 sidebar width > test_a_cancelled_drag_ends_like_a_release
+ ✓ src/desktop/expenses.desktop.test.tsx > test_edit_panel_sends_the_patch_body_of_the_phone_sheet
+ ✓ src/desktop/App.desktop.test.tsx > 059 sidebar width > test_keyboard_resizes_the_sidebar
+ ✓ src/desktop/screens/DesktopRemaining.test.tsx > groups overview (055 §2) > a profile's sidebar Sign out signs out (033 signOut); a guest's opens the warning first
+ ✓ src/desktop/expenses.desktop.test.tsx > test_edit_panel_delete_asks_in_a_dialog_then_deletes
+ ✓ src/desktop/App.desktop.test.tsx > 059 sidebar width > test_double_click_resets_to_the_default_width
+ ✓ src/desktop/screens/DesktopRemaining.test.tsx > groups overview (055 §2) > the phone keeps its list page
+ ✓ src/desktop/App.desktop.test.tsx > 059 sidebar width > test_narrow_window_caps_the_sidebar_without_forgetting
+ ✓ src/desktop/expenses.desktop.test.tsx > test_edit_panel_delete_cancel_deletes_nothing
+ ✓ src/desktop/screens/DesktopRemaining.test.tsx > settings (055 §3) > the section follows the URL and the list writes it
+ ✓ src/desktop/expenses.desktop.test.tsx > test_fab_hidden_on_desktop_shown_on_phone
+ ✓ src/desktop/screens/DesktopRemaining.test.tsx > settings (055 §3) > an unknown section shows the first one
+ ✓ src/desktop/expenses.desktop.test.tsx > test_expenses_page_has_exactly_one_search_box
+ ✓ src/desktop/screens/DesktopRemaining.test.tsx > settings (055 §3) > Budgets is listed in the main group only
+ ✓ src/desktop/screens/DesktopRemaining.test.tsx > settings (055 §3) > /settings shows the app sections only (058: /account redirects there)
+ ✓ src/desktop/screens/DesktopRemaining.test.tsx > settings (055 §3) > a group's settings hold only the group's sections (058)
+ ✓ src/desktop/expenses.desktop.test.tsx > test_search_chip_removes_q
+ ✓ src/desktop/screens/DesktopRemaining.test.tsx > settings (055 §3) > a guest sees the group sections and no account section
+ ✓ src/desktop/expenses.desktop.test.tsx > test_clear_all_empties_the_top_bar_box
+ ✓ src/desktop/screens/DesktopRemaining.test.tsx > editable settings tables (055 §3) > a budget limit edited inline sends amount_cents
+ ✓ src/desktop/screens/DesktopRemaining.test.tsx > editable settings tables (055 §3) > an unparseable limit says Enter an amount and sends nothing
+ ✓ src/desktop/screens/DesktopRemaining.test.tsx > editable settings tables (055 §3) > a refused limit shows the phone's words under the cell and keeps the editor
+ ✓ src/desktop/screens/DesktopRemaining.test.tsx > editable settings tables (055 §3) > a shop rule's category edited inline sends the phone form's body
+ ✓ src/desktop/screens/DesktopRemaining.test.tsx > editable settings tables (055 §3) > deleting a shop rule asks first; Cancel sends nothing
+ ✓ src/desktop/screens/DesktopRemaining.test.tsx > editable settings tables (055 §3) > a default split chosen in the table sends the phone's PUT body
+ ✓ src/desktop/screens/DesktopRemaining.test.tsx > members (055 §4) > shows each status in words and offers the invite link on a placeholder only
+ ✓ src/desktop/TopBar.test.tsx > test_search_enter_opens_results_in_the_group_list
+ ✓ src/desktop/TopBar.test.tsx > test_search_outside_a_group_uses_home_of_the_main_group
+ ✓ src/desktop/TopBar.test.tsx > test_search_disabled_without_main_group
+ ✓ src/desktop/TopBar.test.tsx > test_top_bar_shows_group_currency_and_add_button
+ ✓ src/desktop/TopBar.test.tsx > test_group_switcher_keyboard_navigation
+ ✓ src/desktop/TopBar.test.tsx > test_switching_to_a_solo_group_from_balances_opens_expenses
+ ✓ src/desktop/TopBar.test.tsx > test_group_switcher_escape_closes_without_navigating
+ ✓ src/desktop/TopBar.test.tsx > test_on_expenses_the_top_bar_writes_q_after_the_debounce
+ ✓ src/desktop/TopBar.test.tsx > test_on_expenses_the_top_bar_shows_the_url_q
+ ✓ src/desktop/TopBar.test.tsx > test_typing_is_not_rewritten_by_the_url_echo
+ ✓ src/desktop/TopBar.test.tsx > test_back_navigation_updates_the_box
+ ✓ src/desktop/TopBar.test.tsx > test_on_expenses_enter_and_escape_write_at_once
+ ✓ src/desktop/TopBar.test.tsx > test_elsewhere_enter_still_opens_the_expense_search
+ ✓ src/desktop/screens/DesktopRemaining.test.tsx > members (055 §4) > Add person posts the name; a refusal is shown and the name kept
+ ✓ src/desktop/screens/DesktopRemaining.test.tsx > members (055 §4) > a solo group shows the note that adding makes it shared
+ ✓ src/desktop/ui/FilterBar.test.tsx > test_each_filter_updates_the_filters_value
+ ✓ src/desktop/ui/FilterBar.test.tsx > test_clear_all_resets_every_filter
+ ✓ src/desktop/ui/FilterBar.test.tsx > test_clear_all_hidden_when_nothing_set
+ ✓ src/desktop/ui/FilterBar.test.tsx > test_filter_row_has_no_search_field
+ ✓ src/desktop/ui/FilterBar.test.tsx > test_clear_all_shows_for_a_search_alone_and_clears_it
+ ✓ src/desktop/screens/DesktopRemaining.test.tsx > insights drill-down URLs on desktop (055 §6) > a category drill-down opens the dashboard with the category panel
+ ✓ src/desktop/screens/DesktopRemaining.test.tsx > insights drill-down URLs on desktop (055 §6) > the target keeps the period and adds the panel
+ ✓ src/desktop/screens/DesktopRemaining.test.tsx > insights drill-down URLs on desktop (055 §6) > the phone still renders the drill-down page
+      Tests  78 passed (78)
+
+# Playwright (make e2e, desktop project) — e2e/desktop-sidebar-search.spec.ts
+  ✓  172 [desktop] › e2e/desktop-sidebar-search.spec.ts:35:1 › test_expenses_page_has_one_search_box
+  ✓  173 [desktop] › e2e/desktop-sidebar-search.spec.ts:63:1 › test_sidebar_width_survives_a_reload
+  ✓  174 [desktop] › e2e/desktop-sidebar-search.spec.ts:110:1 › test_sign_out_from_the_sidebar

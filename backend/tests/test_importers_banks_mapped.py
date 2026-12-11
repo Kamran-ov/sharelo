@@ -1,11 +1,13 @@
 """041: the mapped-format parser and the ADR 010 row ids (pure; 042 stages mapped files)."""
 
+import csv
 import datetime
+import io
 
 import pytest
 
 from importers.banks import mapped
-from importers.banks.common import AmountSpec, read_csv
+from importers.banks.common import AmountSpec, CsvLine
 from importers.banks.mapped import MappedSpec
 from ledger.errors import LedgerError
 
@@ -31,9 +33,21 @@ ITALIAN = MappedSpec(
 )
 
 
+def read_lines(text: str) -> list[CsvLine]:
+    """Lines keyed by the header as written (these specs name raw columns)."""
+    reader = csv.reader(io.StringIO(text, newline=""))
+    header = [c.strip() for c in next(reader)]
+    return [
+        CsvLine(
+            reader.line_num, {n: (cells[i] if i < len(cells) else "") for i, n in enumerate(header)}
+        )
+        for cells in reader
+        if any(c.strip() for c in cells)
+    ]
+
+
 def parse(text: str, spec: MappedSpec = SIGNED) -> mapped.MappedParse:
-    _, lines = read_csv(text.encode())
-    return mapped.parse(lines, spec)
+    return mapped.parse(read_lines(text), spec)
 
 
 COFFEES = (
@@ -108,7 +122,8 @@ def test_repeated_reference_refuses_the_file_naming_the_lines():
         )
     assert exc.value.code == "reference_not_unique"
     assert "reference 'A1' on lines 2, 5" in exc.value.message
-    assert "reference 'B7' on lines 3, 4" in exc.value.message
+    # 060: line 3 is money in, so not a row: a reference shared with a skipped line is fine.
+    assert "B7" not in exc.value.message
 
 
 def test_blank_reference_on_money_out_is_a_bad_row():
@@ -158,7 +173,8 @@ def test_debit_credit_mapping_reads_italian_export():
         (datetime.date(2026, 11, 3), 123456, "ESSELUNGA MILANO · Pagamento POS"),
         (datetime.date(2026, 11, 5), 120, "Bar"),
     ]
-    assert result.ignored == 2  # the salary (money in) and the 0,00 / 0,00 line
+    # 060: the salary (money in) and the 0,00 / 0,00 line are skipped with their reasons.
+    assert (result.ignored, result.skipped) == (0, {"money_in": 1, "zero": 1})
     assert {r.currency for r in result.rows} == {"EUR"}
 
 

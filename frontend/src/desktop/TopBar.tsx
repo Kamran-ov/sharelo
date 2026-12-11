@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import type { GroupSummary } from "../api";
 import Icon from "../components/Icon";
 import { orderGroups } from "./AddExpensePanel";
+import { useUrlSearchText } from "./useUrlSearchText";
 
 /** Where Enter in the top-bar search goes (052): the open group's list, else the main group's Home
  *  list (linked trips included, 032 `home=1`); null when there is neither. The URL is the only filter state. */
@@ -115,7 +116,10 @@ export default function TopBar({
   onAdd: () => void;
 }) {
   const navigate = useNavigate();
-  const [text, setText] = useState("");
+  // 059: one search box. On Expenses it is the table's text filter (the URL `q`); elsewhere Enter
+  // opens the expense search as before (052).
+  const filtering = section === "expenses" && currentId !== null;
+  const { text, setText, flush } = useUrlSearchText(filtering);
   const current = groups.find((g) => g.id === currentId);
   const target = (t: string) => searchTarget(t, currentId, mainGroupId);
   const canSearch = target("") !== null;
@@ -132,6 +136,10 @@ export default function TopBar({
         className="ml-auto flex min-w-0 max-w-md flex-1 items-center gap-2 rounded-md border border-line bg-card px-3"
         onSubmit={(e) => {
           e.preventDefault();
+          if (filtering) {
+            flush();
+            return;
+          }
           const to = target(text);
           if (to) navigate(to);
         }}
@@ -142,13 +150,14 @@ export default function TopBar({
           type="search"
           aria-label="Search"
           disabled={!canSearch}
-          placeholder={canSearch ? "Search expenses  ( / )" : "Choose a main group to search"}
+          placeholder={filtering ? "Filter these expenses  ( / )" : canSearch ? "Search expenses  ( / )" : "Choose a main group to search"}
           className="h-9 min-w-0 flex-1 bg-transparent text-sm text-ink outline-none"
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Escape") {
-              setText("");
+              if (filtering) flush("");
+              else setText("");
               e.currentTarget.blur();
             }
           }}

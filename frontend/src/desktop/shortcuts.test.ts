@@ -50,8 +50,8 @@ test("test_g_sequence_expires_after_1500_ms", () => {
 });
 
 const groups = [
-  { id: 1, name: "Home", currency: "EUR", is_main: true, link_active: null, is_solo: false },
-  { id: 2, name: "Diary", currency: "EUR", is_main: false, link_active: true, is_solo: true },
+  { id: 1, name: "Home", currency: "EUR", is_main: true, link_active: null, is_solo: false, kind: "home" as const },
+  { id: 2, name: "Diary", currency: "EUR", is_main: false, link_active: true, is_solo: true, kind: "other" as const },
 ];
 
 test("test_g_b_in_a_solo_group_does_nothing", () => {

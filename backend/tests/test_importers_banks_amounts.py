@@ -5,20 +5,18 @@ from pathlib import Path
 
 import pytest
 
-from importers.banks import revolut
 from importers.banks.common import (
     THOUSANDS,
     AmountSpec,
     CellError,
     CsvLine,
-    canonical_lines,
     column_signs,
     debit_credit,
-    detect,
+    fingerprint,
+    header_columns,
     normalise_header,
     parse_cents,
     parse_date,
-    read_csv,
 )
 from ledger.errors import LedgerError
 
@@ -234,38 +232,32 @@ def test_impossible_or_other_format_dates_refuse(text, fmt):
 # ---- headers ---------------------------------------------------------------------------------
 
 
-def test_header_normalisation_matches_case_space_and_nfc_variants():
+def test_header_normalisation_matches_case_space_and_nfc_variants(db):
+    from importers.banks import formats
+    from importers.models import BankFormat
+    from tests.bank_formats_kit import REVOLUT
+
     assert normalise_header("Completed date") == normalise_header("Completed Date")
-    assert normalise_header(" Started  Date ") == normalise_header("Started Date")
-    assert normalise_header("Café") == normalise_header("Café")
+    assert normalise_header(" Started  Date ") == normalise_header("Started Date")
+    assert normalise_header("Café") == normalise_header("Café")
 
     original = (FIXTURES / "revolut_2026_09.csv").read_bytes().decode("utf-8")
     first, rest = original.split("\n", 1)
-    variant_header = (
-        first.replace("Completed Date", "completed  date")
-        .replace("Started Date", "Started Date")
-        .replace("Description", "DESCRIPTION")
+    variant_header = first.replace("Completed Date", "completed  date").replace(
+        "Description", "DESCRIPTION"
     )
-    expected = parse_revolut(original.encode())
-    header, lines = read_csv((variant_header + "\n" + rest).encode())
-    assert detect(header) == "revolut"
-    got = revolut.parse(canonical_lines("revolut", header, lines))
+    fmt = BankFormat(
+        pk=5, name="R", columns=first.split(","), mapping=formats.clean_mapping(REVOLUT)
+    )
+    fmt.header_fingerprint = fingerprint(fmt.columns)
+    expected = formats.parse_for_import(fmt, original.encode(), "EUR").rows
+    got = formats.parse_for_import(fmt, (variant_header + "\n" + rest).encode(), "EUR").rows
     assert [r.external_id for r in got] == [r.external_id for r in expected]
     assert [r.amount_cents for r in got] == [r.amount_cents for r in expected]
 
 
-def parse_revolut(data: bytes):
-    header, lines = read_csv(data)
-    return revolut.parse(canonical_lines(detect(header), header, lines))
-
-
-def test_two_columns_normalising_to_one_required_name_refuse():
-    data = (
-        b"Type,Product,Started Date,Completed Date,Description,Amount,amount,Fee,Currency,State,"
-        b"Balance\n"
-    )
-    header, _ = read_csv(data)
+def test_two_columns_normalising_to_one_name_refuse():
     with pytest.raises(LedgerError) as exc:
-        detect(header)
-    assert exc.value.code == "unknown_bank_format"
-    assert "'Amount', 'amount'" in exc.value.message
+        header_columns(["Date", "Amount", "amount"])
+    assert exc.value.code == "duplicate_column"
+    assert "'Amount' and 'amount'" in exc.value.message

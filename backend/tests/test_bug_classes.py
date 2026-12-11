@@ -26,12 +26,12 @@ from rest_framework.test import APIClient
 from accounts.models import EmailRequest, Profile, PushSubscription
 from accounts.services import google
 from accounts.services.auth import register
-from importers.banks import staging
 from ledger.errors import LedgerError
 from ledger.management.commands import e2e_reset
 from ledger.models import Category, CategoryDefault, ExchangeRate, Expense, Member
 from ledger.services import balances, groups, notifications, splits
 from ledger.services.expenses import create_expense_from_preset, delete_expense
+from tests.bank_formats_kit import stage_upload
 from tests.push_stub import device
 
 pytestmark = pytest.mark.django_db
@@ -90,9 +90,7 @@ def test_every_net_reader_agrees_with_net_balances(world, api_a):
 def test_bank_row_shows_the_expense_as_edited_then_deleted(world, api_a):
     member = world.member(world.a, world.home)
     data = (BANK_FIXTURES / "revolut_review.csv").read_bytes()
-    batch = staging.stage_bank_file(
-        world.home, member, SimpleUploadedFile("revolut_review.csv", data)
-    ).batch
+    batch = stage_upload(world.home, member, SimpleUploadedFile("revolut_review.csv", data)).batch
     row = batch.bank_rows.get(description="Esselunga")
     base = f"/api/groups/{world.home.id}/"
     body = {"decision": "shared", "category": world.groceries.id, "preset": "half", "params": {}}

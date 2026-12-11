@@ -1,6 +1,8 @@
 # ADR 002 — Bank row ids are frozen
 
-Status: accepted (ticket 020)
+Status: accepted (ticket 020); retired for new rows by [ADR 019](019-bank-formats-per-profile.md)
+(060: no built-in banks, every file is read by a person's format with ADR 010 ids). Rows
+already staged keep these ids.
 
 **Decision.** A staged bank row's `external_id` is the only thing that recognises a row on a later
 upload (`PendingBankRow` unique `(source, external_id, group)`, inserted with `ON CONFLICT DO

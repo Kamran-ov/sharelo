@@ -93,11 +93,13 @@ afterEach(() => {
 describe("groups overview (055 §2)", () => {
   it("shows every group with its marks, member count, my balance in words and last activity", async () => {
     renderApp("/groups", routes());
-    const table = await screen.findByRole("table", { name: "Groups" });
-    const rows = await within(table).findAllByRole("row");
-    const body = rows.filter((r) => r.hasAttribute("data-row"));
+    // 056: the main group has its own table first, the others are Active (no section in this
+    // older payload counts as active), newest activity first.
+    const main = await screen.findByRole("table", { name: "Main group" });
+    const active = screen.getByRole("table", { name: "Active groups" });
+    const body = [main, active].flatMap((t) => within(t).getAllByRole("row").filter((r) => r.hasAttribute("data-row")));
     expect(body).toHaveLength(3);
-    expect(within(body[0]).getByText("Home", { selector: "span.rounded-pill" })).toBeInTheDocument();
+    expect(within(body[0]).getByText("Main · Home", { selector: "span.rounded-pill" })).toBeInTheDocument();
     expect(within(body[0]).getByTestId("my-balance")).toHaveTextContent("you are owed 25.00");
     expect(within(body[1]).getByTestId("my-balance")).toHaveTextContent("you owe 12.34");
     expect(body[1]).toHaveTextContent("linked to Home");
@@ -123,7 +125,20 @@ describe("groups overview (055 §2)", () => {
     await waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent("/g/9/expenses"));
   });
 
-  it("a profile's Sign out signs out (033 signOut); a guest's opens the warning first", async () => {
+  it("test_groups_header_has_no_sign_out", async () => {
+    renderApp("/groups", routes());
+    const screenEl = await waitFor(() => {
+      const el = document.querySelector<HTMLElement>("[data-desktop-screen=groups]");
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    await within(screenEl).findByRole("button", { name: "New group" });
+    // 059: Sign out lives in the sidebar's account area only.
+    expect(within(screenEl).queryByRole("button", { name: /Sign out/ })).toBeNull();
+    expect(within(screen.getByRole("navigation", { name: "Sidebar" })).getByRole("button", { name: "Sign out" })).toBeInTheDocument();
+  });
+
+  it("a profile's sidebar Sign out signs out (033 signOut); a guest's opens the warning first", async () => {
     let calls = renderApp("/groups", routes());
     fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
     await waitFor(() => expect(writes(calls, "POST", "/auth/logout")).toHaveLength(1));
@@ -171,11 +186,20 @@ describe("settings (055 §3)", () => {
     expect(screen.queryByTestId("settings-nav-budgets")).toBeNull();
   });
 
-  it("/account shows the account sections only", async () => {
-    renderApp("/account", routes());
+  it("/settings shows the app sections only (058: /account redirects there)", async () => {
+    renderApp("/settings", routes());
     expect(await screen.findByTestId("settings-nav-account")).toBeInTheDocument();
     const keys = [...document.querySelectorAll("[data-testid^=settings-nav-]")].map((e) => e.getAttribute("data-testid")!.replace("settings-nav-", ""));
-    expect(keys).toEqual(["account", "main-group", "export", "danger"]);
+    expect(keys).toEqual(["account", "main-group", "categories", "bank-formats", "imports", "export", "danger"]);
+  });
+
+  it("a group's settings hold only the group's sections (058)", async () => {
+    renderApp("/g/1/settings", routes());
+    expect(await screen.findByTestId("settings-nav-members")).toBeInTheDocument();
+    const keys = [...document.querySelectorAll("[data-testid^=settings-nav-]")].map((e) => e.getAttribute("data-testid")!.replace("settings-nav-", ""));
+    expect(keys).not.toContain("imports");
+    expect(keys).not.toContain("account");
+    expect(screen.getByTestId("app-settings-link")).toHaveAttribute("href", "/settings");
   });
 
   it("a guest sees the group sections and no account section", async () => {
@@ -236,7 +260,7 @@ describe("editable settings tables (055 §3)", () => {
   });
 
   it("a default split chosen in the table sends the phone's PUT body", async () => {
-    const calls = renderApp("/g/1/settings?section=categories", routes());
+    const calls = renderApp("/g/1/settings?section=default-splits", routes());
     const select = await screen.findByRole("combobox", { name: "Default split for Food and drink › Groceries" });
     fireEvent.change(select, { target: { value: "half" } });
     await waitFor(() => expect(writes(calls, "PUT", "/groups/1/category-defaults/")).toHaveLength(1));

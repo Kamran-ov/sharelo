@@ -35,12 +35,14 @@ from ledger.models import (
     BudgetLimit,
     Category,
     CategoryDefault,
+    CategoryPreference,
     ExchangeRate,
     Expense,
+    Group,
     GroupLink,
     RecurringRule,
 )
-from ledger.services import budgets, expenses, groups, recurring
+from ledger.services import budgets, categories, expenses, groups, recurring
 from tests.test_api_access import _routes
 
 pytestmark = pytest.mark.django_db
@@ -140,7 +142,11 @@ class Ctx:
         from tests.test_importers_bank_formats import INTESA
 
         self.bank_format = formats.create_format(
-            rome, self.a, "Intesa", read("intesa_dare_avere.csv"), INTESA
+            world.a, "Intesa", read("intesa_dare_avere.csv"), INTESA
+        )
+        # 058: A's own category, and a default one A's household may hide.
+        self.own_category = categories.create_category(
+            world.a.main_group_id, "Pets", icon="paw", color="cat-2"
         )
         profile = world.a
         profile.notify_expenses = False
@@ -540,17 +546,32 @@ LINK = Entry(
     exclude=(),
 )
 
+
+def _intesa() -> dict:
+    from tests.test_importers_bank_formats import INTESA
+
+    return dict(INTESA)
+
+
 BANK_FORMAT = Entry(
-    "groups/{g}/bank-formats/{f}/",
+    "bank-formats/{f}/",
     "PATCH",
-    importer_sz.BankFormatRenameSerializer,
-    lambda c, t: f"/api/groups/{c.w.rome.id}/bank-formats/{c.bank_format.id}/",
+    importer_sz.BankFormatPatchSerializer,
+    lambda c, t: f"/api/bank-formats/{c.bank_format.id}/",
     lambda c, t: _row_snapshot(BankFormat, c.bank_format.pk),
-    lambda client, c, t: _list_row(
-        client, f"/api/groups/{c.w.rome.id}/bank-formats/", c.bank_format.id
-    ),
+    lambda client, c, t: _list_row(client, "/api/bank-formats/", c.bank_format.id),
     [
         Row(("name",), lambda c: {"name": "Intesa Sanpaolo"}),
+        # 060: settings against the stored columns, no file.
+        Row(("mapping",), lambda c: {"mapping": {**_intesa(), "money_in": True}}),
+        Row(
+            ("mapping",),
+            lambda c: {"mapping": {**_intesa(), "merchant_column": "Shop"}},
+            status=400,
+            code="mapping_column_missing",
+            companion=lambda c: {"mapping": {**_intesa(), "merchant_column": "Data valuta"}},
+            note="a column the format does not have",
+        ),
         Row(
             ("name",),
             lambda c: {"name": " "},
@@ -561,6 +582,70 @@ BANK_FORMAT = Entry(
         ),
     ],
     echoed=("name",),
+)
+
+# 056: the group's type, the one group field edited after creation.
+GROUP = Entry(
+    "groups/{g}/",
+    "PATCH",
+    sz.GroupPatchSerializer,
+    lambda c, t: f"/api/groups/{c.w.rome.id}/",
+    lambda c, t: model_to_dict(Group.objects.get(pk=c.w.rome.pk), exclude=["id"]),
+    lambda client, c, t: client.get(f"/api/groups/{c.w.rome.id}/").json(),
+    [Row(("kind",), lambda c: {"kind": "trip"})],
+    echoed=("kind",),
+    exclude=(),
+)
+
+
+def _category_obj(c: Ctx, target: str) -> Category:
+    return c.w.groceries if target == "default" else c.own_category
+
+
+def _category_snapshot(c: Ctx, target: str) -> dict:
+    cat = Category.objects.get(pk=_category_obj(c, target).pk)
+    out = model_to_dict(cat, exclude=["id"])
+    out["hidden"] = CategoryPreference.objects.filter(
+        group_id=c.w.a.main_group_id, category=cat, hidden_at__isnull=False
+    ).exists()
+    return out
+
+
+def _category_get(client, c: Ctx, target: str) -> dict:
+    wanted = _category_obj(c, target).id
+    for root in client.get("/api/categories/").json():
+        for node in [root, *root["children"]]:
+            if node["id"] == wanted:
+                return node
+    raise AssertionError(f"category {wanted} not in the tree")
+
+
+CATEGORY = Entry(
+    "categories/{c}/",
+    "PATCH",
+    sz.CategoryPatchSerializer,
+    lambda c, t: f"/api/categories/{_category_obj(c, t).id}/",
+    _category_snapshot,
+    _category_get,
+    [
+        Row(("name",), lambda c: {"name": "Pets & co"}),
+        Row(("icon",), lambda c: {"icon": "gift"}),
+        Row(("color",), lambda c: {"color": "cat-5"}),
+        Row(("archived",), lambda c: {"archived": True}, derived=F("archived_at")),
+        Row(("hidden",), lambda c: {"hidden": True}, target="default"),
+        Row(
+            ("name",),
+            lambda c: {"name": "Food"},
+            status=400,
+            code="category_not_own",
+            companion=lambda c: {"hidden": True},
+            companion_derived=F("hidden"),
+            target="default",
+            note="a default is never renamed",
+        ),
+    ],
+    echoed=("name", "icon", "color", "archived", "hidden"),
+    exclude=(),
 )
 
 CENSUS: list[Entry] = [
@@ -575,6 +660,8 @@ CENSUS: list[Entry] = [
     NOTIFICATIONS,
     DEFAULTS,
     LINK,
+    GROUP,
+    CATEGORY,
 ]
 
 # Every other POST, with why a partial-update census does not apply.
@@ -593,6 +680,9 @@ NOT_UPDATES: dict[str, str] = {
     "account/delete": "deletes the account; nothing is updated from the body",
     "push/subscriptions": "upserts a device by endpoint; every column comes from the body",
     "groups/": "creates a group",
+    "categories/": "creates a household category (058)",
+    "categories/{c}/merge/": "moves rows from one category to another; `expected_expenses` is "
+    "a confirmation, nothing of the body is stored",
     "join/{t}/": "creates a member",
     "join/{t}/claim": "claims a member: one guarded UPDATE of the claim columns",
     "groups/{g}/members/": "creates a placeholder member",
@@ -601,14 +691,16 @@ NOT_UPDATES: dict[str, str] = {
     "groups/{g}/settlements/": "creates a settlement",
     "groups/{g}/move-to-home": "creates a twin settlement pair",
     "groups/{g}/make-main": "an action without a body: moves the caller's main group and links",
+    "groups/{g}/hide": "a per-person toggle (056): sets or clears the caller's own hidden_at, "
+    "never a field of the group",
     "groups/{g}/recurring/": "creates a rule",
     "groups/{g}/bank-imports/": "stages rows from a file",
-    "groups/{g}/bank-formats/": "creates a format from a file",
-    "groups/{g}/bank-formats/sniff": "read-only guesses from a file",
-    "groups/{g}/bank-formats/preview": "read-only preview of a mapping over a file",
+    "bank-formats/": "creates a format from a file",
+    "bank-formats/sniff": "read-only guesses from a file",
+    "bank-formats/preview": "read-only preview of a mapping over a file",
     # Multipart: the whole mapping is re-validated against a file and replaced together with
-    # the header set; `name` alone is the PATCH above (tested in test_api_bank_formats).
-    "groups/{g}/bank-formats/{f}/remap": "replaces the whole mapping from a file",
+    # the header set; `name` and `mapping` alone are the PATCH above.
+    "bank-formats/{f}/remap": "replaces the whole mapping from a file",
     "groups/{g}/bank-rows/{w}/resolve": "an action: creates an expense or skips the row",
     "groups/{g}/bank-rows/{w}/undo": "an action: reverts a decision",
     "groups/{g}/bank-rows/{w}/link": "an action: marks the row as a hand-typed expense",
@@ -642,6 +734,7 @@ ID_LETTERS = (
     ("<int:bid>", "{u}"),
     ("<int:merchant_id>", "{m}"),
     ("<int:format_id>", "{f}"),
+    ("<int:cid>", "{c}"),
 )
 
 
@@ -820,6 +913,7 @@ SCHEMA_PATHS = {
     "u": "{bid}",
     "h": "{rule_id}",
     "f": "{format_id}",
+    "c": "{cid}",
 }
 
 

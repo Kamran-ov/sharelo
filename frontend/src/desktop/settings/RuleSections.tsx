@@ -4,7 +4,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 
-import { api, ApiError, type BankFormat, type CategoryDefaults, type CategoryNode, type GroupDetail, type MerchantMemory, type ShopRule } from "../../api";
+import { api, ApiError, type CategoryDefaults, type CategoryNode, type GroupDetail, type MerchantMemory, type ShopRule } from "../../api";
 import { useServerZone } from "../../auth";
 import { Button, ErrorText } from "../../components/ui";
 import { splitLabel, type Params } from "../../lib/bankImport";
@@ -15,16 +15,16 @@ import { storedPercent } from "../../lib/presets";
 import { budgetsKey, type BudgetOut } from "../../pages/budgetQueries";
 import { ERRORS as BUDGET_ERRORS } from "../../pages/BudgetSettings";
 import { presetBody, whoOf, type Who } from "../../pages/ShopRules";
-import DesktopBankFormatWizard from "../screens/DesktopBankFormatWizard";
 import DataTable, { type Column } from "../ui/DataTable";
 import Dialog from "../ui/Dialog";
 import { CellRefusal } from "../ui/EditableCell";
+import { useCategories, pickerTree } from "../../lib/categories";
 
 const errorText = (e: unknown, fallback = "Could not save") => (e instanceof ApiError ? e.detail || e.code : fallback);
 const ACTION = "min-h-8 rounded-sm border border-line bg-card px-2 text-xs font-medium hover:bg-sunken disabled:opacity-50";
 const SELECT = "h-8 rounded-sm border border-line bg-card px-2 text-sm text-ink disabled:opacity-50";
 
-const useTree = () => useQuery({ queryKey: ["categories"], queryFn: () => api<CategoryNode[]>("GET", "/categories/") });
+const useTree = (groupId: number) => useCategories(groupId);
 
 export function SectionHead({ title, children }: { title: string; children?: ReactNode }) {
   return (
@@ -41,12 +41,12 @@ type CategoryRow = { id: number; parent: string; name: string };
 
 export function CategoriesSection({ group }: { group: GroupDetail }) {
   const qc = useQueryClient();
-  const tree = useTree();
+  const tree = useTree(group.id);
   const defaults = useQuery({ queryKey: ["defaults", group.id], queryFn: () => api<CategoryDefaults>("GET", `/groups/${group.id}/category-defaults/`) });
   const [saving, setSaving] = useState<number | null>(null);
   const [saved, setSaved] = useState<number | null>(null);
   const [error, setError] = useState<{ category: number; text: string } | null>(null);
-  const rows = useMemo<CategoryRow[]>(() => (tree.data ?? []).flatMap((p) => p.children.map((k) => ({ id: k.id, parent: p.name, name: k.name }))), [tree.data]);
+  const rows = useMemo<CategoryRow[]>(() => pickerTree(tree.data ?? []).flatMap((p) => p.children.map((k) => ({ id: k.id, parent: p.name, name: k.name }))), [tree.data]);
   const me = group.my_member_id;
   // The sheet cannot honour these outside a 2-member group; keep them untouched instead of hiding them.
   const twoOnly = group.members.length !== 2;
@@ -132,7 +132,7 @@ const budgetMessage = (e: unknown) => (e instanceof ApiError ? (BUDGET_ERRORS[e.
 
 export function BudgetsSection({ group }: { group: GroupDetail }) {
   const qc = useQueryClient();
-  const tree = useTree();
+  const tree = useTree(group.id);
   const list = useQuery({ queryKey: [...budgetsKey(group.id), "list"], queryFn: () => api<BudgetOut[]>("GET", `/groups/${group.id}/budgets/`) });
   const [confirm, setConfirm] = useState<BudgetOut | null>(null);
   const [busy, setBusy] = useState(false);
@@ -234,7 +234,7 @@ export function BudgetsSection({ group }: { group: GroupDetail }) {
             <span className="text-muted">Category</span>
             <select aria-label="Budget category" className={`${SELECT} h-10`} value={category} onChange={(e) => setCategory(e.target.value)}>
               <option value="">Pick a category</option>
-              {tree.data.map((p) => (
+              {pickerTree(tree.data).map((p) => (
                 <optgroup key={p.id} label={p.name}>
                   <option value={p.id}>{p.name} (all)</option>
                   {p.children.map((k) => (
@@ -278,7 +278,7 @@ export function shopRuleBody(group: GroupDetail, rule: ShopRule, change: { match
 export function ShopRulesSection({ group }: { group: GroupDetail }) {
   const qc = useQueryClient();
   const zone = useServerZone();
-  const tree = useTree();
+  const tree = useTree(group.id);
   const rules = useQuery({ queryKey: ["shop-rules", group.id], queryFn: () => api<ShopRule[]>("GET", `/groups/${group.id}/shop-rules/`) });
   const [confirm, setConfirm] = useState<ShopRule | null>(null);
   const [busy, setBusy] = useState(false);
@@ -484,118 +484,4 @@ function LearnedShopsTable({ group }: { group: GroupDetail }) {
 }
 
 // ---- Bank formats -----------------------------------------------------------------------------
-
-export function BankFormatsSection({ group }: { group: GroupDetail }) {
-  const qc = useQueryClient();
-  const zone = useServerZone();
-  const list = useQuery({ queryKey: ["bank-formats", group.id], queryFn: () => api<BankFormat[]>("GET", `/groups/${group.id}/bank-formats/`) });
-  const [confirm, setConfirm] = useState<BankFormat | null>(null);
-  const [editing, setEditing] = useState<{ format: BankFormat; file: File } | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [rowError, setRowError] = useState<{ id: number; text: string } | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const refresh = () => qc.invalidateQueries({ queryKey: ["bank-formats", group.id] });
-
-  const remove = async (f: BankFormat) => {
-    setBusy(true);
-    setRowError(null);
-    try {
-      await api("DELETE", `/groups/${group.id}/bank-formats/${f.id}/`);
-      setConfirm(null);
-      await refresh();
-    } catch (e) {
-      setConfirm(null);
-      setRowError({ id: f.id, text: errorText(e, "Could not delete") });
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  if (editing)
-    return (
-      <DesktopBankFormatWizard
-        group={group}
-        file={editing.file}
-        mode={{ kind: "edit", format: editing.format }}
-        stage={false}
-        onDone={() => {
-          setNotice(`${editing.format.name} saved.`);
-          setEditing(null);
-        }}
-        onClose={() => setEditing(null)}
-      />
-    );
-
-  const columns: Column<BankFormat>[] = [
-    {
-      id: "name",
-      header: "Bank",
-      cell: (f) => <span className="break-words font-medium">{f.name}</span>,
-      sortValue: (f) => f.name.toLocaleLowerCase(),
-      edit: {
-        kind: "text",
-        value: (f) => f.name,
-        label: (f) => `Name of ${f.name}`,
-        save: async (f, v) => {
-          await api("PATCH", `/groups/${group.id}/bank-formats/${f.id}/`, { name: String(v) });
-          await refresh();
-        },
-      },
-    },
-    { id: "columns", header: "Columns", cell: (f) => <span className="break-words text-sm text-muted">{f.columns.join(" · ")}</span> },
-    { id: "used", header: "Last used", width: "8rem", cell: (f) => <span className="whitespace-nowrap tabular-nums">{f.last_used_at ? dateInZone(f.last_used_at, zone) : "—"}</span>, sortValue: (f) => f.last_used_at ?? "" },
-    {
-      id: "actions",
-      header: "Actions",
-      width: "14rem",
-      cell: (f) => (
-        <div className="flex flex-col gap-1 py-1" onClick={(e) => e.stopPropagation()}>
-          <div className="flex flex-wrap gap-1">
-            <label className={`${ACTION} inline-flex cursor-pointer items-center`}>
-              Edit with a file
-              <input
-                type="file"
-                accept=".csv,text/csv"
-                aria-label={`Edit ${f.name} with a file from this bank`}
-                className="sr-only"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file) setEditing({ format: f, file });
-                  e.target.value = "";
-                }}
-              />
-            </label>
-            <button type="button" className={`${ACTION} border-danger text-danger`} aria-label={`Delete ${f.name}`} onClick={() => setConfirm(f)}>
-              Delete
-            </button>
-          </div>
-          {rowError?.id === f.id && <ErrorText className="text-xs">{rowError.text}</ErrorText>}
-        </div>
-      ),
-    },
-  ];
-
-  return (
-    <div className="space-y-4" data-testid="bank-formats">
-      <SectionHead title="Bank formats">Banks other than Revolut and Wise, mapped once in the import wizard.</SectionHead>
-      {notice && <p className="text-sm text-muted">{notice}</p>}
-      <DataTable
-        label="Bank formats"
-        rows={list.data ?? []}
-        rowKey={(f) => f.id}
-        columns={columns}
-        loading={list.isPending}
-        error={list.error ?? undefined}
-        onRetry={() => void list.refetch()}
-        emptyText="None yet. Upload a CSV from a bank other than Revolut or Wise to set one up."
-        rowLabel={(f) => f.name}
-      />
-      {confirm && (
-        <Dialog title="Delete this bank format?" confirmLabel="Delete" danger busy={busy} onCancel={() => setConfirm(null)} onConfirm={() => void remove(confirm)}>
-          Delete {confirm.name}? Files from this bank will open the wizard again. Rows already imported stay.
-        </Dialog>
-      )}
-    </div>
-  );
-}
 

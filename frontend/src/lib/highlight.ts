@@ -71,3 +71,8 @@ export function highlightParts(text: string, q: string | undefined | null): Part
   if (pos < text.length) parts.push({ text: text.slice(pos), match: false });
   return parts;
 }
+
+/** The same per-character fold as the marks, for plain matching (056: group name search). */
+export function foldText(text: string): string {
+  return fold(text).folded;
+}

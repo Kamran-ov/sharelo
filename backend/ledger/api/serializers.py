@@ -6,10 +6,12 @@ from ledger.models import (
     ExpensePayer,
     ExpenseSplit,
     Frequency,
+    GroupKind,
     RecurringRule,
     Settlement,
     SplitType,
 )
+from ledger.services import categories
 from sharelo.params import DATE_MAX, DATE_MIN, INT_MAX, INT_MIN
 
 
@@ -68,6 +70,15 @@ class GroupCreateSerializer(serializers.Serializer):
 
 class LinkSerializer(serializers.Serializer):
     active = serializers.BooleanField()
+
+
+class GroupPatchSerializer(serializers.Serializer):
+    # A plain CharField: an unknown kind is `invalid_kind` from the service, one refusal.
+    kind = serializers.CharField(max_length=20)
+
+
+class HideSerializer(serializers.Serializer):
+    hidden = serializers.BooleanField()
 
 
 class JoinSerializer(serializers.Serializer):
@@ -233,6 +244,9 @@ class GroupSummarySerializer(serializers.Serializer):
     is_main = serializers.BooleanField()
     link_active = serializers.BooleanField(allow_null=True)
     is_solo = serializers.BooleanField(help_text="exactly one member: a personal tracker (036)")
+    kind = serializers.ChoiceField(
+        choices=GroupKind.values, help_text="what the group is for (056); editable"
+    )
 
 
 class GroupListRowSerializer(GroupSummarySerializer):
@@ -244,6 +258,22 @@ class GroupListRowSerializer(GroupSummarySerializer):
     )
     last_activity = serializers.DateField(
         allow_null=True, help_text="latest date of a live expense or live settlement"
+    )
+    first_date = serializers.DateField(allow_null=True, help_text="first live expense date")
+    last_date = serializers.DateField(allow_null=True, help_text="last live expense date")
+    years = serializers.ListField(
+        child=serializers.IntegerField(), help_text="years with a live expense, ascending"
+    )
+    settled = serializers.BooleanField(help_text="every member's net in the group is 0")
+    has_my_personal = serializers.BooleanField(
+        help_text="a live personal expense of the session's member"
+    )
+    hidden_for_me = serializers.BooleanField(
+        help_text="hidden by this person and nothing happened since (056)"
+    )
+    section = serializers.ChoiceField(
+        choices=["main", "active", "settled", "hidden"],
+        help_text="where the list shows the row; computed on the server only",
     )
 
 
@@ -274,6 +304,10 @@ class LinkResultSerializer(serializers.Serializer):
     link_active = serializers.BooleanField()
 
 
+class HideResultSerializer(serializers.Serializer):
+    hidden = serializers.BooleanField()
+
+
 class MakeMainResultSerializer(serializers.Serializer):
     main_group_id = serializers.IntegerField()
 
@@ -281,10 +315,80 @@ class MakeMainResultSerializer(serializers.Serializer):
 class SubCategorySerializer(serializers.Serializer):
     id = serializers.IntegerField()
     name = serializers.CharField()
+    # 058: flags for pickers (archived/hidden/foreign are labels only) and the own style.
+    own = serializers.BooleanField()
+    archived = serializers.BooleanField()
+    hidden = serializers.BooleanField()
+    foreign = serializers.BooleanField()
+    icon = serializers.ChoiceField(choices=[("", "")] + [(i, i) for i in categories.ICONS])
+    color = serializers.ChoiceField(choices=[("", "")] + [(c, c) for c in categories.COLORS])
 
 
 class CategoryTreeSerializer(SubCategorySerializer):
     children = SubCategorySerializer(many=True)
+
+
+class CategoryNodeSerializer(SubCategorySerializer):
+    """One saved node (058): a level-1 node carries its children, a level-2 node does not."""
+
+    children = SubCategorySerializer(many=True, required=False)
+
+
+class CategoryCreateSerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=200, allow_blank=True, trim_whitespace=False)
+    parent = StrictInt(required=False, allow_null=True)
+    icon = serializers.ChoiceField(
+        choices=[("", "")] + [(i, i) for i in categories.ICONS], required=False
+    )
+    color = serializers.ChoiceField(
+        choices=[("", "")] + [(c, c) for c in categories.COLORS], required=False
+    )
+
+
+class CategoryPatchSerializer(serializers.Serializer):
+    name = serializers.CharField(
+        max_length=200, required=False, allow_blank=True, trim_whitespace=False
+    )
+    icon = serializers.ChoiceField(
+        choices=[("", "")] + [(i, i) for i in categories.ICONS], required=False
+    )
+    color = serializers.ChoiceField(
+        choices=[("", "")] + [(c, c) for c in categories.COLORS], required=False
+    )
+    archived = serializers.BooleanField(required=False)
+    hidden = serializers.BooleanField(required=False)
+
+
+class MergeLeftOutSerializer(serializers.Serializer):
+    group_id = serializers.IntegerField()
+    name = serializers.CharField()
+    expenses = serializers.IntegerField()
+    shared_with = serializers.ListField(child=serializers.CharField())
+
+
+class MergePreviewSerializer(serializers.Serializer):
+    expenses = serializers.IntegerField()
+    rules = serializers.IntegerField()
+    shop_rules = serializers.IntegerField()
+    memories = serializers.IntegerField()
+    defaults = serializers.IntegerField()
+    budget = serializers.ChoiceField(choices=["move", "drop"], allow_null=True)
+    left_out = MergeLeftOutSerializer(many=True)
+    source_after = serializers.ChoiceField(choices=["archived", "hidden"])
+
+
+class MergeRequestSerializer(serializers.Serializer):
+    into = StrictInt()
+    expected_expenses = StrictInt(min_value=0)
+
+
+class MergeResultSerializer(serializers.Serializer):
+    moved_expenses = serializers.IntegerField()
+    rules = serializers.IntegerField()
+    shop_rules = serializers.IntegerField()
+    memories = serializers.IntegerField()
+    defaults = serializers.IntegerField()
+    budget = serializers.ChoiceField(choices=["move", "drop"], allow_null=True)
 
 
 # `{"<category id>": {preset, params}}`, as a raw OpenAPI schema: drf-spectacular cannot
@@ -344,6 +448,9 @@ class SearchSummarySerializer(serializers.Serializer):
     count = serializers.IntegerField()
     total_cents = serializers.IntegerField()
     our_share_cents = serializers.IntegerField()
+    # 057: bounds of the amount range over every filter except min/max; null = no row
+    amount_min_cents = serializers.IntegerField(allow_null=True)
+    amount_max_cents = serializers.IntegerField(allow_null=True)
 
 
 class ExpensePageSerializer(serializers.Serializer):

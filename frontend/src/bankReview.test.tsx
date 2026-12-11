@@ -26,7 +26,7 @@ const tree = [{ id: 10, name: "Food and drink", children: [{ id: 12, name: "Groc
 const suggestion = { category: 12, category_name: "Groceries", decision: "shared", preset: "equal", params: {}, basis: "rule", rule: 3, description: "Esselunga", times_used: 0 };
 
 function row(id: number, over: Record<string, unknown> = {}) {
-  return { id, date: "2026-11-13", amount_cents: 4210, currency: "EUR", description: "ESSELUNGA 4417", merchant: "ESSELUNGA 4417", source: "revolut", status: "pending", suggestion, possibly_recorded: null, bulk_eligible: true, result: null, ...over };
+  return { id, date: "2026-11-13", amount_cents: 4210, currency: "EUR", description: "ESSELUNGA 4417", merchant: "ESSELUNGA 4417", source: "bank", direction: "out", hints: [], status: "pending", suggestion, possibly_recorded: null, bulk_eligible: true, result: null, ...over };
 }
 
 function listBody(rows: ReturnType<typeof row>[], bulkCount: number, cents: number) {

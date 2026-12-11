@@ -1,0 +1,19 @@
+ID,Status,Direction,Created on,Finished on,Source fee amount,Source fee currency,Target fee amount,Target fee currency,Source name,Source amount (after fees),Source currency,Target name,Target amount (after fees),Target currency,Exchange rate,Reference,Batch,Created by,Category,Note
+CARD-1001,COMPLETED,OUT,2026-11-02 08:15:22,2026-11-02 08:15:23,0.00,EUR,,,Alex Example,23.40,EUR,Esselunga,23.40,EUR,1.0,,,Alex Example,Groceries,
+CARD-1002,COMPLETED,OUT,2026-11-03 12:01:05,2026-11-03 12:01:06,0.00,EUR,,,Alex Example,12.50,EUR,Bar Roma,12.50,EUR,1.0,,,Alex Example,Eating out,
+TRANSFER-2001,COMPLETED,IN,2026-11-04 09:00:00,2026-11-04 09:00:02,0.00,EUR,,,ACME Srl,1500.00,EUR,Alex Example,1500.00,EUR,1.0,Salary November,,ACME Srl,,Salary
+CARD-1003,COMPLETED,OUT,2026-11-05 19:30:44,2026-11-05 19:30:45,0.00,GBP,,,Alex Example,45.00,GBP,Tesco,45.00,GBP,1.0,,,Alex Example,Groceries,
+BALANCE-3001,COMPLETED,NEUTRAL,2026-11-06 10:00:00,2026-11-06 10:00:01,0.41,EUR,,,Alex Example,100.00,EUR,Alex Example,86.20,GBP,0.8655,,,Alex Example,,Moved to GBP
+CARD-1004,CANCELLED,OUT,2026-11-07 14:22:10,,0.00,EUR,,,Alex Example,60.00,EUR,Zara,60.00,EUR,1.0,,,Alex Example,Shopping,
+CARD-1005,REFUNDED,OUT,2026-11-08 16:45:00,2026-11-08 16:45:01,0.00,EUR,,,Alex Example,30.00,EUR,Amazon,30.00,EUR,1.0,,,Alex Example,Shopping,
+CARD-1006,COMPLETED,OUT,2026-11-09 07:55:12,2026-11-09 07:55:13,0.00,EUR,,,Alex Example,3.50,EUR,Bar Roma,3.50,EUR,1.0,,,Alex Example,Eating out,
+CARD-1007,COMPLETED,OUT,2026-11-10 20:10:00,2026-11-10 20:10:01,0.00,GBP,,,Alex Example,18.20,GBP,Lidl UK,18.20,GBP,1.0,,,Alex Example,Groceries,
+TRANSFER-2002,COMPLETED,OUT,2026-11-11 09:15:00,2026-11-11 09:15:30,0.00,EUR,,,Alex Example,800.00,EUR,Landlord,800.00,EUR,1.0,rent november,,Alex Example,,
+CARD-1008,COMPLETED,IN,2026-11-12 11:11:11,2026-11-12 11:11:12,0.00,EUR,,,Amazon,30.00,EUR,Alex Example,30.00,EUR,1.0,,,Amazon,Shopping,Refund
+CARD-1009,COMPLETED,OUT,2026-11-13 13:13:13,2026-11-13 13:13:14,0.00,EUR,,,Alex Example,1234.56,EUR,MediaWorld,1234.56,EUR,1.0,,,Alex Example,Electronics,
+CARD-1010,COMPLETED,OUT,2026-11-14 18:40:02,2026-11-14 18:40:03,0.00,EUR,,,Alex Example,9.99,EUR,Netflix,9.99,EUR,1.0,,,Alex Example,Entertainment,
+BALANCE-3002,COMPLETED,NEUTRAL,2026-11-15 10:00:00,2026-11-15 10:00:01,0.00,GBP,,,Alex Example,20.00,GBP,Alex Example,23.05,EUR,1.1525,,,Alex Example,,Moved to EUR
+CARD-1011,COMPLETED,OUT,2026-11-16 08:00:00,2026-11-16 08:00:01,0.00,EUR,,,Alex Example,27.80,EUR,Esselunga,27.80,EUR,1.0,,,Alex Example,Groceries,
+CARD-1012,CANCELLED,OUT,2026-11-17 17:17:17,,0.00,GBP,,,Alex Example,15.00,GBP,Boots,15.00,GBP,1.0,,,Alex Example,Health,
+TRANSFER-2003,COMPLETED,IN,2026-11-18 12:00:00,2026-11-18 12:00:02,0.00,EUR,,,Sam Example,200.00,EUR,Alex Example,200.00,EUR,1.0,dinner share,,Sam Example,,
+CARD-1013,COMPLETED,OUT,2026-11-19 22:05:00,2026-11-19 22:05:01,0.00,EUR,,,Alex Example,6.40,EUR,Taxi Milano,6.40,EUR,1.0,,,Alex Example,Transport,

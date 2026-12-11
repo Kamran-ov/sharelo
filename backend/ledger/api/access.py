@@ -33,3 +33,9 @@ class GroupScopedView(CsrfProtectedAPIView):
             raise LedgerError("not_found")
         self.group = group
         self.me = require_member(request, group)
+
+    @property
+    def household(self) -> int | None:
+        """The caller's household (058): their main group, None for a guest."""
+        profile = self.me.profile if self.me.profile_id else None
+        return getattr(profile, "main_group_id", None)

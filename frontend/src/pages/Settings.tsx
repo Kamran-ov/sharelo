@@ -4,6 +4,7 @@ import { Link, useOutletContext } from "react-router-dom";
 
 import { api, ApiError, type GroupDetail, type Me, type RecurringStatus } from "../api";
 import { useMe, useServerZone } from "../auth";
+import { GroupTypeCard } from "../components/groupList";
 import Icon from "../components/Icon";
 import { Button, Card, ErrorText, INPUT, LoadFailure } from "../components/ui";
 import { dateInZone } from "../lib/dates";
@@ -11,8 +12,6 @@ import { versionText } from "../lib/version";
 import BudgetSettings from "./BudgetSettings";
 import { useHomeId } from "./budgetQueries";
 import DefaultSplits from "./DefaultSplits";
-import NotificationSettings from "./NotificationSettings";
-import BankFormats from "./BankFormats";
 import ShopRules from "./ShopRules";
 import { groupKey } from "./GroupShell";
 import { useAddPerson } from "./useAddPerson";
@@ -155,33 +154,19 @@ export default function Settings() {
         <AddPerson groupId={group.id} solo={group.is_solo} />
       </div>
       {me?.profile && (
-        <Link to="/account" data-testid="settings-account-link" className="flex min-h-11 items-center justify-between gap-2 rounded-card border border-line bg-card px-4 font-medium">
-          Account: email, password, my data
+        <Link to="/settings" data-testid="app-settings-link" className="flex min-h-11 items-center justify-between gap-2 rounded-card border border-line bg-card px-4 font-medium">
+          App settings: account, categories, bank formats, import, notifications
           <Icon name="chevronRight" size={18} />
         </Link>
-      )}
-      {me?.profile && (
-        <div className="space-y-2" data-testid="splitwise-import-block">
-          <h3 className="px-1 font-semibold">Import from Splitwise</h3>
-          <Link to="/import/splitwise" data-testid="splitwise-api-import-link" className="flex min-h-11 items-center justify-between gap-2 rounded-card border border-line bg-card px-4 font-medium">
-            With your Splitwise API key (exact, recommended)
-            <Icon name="chevronRight" size={18} />
-          </Link>
-          <Link to={`/g/${group.id}/splitwise-import`} data-testid="splitwise-import-link" className="flex min-h-11 items-center justify-between gap-2 rounded-card border border-line bg-card px-4 font-medium">
-            Upload a CSV export
-            <Icon name="chevronRight" size={18} />
-          </Link>
-        </div>
       )}
       <DefaultSplits group={group} />
       {homeId === group.id && <BudgetSettings group={group} />}
       <ShopRules group={group} />
-      <BankFormats group={group} />
-      <NotificationSettings me={me} />
       <p className="px-1 text-sm text-muted" data-testid="recurring-status">
         Recurring expenses are created by the daily job; last run: {status.isError ? "unknown" : lastRun}
       </p>
       {status.isError && <LoadFailure label="the daily job status" error={status.error} retrying={status.isFetching} onRetry={() => void status.refetch()} />}
+      <GroupTypeCard group={group} />
       {group.link_active !== null && (
         <div className="space-y-2 rounded-card border border-line bg-card p-4">
           <label className="flex min-h-11 items-center gap-3">

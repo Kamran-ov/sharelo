@@ -2,14 +2,13 @@ import datetime
 from pathlib import Path
 
 import pytest
-from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import URLPattern, URLResolver, get_resolver
 from rest_framework.test import APIClient
 
-from importers.banks import formats, shop_rules, staging
-from ledger.models import Expense, ImportBatch, RecurringRule
+from importers.banks import shop_rules
+from ledger.models import Category, Expense, ImportBatch, RecurringRule
 from ledger.services import balances, budgets, expenses, merchants, recurring
-from tests.test_importers_bank_formats import INTESA
+from tests.bank_formats_kit import make_format, stage
 
 pytestmark = pytest.mark.django_db
 
@@ -23,6 +22,9 @@ OK_STATUSES = {200, 201, 204}
 ROUTES = [
     ("groups/{g}/", "GET", None, 200),
     ("groups/{g}/link", "POST", lambda w: {"active": False}, 401),
+    # 056: the type is edited by profiles only; Hide is a profile's own view.
+    ("groups/{g}/", "PATCH", lambda w: {"kind": "trip"}, 401),
+    ("groups/{g}/hide", "POST", lambda w: {"hidden": False}, 401),
     # 051: a guest session has no profile and so no main group.
     ("groups/{g}/make-main", "POST", None, 401),
     ("groups/{g}/members/", "POST", lambda w: {"display_name": "Janet"}, 201),
@@ -65,15 +67,9 @@ ROUTES = [
     ("groups/{g}/shop-rules/", "POST", lambda w: {}, 400),
     ("groups/{g}/shop-rules/{h}/", "PATCH", lambda w: {"match_text": "Coop"}, 200),
     ("groups/{g}/shop-rules/{h}/", "DELETE", None, 204),
-    # Bank formats (042): header names only, any member (plan Q5). The multipart routes refuse
-    # a JSON body in the parser, past the membership check. {f} is a format of Rome.
-    ("groups/{g}/bank-formats/", "GET", None, 200),
-    ("groups/{g}/bank-formats/", "POST", lambda w: {}, 415),
-    ("groups/{g}/bank-formats/sniff", "POST", lambda w: {}, 415),
-    ("groups/{g}/bank-formats/preview", "POST", lambda w: {}, 415),
-    ("groups/{g}/bank-formats/{f}/", "PATCH", lambda w: {"name": "Bank"}, 200),
-    ("groups/{g}/bank-formats/{f}/", "DELETE", None, 204),
-    ("groups/{g}/bank-formats/{f}/remap", "POST", lambda w: {}, 415),
+    # Bank formats moved out of the group in 060 (NON_GROUP_ROUTES below). A guest member reads
+    # the refund targets of a row it holds from before 060: none for a money-out row.
+    ("groups/{g}/bank-rows/{w}/link-targets", "GET", None, 200),
     # Merchant memory (030) is group data like shop rules: any member. {m} is a Rome memory.
     ("groups/{g}/merchants/", "GET", None, 200),
     ("groups/{g}/merchants/{m}/", "DELETE", None, 204),
@@ -121,11 +117,10 @@ def rome_ids(world):
     )
     settlement = balances.record_settlement(rome, b_rome, a_rome, 100, datetime.date(2026, 10, 2))
     batch = ImportBatch.objects.create(group=rome, source="wise")
-    staged = staging.stage_bank_file(
-        rome,
-        world.gus,
-        SimpleUploadedFile("r.csv", (FIXTURES / "revolut_review.csv").read_bytes()),
-    ).batch
+    # Since 060 only a profile uploads; rows a guest staged before 060 still exist, so the
+    # matrix keeps them by moving A's staged rows to Gus.
+    staged = stage(rome, a_rome, "revolut_review.csv").batch
+    staged.bank_rows.update(uploaded_by=world.gus)
     shop_rule = shop_rules.save_rule(
         rome, world.gus, match_text="Esselunga", category=world.groceries, preset="equal"
     )
@@ -138,15 +133,7 @@ def rome_ids(world):
         preset="equal",
         params={},
     )
-    bank_format = formats.create_format(
-        rome,
-        world.gus,
-        "Intesa",
-        (FIXTURES / "intesa_dare_avere.csv").read_bytes(),
-        INTESA,
-    )
     return {
-        "f": bank_format.id,
         "m": memory.id,
         "u": budget.id,
         "g": rome.id,
@@ -253,6 +240,11 @@ NON_GROUP_ROUTES = [
     ("join/{t}/", "POST", 400, 400, 400),
     ("join/{t}/claim", "POST", 400, 400, 400),
     ("categories/", "GET", 200, 200, 200),
+    # 058: household categories; {c} is the default "General". Writes are profile only.
+    ("categories/", "POST", 401, 401, 400),
+    ("categories/{c}/", "PATCH", 401, 401, 400),
+    ("categories/{c}/merge/", "GET", 401, 401, 400),
+    ("categories/{c}/merge/", "POST", 401, 401, 400),
     ("home/analytics/", "GET", 401, 401, 200),
     ("home/expenses/", "GET", 401, 401, 200),
     ("home/analytics/trip/{g}/", "GET", 401, 401, 200),
@@ -263,13 +255,24 @@ NON_GROUP_ROUTES = [
     ("splitwise/import/", "POST", 401, 401, 400),
     # 050: remembered matches and choosable accounts; profile only, no key.
     ("splitwise/people/", "GET", 401, 401, 200),
+    # 060: bank formats are the profile's own. Multipart routes refuse a JSON body (415) only
+    # past the profile check; {f} is a format of A.
+    ("bank-formats/", "GET", 401, 401, 200),
+    ("bank-formats/", "POST", 401, 401, 415),
+    ("bank-formats/sniff", "POST", 401, 401, 415),
+    ("bank-formats/preview", "POST", 401, 401, 415),
+    ("bank-formats/{f}/", "PATCH", 401, 401, 200),
+    ("bank-formats/{f}/", "DELETE", 401, 401, 204),
+    ("bank-formats/{f}/remap", "POST", 401, 401, 415),
 ]
 NON_GROUP_IDS = [f"{m} {t}" for t, m, *_ in NON_GROUP_ROUTES]
 PROFILE_ONLY = {(t, m) for t, m, anon, guest, _ in NON_GROUP_ROUTES if guest == 401}
 
 
 def _non_group_call(world, client, template, method):
-    path = "/api/" + template.format(g=world.rome.id, t=world.rome.share_token)
+    general = Category.objects.get(is_default=True, name="General").id
+    fmt = make_format(world.a, "wise").id if "{f}" in template else 0
+    path = "/api/" + template.format(g=world.rome.id, t=world.rome.share_token, c=general, f=fmt)
     return getattr(client, method.lower())(path, {}, format="json")
 
 
@@ -318,6 +321,8 @@ def test_route_table_covers_every_non_group_url():
             route.removeprefix("api/")
             .replace("<int:group_id>", "{g}")
             .replace("<str:token>", "{t}")
+            .replace("<int:cid>", "{c}")
+            .replace("<int:format_id>", "{f}")
         )
         for method in ("get", "post", "put", "patch", "delete"):
             if hasattr(callback.cls, method):

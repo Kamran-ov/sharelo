@@ -28,9 +28,15 @@ const PATHS = {
   // ticket 052: desktop shell
   search: "M11 18a7 7 0 100-14 7 7 0 000 14zM21 21l-5-5",
   sidebar: "M4 4h16v16H4zM9 4v16",
+  logout: "M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9",
   user: "M12 12a4 4 0 100-8 4 4 0 000 8zM4 21a8 8 0 0116 0",
   keyboard: "M3 6h18v12H3zM7 10h.01M11 10h.01M15 10h.01M7 14h10",
   arrowDown: "M12 5v14M5 12l7 7 7-7",
+  // ticket 058: icons a household can give its own categories (server list categories.ICONS)
+  paw: "M8 10a2 2 0 100-4 2 2 0 000 4zM16 10a2 2 0 100-4 2 2 0 000 4zM5 14a2 2 0 100-4 2 2 0 000 4zM19 14a2 2 0 100-4 2 2 0 000 4zM12 21c-2.5 0-5-1.5-5-4s2.5-4 5-4 5 1.5 5 4-2.5 4-5 4z",
+  gift: "M4 10h16v10H4zM3 7h18v3H3zM12 7v13M12 7c-1.5-3-5-3-5-1s3 1 5 1zM12 7c1.5-3 5-3 5-1s-3 1-5 1z",
+  plane: "M21 16v-2l-8-5V3.5a1.5 1.5 0 00-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z",
+  book: "M4 19a2 2 0 012-2h14V3H6a2 2 0 00-2 2zM4 19a2 2 0 002 2h14v-4",
 } as const;
 
 export type IconName = keyof typeof PATHS;

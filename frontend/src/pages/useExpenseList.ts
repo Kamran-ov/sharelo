@@ -1,27 +1,23 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 
 import { api, type CategoryNode, type ExpensePage, type ExpenseRow, type GroupDetail, type HomeExpenseRow } from "../api";
 import { useMe } from "../auth";
 import { apiParams, fromSearch, hasFilters, toSearch, type Filters } from "../lib/expenseFilters";
+import { DEFAULT_SORT, readStoredSort, resolveSort, storeSort, type ExpenseSort } from "../lib/expenseSort";
+import { useCategories } from "../lib/categories";
 
 // Ticket 053: the expense list's data, shared by the phone Expenses page and the desktop table.
-// The URL is the only filter (032) and sort (053) state.
+// The URL is the only filter (032) state; the sort (053) is the URL's, else the one remembered on
+// this device (057, `lib/expenseSort.ts`).
 
 /** A group-list row, or a Home-list row (032) that also names its group and Home amount. */
 export type AnyRow = ExpenseRow & Partial<Pick<HomeExpenseRow, "group_id" | "group_name" | "home_amount_cents">>;
 
 export type ListPage = Omit<ExpensePage, "results"> & { results: AnyRow[]; currency?: string };
 
-export const SORTS = ["-date", "date", "-amount", "amount"] as const;
-export type ExpenseSort = (typeof SORTS)[number];
-export const DEFAULT_SORT: ExpenseSort = "-date";
-
-export function sortFromSearch(p: URLSearchParams): ExpenseSort {
-  const s = p.get("sort");
-  return (SORTS as readonly string[]).includes(s ?? "") ? (s as ExpenseSort) : DEFAULT_SORT;
-}
+export type { ExpenseSort };
 
 /** One page of an expense list (group or Home) with its API filter query; the desktop Insights
  *  panel (054) reads the same pages with explicit filters instead of the URL. */
@@ -35,15 +31,16 @@ export function useExpenseList(group: GroupDetail) {
   const me = useMe();
   const canIncludeTrips = me.data?.profile?.main_group_id === group.id;
   const filters = fromSearch(search);
-  const sort = sortFromSearch(search);
   const home = !!filters.home && canIncludeTrips;
+  const [stored, setStored] = useState(readStoredSort);
+  const sort = resolveSort(search.get("sort"), stored, home);
   const filtered = hasFilters(filters);
   const params = apiParams(home ? { ...filters, payer: undefined } : filters);
   // The default order is not sent, so a list without a chosen sort asks exactly what it did before 053.
   if (sort !== DEFAULT_SORT) params.set("sort", sort);
   const filterQuery = params.toString();
   const listUrl = home ? "/home/expenses/" : `${base}/expenses/`;
-  // A filter change keeps the chosen sort; the sort is the desktop table's, the phone never sets it.
+  // A filter change keeps the chosen sort.
   const setFilters = useCallback(
     (f: Filters) =>
       setSearch(
@@ -57,8 +54,22 @@ export function useExpenseList(group: GroupDetail) {
       ),
     [setSearch],
   );
+  /** Filters and sort in ONE URL write (057, the phone sheet's Apply): two writes in a row would
+   *  each start from the same location and the second would drop the first. */
+  const applyFiltersAndSort = useCallback(
+    (f: Filters, s: ExpenseSort) => {
+      storeSort(s);
+      setStored(s === DEFAULT_SORT ? null : s);
+      const next = toSearch(f);
+      if (s !== DEFAULT_SORT) next.set("sort", s);
+      setSearch(next, { replace: true });
+    },
+    [setSearch],
+  );
   const setSort = useCallback(
-    (s: ExpenseSort) =>
+    (s: ExpenseSort) => {
+      storeSort(s);
+      setStored(s === DEFAULT_SORT ? null : s);
       setSearch(
         (prev) => {
           const next = new URLSearchParams(prev);
@@ -67,7 +78,8 @@ export function useExpenseList(group: GroupDetail) {
           return next;
         },
         { replace: true },
-      ),
+      );
+    },
     [setSearch],
   );
 
@@ -77,7 +89,7 @@ export function useExpenseList(group: GroupDetail) {
     initialPageParam: 1,
     getNextPageParam: nextExpensePage,
   });
-  const tree = useQuery({ queryKey: ["categories"], queryFn: () => api<CategoryNode[]>("GET", "/categories/") });
+  const tree = useCategories(group.id);
 
   const categoryName = useMemo(() => {
     const names = new Map<number, string>();
@@ -110,6 +122,7 @@ export function useExpenseList(group: GroupDetail) {
     filtered,
     setFilters,
     setSort,
+    applyFiltersAndSort,
     list,
     tree,
     categoryName,

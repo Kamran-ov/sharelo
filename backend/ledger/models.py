@@ -12,11 +12,20 @@ def new_share_token() -> str:
     return secrets.token_urlsafe(16)
 
 
+class GroupKind(models.TextChoices):
+    """What a group is for (056): the default comes from `services.groups.default_kind`."""
+
+    HOME = "home"
+    TRIP = "trip"
+    OTHER = "other"
+
+
 class Group(models.Model):
     name = models.CharField(max_length=200)
     currency = models.CharField(max_length=3)
     share_token = models.CharField(max_length=40, unique=True, default=new_share_token)
     created_at = models.DateTimeField(auto_now_add=True)
+    kind = models.CharField(max_length=10, choices=GroupKind.choices, default=GroupKind.OTHER)
 
 
 class Member(models.Model):
@@ -50,6 +59,21 @@ class Member(models.Model):
         ]
 
 
+class GroupPreference(models.Model):
+    """One person's own view of one group (056). `hidden_at` NULL = shown; unhiding clears it,
+    nothing is deleted. Whether a hidden group is still hidden is computed per read
+    (`services/group_list.py`): any activity after `hidden_at` brings it back."""
+
+    profile = models.ForeignKey("accounts.Profile", on_delete=models.CASCADE, related_name="+")
+    group = models.ForeignKey(Group, on_delete=models.PROTECT, related_name="+")
+    hidden_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["profile", "group"], name="uniq_group_preference")
+        ]
+
+
 class GroupLink(models.Model):
     """`profile` feeds `sub_group` into `main_group`; `active=False` unlinks, never deletes."""
 
@@ -69,18 +93,45 @@ class GroupLink(models.Model):
 
 
 class Category(models.Model):
+    """Two levels. `is_default` = the shipped (Splitwise) tree everyone sees; otherwise the row
+    belongs to a household = `owner`, a main group (058, ADR 018). A household row whose owner
+    was purged (account deletion) keeps `owner` NULL: an orphan nobody can pick, kept because
+    surviving expenses may still be filed under it. Visibility lives in `services/categories.py`.
+    """
+
     name = models.CharField(max_length=100)
     parent = models.ForeignKey(
         "self", null=True, blank=True, on_delete=models.PROTECT, related_name="children"
     )
     is_default = models.BooleanField(default=False)
+    owner = models.ForeignKey(
+        Group, null=True, blank=True, on_delete=models.SET_NULL, related_name="own_categories"
+    )
+    # Own categories only: hidden from pickers, still the label of every row that has it.
+    archived_at = models.DateTimeField(null=True, blank=True)
+    # Blank = derived as before 058 (parent's icon, neutral tile); values: categories.ICONS/COLORS.
+    icon = models.CharField(max_length=20, blank=True, default="")
+    color = models.CharField(max_length=20, blank=True, default="")
 
     class Meta:
         constraints = [
             # nulls_distinct=False: two root categories with the same name are rejected too.
             models.UniqueConstraint(
-                fields=["parent", "name"], name="uniq_category_parent_name", nulls_distinct=False
-            )
+                fields=["parent", "name"],
+                condition=Q(is_default=True),
+                name="uniq_default_category_name",
+                nulls_distinct=False,
+            ),
+            models.UniqueConstraint(
+                fields=["owner", "parent", "name"],
+                condition=Q(owner__isnull=False),
+                name="uniq_household_category_name",
+                nulls_distinct=False,
+            ),
+            models.CheckConstraint(
+                condition=Q(is_default=False) | Q(owner__isnull=True),
+                name="category_default_has_no_owner",
+            ),
         ]
 
     def check_depth(self) -> None:
@@ -104,6 +155,20 @@ class Category(models.Model):
     def save(self, *args, **kwargs) -> None:
         self.check_depth()
         super().save(*args, **kwargs)
+
+
+class CategoryPreference(models.Model):
+    """A household hides a DEFAULT category from its pickers (058); own ones are archived on the
+    row itself. `hidden_at` NULL = shown again; nothing is deleted on unhide."""
+
+    group = models.ForeignKey(Group, on_delete=models.CASCADE, related_name="+")
+    category = models.ForeignKey(Category, on_delete=models.CASCADE, related_name="+")
+    hidden_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["group", "category"], name="uniq_category_preference")
+        ]
 
 
 class ImportBatch(models.Model):

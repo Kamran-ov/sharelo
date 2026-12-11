@@ -4,6 +4,8 @@ import { Link, Navigate, useOutletContext, useSearchParams } from "react-router-
 
 import { api, ApiError, type GroupDetail, type Me, type RecurringStatus } from "../../api";
 import { useMe, useServerZone } from "../../auth";
+import CategoriesManager from "../../components/CategoriesManager";
+import { GroupTypeCard } from "../../components/groupList";
 import Icon from "../../components/Icon";
 import { ErrorText, LoadFailure, LoadingBlock } from "../../components/ui";
 import { dateInZone } from "../../lib/dates";
@@ -14,7 +16,8 @@ import NotificationSettings from "../../pages/NotificationSettings";
 import { EmailOffBanner, VerifyEmailGate } from "../../pages/Settings";
 import { AccountSection, DangerSection, ExportSection, MainGroupSection } from "../settings/AccountSections";
 import { MembersSection } from "../settings/MembersSection";
-import { BankFormatsSection, BudgetsSection, CategoriesSection, SectionHead, ShopRulesSection } from "../settings/RuleSections";
+import { BankFormatsList } from "../../pages/BankFormatsSettings";
+import { BudgetsSection, CategoriesSection, SectionHead, ShopRulesSection } from "../settings/RuleSections";
 
 export interface SettingsSection {
   key: string;
@@ -23,42 +26,60 @@ export interface SettingsSection {
 }
 
 /**
- * Which sections a person sees (055 §3): group sections inside a group, account sections with a
- * profile, Budgets only in the main group (budgets live there, 029). The order is the list's.
+ * Which sections a person sees. Since 058 there are two areas: a group's settings hold only the
+ * group's own things (members, default splits, budgets in the main group, shop rules, the
+ * group itself; bank formats moved to the app's Settings in 060) and the app's Settings (`/settings`) hold everything about you and
+ * your household (account, main group, categories, imports, notifications, export, danger zone).
  */
 export function settingsSections(group: GroupDetail | null, me: Me | undefined, homeId: number | null): SettingsSection[] {
   const profile = me?.profile ?? null;
   const out: SettingsSection[] = [];
   if (group) {
     out.push({ key: "members", label: "Members", render: () => <MembersSection group={group} /> });
-    if (group.my_member_id !== null) out.push({ key: "categories", label: "Categories", render: () => <CategoriesSection group={group} /> });
+    if (group.my_member_id !== null) out.push({ key: "default-splits", label: "Default splits", render: () => <CategoriesSection group={group} /> });
     if (homeId === group.id) out.push({ key: "budgets", label: "Budgets", render: () => <BudgetsSection group={group} /> });
     out.push({ key: "shop-rules", label: "Shop rules", render: () => <ShopRulesSection group={group} /> });
-    out.push({ key: "bank-formats", label: "Bank formats", render: () => <BankFormatsSection group={group} /> });
-    if (profile) out.push({ key: "imports", label: "Imports", render: () => <ImportsSection group={group} /> });
+    out.push({ key: "group", label: "Group", render: () => <GroupSection group={group} /> });
+    return out;
   }
-  if (profile && me?.push_public_key) out.push({ key: "notifications", label: "Notifications", render: () => <NotificationsSection me={me} /> });
-  if (group) out.push({ key: "group", label: "Group", render: () => <GroupSection group={group} /> });
   if (profile && me) {
     out.push({ key: "account", label: "Account", render: () => <AccountSection profile={profile} /> });
     out.push({ key: "main-group", label: "Main group", render: () => <MainGroupSection profile={profile} /> });
+    out.push({ key: "categories", label: "Categories", render: () => <CategoriesAppSection /> });
+    out.push({ key: "bank-formats", label: "Bank formats", render: () => <BankFormatsAppSection /> });
+    out.push({ key: "imports", label: "Import", render: () => <ImportsSection /> });
+    if (me.push_public_key) out.push({ key: "notifications", label: "Notifications", render: () => <NotificationsSection me={me} /> });
     out.push({ key: "export", label: "Data export", render: () => <ExportSection /> });
     out.push({ key: "danger", label: "Danger zone", render: () => <DangerSection profile={profile} googleEnabled={me.google_enabled} /> });
   }
   return out;
 }
 
-function ImportsSection({ group }: { group: GroupDetail }) {
+function CategoriesAppSection() {
+  return (
+    <div className="space-y-4">
+      <SectionHead title="Categories">Your household's categories: add your own, archive or hide the ones you never use, and move expenses from one to another.</SectionHead>
+      <CategoriesManager />
+    </div>
+  );
+}
+
+function BankFormatsAppSection() {
+  return (
+    <div className="space-y-4">
+      <SectionHead title="Bank formats">Your banks, each mapped once from a sample export (CSV or XLSX). Yours only; used by Import from bank in any of your groups.</SectionHead>
+      <BankFormatsList desktop />
+    </div>
+  );
+}
+
+function ImportsSection() {
   const LINK = "flex min-h-11 max-w-xl items-center justify-between gap-2 rounded-card border border-line bg-card px-4 font-medium";
   return (
-    <div className="space-y-4" data-testid="splitwise-import-block">
-      <SectionHead title="Imports">Bring your Splitwise history into this app. Bank files are imported from the Import page of each group.</SectionHead>
-      <Link to="/import/splitwise" data-testid="splitwise-api-import-link" className={LINK}>
-        From Splitwise with your API key (exact, recommended)
-        <Icon name="chevronRight" size={18} />
-      </Link>
-      <Link to={`/g/${group.id}/splitwise-import`} data-testid="splitwise-import-link" className={LINK}>
-        From a Splitwise CSV export
+    <div className="space-y-4" data-testid="settings-import-block">
+      <SectionHead title="Import">Bring your Splitwise history (one or many groups) or a bank file into the app.</SectionHead>
+      <Link to="/import" data-testid="settings-import-link" className={LINK}>
+        Open Import
         <Icon name="chevronRight" size={18} />
       </Link>
     </div>
@@ -90,6 +111,7 @@ function GroupSection({ group }: { group: GroupDetail }) {
   return (
     <div className="max-w-xl space-y-4">
       <SectionHead title="Group" />
+      <GroupTypeCard group={group} />
       {group.link_active !== null && (
         <div className="space-y-2 rounded-card border border-line bg-card p-4">
           <label className="flex min-h-11 items-center gap-3">
@@ -135,7 +157,14 @@ export function SettingsScreen({ group, title }: { group: GroupDetail | null; ti
     );
   return (
     <section data-desktop-screen="settings" className="flex flex-col gap-4 pt-4 pb-10" aria-label={title}>
-      <h1 className="font-heading text-xl font-semibold">{title}</h1>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h1 className="font-heading text-xl font-semibold">{title}</h1>
+        {group && me.profile && (
+          <Link to="/settings" className="text-sm font-medium text-primary underline" data-testid="app-settings-link">
+            App settings: account, categories, import
+          </Link>
+        )}
+      </div>
       <EmailOffBanner me={me} />
       <VerifyEmailGate me={me} />
       {sections.length === 0 ? ( // load-state: a computed list (guest session), not a query result
@@ -168,16 +197,16 @@ export function SettingsScreen({ group, title }: { group: GroupDetail | null; ti
   );
 }
 
-/** `/g/:id/settings` on desktop: the group's sections and the account's. */
+/** `/g/:id/settings` on desktop: the group's own sections (058). */
 export default function DesktopSettings() {
   const group = useOutletContext<GroupDetail>();
   return <SettingsScreen group={group} title={`${group.name} · Settings`} />;
 }
 
-/** `/account` on desktop: the account sections only (no group is open). */
+/** `/settings` on desktop: the app's sections (058); `/account` redirects here. */
 export function DesktopAccount() {
   const { data: me } = useMe();
   // As the phone page: a session without a profile has no account to show (043).
   if (me && !me.profile) return <Navigate to="/login" replace />;
-  return <SettingsScreen group={null} title="Account" />;
+  return <SettingsScreen group={null} title="Settings" />;
 }

@@ -10,11 +10,26 @@ import datetime
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from django.db.models import Count, Q, QuerySet, Sum, Value
-from django.db.models.functions import TruncMonth
+from django.db.models import (
+    Case,
+    Count,
+    F,
+    IntegerField,
+    Max,
+    Min,
+    OuterRef,
+    Q,
+    QuerySet,
+    Subquery,
+    Sum,
+    Value,
+    When,
+)
+from django.db.models.expressions import BaseExpression
+from django.db.models.functions import Coalesce, TruncMonth
 
 from ledger.errors import LedgerError
-from ledger.models import Expense, ExpensePayer, ExpenseSplit, Group, Member, Source
+from ledger.models import Expense, ExpensePayer, ExpenseSplit, Group, Member, Source, SplitType
 from ledger.search import Fold, SearchText
 from ledger.services import home, insights, rates
 
@@ -39,8 +54,15 @@ class ExpenseFilters:
     min_cents: int | None = None
     max_cents: int | None = None
     source: str | None = None
+    split_types: tuple[str, ...] = ()  # 057: any of these split types
 
     def __post_init__(self) -> None:
+        for t in self.split_types:
+            if t not in SplitType.values:
+                raise LedgerError(
+                    "invalid_parameter",
+                    f"split_type={t!r}: one of {', '.join(SplitType.values)}",
+                )
         if self.date_from and self.date_to and self.date_from > self.date_to:
             raise LedgerError("invalid_range", "from is after to")
         if (
@@ -63,11 +85,23 @@ def tokens(text: str) -> tuple[str, ...]:
     return words
 
 
+def split_types_param(raw: str | None) -> tuple[str, ...]:
+    """`split_type=equal,personal` (057); blank parts are ignored, so an empty value is no
+    filter. Unknown values are refused by `ExpenseFilters`."""
+    if raw is None:
+        return ()
+    return tuple(dict.fromkeys(p.strip() for p in raw.split(",") if p.strip()))
+
+
 @dataclass(frozen=True)
 class Summary:
     count: int
     total_cents: int
     our_share_cents: int
+    # 057: lowest and highest amount over the rows matching every filter EXCEPT the amount
+    # range, in the list's currency (what the Amount column shows); None when no row matches.
+    amount_min_cents: int | None = None
+    amount_max_cents: int | None = None
 
 
 def filter_expenses(
@@ -91,13 +125,19 @@ def filter_expenses(
         qs = qs.filter(date__gte=f.date_from)
     if f.date_to is not None:
         qs = qs.filter(date__lte=f.date_to)
-    if amounts and f.min_cents is not None:
-        qs = qs.filter(amount_cents__gte=f.min_cents)
-    if amounts and f.max_cents is not None:
-        qs = qs.filter(amount_cents__lte=f.max_cents)
+    if amounts:
+        qs = amount_filter(qs, f)
     if f.source is not None:
         qs = qs.filter(source__in=SOURCES[f.source])
+    if f.split_types:
+        qs = qs.filter(split_type__in=f.split_types)
     return qs
+
+
+def amount_filter(qs: QuerySet[Expense], f: ExpenseFilters) -> QuerySet[Expense]:
+    """The amount range on `amount_cents`: the group-currency amount, never the original."""
+    within = amount_q(f)
+    return qs if within is None else qs.filter(within)
 
 
 def payer_filter(qs: QuerySet[Expense], member_ids: QuerySet | list[int]) -> QuerySet[Expense]:
@@ -120,10 +160,37 @@ def household(main_group_id: int | None, me: Member | None) -> Q:
     return us
 
 
-def summary(qs: QuerySet[Expense], us: Q) -> Summary:
+def amount_q(f: ExpenseFilters) -> Q | None:
+    """The amount range as a condition on `amount_cents` (None = no range)."""
+    q = Q()
+    if f.min_cents is not None:
+        q &= Q(amount_cents__gte=f.min_cents)
+    if f.max_cents is not None:
+        q &= Q(amount_cents__lte=f.max_cents)
+    return q or None
+
+
+def _counted(qs: QuerySet[Expense], within: Q | None) -> dict:
+    """One aggregate over the set before the amount range: count and total of the rows inside
+    the range, and the bounds (Min/Max) of all of them (057)."""
+    return qs.order_by().aggregate(
+        n=Count("id", filter=within),
+        total=Sum("amount_cents", filter=within),
+        lo=Min("amount_cents"),
+        hi=Max("amount_cents"),
+    )
+
+
+def summary(
+    qs: QuerySet[Expense],
+    us: Q,
+    unbounded: QuerySet[Expense] | None = None,
+    within: Q | None = None,
+) -> Summary:
     """Count and total over the whole filtered set (personal rows included, as month totals)
-    in one aggregate, and the household's owed share in one more."""
-    agg = qs.order_by().aggregate(n=Count("id"), total=Sum("amount_cents"))
+    in one aggregate, and the household's owed share in one more. With `unbounded` (the same
+    set before the amount range `within`) that one aggregate also gives the range's bounds."""
+    agg = _counted(qs if unbounded is None else unbounded, within)
     owed = (
         ExpenseSplit.objects.filter(
             expense_id__in=qs.order_by().values("id"),
@@ -131,7 +198,8 @@ def summary(qs: QuerySet[Expense], us: Q) -> Summary:
         ).aggregate(total=Sum("owed_cents"))["total"]
         or 0
     )
-    return Summary(agg["n"], agg["total"] or 0, owed)
+    bounds = (agg["lo"], agg["hi"]) if unbounded is not None else (None, None)
+    return Summary(agg["n"], agg["total"] or 0, owed, *bounds)
 
 
 # --- Home-wide search ------------------------------------------------------------------
@@ -153,20 +221,56 @@ def _months_of(rows: list[Expense]) -> set[str]:
     return {r.date.strftime("%Y-%m") for r in rows}
 
 
-SORTS = ("-date", "date", "-amount", "amount")
-_ORDER = {
-    "-date": ("-date", "-id"),
-    "date": ("date", "id"),
-    "-amount": ("-amount_cents", "-id"),
-    "amount": ("amount_cents", "id"),
-}
+SORT_COLUMNS = ("date", "amount", "description", "category", "payer", "share", "split", "source")
+SORTS = tuple(s for c in SORT_COLUMNS for s in (f"-{c}", c))
+# 057: on Home the Paid by and My share cells are blank for linked-trip rows.
+HOME_SORTS = tuple(s for s in SORTS if s.lstrip("-") not in ("payer", "share"))
 
 
-def order_rows(qs: QuerySet[Expense], sort: str = "-date") -> QuerySet[Expense]:
-    """The list order (053): ties by id in the same direction, so pages never overlap."""
-    if sort not in _ORDER:
+def _sort_keys(column: str, me_id: int | None) -> tuple[list[BaseExpression], dict]:
+    """What each column sorts by (ascending) and the annotations those keys need. Text folds
+    through `sharelo_fold` (lower + unaccent) first, then the raw text, so "Émile" sorts as
+    "emile", before "Zoe"."""
+    if column == "description":
+        return [Fold(F("description")), F("description")], {}
+    if column == "category":
+        # The label "Parent › Child": a level-1 category is its own parent and comes first.
+        child = Case(
+            When(category__parent__isnull=True, then=Value("")),
+            default=Fold(F("category__name")),
+        )
+        return [Fold(Coalesce(F("category__parent__name"), F("category__name"))), child], {}
+    if column == "payer":
+        payers = ExpensePayer.objects.filter(expense=OuterRef("pk"))
+        n = payers.order_by().values("expense").annotate(n=Count("id")).values("n")
+        top = payers.order_by("-paid_cents", "member_id").values("member__display_name")[:1]
+        several = Case(
+            When(n_payers__gt=1, then=Value(1)), default=Value(0), output_field=IntegerField()
+        )
+        # "Several people" after every single payer (ascending).
+        keys = [several, Fold(F("payer_name")), F("payer_name")]
+        return keys, {"n_payers": Subquery(n), "payer_name": Subquery(top)}
+    if column == "share":
+        mine = ExpenseSplit.objects.filter(expense=OuterRef("pk"), member_id=me_id)
+        owed = Coalesce(Subquery(mine.values("owed_cents")[:1]), Value(0))
+        return [F("my_owed")], {"my_owed": owed}
+    field = {"date": "date", "amount": "amount_cents", "split": "split_type", "source": "source"}
+    return [F(field[column])], {}
+
+
+def order_rows(
+    qs: QuerySet[Expense], sort: str = "-date", me_id: int | None = None
+) -> QuerySet[Expense]:
+    """The list order (053, every column 057): ties by id in the same direction, so pages never
+    overlap. `me_id` is the viewer's member, for `share`."""
+    if sort not in SORTS:
         raise LedgerError("invalid_parameter", f"sort={sort}: one of {', '.join(SORTS)}")
-    return qs.order_by(*_ORDER[sort])
+    desc = sort.startswith("-")
+    keys, annotations = _sort_keys(sort.lstrip("-"), me_id)
+    if annotations:
+        qs = qs.annotate(**annotations)
+    keys = [*keys, F("id")]
+    return qs.order_by(*[k.desc() if desc else k.asc() for k in keys])
 
 
 def home_search(
@@ -212,6 +316,12 @@ def home_search(
         days = [d for _, g, d, _ in found if currency_of[g] == cur]
         converters[cur] = rates.range_converter(cur, main_group.currency, min(days), max(days))
     converted = {pk: converters[currency_of[g]](day, cents) for pk, g, day, cents in found}
+    # 057: one aggregate on the local rows before the range: their count/total inside it and the
+    # bounds; the foreign rows' bounds come from `converted` (the Home amount).
+    agg = _counted(qs.exclude(group_id__in=foreign), amount_q(f))
+    lows = [c for c in (agg["lo"], *converted.values()) if c is not None]
+    highs = [c for c in (agg["hi"], *converted.values()) if c is not None]
+    bounds = (min(lows) if lows else None, max(highs) if highs else None)
     if f.min_cents is not None or f.max_cents is not None:
         lo = f.min_cents if f.min_cents is not None else 0
         hi = f.max_cents
@@ -223,7 +333,6 @@ def home_search(
     foreign_day = {pk: day for pk, _, day, _ in found}
 
     local = qs.exclude(group_id__in=foreign).order_by()
-    agg = local.aggregate(n=Count("id"), total=Sum("amount_cents"))
     count = agg["n"] + len(converted)
     total = (agg["total"] or 0) + sum(converted.values())
 
@@ -264,7 +373,7 @@ def home_search(
     home_cents = {r.id: converted[r.id] if r.id in converted else r.amount_cents for r in rows}
     return HomeResult(
         currency=main_group.currency,
-        summary=Summary(count, total, our_share),
+        summary=Summary(count, total, our_share, *bounds),
         rows=rows,
         home_cents=home_cents,
         group_names=names,

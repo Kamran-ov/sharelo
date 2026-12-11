@@ -5,10 +5,11 @@ import { api, ApiError, type CategoryDefaults, type CategoryNode, type GroupDeta
 import { LoadFailure, LoadingBlock } from "../components/ui";
 import { choiceOf, defaultsBody, LABELS, type Choice } from "../lib/defaultSplits";
 import { storedPercent } from "../lib/presets";
+import { useCategories, pickerTree } from "../lib/categories";
 
 export default function DefaultSplits({ group }: { group: GroupDetail }) {
   const qc = useQueryClient();
-  const tree = useQuery({ queryKey: ["categories"], queryFn: () => api<CategoryNode[]>("GET", "/categories/") });
+  const tree = useCategories(group.id);
   const defaults = useQuery({ queryKey: ["defaults", group.id], queryFn: () => api<CategoryDefaults>("GET", `/groups/${group.id}/category-defaults/`) });
   const [saved, setSaved] = useState<number | null>(null);
   const [error, setError] = useState<{ category: number; text: string } | null>(null);
@@ -39,7 +40,7 @@ export default function DefaultSplits({ group }: { group: GroupDetail }) {
   return (
     <div className="space-y-3">
       <h2 className="font-heading text-lg font-semibold">Default split per category</h2>
-      {tree.data.map((parent) => (
+      {pickerTree(tree.data).map((parent) => (
         <div key={parent.id}>
           <h3 className="text-sm font-semibold text-muted">{parent.name}</h3>
           {parent.children.map((k) => {

@@ -13,6 +13,12 @@ class BankSource(models.TextChoices):
     BANK = "bank"
 
 
+class BankDirection(models.TextChoices):
+    # `in` rows exist only for a format with "Import money in" on (060); amounts stay positive.
+    OUT = "out"
+    IN = "in"
+
+
 class BankRowStatus(models.TextChoices):
     PENDING = "pending"
     SHARED = "shared"
@@ -41,6 +47,11 @@ class PendingBankRow(models.Model):
     merchant = models.TextField(blank=True, default="")
     external_id = models.CharField(max_length=200)
     raw = models.JSONField()
+    direction = models.CharField(
+        max_length=3, choices=BankDirection.choices, default=BankDirection.OUT
+    )
+    # The format's Hint columns for this line (060): [{"column", "value"}], read-only context.
+    hints = models.JSONField(default=list, blank=True)
     status = models.CharField(
         max_length=10, choices=BankRowStatus.choices, default=BankRowStatus.PENDING
     )
@@ -81,11 +92,15 @@ class PendingBankRow(models.Model):
             models.CheckConstraint(
                 condition=Q(source__in=BankSource.values), name="bankrow_source_valid"
             ),
-            # One hand-typed expense stands for at most one bank row (040); the service locks the
-            # expense first, this is the backstop for a race beyond it.
+            models.CheckConstraint(
+                condition=Q(direction__in=BankDirection.values), name="bankrow_direction_valid"
+            ),
+            # One hand-typed expense stands for at most one money-out bank row (040); the service
+            # locks the expense first, this is the backstop for a race beyond it. Refunds (`in`
+            # rows, 060) may link to a purchase that already has one, several times.
             models.UniqueConstraint(
                 fields=["expense"],
-                condition=Q(status="linked"),
+                condition=Q(status="linked", direction="out"),
                 name="uniq_bankrow_linked_expense",
             ),
         ]
@@ -133,21 +148,30 @@ class LiveBankFormatManager(models.Manager):
 
 
 class BankFormat(models.Model):
-    """A user's mapping of one bank's CSV (042), recognised later by its header set (ADR 011).
+    """One person's mapping of one bank's export (042, per profile since 060, ADR 019).
 
-    `pk` is the `format_id` inside row ids (ADR 010): never reused, so formats are only ever
-    soft-deleted, and editing a format keeps its pk.
+    Picked explicitly at import; there are no built-in formats. `pk` is the `format_id` inside
+    row ids (ADR 010): never reused, so formats are only ever soft-deleted (or go with the
+    account, ADR 012), and editing a format keeps its pk.
     """
 
-    group = models.ForeignKey("ledger.Group", on_delete=models.PROTECT, related_name="+")
+    owner = models.ForeignKey(
+        "accounts.Profile",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="bank_formats",
+    )
     name = models.CharField(max_length=60)
-    # Header cells as written in the file (blanks dropped), for the UI and the near match.
+    file_type = models.CharField(
+        max_length=4, choices=[("csv", "CSV"), ("xlsx", "XLSX")], default="csv"
+    )
+    # Header cells as written in the sample (blanks dropped), for the UI and the mismatch check.
     columns = models.JSONField()
-    # sha256 of the sorted set of normalised header names.
+    # sha256 of the sorted set of normalised header names: how the header line is found.
     header_fingerprint = models.CharField(max_length=64)
-    # Column names inside are normalised (`common.normalise_header`); see formats.spec_from_mapping.
+    # Column names inside are normalised (`common.normalise_header`); see formats.clean_mapping.
     mapping = models.JSONField()
-    created_by = models.ForeignKey("ledger.Member", on_delete=models.PROTECT, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     last_used_at = models.DateTimeField(null=True, blank=True)
@@ -159,13 +183,26 @@ class BankFormat(models.Model):
     class Meta:
         base_manager_name = "all_objects"
         constraints = [
-            # One live format per header set per group, so recognition is never ambiguous.
-            models.UniqueConstraint(
-                fields=["group", "header_fingerprint"],
-                condition=Q(deleted_at__isnull=True),
-                name="uniq_live_bankformat_fingerprint",
+            # Only the migration leaves a format without an owner, and only a deleted one.
+            models.CheckConstraint(
+                condition=Q(owner__isnull=False) | Q(deleted_at__isnull=False),
+                name="bankformat_live_has_owner",
             ),
         ]
+
+
+class BankUpload(models.Model):
+    """Which format read a staged batch, and what it skipped (060). One per batch."""
+
+    group = models.ForeignKey("ledger.Group", on_delete=models.PROTECT, related_name="+")
+    batch = models.OneToOneField(
+        "ledger.ImportBatch", on_delete=models.PROTECT, related_name="bank_upload"
+    )
+    format = models.ForeignKey(
+        BankFormat, on_delete=models.SET_NULL, null=True, blank=True, related_name="uploads"
+    )
+    # reason -> lines: "money_in", "zero", "status:<VALUE>", "direction:<VALUE>".
+    skipped = models.JSONField(default=dict, blank=True)
 
 
 class SplitwisePersonMap(models.Model):

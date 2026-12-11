@@ -43,7 +43,22 @@ def wipe() -> None:
         cur.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")
         tables = sorted(t for (t,) in cur.fetchall() if t not in KEEP_TABLES)
         quoted = ", ".join(connection.ops.quote_name(t) for t in tables)
+        # Household categories (058) point at ledger_group, so the CASCADE below empties
+        # ledger_category too: keep the default tree with its ids and put it back.
+        cur.execute(
+            "CREATE TEMP TABLE e2e_default_categories AS "
+            "SELECT * FROM ledger_category WHERE is_default"
+        )
         cur.execute(f"TRUNCATE {quoted} RESTART IDENTITY CASCADE")
+        cur.execute(
+            "INSERT INTO ledger_category SELECT * FROM e2e_default_categories "
+            "ORDER BY parent_id NULLS FIRST, id"
+        )
+        cur.execute(
+            "SELECT setval(pg_get_serial_sequence('ledger_category', 'id'), "
+            "(SELECT max(id) FROM ledger_category))"
+        )
+        cur.execute("DROP TABLE e2e_default_categories")
 
 
 def _profile(email: str, display_name: str) -> Profile:
@@ -61,7 +76,9 @@ def seed() -> None:
     Group.objects.filter(pk=rome.pk).update(share_token=ROME_TOKEN)
     # General is the category the add sheet preselects in a group with no expenses.
     CategoryDefault.objects.create(
-        group=home, category=Category.objects.get(name="General"), split_type="equal"
+        group=home,
+        category=Category.objects.get(is_default=True, name="General"),
+        split_type="equal",
     )
     # ledger_exchangerate survives the wipe, so these are idempotent rather than created.
     ExchangeRate.objects.filter(currency="GBP").delete()
@@ -86,7 +103,7 @@ def seed_recurring_run(home: Group) -> None:
         payer=alice,
         split_type="equal",
         split_params={},
-        category=Category.objects.get(name="General"),
+        category=Category.objects.get(is_default=True, name="General"),
         frequency="monthly",
         day_of_month=1,
         start_date=datetime.date(2026, 1, 1),
@@ -96,7 +113,7 @@ def seed_recurring_run(home: Group) -> None:
 
 
 def _cat(parent: str, name: str) -> Category:
-    return Category.objects.get(parent__name=parent, name=name)
+    return Category.objects.get(is_default=True, parent__name=parent, name=name)
 
 
 # (date, description, (parent, child), cents, from the Rent rule). Owed 50/50 by Alice and Bea.
@@ -276,7 +293,7 @@ def seed_long_text(home: Group) -> None:
     """Ticket 044 class 32: the longest texts and a large amount on every card at 390 px."""
     from django.core.files.uploadedfile import SimpleUploadedFile
 
-    from importers.banks import staging
+    from importers.banks import e2e_formats, staging
     from ledger.services import budgets
 
     alice = Member.objects.get(group=home, display_name="Alice")
@@ -310,7 +327,71 @@ def seed_long_text(home: Group) -> None:
         f"CARD_PAYMENT,Current,{today} 10:00:00,{today} 10:01:00,{LONG_SHOP},-12345.67,0.00,"
         "EUR,COMPLETED,99.00\n"
     )
-    staging.stage_bank_file(home, alice, SimpleUploadedFile("long.csv", csv.encode()))
+    fmt = e2e_formats.seed_format(alice.profile, "Revolut")
+    staging.stage_bank_file(home, alice, fmt, SimpleUploadedFile("long.csv", csv.encode()))
+
+
+# 056: twelve settled trips over two years (> 10, so the sidebar buckets Settled by year).
+GROUP_LIST_SETTLED = [
+    ("Bergen", "2024-03-02"),
+    ("Cork", "2024-04-12"),
+    ("Dublin", "2024-06-08"),
+    ("Faro", "2024-07-20"),
+    ("Ghent", "2024-09-14"),
+    ("Hamburg", "2024-11-02"),
+    ("Krakow", "2025-02-08"),
+    ("Lyon", "2025-03-22"),
+    ("Malaga", "2025-05-10"),
+    ("Nice", "2025-06-28"),
+    ("Oporto", "2025-08-16"),
+    ("Pisa", "2025-09-27"),
+]
+
+
+def seed_group_list(home: Group) -> None:
+    """Alice's groups list for 056: Home (main), Lisbon with an open balance (Active), twelve
+    settled trips created long ago, and Oslo (settled, hidden by Alice, not by Bea)."""
+    alice = Profile.objects.get(user__email="a@example.com")
+    bea = Profile.objects.get(user__email="b@example.com")
+    category = Category.objects.get(is_default=True, name="General")
+    long_ago = timezone.make_aware(datetime.datetime(2023, 1, 1))
+
+    def group(name: str, day: str, shared: bool) -> Group:
+        g = groups.create_group(alice, name, "EUR")
+        groups.join_group_by_token(g.share_token, "Bea", bea)
+        a = Member.objects.get(group=g, profile=alice)
+        b = Member.objects.get(group=g, profile=bea)
+        expenses.create_expense(
+            g,
+            description="Dinner" if shared else "Museum",
+            amount_cents=4000,
+            currency="EUR",
+            date=datetime.date.fromisoformat(day),
+            category=category,
+            payers={a.id: 4000},
+            splits={a.id: 2000, b.id: 2000} if shared else {a.id: 4000},
+            split_type="equal" if shared else "personal",
+        )
+        Group.objects.filter(pk=g.pk).update(created_at=long_ago)
+        groups.apply_default_kind(g)
+        return g
+
+    group("Lisbon", "2025-05-01", shared=True)
+    for name, day in GROUP_LIST_SETTLED:
+        group(name, day, shared=False)
+    oslo = group("Oslo", "2024-08-01", shared=False)
+    groups.set_hidden(alice, oslo, True)
+
+
+def seed_bank_formats() -> None:
+    """060: every bank is a format a person made; the browser tests start from these."""
+    from importers.banks import e2e_formats
+
+    alice = Profile.objects.get(user__username="a@example.com")
+    bea = Profile.objects.get(user__username="b@example.com")
+    e2e_formats.seed_format(alice, "Revolut")
+    e2e_formats.seed_format(alice, "Wise")
+    e2e_formats.seed_format(bea, "Wise")
 
 
 class Command(BaseCommand):
@@ -350,6 +431,16 @@ class Command(BaseCommand):
             help="also seed a 60-character shop name and 12,345.67 on every card (044)",
         )
         parser.add_argument(
+            "--with-group-list",
+            action="store_true",
+            help="also seed an active trip, 12 settled trips and a hidden one for Alice (056)",
+        )
+        parser.add_argument(
+            "--with-bank-formats",
+            action="store_true",
+            help="also seed Alice's Revolut and Wise formats and Bea's Wise format (060)",
+        )
+        parser.add_argument(
             "--with-search",
             action="store_true",
             help="also seed Esselunga spellings around 2024/2025 and a café (032)",
@@ -383,6 +474,10 @@ class Command(BaseCommand):
                 seed_search(Group.objects.get(name="Home"))
             if options["with_solo"]:
                 seed_solo()
+            if options["with_group_list"]:
+                seed_group_list(Group.objects.get(name="Home"))
+            if options["with_bank_formats"]:
+                seed_bank_formats()
             if options["with_long_text"]:
                 seed_long_text(Group.objects.get(name="Home"))
         self.stdout.write("e2e fixture ready")

@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { Outlet, Route, Routes } from "react-router-dom";
+import { Outlet, Route, Routes, useLocation } from "react-router-dom";
 
+import App from "../App";
 import Expenses from "../pages/Expenses";
 import { resetWidth, setWidth } from "./testing";
 import { makeGroup, mockApi, renderWith, row, tree, type Call, type Routes as ApiRoutes } from "./testkit";
@@ -112,4 +113,78 @@ test("test_fab_hidden_on_desktop_shown_on_phone", async () => {
   renderExpenses(1440);
   await screen.findByRole("button", { name: /Rent/ });
   expect(screen.queryByLabelText("Add expense")).toBeNull();
+});
+
+// 059 — one search box on the desktop Expenses page.
+
+const ME = {
+  authenticated: true,
+  profile: { id: 1, email: "ann@example.com", display_name: "Ann", main_group_id: 1, email_verified: true },
+  guest_memberships: [],
+  guest_refused: false,
+  google_enabled: false,
+  registration_open: true,
+  can_register: true,
+  email_enabled: false,
+  push_public_key: null,
+  time_zone: "Europe/Rome",
+  version: null,
+};
+
+function Where() {
+  const l = useLocation();
+  return <p data-testid="where">{l.pathname + l.search}</p>;
+}
+
+function renderShell(path: string): Call[] {
+  setWidth(1440);
+  const calls = mockApi(
+    routes({
+      "GET /me": () => ({ json: ME }),
+      "GET /groups/": () => ({ json: [{ id: 1, name: "Home", currency: "EUR", is_main: true, link_active: null, is_solo: false }] }),
+      "GET /groups/1/": () => ({ json: group }),
+      "GET /groups/1/expenses/": () => ({ json: { count: 1, page: 1, month_totals: {}, results: [row()], summary: { count: 1, total_cents: 4210, our_share_cents: 4210 } } }),
+    }),
+  );
+  renderWith(
+    <>
+      <App />
+      <Where />
+    </>,
+    path,
+  );
+  return calls;
+}
+
+// KEY (vitest half; the e2e half is e2e/desktop-sidebar-search.spec.ts): the Expenses page at
+// desktop width has exactly one search box for expenses, and it is the top bar's.
+test("test_expenses_page_has_exactly_one_search_box", async () => {
+  renderShell("/g/1/expenses");
+  await screen.findByRole("search", { name: "Filters" });
+  const sidebar = screen.getByRole("navigation", { name: "Sidebar" });
+  const boxes = Array.from(document.querySelectorAll<HTMLInputElement>("input[type=search]")).filter((el) => !sidebar.contains(el));
+  expect(boxes).toHaveLength(1);
+  // the top bar's: outside the page (main), in the shell's header
+  expect(document.querySelector("main")!.contains(boxes[0])).toBe(false);
+  expect(boxes[0].closest("header")).not.toBeNull();
+  expect(boxes[0]).toHaveAccessibleName("Search");
+});
+
+test("test_search_chip_removes_q", async () => {
+  renderShell("/g/1/expenses?q=pizza");
+  const chips = await screen.findByRole("list", { name: "Other filters" });
+  expect(chips).toHaveTextContent("“pizza”");
+  expect(screen.getByRole("searchbox", { name: "Search" })).toHaveValue("pizza");
+  fireEvent.click(within(chips).getByRole("button", { name: "Remove filter “pizza”" }));
+  await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/g/1/expenses"));
+  expect(screen.getByRole("searchbox", { name: "Search" })).toHaveValue("");
+});
+
+test("test_clear_all_empties_the_top_bar_box", async () => {
+  renderShell("/g/1/expenses?q=pizza&category=12");
+  const bar = await screen.findByRole("search", { name: "Filters" });
+  expect(screen.getByRole("searchbox", { name: "Search" })).toHaveValue("pizza");
+  fireEvent.click(within(bar).getByRole("button", { name: "Clear all" }));
+  await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/g/1/expenses"));
+  expect(screen.getByRole("searchbox", { name: "Search" })).toHaveValue("");
 });

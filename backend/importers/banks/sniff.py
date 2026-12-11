@@ -1,12 +1,14 @@
-"""Guess how an unknown bank's CSV is written (042). Pure: no DB, stores nothing.
+"""Guess how a bank's export is written (042, XLSX and direction/status since 060). Pure: no
+DB, stores nothing.
 
-The guesses only pre-fill the wizard; the user confirms them against a live preview, and the
-saved mapping decides from then on (`formats.py`).
+The guesses only pre-fill the format editor; the person confirms them against a live preview,
+and the saved mapping decides from then on (`formats.py`).
 """
 
 from collections import Counter
 from dataclasses import dataclass, field
 
+from importers.banks import xlsx
 from importers.banks.common import (
     DATE_FORMATS,
     DELIMITERS,
@@ -27,6 +29,7 @@ from ledger.errors import LedgerError
 SCAN_LINES = 50
 LOOKAHEAD = 10
 SAMPLE_LINES = 50
+MAX_CHIP_VALUES = 30
 
 # Thousands variants first: a sample month with no amount >= 1000 must not save
 # `thousands: null` and break next month's `1.234,56` (plan review round 1). A thousands group is
@@ -44,6 +47,7 @@ AMOUNT_SPECS: tuple[tuple[str, str | None], ...] = (
 # Exact normalised header names, in priority order (English and Italian).
 VOCABULARY: dict[str, tuple[str, ...]] = {
     "date": (
+        "created on",
         "data contabile",
         "data operazione",
         "booking date",
@@ -51,11 +55,18 @@ VOCABULARY: dict[str, tuple[str, ...]] = {
         "date",
         "data",
         "completed date",
+        "finished on",
         # Value date last: it is the settlement day, not the day of the purchase.
         "data valuta",
         "value date",
     ),
-    "amount": ("amount", "importo", "importo (eur)", "amount (eur)"),
+    "amount": (
+        "amount",
+        "importo",
+        "importo (eur)",
+        "amount (eur)",
+        "source amount (after fees)",
+    ),
     "debit": ("debit", "dare", "uscite", "addebiti", "money out", "paid out"),
     "credit": ("credit", "avere", "entrate", "accrediti", "money in", "paid in"),
     "description": (
@@ -68,10 +79,19 @@ VOCABULARY: dict[str, tuple[str, ...]] = {
         "narrative",
         "memo",
     ),
-    "merchant": ("merchant", "esercente", "payee", "beneficiario"),
-    "reference": ("reference", "riferimento", "transaction id", "id operazione", "cro"),
-    "currency": ("currency", "divisa", "valuta", "ccy"),
+    "merchant": ("merchant", "esercente", "payee", "beneficiario", "target name"),
+    "reference": ("id", "transaction id", "id operazione", "reference", "riferimento", "cro"),
+    "currency": ("currency", "divisa", "valuta", "ccy", "source currency"),
+    "direction": ("direction", "direzione", "in/out", "debit/credit"),
+    "status": ("status", "state", "stato"),
+    "hint": ("category", "categoria", "note", "notes", "nota"),
+    "fee": ("fee", "fees", "commissione", "commissioni"),
 }
+
+# Folded direction/status cells pre-assigned in the editor; anything else waits for the person.
+OUT_WORDS = {"out", "outgoing", "debit", "dr", "uscita", "addebito"}
+IN_WORDS = {"in", "incoming", "credit", "cr", "entrata", "accredito"}
+KEEP_STATUS = {"completed", "complete", "booked", "settled", "eseguito", "contabilizzato"}
 
 
 @dataclass(frozen=True)
@@ -89,16 +109,28 @@ class Guesses:
     merchant_column: str | None = None
     reference_column: str | None = None
     currency_column: str | None = None
+    direction_column: str | None = None
+    direction_out: tuple[str, ...] = ()
+    direction_in: tuple[str, ...] = ()
+    status_column: str | None = None
+    status_keep: tuple[str, ...] = ()
+    hint_columns: tuple[str, ...] = ()
+    fee_column: str | None = None
 
 
 @dataclass(frozen=True)
 class Sniff:
-    encoding: str
-    delimiter: str
+    encoding: str | None  # None for XLSX
+    delimiter: str | None  # None for XLSX
     header_row: int | None
     columns: list[str]  # as written, blanks dropped
     guesses: Guesses
     lines: list[RawRow] = field(default_factory=list)
+    file_type: str = "csv"
+    sheets: list[str] = field(default_factory=list)
+    sheet: str | None = None
+    # Normalised column -> its most frequent cell values (chips for direction and status).
+    values: dict[str, list[str]] = field(default_factory=dict)
 
 
 def _reads_as_amount(text: str) -> bool:
@@ -201,9 +233,28 @@ def _guess_amount_spec(values: list[str]) -> tuple[str, str | None] | None:
     return None
 
 
+def column_values(rows: list[RawRow], header_index: int) -> dict[str, list[str]]:
+    """Each column's distinct non-blank cells (as written, stripped), most frequent first."""
+    counts: dict[str, Counter[str]] = {}
+    for line in keyed_lines(rows, header_index):
+        for name, value in line.values.items():
+            text = " ".join(value.split())
+            if text and len(text) <= 100:
+                counts.setdefault(name, Counter())[text] += 1
+    return {
+        name: [v for v, _ in sorted(c.items(), key=lambda kv: (-kv[1], kv[0]))][:MAX_CHIP_VALUES]
+        for name, c in counts.items()
+    }
+
+
+def _words(values: list[str], words: set[str]) -> tuple[str, ...]:
+    return tuple(v for v in values if " ".join(v.split()).casefold() in words)
+
+
 def guess_fields(columns: list[str], rows: list[RawRow], header_index: int) -> Guesses:
     """Per-field guesses; column names in the result are normalised."""
     lines = keyed_lines(rows, header_index)[:SAMPLE_LINES]
+    values = column_values(rows, header_index)
     norm = [normalise_header(c) for c in columns]
     date_column = _first(columns, "date")
     debit, credit = _first(columns, "debit"), _first(columns, "credit")
@@ -219,6 +270,22 @@ def guess_fields(columns: list[str], rows: list[RawRow], header_index: int) -> G
         debit = credit = None
     spec = _guess_amount_spec([ln.values.get(c, "") for ln in lines for c in amount_columns])
     descriptions = tuple(c for c in norm if c in VOCABULARY["description"])[:3]
+    direction = _first(columns, "direction")
+    status = _first(columns, "status")
+    reference = _first(columns, "reference")
+    merchant = _first(columns, "merchant")
+    currency = _first(columns, "currency")
+    fee = _first(columns, "fee")
+    taken = {date_column, amount, debit, credit, direction, status, reference, merchant, currency}
+    taken.add(fee)
+    taken |= set(descriptions)
+    if not descriptions and "reference" in norm and reference != "reference":
+        descriptions = ("reference",)
+        taken.add("reference")
+    hints = tuple(c for c in norm if c in VOCABULARY["hint"] and c not in taken)
+    if direction and mode == "signed":
+        # A direction column means the amount is unsigned: money out = the OUT values.
+        mode = "direction"
     return Guesses(
         date_column=date_column,
         date_format=(
@@ -233,9 +300,16 @@ def guess_fields(columns: list[str], rows: list[RawRow], header_index: int) -> G
         decimal=spec[0] if spec else None,
         thousands=spec[1] if spec else None,
         description_columns=descriptions,
-        merchant_column=_first(columns, "merchant"),
-        reference_column=_first(columns, "reference"),
-        currency_column=_first(columns, "currency"),
+        merchant_column=merchant,
+        reference_column=reference,
+        currency_column=currency,
+        direction_column=direction,
+        direction_out=_words(values.get(direction, []), OUT_WORDS) if direction else (),
+        direction_in=_words(values.get(direction, []), IN_WORDS) if direction else (),
+        status_column=status,
+        status_keep=_words(values.get(status, []), KEEP_STATUS) if status else (),
+        hint_columns=hints,
+        fee_column=fee,
     )
 
 
@@ -269,15 +343,27 @@ def sniff(
     encoding: str | None = None,
     delimiter: str | None = None,
     header_row: int | None = None,
+    sheet: str | None = None,
 ) -> Sniff:
-    text, used = decode(data, encoding)
-    if delimiter is not None and delimiter not in DELIMITERS:
-        raise LedgerError("mapping_invalid", "delimiter must be one of , ; tab |")
-    delimiter = delimiter or guess_delimiter(text)
-    rows = split_rows(text, delimiter)
+    if xlsx.is_xlsx(data):
+        sheets = xlsx.sheet_names(data)
+        if not sheets:
+            raise LedgerError("file_unreadable", "the workbook has no sheets")
+        chosen = sheet if sheet is not None else sheets[0]
+        rows = xlsx.read_rows(data, chosen)
+        file_type, used, delimiter = "xlsx", None, None
+    else:
+        sheets, chosen = [], None
+        text, used = decode(data, encoding)
+        if delimiter is not None and delimiter not in DELIMITERS:
+            raise LedgerError("mapping_invalid", "delimiter must be one of , ; tab |")
+        delimiter = delimiter or guess_delimiter(text)
+        rows = split_rows(text, delimiter)
+        file_type = "csv"
     index = header_index_for(rows, header_row)
+    common = {"file_type": file_type, "sheets": sheets, "sheet": chosen}
     if index is None:
-        return Sniff(used, delimiter, None, [], Guesses(), rows[:SAMPLE_LINES])
+        return Sniff(used, delimiter, None, [], Guesses(), rows[:SAMPLE_LINES], **common)
     columns = header_columns(rows[index].cells)
     return Sniff(
         used,
@@ -286,4 +372,6 @@ def sniff(
         columns,
         guess_fields(columns, rows, index),
         rows[:SAMPLE_LINES],
+        values=column_values(rows, index),
+        **common,
     )

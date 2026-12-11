@@ -9,11 +9,14 @@ test.beforeEach(() => resetFixture());
 
 const snap = (page: Page, info: TestInfo, suffix: string) => shot(page, info, "046", suffix);
 
+// 058: the import is app-level; it is reached from the groups header menu, not group settings.
 async function openFromSettings(page: Page) {
   await loginAsFixtureUser(page);
-  await page.goto(`/g/${HOME}/settings`);
-  await page.getByTestId("splitwise-api-import-link").click();
-  await expect(page).toHaveURL(/\/import\/splitwise$/);
+  await page.goto("/groups");
+  await page.getByTestId("groups-menu").click();
+  await page.getByTestId("menu-import").click();
+  await page.getByTestId("import-source-splitwise-api").click();
+  await expect(page).toHaveURL(/\/import\?source=splitwise-api$/);
 }
 
 async function connect(page: Page, key: string) {
