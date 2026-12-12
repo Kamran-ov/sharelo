@@ -218,6 +218,21 @@ carries `data: {format: {id, name}}`; 400 `file_too_large`, 400 `invalid_request
 **409** `file_already_uploaded` ("This file was already uploaded on 3 Nov"), allowed again only
 with an earlier `from_date`.
 
+**061 — one payment paid from several balances** ([ADR 020](adr/020-split-payments.md)). With a
+Bank row id column, lines sharing an id on the same date and direction with different
+(currency, amount) are the parts 1…N of one payment, staged one row each under
+`bkpart:<fid>:<CUR>:<cents>:<ref>` (ADR 010 addendum); a line whose every mapped cell repeats an
+earlier one with that id is skipped as `skipped.identical_line`; anything else stays
+`reference_not_unique` with the cause in the message (`(different dates)`, `(money in and money
+out)`, `(same amount and currency, other columns differ)`). The response gains `joined_earlier`:
+lines that were another part of a payment this group already held under a single id — staged as
+their own row instead of being counted `duplicate`. A file with id-read rows takes a
+`FOR NO KEY UPDATE` lock on the group row before reading what is held (ADR 008 addendum).
+Mapping keys (absent = default): `shop_amount_column`, `shop_currency_column` (what the shop got,
+Wise "Target amount"/"Target currency"), `merge_parts` (`false` = parts are reviewed one by one;
+absent = merged). The editor preview's rows gain `same_as`, `payment_part`, `payment_parts`, kind
+`identical`; `counts` gains `identical` and `payment_groups`; sniff guesses gain the shop columns.
+
 ## Bank formats (042; mine, at app level since 060)
 
 Profile only (anonymous and guest sessions 401). A format is its owner's alone: anyone else's id
@@ -298,6 +313,28 @@ updates the shop rule for the row's merchant (else description). Presets accept 
 `POST groups/{id}/bank-rows/{row}/undo` → 200 row, back to `pending`; its expense is soft-deleted
 (balances revert). Deciding again revives that same expense (a deleted expense keeps its
 `(source, external_id)`). 400 `row_not_resolved` on a pending row. A remembered rule stays.
+
+### A payment paid from several balances (ticket 061)
+
+`GET bank-rows/` rows gain `payment: null | {key, merged, part, of, parts: [{id, part,
+amount_cents, currency, shop_amount_cents, shop_currency}], amount_cents, original_amount_cents,
+original_currency}` and the list gains `last_upload: null | {batch, label, uploaded_at, skipped,
+joined_earlier}` (my newest upload into this group). A complete merged payment is ONE row (its
+part 1, `merged: true`, every part in `parts`); parts 2…N are left out of lists, counts and bulk
+totals. `amount_cents` is the one expense's amount in the group currency (every part converted at
+its own rate, fees included; null when a rate is missing — deciding then refuses `no_rate`);
+the original is the shop total when every part has a shop amount in one currency, else the
+largest part's currency, never the group currency, and only when a rate on the 8-decimal grid
+reproduces the amount exactly. Deciding the lead (resolve, resolve-suggested, resolve-chosen,
+link, undo on any part) acts on every part with one expense whose `external_id` is the payment
+key. A part shown alone (`merged: false`) is an ordinary row; its expense description ends
+" (part n/N)" (never learned by the shop memory).
+
+`POST bank-rows/{id}/split` / `…/merge` → 200 `[row]`: every part of the payment `merged` false /
+true. Codes: 400 `invalid_request` (not a part), 409 `row_already_resolved` (a part is decided),
+409 `payment_incomplete` (merge: a part is missing). Deciding a non-lead part of a merged payment
+→ 409 `payment_merged`; a merged decision whose key another expense already holds → 409
+`payment_key_held`.
 
 ### Possibly added by hand, chips, Link, bulk accept (ticket 040)
 
