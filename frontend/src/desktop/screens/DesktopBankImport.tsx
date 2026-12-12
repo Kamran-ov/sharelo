@@ -22,6 +22,7 @@ import {
   matchesFilter,
   paymentAmount,
   refusalText,
+  reviewOrder,
   splitLabel,
   sumByCurrency,
   totalsText,
@@ -51,7 +52,7 @@ const FLAG_CODES = new Set(["possibly_recorded", "possibly_reimported"]);
 const SELECT = "h-8 rounded-sm border border-line bg-card px-2 text-sm text-ink";
 
 const shopOf = (r: ReviewRow) => r.merchant || r.description;
-const byDate = (a: ReviewRow, b: ReviewRow) => (a.date === b.date ? a.id - b.id : a.date < b.date ? -1 : 1);
+const byDate = reviewOrder;
 /** "0.00" rather than nothing when no row counts. */
 const money = (rows: ReviewRow[], currency: string) => totalsText(sumByCurrency(rows), currency) || formatMoney(0);
 
@@ -191,7 +192,7 @@ export default function DesktopBankImport() {
           )}
           {r.payment && (
             <span className="block" onClick={(e) => e.stopPropagation()}>
-              <PaymentParts payment={r.payment} pending busy={reshaping !== null || importing} onSplit={() => void reshape(r, "split")} onMerge={() => void reshape(r, "merge")} />
+              <PaymentParts compact payment={r.payment} pending busy={reshaping !== null || importing} onSplit={() => void reshape(r, "split")} onMerge={() => void reshape(r, "merge")} />
             </span>
           )}
         </span>

@@ -23,6 +23,7 @@ import {
   resolveBody,
   resultLine,
   REVIEW_CHIPS,
+  reviewOrder,
   rowChoice,
   splitLabel,
   totalsText,
@@ -63,7 +64,7 @@ export default function BankImport() {
     for (const d of Object.values(done)) byId.set(d.row.id, d.row);
     const ordered = [...byId.values()];
     if (state === "done" || state === "skipped") return ordered;
-    return ordered.sort((a, b) => (a.date === b.date ? a.id - b.id : a.date < b.date ? -1 : 1));
+    return ordered.sort(reviewOrder);
   }, [list.data, done, state]);
 
   const pickState = (next: string) => {

@@ -394,6 +394,23 @@ def seed_bank_formats() -> None:
     e2e_formats.seed_format(bea, "Wise")
 
 
+def seed_split_payments() -> None:
+    """061: Alice's Wise format that merges payments paid from several balances, and the VND and
+    THB rates of wise_split_payments.csv's days (BGN is fixed in code)."""
+    from importers.banks import e2e_formats
+
+    alice = Profile.objects.get(user__username="a@example.com")
+    e2e_formats.seed_format(alice, "Wise split")
+    for day, currency, rate, source in (
+        (datetime.date(2026, 11, 5), "VND", "30000", "secondary"),
+        (datetime.date(2026, 11, 6), "VND", "30000", "secondary"),
+        (datetime.date(2026, 11, 9), "THB", "36", "ecb"),
+    ):
+        ExchangeRate.objects.update_or_create(
+            date=day, currency=currency, defaults={"rate_to_eur": Decimal(rate), "source": source}
+        )
+
+
 class Command(BaseCommand):
     help = "Wipe user data and seed the fixed browser-test fixture. Only on a *_e2e database."
 
@@ -441,6 +458,11 @@ class Command(BaseCommand):
             help="also seed Alice's Revolut and Wise formats and Bea's Wise format (060)",
         )
         parser.add_argument(
+            "--with-split-payments",
+            action="store_true",
+            help="also seed Alice's 'Wise split' format and the VND/THB rates (061)",
+        )
+        parser.add_argument(
             "--with-search",
             action="store_true",
             help="also seed Esselunga spellings around 2024/2025 and a café (032)",
@@ -478,6 +500,8 @@ class Command(BaseCommand):
                 seed_group_list(Group.objects.get(name="Home"))
             if options["with_bank_formats"]:
                 seed_bank_formats()
+            if options["with_split_payments"]:
+                seed_split_payments()
             if options["with_long_text"]:
                 seed_long_text(Group.objects.get(name="Home"))
         self.stdout.write("e2e fixture ready")

@@ -202,6 +202,19 @@ export interface PaymentLike {
   original_currency: string | null;
 }
 
+/**
+ * The review list's order: by date, then id — except that the parts of one payment (061) sit
+ * together in part order (their ids follow the bank id, not the part number).
+ */
+export function reviewOrder(a: { id: number; date: string; payment?: { key: string; part: number } | null }, b: typeof a): number {
+  if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+  const ka = a.payment?.key ?? "";
+  const kb = b.payment?.key ?? "";
+  if (ka !== kb) return ka < kb ? -1 : 1;
+  if (ka && a.payment!.part !== b.payment!.part) return a.payment!.part - b.payment!.part;
+  return a.id - b.id;
+}
+
 /** "Paid from 2 balances" on a merged row; "part 1/2" on a part shown on its own. */
 export function paymentLabel(p: PaymentLike): string {
   return p.merged ? `Paid from ${p.parts.length} balances` : `part ${p.part}/${p.of}`;

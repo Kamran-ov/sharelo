@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { chosenItem, draftFromSuggestion, draftProblem, draftTriple, lastUploadNotice, matchesFilter, partLine, paymentAmount, paymentLabel, sumByCurrency, uploadLine } from "./bankImport";
+import { chosenItem, draftFromSuggestion, draftProblem, draftTriple, lastUploadNotice, matchesFilter, partLine, paymentAmount, paymentLabel, reviewOrder, sumByCurrency, uploadLine } from "./bankImport";
 import { MERGED_PAYMENT } from "./bankPaymentFixture";
 
 const suggestion = { category: 12, category_name: "Groceries", decision: "shared", preset: "percentage", params: { basis_points: { "1": 6000, "2": 4000 } }, basis: "rule", rule: 3, description: "Esselunga", times_used: 0 };
@@ -93,4 +93,15 @@ test("sumByCurrency counts a merged payment once, as the shop got it", () => {
 
 test("uploadLine mentions a part joined to an earlier payment", () => {
   expect(uploadLine({ created: 1, duplicate: 0, skipped: {}, before_start: 0, joined_earlier: 1 })).toBe("1 new to review, 0 already imported, 1 line is another part of a payment imported before, added as its own row");
+});
+
+test("reviewOrder keeps a payment's parts together in part order", () => {
+  const p = (part: number) => ({ key: "bkref:9:X", part });
+  const rows = [
+    { id: 3, date: "2026-11-05", payment: p(1) },
+    { id: 1, date: "2026-11-05", payment: p(2) },
+    { id: 2, date: "2026-11-05", payment: null },
+    { id: 9, date: "2026-11-04", payment: null },
+  ];
+  expect([...rows].sort(reviewOrder).map((r) => r.id)).toEqual([9, 2, 3, 1]);
 });
