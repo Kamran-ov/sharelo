@@ -1,7 +1,7 @@
 ---
 id: 061
 title: Bank import — one payment paid from several balances (same bank row id on several lines)
-status: in-review
+status: done
 risk: normal
 depends_on: [060]
 pr: https://github.com/Kamran-ov/sharelo/pull/93
