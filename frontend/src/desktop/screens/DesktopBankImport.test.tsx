@@ -393,7 +393,7 @@ test("merged payment is one table row, collapsed and expanded; Split calls the r
   expect(within(row).getByTestId("payment-merged")).toHaveTextContent("Paid from 2 balances");
   expect(within(row).queryByTestId("payment-parts")).toBeNull();
   fireEvent.click(within(row).getByTestId("payment-toggle"));
-  expect(within(row).getByTestId("payment-parts")).toHaveTextContent("Part 220.71 EUR");
+  expect(within(row).getByTestId("payment-parts")).toHaveTextContent("Part 1 22,571.00 VNDPart 2 20.71 EUR");
   // The summary counts the payment once, as what the shop got.
   expect(screen.getByTestId("import-summary")).toHaveTextContent("1 rows · 660,000.00 VND total");
   fireEvent.click(within(row).getByRole("button", { name: "Split into 2 rows" }));
