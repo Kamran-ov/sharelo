@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { Link, useOutletContext } from "react-router-dom";
 
 import type { GroupDetail, ReviewRow } from "../../api";
+import PaymentParts from "../../components/PaymentParts";
 import { Button, Chip } from "../../components/ui";
 import {
   bulkConfirmText,
@@ -17,7 +18,9 @@ import {
   DRAFT_FILTERS,
   historyHint,
   isFlagged,
+  lastUploadNotice,
   matchesFilter,
+  paymentAmount,
   refusalText,
   splitLabel,
   sumByCurrency,
@@ -126,6 +129,21 @@ export default function DesktopBankImport() {
     }
   };
 
+  const [reshaping, setReshaping] = useState<number | null>(null);
+  /** 061: Split a merged payment into its parts, or merge them back; drafts stay by row id. */
+  const reshape = async (r: ReviewRow, how: "split" | "merge") => {
+    setReshaping(r.id);
+    setReasons((old) => ({ ...old, [r.id]: "" }));
+    try {
+      await (how === "split" ? bank.splitPayment(r.id) : bank.mergePayment(r.id));
+    } catch (e) {
+      setReasons((old) => ({ ...old, [r.id]: errorText(e) }));
+    } finally {
+      setReshaping(null);
+    }
+  };
+  const notice = lastUploadNotice(list.data?.last_upload);
+
   const decisions: { decision: Decision; label: string }[] = solo
     ? [
         { decision: "personal", label: "Personal" },
@@ -171,6 +189,11 @@ export default function DesktopBankImport() {
               {hintsText(r.hints)}
             </span>
           )}
+          {r.payment && (
+            <span className="block" onClick={(e) => e.stopPropagation()}>
+              <PaymentParts payment={r.payment} pending busy={reshaping !== null || importing} onSplit={() => void reshape(r, "split")} onMerge={() => void reshape(r, "merge")} />
+            </span>
+          )}
         </span>
       ),
     },
@@ -180,12 +203,23 @@ export default function DesktopBankImport() {
       width: "8rem",
       align: "end",
       sortValue: (r) => r.amount_cents,
-      cell: (r) => (
-        <>
-          {formatMoney(r.amount_cents)}
-          {r.currency !== group.currency && <span className="ml-1 text-xs text-muted">{r.currency}</span>}
-        </>
-      ),
+      cell: (r) => {
+        if (r.payment?.merged) {
+          const shown = paymentAmount(r, group.currency);
+          return (
+            <span data-testid="row-amount" className="block">
+              {shown.main}
+              {shown.converted && <span className="block text-xs text-muted">= {shown.converted}</span>}
+            </span>
+          );
+        }
+        return (
+          <>
+            {formatMoney(r.amount_cents)}
+            {r.currency !== group.currency && <span className="ml-1 text-xs text-muted">{r.currency}</span>}
+          </>
+        );
+      },
     },
     {
       id: "category",
@@ -343,6 +377,12 @@ export default function DesktopBankImport() {
           </Button>
         )}
       </div>
+
+      {notice && (
+        <p data-testid="last-upload" role="status" className="break-words rounded-md bg-highlight-soft p-3 text-sm">
+          {notice}
+        </p>
+      )}
 
       {!decidedView && list.isSuccess && (
         <div role="region" aria-label="Import summary" className="sticky top-(--topbar-height) z-20 flex flex-col gap-1 rounded-card border border-line bg-card p-3">

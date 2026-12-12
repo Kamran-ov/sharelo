@@ -185,6 +185,16 @@ export function useBankImport(group: GroupDetail) {
 
   const openBulk = (ids: number[], rows: ReviewRow[]) => setBulk({ step: "confirm", ids, shops: shopsOf(rows) });
 
+  /** 061: show a payment paid from several balances as its parts, or merge them back. */
+  const splitPayment = async (rowId: number) => {
+    await api("POST", `/groups/${group.id}/bank-rows/${rowId}/split`);
+    await qc.invalidateQueries({ queryKey: bankRowsKey(group.id) });
+  };
+  const mergePayment = async (rowId: number) => {
+    await api("POST", `/groups/${group.id}/bank-rows/${rowId}/merge`);
+    await qc.invalidateQueries({ queryKey: bankRowsKey(group.id) });
+  };
+
   return {
     state,
     tree,
@@ -211,5 +221,7 @@ export function useBankImport(group: GroupDetail) {
     runBulk,
     openBulk,
     resolveChosen,
+    splitPayment,
+    mergePayment,
   };
 }

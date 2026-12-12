@@ -55,6 +55,11 @@ export interface MappingState {
   currency: string;
   /** A fee added to what left the account (Revolut "Fee"); "" = none. */
   fee: string;
+  /** 061: what the shop got (Wise "Target amount" / "Target currency"); "" = not mapped. */
+  shopAmount: string;
+  shopCurrency: string;
+  /** 061: lines with the same bank row id become one payment in review. */
+  mergeParts: boolean;
   statusColumn: string;
   statusKeep: string[];
   hints: string[];
@@ -99,6 +104,9 @@ export function mappingFromSniff(sniff: BankSniff): MappingState {
     reference: pick(g.reference_column, cols),
     currency: pick(g.currency_column, cols),
     fee: pick(g.fee_column, cols),
+    shopAmount: pick(g.shop_amount_column, cols),
+    shopCurrency: pick(g.shop_currency_column, cols),
+    mergeParts: true,
     statusColumn: pick(g.status_column, cols),
     statusKeep: [...g.status_keep],
     hints: g.hint_columns.filter((h) => cols.includes(h)),
@@ -135,6 +143,9 @@ export function mappingFromFormat(format: BankFormat, columns: string[], fileTyp
     reference: pick(m.reference_column, columns),
     currency: pick(m.currency_column, columns),
     fee: pick(m.fee_column, columns),
+    shopAmount: pick(m.shop_amount_column, columns),
+    shopCurrency: pick(m.shop_currency_column, columns),
+    mergeParts: m.merge_parts ?? true,
     statusColumn: pick(m.status?.column, columns),
     statusKeep: [...(m.status?.keep ?? [])],
     hints: m.hint_columns.filter((h) => columns.includes(h)),
@@ -195,6 +206,10 @@ export function mappingBody(s: MappingState): BankMapping | null {
     hint_columns: [...s.hints],
     status: s.statusColumn ? { column: s.statusColumn, keep: [...s.statusKeep] } : null,
     money_in: s.moneyIn,
+    // 061: sent only when used, as the server stores them (absent = not mapped / merge on).
+    ...(s.shopAmount ? { shop_amount_column: s.shopAmount } : {}),
+    ...(s.shopCurrency ? { shop_currency_column: s.shopCurrency } : {}),
+    ...(s.mergeParts ? {} : { merge_parts: false }),
   };
 }
 
@@ -227,6 +242,8 @@ export function skipReasonText(reason: string): string {
   if (reason === "zero") return "zero amount";
   if (reason.startsWith("status:")) return `status ${reason.slice("status:".length)}`;
   if (reason.startsWith("direction:")) return reason.slice("direction:".length);
+  // 061: a line repeating an earlier one with the same bank row id, every mapped cell equal.
+  if (reason === "identical_line") return "identical line";
   return reason;
 }
 
@@ -311,6 +328,8 @@ export type ColumnRole =
   | "reference"
   | "currency"
   | "fee"
+  | "shop_amount"
+  | "shop_currency"
   | "status"
   | "hint";
 
@@ -328,9 +347,15 @@ export const COLUMN_ROLES: { role: ColumnRole; label: string }[] = [
   { role: "reference", label: "Bank row id" },
   { role: "currency", label: "Currency" },
   { role: "fee", label: "Fee (added to the amount)" },
+  { role: "shop_amount", label: "Shop amount" },
+  { role: "shop_currency", label: "Shop currency" },
   { role: "status", label: "Status" },
   { role: "hint", label: "Hint (shown in review)" },
 ];
+
+/** 061: why the two shop roles exist, shown under the role list in the editor. */
+export const SHOP_ROLES_HELP =
+  "Shop amount and Shop currency (Wise: Target amount / Target currency) are used to merge a payment paid from several balances into one, in the shop's currency.";
 
 /** Roles any number of columns may hold at once. */
 const MANY: ReadonlySet<ColumnRole> = new Set(["ignore", "hint"]);
@@ -357,6 +382,8 @@ export function roleOf(s: MappingState, column: string): ColumnRole {
   if (s.reference === column) return "reference";
   if (s.currency === column) return "currency";
   if (s.fee === column) return "fee";
+  if (s.shopAmount === column) return "shop_amount";
+  if (s.shopCurrency === column) return "shop_currency";
   if (s.statusColumn === column) return "status";
   if (s.hints.includes(column)) return "hint";
   return "ignore";
@@ -388,6 +415,8 @@ export function withRole(s: MappingState, column: string, role: ColumnRole): Map
     reference: free(s.reference),
     currency: free(s.currency),
     fee: free(s.fee),
+    shopAmount: free(s.shopAmount),
+    shopCurrency: free(s.shopCurrency),
     statusColumn: free(s.statusColumn),
     statusKeep: s.statusColumn === column ? [] : s.statusKeep,
     directions: s.directionColumn === column ? {} : s.directions,
@@ -416,6 +445,10 @@ export function withRole(s: MappingState, column: string, role: ColumnRole): Map
       return take("currency");
     case "fee":
       return take("fee");
+    case "shop_amount":
+      return take("shopAmount");
+    case "shop_currency":
+      return take("shopCurrency");
     case "status":
       return { ...take("statusColumn"), statusKeep: [] };
     case "hint":

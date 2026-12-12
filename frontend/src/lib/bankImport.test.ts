@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 
-import { chosenItem, draftFromSuggestion, draftProblem, draftTriple, matchesFilter } from "./bankImport";
+import { chosenItem, draftFromSuggestion, draftProblem, draftTriple, lastUploadNotice, matchesFilter, partLine, paymentAmount, paymentLabel, sumByCurrency, uploadLine } from "./bankImport";
+import { MERGED_PAYMENT } from "./bankPaymentFixture";
 
 const suggestion = { category: 12, category_name: "Groceries", decision: "shared", preset: "percentage", params: { basis_points: { "1": 6000, "2": 4000 } }, basis: "rule", rule: 3, description: "Esselunga", times_used: 0 };
 const splits = { "12": { preset: "equal", params: {} }, "11": { preset: "full_for_other", params: { other: 2 } } };
@@ -52,4 +53,44 @@ test("test_draft_from_suggestion_shared_personal_flagged", () => {
   expect(matchesFilter(row(), shared, "new_shops")).toBe(false);
   expect(matchesFilter(recorded, shared, "duplicates")).toBe(true);
   expect(matchesFilter(row(), shared, "duplicates")).toBe(false);
+});
+
+// ---- 061: one payment paid from several balances ----
+
+test("lastUploadNotice names the identical line and the joined part, else nothing", () => {
+  expect(lastUploadNotice({ skipped: { identical_line: 1 }, joined_earlier: 0 })).toBe("Last upload: 1 identical line skipped");
+  expect(lastUploadNotice({ skipped: { identical_line: 2 }, joined_earlier: 1 })).toBe("Last upload: 2 identical lines skipped · 1 line is another part of a payment imported before, added as its own row");
+  expect(lastUploadNotice({ skipped: { money_in: 3 }, joined_earlier: 0 })).toBeNull();
+  expect(lastUploadNotice(null)).toBeNull();
+});
+
+test("paymentLabel: merged reads the balances, a part alone reads n/N", () => {
+  expect(paymentLabel(MERGED_PAYMENT)).toBe("Paid from 2 balances");
+  expect(paymentLabel({ ...MERGED_PAYMENT, merged: false, part: 2, parts: [] })).toBe("part 2/2");
+  expect(partLine(MERGED_PAYMENT.parts[1])).toBe("20.71 EUR");
+});
+
+test("paymentAmount shows the shop total and the expense amount; without a rate the parts", () => {
+  const row = { amount_cents: 2257100, currency: "VND", payment: MERGED_PAYMENT };
+  expect(paymentAmount(row, "EUR")).toEqual({ main: "660,000.00 VND", converted: "21.46 EUR" });
+  const noRate = { ...MERGED_PAYMENT, amount_cents: null, original_amount_cents: null, original_currency: null };
+  expect(paymentAmount({ ...row, payment: noRate }, "EUR")).toEqual({ main: "22,571.00 VND + 20.71 EUR", converted: null });
+  const inGroup = { ...MERGED_PAYMENT, original_amount_cents: null, original_currency: null };
+  expect(paymentAmount({ ...row, payment: inGroup }, "EUR")).toEqual({ main: "21.46 EUR", converted: null });
+  expect(paymentAmount({ amount_cents: 1250, currency: "EUR", payment: null }, "EUR")).toEqual({ main: "12.50 EUR", converted: null });
+});
+
+test("sumByCurrency counts a merged payment once, as the shop got it", () => {
+  const rows = [
+    { amount_cents: 2257100, currency: "VND", payment: MERGED_PAYMENT },
+    { amount_cents: 1250, currency: "EUR", payment: null },
+  ];
+  expect(sumByCurrency(rows)).toEqual([
+    { currency: "VND", cents: 66000000 },
+    { currency: "EUR", cents: 1250 },
+  ]);
+});
+
+test("uploadLine mentions a part joined to an earlier payment", () => {
+  expect(uploadLine({ created: 1, duplicate: 0, skipped: {}, before_start: 0, joined_earlier: 1 })).toBe("1 new to review, 0 already imported, 1 line is another part of a payment imported before, added as its own row");
 });
