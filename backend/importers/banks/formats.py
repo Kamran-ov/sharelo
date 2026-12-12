@@ -57,8 +57,19 @@ MAPPING_KEYS = {
     "fee_column",
     "status",
     "money_in",
+    "shop_amount_column",
+    "shop_currency_column",
+    "merge_parts",
 }
-OPTIONAL_COLUMNS = ("merchant_column", "reference_column", "currency_column", "fee_column")
+OPTIONAL_COLUMNS = (
+    "merchant_column",
+    "reference_column",
+    "currency_column",
+    "fee_column",
+)
+# 061: what the shop got, used only to merge a payment paid from several balances. Stored only
+# when mapped, and `merge_parts` only when off, so mappings saved before 061 stay canonical.
+SHOP_COLUMNS = ("shop_amount_column", "shop_currency_column")
 
 
 def _invalid(message: str) -> LedgerError:
@@ -197,6 +208,15 @@ def clean_mapping(raw: Any) -> dict:
     if not isinstance(money_in, bool):
         raise _invalid("money_in must be true or false")
     out["money_in"] = money_in
+    # 061: lines sharing a Bank row id are staged as one payment (merged in review) by default.
+    merge_parts = raw.get("merge_parts", True)
+    if not isinstance(merge_parts, bool):
+        raise _invalid("merge_parts must be true or false")
+    if not merge_parts:
+        out["merge_parts"] = False
+    for key in SHOP_COLUMNS:
+        if raw.get(key) is not None:
+            out[key] = _column(raw[key], key)
     # One column, one role (060 §7): every role, hints included.
     repeated = [c for c, n in Counter(mapped_columns(out)).items() if n > 1]
     if repeated:
@@ -214,7 +234,7 @@ def mapped_columns(mapping: dict) -> list[str]:
     else:
         cols += [amount["debit"], amount["credit"]]
     cols += list(mapping["description_columns"])
-    cols += [mapping[k] for k in OPTIONAL_COLUMNS if mapping.get(k) is not None]
+    cols += [mapping[k] for k in (*OPTIONAL_COLUMNS, *SHOP_COLUMNS) if mapping.get(k) is not None]
     cols += list(mapping.get("hint_columns") or [])
     if mapping.get("status"):
         cols.append(mapping["status"]["column"])
@@ -264,6 +284,8 @@ def spec_for(
         money_in=bool(mapping.get("money_in")),
         hint_columns=hints,
         hint_labels=tuple(shown.get(c, c) for c in hints),
+        shop_amount_column=mapping.get("shop_amount_column"),
+        shop_currency_column=mapping.get("shop_currency_column"),
     )
 
 
@@ -310,7 +332,7 @@ class PreviewResult:
         """The first 10 data lines, plus every error line, at most 50 in file order."""
         lines = [r for r in self.preview.lines if r.kind != "ignored"]
         keep = {id(r) for r in lines[:PREVIEW_FIRST]}
-        keep |= {id(r) for r in lines if r.kind == "error"}
+        keep |= {id(r) for r in lines if r.kind in ("error", "identical")}
         return [r for r in lines if id(r) in keep][:PREVIEW_MAX_LINES]
 
     def counts(self) -> dict[str, int]:
@@ -321,10 +343,20 @@ class PreviewResult:
             "skipped": kinds["skipped"],
             "ignored": kinds["ignored"],
             "errors": kinds["error"],
+            "identical": kinds["identical"],
+            "payment_groups": len(
+                {
+                    r.row.payment_key
+                    for r in self.preview.lines
+                    if r.row is not None and r.row.payment_part is not None
+                }
+            ),
         }
 
     def skipped(self) -> dict[str, int]:
-        reasons = Counter(r.skip_reason for r in self.preview.lines if r.kind == "skipped")
+        reasons = Counter(
+            r.skip_reason for r in self.preview.lines if r.kind in ("skipped", "identical")
+        )
         return dict(sorted(reasons.items()))
 
     def cents_by_currency(self) -> dict[str, int]:
@@ -566,6 +598,9 @@ def display_mapping(mapping: dict, columns: list[str]) -> dict:
     ]
     for key in OPTIONAL_COLUMNS:
         out[key] = display_column(mapping.get(key), columns)
+    for key in SHOP_COLUMNS:
+        if mapping.get(key) is not None:
+            out[key] = display_column(mapping[key], columns)
     out["hint_columns"] = [display_column(c, columns) for c in mapping.get("hint_columns") or []]
     if mapping.get("status"):
         out["status"] = {

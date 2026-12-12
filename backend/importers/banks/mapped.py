@@ -3,6 +3,7 @@
 Row ids follow docs/adr/010-mapped-bank-row-ids.md, FROZEN once a real file is staged.
 """
 
+import dataclasses
 import hashlib
 import unicodedata
 from collections import Counter
@@ -62,6 +63,10 @@ class MappedSpec:
     money_in: bool = False
     hint_columns: tuple[str, ...] = ()
     hint_labels: tuple[str, ...] = ()  # the same columns as written in the file
+    # What the shop got (061, Wise "Target amount"/"Target currency"): read only to merge a
+    # payment paid from several balances. Amount by magnitude; blank = none.
+    shop_amount_column: str | None = None
+    shop_currency_column: str | None = None
 
     def __post_init__(self) -> None:
         single = self.amount_column is not None
@@ -115,6 +120,28 @@ def reference_id(format_id: int, reference: str) -> str:
     return f"bkref:{format_id}:{reference}"
 
 
+def part_id(format_id: int, currency: str, amount_cents: int, reference: str) -> str:
+    # FROZEN recipe (ADR 010 addendum, 061): one part of a payment paid from several balances.
+    # Reference last so `split(":", 4)` parses it; file order is not in it.
+    return f"bkpart:{format_id}:{currency}:{amount_cents}:{reference}"
+
+
+def part_reference(external_id: str) -> str | None:
+    """`bkpart:<fid>:<CUR>:<cents>:<ref>` → the bank's reference."""
+    if not external_id.startswith("bkpart:"):
+        return None
+    parts = external_id.split(":", 4)
+    return parts[4] if len(parts) == 5 else None
+
+
+def key_of_part(external_id: str) -> str | None:
+    """`bkpart:<fid>:<CUR>:<cents>:<ref>` → the payment key `bkref:<fid>:<ref>`."""
+    parts = external_id.split(":", 4)
+    if not external_id.startswith("bkpart:") or len(parts) != 5:
+        return None
+    return f"bkref:{parts[1]}:{parts[4]}"
+
+
 def _cell(line: CsvLine, column: str | None) -> str:
     return line.values.get(column, "") if column else ""
 
@@ -125,17 +152,86 @@ def _amount_cells(spec: MappedSpec, line: CsvLine) -> list[str]:
     return [_cell(line, spec.debit_column), _cell(line, spec.credit_column)]
 
 
-def _repeated_references(results: list["LineResult"]) -> str:
-    """A repeated reference among the rows read refuses the file: merging two rows into one id
-    would drop money. Skipped lines are not rows, so they never collide (060)."""
-    seen: dict[str, list[int]] = {}
+def _spec_columns(spec: "MappedSpec") -> list[str]:
+    """Every column the format maps: what "identical line" compares (061)."""
+    cols = [spec.date_column, *spec.description_columns, *spec.hint_columns]
+    cols += [
+        c
+        for c in (
+            spec.amount_column,
+            spec.direction_column,
+            spec.debit_column,
+            spec.credit_column,
+            spec.merchant_column,
+            spec.fee_column,
+            spec.reference_column,
+            spec.currency_column,
+            spec.status_column,
+            spec.shop_amount_column,
+            spec.shop_currency_column,
+        )
+        if c is not None
+    ]
+    return cols
+
+
+def _mapped_cells(spec: "MappedSpec", line: CsvLine) -> tuple[str, ...]:
+    return tuple(collapse_spaces(_cell(line, c)) for c in _spec_columns(spec))
+
+
+def _group_references(spec: "MappedSpec", results: list["LineResult"]) -> str:
+    """Lines sharing a reference (061, spec §1), in file order.
+
+    1. A line whose every mapped cell equals an earlier line's with that reference is not a
+       row: kind `identical`, skip reason `identical_line`.
+    2. The others form one payment paid from several balances when they share date and
+       direction and no two have the same (currency, amount): parts 1..N, `bkpart:` ids.
+    3. Anything else refuses the file: merging two purchases into one id would drop money.
+    Returns the refusal text ("" when none).
+    """
+    seen: dict[str, list[LineResult]] = {}
     for r in results:
         if r.row is not None and r.reference:
-            seen.setdefault(r.reference, []).append(r.line.number)
-    repeated = [(ref, nums) for ref, nums in seen.items() if len(nums) > 1]
-    return "; ".join(
-        f"reference {ref!r} on lines {', '.join(map(str, nums))}" for ref, nums in repeated
-    )
+            seen.setdefault(r.reference, []).append(r)
+    problems: list[str] = []
+    for ref, lines in seen.items():
+        if len(lines) < 2:
+            continue
+        kept: list[LineResult] = []
+        for r in lines:
+            cells = _mapped_cells(spec, r.line)
+            twin = next((k for k in kept if _mapped_cells(spec, k.line) == cells), None)
+            if twin is not None:
+                r.kind, r.row, r.skip_reason = "identical", None, "identical_line"
+                r.same_as = twin.line.number
+                continue
+            kept.append(r)
+        if len(kept) < 2:
+            continue
+        nums = ", ".join(str(r.line.number) for r in kept)
+        rows = [r.row for r in kept if r.row is not None]
+        if len({row.date for row in rows}) > 1:
+            problems.append(f"reference {ref!r} on lines {nums} (different dates)")
+            continue
+        if len({row.direction for row in rows}) > 1:
+            problems.append(f"reference {ref!r} on lines {nums} (money in and money out)")
+            continue
+        if len({(row.currency, row.amount_cents) for row in rows}) < len(rows):
+            problems.append(
+                f"reference {ref!r} on lines {nums} "
+                "(same amount and currency, other columns differ)"
+            )
+            continue
+        for n, r in enumerate(kept, start=1):
+            row = r.row
+            assert row is not None
+            r.row = dataclasses.replace(
+                row,
+                external_id=part_id(spec.format_id, row.currency, row.amount_cents, ref),
+                payment_part=n,
+                payment_parts=len(kept),
+            )
+    return "; ".join(problems)
 
 
 def _check_signs(spec: MappedSpec, lines: list[CsvLine], bad: BadRows) -> bool:
@@ -153,12 +249,14 @@ def _check_signs(spec: MappedSpec, lines: list[CsvLine], bad: BadRows) -> bool:
 class LineResult:
     line: CsvLine
     # "out" | "in" (a row either way) | "skipped" (status, direction, zero, money in off)
+    # | "identical" (061: a repeat of an earlier line with the same reference; not a row)
     # | "ignored" (no date, no amount) | "error"
     kind: str
     row: BankRow | None
     problems: list[CellProblem]
     skip_reason: str = ""
     reference: str = ""
+    same_as: int | None = None  # the earlier line an `identical` line repeats
 
 
 def _shown_value(text: str) -> str:
@@ -229,6 +327,20 @@ def _read_line(
             out += abs(spec.amount.parse(fee_text)) if fee_text.strip() else 0
         except CellError as exc:
             bad.add(line, spec.fee_column, fee_text, exc.code)
+    shop_amount: int | None = None
+    if spec.shop_amount_column is not None:
+        shop_text = _cell(line, spec.shop_amount_column)
+        try:
+            shop_amount = abs(spec.amount.parse(shop_text)) if shop_text.strip() else None
+        except CellError as exc:
+            bad.add(line, spec.shop_amount_column, shop_text, exc.code)
+    shop_currency = ""
+    if spec.shop_currency_column is not None:
+        shop_currency = _cell(line, spec.shop_currency_column).strip().upper()
+        if shop_currency and (
+            len(shop_currency) != 3 or not shop_currency.isascii() or not shop_currency.isalpha()
+        ):
+            bad.add(line, spec.shop_currency_column, shop_currency, "currency_invalid")
     if bad.cells:
         return failed()
     if out == 0:
@@ -246,12 +358,14 @@ def _read_line(
         collapse_spaces(_cell(line, c)) for c in spec.description_columns if _cell(line, c).strip()
     )
     reference = ""
+    payment_key = ""
     if spec.reference_column is not None:
         reference = _cell(line, spec.reference_column).strip()
         if not reference or len(reference) > MAX_REFERENCE_LENGTH:
             bad.add(line, spec.reference_column, reference, "reference_invalid")
             return failed()
         external_id = reference_id(spec.format_id, reference)
+        payment_key = external_id
     else:
         key = (day.isoformat(), str(size), normalise_description(description))
         counter_key = ("in", *key) if is_in else key
@@ -274,6 +388,9 @@ def _read_line(
         raw=dict(line.values),
         direction="in" if is_in else "out",
         hints=hints,
+        payment_key=payment_key,
+        shop_amount_cents=shop_amount,
+        shop_currency=shop_currency,
     )
     return LineResult(line, "in" if is_in else "out", row, [], reference=reference)
 
@@ -290,10 +407,10 @@ def parse(lines: list[CsvLine], spec: MappedSpec) -> MappedParse:
         for p in result.problems:
             bad.add(line, p.column, p.value, p.code)
     bad.raise_if_any()
-    detail = _repeated_references(results)
+    detail = _group_references(spec, results)
     if detail:
         raise LedgerError("reference_not_unique", detail)
-    skipped = Counter(r.skip_reason for r in results if r.kind == "skipped")
+    skipped = Counter(r.skip_reason for r in results if r.kind in ("skipped", "identical"))
     return MappedParse(
         [r.row for r in results if r.row is not None],
         ignored=sum(1 for r in results if r.kind == "ignored"),
@@ -327,7 +444,7 @@ def preview(lines: list[CsvLine], spec: MappedSpec) -> MappedPreview:
             continue
         results.append(_read_line(spec, line, occurrences))
     file_errors: list[tuple[str, str]] = []
-    detail = _repeated_references(results)
+    detail = _group_references(spec, results)
     if detail:
         file_errors.append(("reference_not_unique", detail))
     return MappedPreview(results, file_errors)

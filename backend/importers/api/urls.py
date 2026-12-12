@@ -18,6 +18,8 @@ urlpatterns = [
     path("groups/<int:group_id>/bank-rows/<int:row_id>/resolve", views.ResolveView.as_view()),
     path("groups/<int:group_id>/bank-rows/<int:row_id>/undo", views.UndoView.as_view()),
     path("groups/<int:group_id>/bank-rows/<int:row_id>/link", views.LinkView.as_view()),
+    path("groups/<int:group_id>/bank-rows/<int:row_id>/split", views.SplitView.as_view()),
+    path("groups/<int:group_id>/bank-rows/<int:row_id>/merge", views.MergeView.as_view()),
     path(
         "groups/<int:group_id>/bank-rows/<int:row_id>/link-targets",
         views.LinkTargetsView.as_view(),

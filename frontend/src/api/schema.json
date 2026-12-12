@@ -1603,6 +1603,54 @@
                 }
             }
         },
+        "/api/groups/{group_id}/bank-rows/{row_id}/merge": {
+            "post": {
+                "operationId": "groups_bank_rows_merge_create",
+                "description": "Undo a Split (061).",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "row_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/PendingBankRow"
+                                    }
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/groups/{group_id}/bank-rows/{row_id}/resolve": {
             "post": {
                 "operationId": "groups_bank_rows_resolve_create",
@@ -1660,6 +1708,54 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/Resolved"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/groups/{group_id}/bank-rows/{row_id}/split": {
+            "post": {
+                "operationId": "groups_bank_rows_split_create",
+                "description": "Show a payment paid from several balances as its parts (061).",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "row_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/PendingBankRow"
+                                    }
                                 }
                             }
                         },
@@ -5296,6 +5392,14 @@
                     "fee_column": {
                         "type": "string",
                         "nullable": true
+                    },
+                    "shop_amount_column": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "shop_currency_column": {
+                        "type": "string",
+                        "nullable": true
                     }
                 },
                 "required": [
@@ -5316,6 +5420,8 @@
                     "merchant_column",
                     "money_out",
                     "reference_column",
+                    "shop_amount_column",
+                    "shop_currency_column",
                     "status_column",
                     "status_keep",
                     "thousands"
@@ -5441,6 +5547,17 @@
                     },
                     "money_in": {
                         "type": "boolean"
+                    },
+                    "shop_amount_column": {
+                        "type": "string",
+                        "description": "what the shop got (Wise `Target amount`), to merge a payment paid from several balances (061); absent = not mapped"
+                    },
+                    "shop_currency_column": {
+                        "type": "string"
+                    },
+                    "merge_parts": {
+                        "type": "boolean",
+                        "description": "lines sharing a Bank row id become one payment in review; absent = true"
                     }
                 },
                 "required": [
@@ -5533,15 +5650,25 @@
                     "errors": {
                         "type": "integer"
                     },
+                    "identical": {
+                        "type": "integer",
+                        "description": "lines repeating an earlier one (061)"
+                    },
+                    "payment_groups": {
+                        "type": "integer",
+                        "description": "payments paid from several balances (061)"
+                    },
                     "in": {
                         "type": "integer"
                     }
                 },
                 "required": [
                     "errors",
+                    "identical",
                     "ignored",
                     "in",
                     "out",
+                    "payment_groups",
                     "skipped"
                 ]
             },
@@ -5578,6 +5705,20 @@
                     },
                     "skip_reason": {
                         "type": "string"
+                    },
+                    "same_as": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "an identical line (061): the earlier line it repeats"
+                    },
+                    "payment_part": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "part n of a payment paid from several balances (061)"
+                    },
+                    "payment_parts": {
+                        "type": "integer",
+                        "nullable": true
                     },
                     "date": {
                         "type": "string",
@@ -5624,6 +5765,9 @@
                     "kind",
                     "line",
                     "merchant",
+                    "payment_part",
+                    "payment_parts",
+                    "same_as",
                     "skip_reason"
                 ]
             },
@@ -5632,10 +5776,11 @@
                     "out",
                     "in",
                     "skipped",
+                    "identical",
                     "error"
                 ],
                 "type": "string",
-                "description": "* `out` - out\n* `in` - in\n* `skipped` - skipped\n* `error` - error"
+                "description": "* `out` - out\n* `in` - in\n* `skipped` - skipped\n* `identical` - identical\n* `error` - error"
             },
             "BankRawLine": {
                 "type": "object",
@@ -5852,11 +5997,15 @@
                         "additionalProperties": {
                             "type": "integer"
                         },
-                        "description": "reason -> lines: \"money_in\", \"zero\", \"status:<VALUE>\", \"direction:<VALUE>\""
+                        "description": "reason -> lines: \"money_in\", \"zero\", \"status:<VALUE>\", \"direction:<VALUE>\", \"identical_line\""
                     },
                     "before_start": {
                         "type": "integer",
                         "description": "rows dated before from_date: counted, not staged"
+                    },
+                    "joined_earlier": {
+                        "type": "integer",
+                        "description": "another part of a payment staged before (061): staged as its own row"
                     }
                 },
                 "required": [
@@ -5866,6 +6015,7 @@
                     "duplicate",
                     "format",
                     "ignored",
+                    "joined_earlier",
                     "rows",
                     "skipped"
                 ]
@@ -7318,6 +7468,37 @@
                     "member_id"
                 ]
             },
+            "LastUpload": {
+                "type": "object",
+                "properties": {
+                    "batch": {
+                        "type": "integer"
+                    },
+                    "label": {
+                        "type": "string"
+                    },
+                    "uploaded_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "skipped": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "integer"
+                        }
+                    },
+                    "joined_earlier": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "batch",
+                    "joined_earlier",
+                    "label",
+                    "skipped",
+                    "uploaded_at"
+                ]
+            },
             "Link": {
                 "type": "object",
                 "properties": {
@@ -8101,6 +8282,90 @@
                     "paid_cents"
                 ]
             },
+            "Payment": {
+                "type": "object",
+                "description": "One payment paid from several balances (061, ADR 020).",
+                "properties": {
+                    "key": {
+                        "type": "string"
+                    },
+                    "merged": {
+                        "type": "boolean",
+                        "description": "true: this row stands for every part (listed in parts) and decides them all"
+                    },
+                    "part": {
+                        "type": "integer",
+                        "description": "this row's part number"
+                    },
+                    "of": {
+                        "type": "integer",
+                        "description": "how many parts the payment has"
+                    },
+                    "parts": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PaymentPart"
+                        },
+                        "description": "every part when merged, else empty"
+                    },
+                    "amount_cents": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "merged: the one expense's amount in the group currency; null when a part's currency has no rate on the date (Import then refuses no_rate)"
+                    },
+                    "original_amount_cents": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "original_currency": {
+                        "type": "string",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "amount_cents",
+                    "key",
+                    "merged",
+                    "of",
+                    "original_amount_cents",
+                    "original_currency",
+                    "part",
+                    "parts"
+                ]
+            },
+            "PaymentPart": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "part": {
+                        "type": "integer"
+                    },
+                    "amount_cents": {
+                        "type": "integer",
+                        "description": "this balance's part, fee included"
+                    },
+                    "currency": {
+                        "type": "string"
+                    },
+                    "shop_amount_cents": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "shop_currency": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "amount_cents",
+                    "currency",
+                    "id",
+                    "part",
+                    "shop_amount_cents",
+                    "shop_currency"
+                ]
+            },
             "PendingBankRow": {
                 "type": "object",
                 "properties": {
@@ -8446,6 +8711,15 @@
                             "$ref": "#/components/schemas/ReviewRow"
                         }
                     },
+                    "last_upload": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/LastUpload"
+                            }
+                        ],
+                        "nullable": true,
+                        "description": "my newest upload into this group: what it skipped (061)"
+                    },
                     "counts": {
                         "$ref": "#/components/schemas/ReviewCounts"
                     },
@@ -8469,6 +8743,7 @@
                     "bulk",
                     "category_splits",
                     "counts",
+                    "last_upload",
                     "rows"
                 ]
             },
@@ -8553,6 +8828,15 @@
                         ],
                         "nullable": true,
                         "readOnly": true
+                    },
+                    "payment": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/Payment"
+                            }
+                        ],
+                        "nullable": true,
+                        "readOnly": true
                     }
                 },
                 "required": [
@@ -8563,6 +8847,7 @@
                     "description",
                     "hints",
                     "id",
+                    "payment",
                     "possibly_recorded",
                     "possibly_reimported",
                     "result",

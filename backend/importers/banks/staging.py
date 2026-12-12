@@ -4,6 +4,7 @@ Since 060 every file is read with a format the uploader picked from their own (A
 are no built-in banks. Nothing here creates an expense: only a decision in review does.
 """
 
+import dataclasses
 import datetime
 import hashlib
 from collections import Counter
@@ -11,9 +12,10 @@ from dataclasses import dataclass, field
 from typing import Protocol
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
-from importers.banks import formats
+from importers.banks import formats, mapped
 from importers.banks.common import BankRow
 from importers.models import BankFormat, BankSource, BankUpload, PendingBankRow
 from ledger.errors import LedgerError
@@ -47,6 +49,7 @@ class StageResult:
     ignored: int
     skipped: dict[str, int] = field(default_factory=dict)
     before_start: int = 0
+    joined_earlier: int = 0  # 061: another part of a payment staged before
 
 
 @dataclass
@@ -62,6 +65,7 @@ class DryRun:
     money_in: int = 0
     before_start: int = 0
     already_uploaded_on: datetime.date | None = None
+    joined_earlier: int = 0
 
 
 def read_upload(file: UploadedFile) -> bytes:
@@ -101,6 +105,60 @@ def parse_file(
     )
 
 
+Identity = tuple[datetime.date, str, str, int]
+
+
+def _identity(date: datetime.date, direction: str, currency: str, cents: int) -> Identity:
+    return (date, direction, currency, cents)
+
+
+@dataclass
+class Placed:
+    rows: list[BankRow]  # what to insert, ids final
+    joined_earlier: int
+
+
+def place_rows(group: Group, rows: list[BankRow]) -> Placed:
+    """One payment spread over files (061, spec §1 table). For every reference-read row, the
+    group's rows already under its payment key decide: same identity (date, direction,
+    currency, amount) → not inserted (a duplicate); key held but identity new → inserted on its
+    own under the part recipe, keeping its key; key not held → as parsed.
+
+    The caller holds the group-row lock when any row has a key, so two uploads cannot both read
+    "nothing held" (review round 2).
+    """
+    keys = {r.payment_key for r in rows if r.payment_key}
+    held: dict[str, set[Identity]] = {}
+    if keys:
+        found = PendingBankRow.objects.filter(
+            Q(external_id__in=keys) | Q(payment_key__in=keys),
+            group=group,
+            source=BankSource.BANK,
+        ).values_list("external_id", "payment_key", "date", "direction", "currency", "amount_cents")
+        for ext, key, day, direction, currency, cents in found:
+            held.setdefault(key or ext, set()).add(_identity(day, direction, currency, cents))
+    out: list[BankRow] = []
+    joined = 0
+    for r in rows:
+        if not r.payment_key or r.payment_key not in held:
+            out.append(r)
+            continue
+        if _identity(r.date, r.direction, r.currency, r.amount_cents) in held[r.payment_key]:
+            continue  # the same line staged before: counted as a duplicate
+        reference = r.payment_key.split(":", 2)[2]
+        fid = int(r.payment_key.split(":", 2)[1])
+        out.append(
+            dataclasses.replace(
+                r,
+                external_id=mapped.part_id(fid, r.currency, r.amount_cents, reference),
+                payment_part=None,
+                payment_parts=None,
+            )
+        )
+        joined += 1
+    return Placed(out, joined)
+
+
 def _earlier_uploads(group: Group, parsed: Parsed) -> list[ImportBatch]:
     return list(
         ImportBatch.objects.filter(
@@ -131,7 +189,8 @@ def dry_run(
     _check(group, member, fmt)
     parsed = parse_file(group, fmt, file, from_date)
     earlier = next(iter(_earlier_uploads(group, parsed)), None)
-    ids = {r.external_id for r in parsed.rows}
+    placed = place_rows(group, parsed.rows)
+    ids = {r.external_id for r in placed.rows}
     existing = set(
         PendingBankRow.objects.filter(
             group=group, source=BankSource.BANK, external_id__in=ids
@@ -156,6 +215,7 @@ def dry_run(
         money_in=sum(1 for r in parsed.rows if r.direction == "in"),
         before_start=parsed.before_start,
         already_uploaded_on=timezone.localtime(earlier.started_at).date() if earlier else None,
+        joined_earlier=placed.joined_earlier,
     )
 
 
@@ -176,7 +236,15 @@ def stage_bank_file(
             "file_already_uploaded",
             f"This file was already uploaded on {_day_text(earlier.started_at)}",
         )
+    merge_parts = bool(fmt.mapping.get("merge_parts", True))
     with transaction.atomic():
+        if any(r.payment_key for r in parsed.rows):
+            # Before the read in place_rows, in the same transaction (review round 2): a second
+            # upload of this group waits here and then sees the first one's rows. NO KEY UPDATE:
+            # it conflicts with itself but not with the KEY SHARE every FK insert into this
+            # group takes, so expenses and reference-less uploads never wait on it.
+            Group.objects.select_for_update(no_key=True).filter(pk=group.pk).first()
+        placed = place_rows(group, parsed.rows)
         batch = ImportBatch.objects.create(
             group=group,
             source=BankSource.BANK,
@@ -202,10 +270,16 @@ def stage_bank_file(
                     raw=r.raw,
                     direction=r.direction,
                     hints=[{"column": c, "value": v} for c, v in r.hints],
+                    payment_key=r.payment_key,
+                    payment_part=r.payment_part,
+                    payment_parts=r.payment_parts,
+                    merged=merge_parts and r.payment_part is not None,
+                    shop_amount_cents=r.shop_amount_cents,
+                    shop_currency=r.shop_currency,
                 )
                 # Sorted, so two overlapping uploads lock conflicting rows in the same order and
                 # can never deadlock each other (038).
-                for r in sorted(parsed.rows, key=lambda r: r.external_id)
+                for r in sorted(placed.rows, key=lambda r: r.external_id)
             ],
             ignore_conflicts=True,
         )
@@ -215,7 +289,14 @@ def stage_bank_file(
         batch.rows_skipped = batch.rows_seen - created
         batch.finished_at = timezone.now()
         batch.save()
-        BankUpload.objects.create(group=group, batch=batch, format=fmt, skipped=parsed.skipped)
+        BankUpload.objects.create(
+            group=group,
+            batch=batch,
+            format=fmt,
+            skipped=parsed.skipped,
+            joined_earlier=placed.joined_earlier,
+            uploaded_by=member,
+        )
         formats.touch(fmt)
     return StageResult(
         batch,
@@ -225,4 +306,5 @@ def stage_bank_file(
         ignored=parsed.ignored,
         skipped=parsed.skipped,
         before_start=parsed.before_start,
+        joined_earlier=placed.joined_earlier,
     )

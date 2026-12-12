@@ -704,6 +704,8 @@ NOT_UPDATES: dict[str, str] = {
     "groups/{g}/bank-rows/{w}/resolve": "an action: creates an expense or skips the row",
     "groups/{g}/bank-rows/{w}/undo": "an action: reverts a decision",
     "groups/{g}/bank-rows/{w}/link": "an action: marks the row as a hand-typed expense",
+    "groups/{g}/bank-rows/{w}/split": "an action: shows a payment's parts one by one (061)",
+    "groups/{g}/bank-rows/{w}/merge": "an action: undoes a split (061)",
     "groups/{g}/bank-rows/resolve-suggested": "an action: decides many rows at once",
     "groups/{g}/bank-rows/resolve-chosen": "an action: decides many rows with the person's choices",
     # 053: the body is ids + action (+ category), not an expense's fields, so the census cannot
