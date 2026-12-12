@@ -72,6 +72,29 @@ def convert_with_rate(amount_cents: int, rate_value: Decimal) -> int:
     return int(scaled.quantize(Decimal(1), rounding=ROUND_HALF_EVEN))
 
 
+# The stored rate's type, named for modules that must not spell Decimal (importers.banks).
+Rate = Decimal
+
+
+def reproducing_rate(amount_cents: int, original_cents: int) -> Decimal | None:
+    """A rate on the stored grid (RATE_QUANTUM) that turns `original_cents` into exactly
+    `amount_cents` under `convert_with_rate`, nearest first; None when none exists (an original
+    above ~10^8 minor units can fall between two grid rates). Used for a payment merged from
+    several balances (061, ADR 020), whose amount is a sum, not one conversion."""
+    if amount_cents <= 0 or original_cents <= 0:
+        return None
+    scale = int(1 / RATE_QUANTUM)
+    nearest = (amount_cents * scale * 2 + original_cents) // (2 * original_cents)
+    for step in (0, -1, 1, -2, 2):
+        k = nearest + step
+        if k <= 0:
+            continue
+        candidate = Decimal(k) * RATE_QUANTUM
+        if convert_with_rate(original_cents, candidate) == amount_cents:
+            return quantize_rate(candidate)
+    return None
+
+
 def fixed_rate(currency: str, date: datetime.date) -> Decimal | None:
     entry = EURO_CONVERSION_RATES.get(currency)
     if entry is None or date < entry[0]:

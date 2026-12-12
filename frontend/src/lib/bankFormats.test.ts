@@ -48,6 +48,8 @@ const guesses = (over: Partial<BankSniff["guesses"]> = {}): BankSniff["guesses"]
   status_keep: [],
   hint_columns: [],
   fee_column: null,
+  shop_amount_column: null,
+  shop_currency_column: null,
   ...over,
 });
 
@@ -113,7 +115,7 @@ const preview = (over: Partial<BankPreview> = {}): BankPreview => ({
   header_row: 1,
   columns: WISE_COLUMNS,
   clean: true,
-  counts: { out: 10, in: 0, skipped: 8, ignored: 0, errors: 0 },
+  counts: { out: 10, in: 0, skipped: 8, ignored: 0, errors: 0, identical: 0, payment_groups: 0 },
   skipped: { money_in: 3, "direction:NEUTRAL": 2, "status:CANCELLED": 2, "status:REFUNDED": 1 },
   totals: [{ currency: "EUR", cents: 211815 }],
   file_errors: [],
@@ -311,4 +313,31 @@ test("only an error that names a format can be edited with the file", () => {
 test("hints read as column: value", () => {
   expect(hintsText([{ column: "Category", value: "Groceries" }, { column: "Note", value: "x" }])).toBe("Category: Groceries · Note: x");
   expect(hintsText(undefined)).toBe("");
+});
+
+// ---- 061: Shop amount / Shop currency and "Merge lines with the same id" ----
+
+test("shop amount and shop currency are roles of their own, sent only when mapped", () => {
+  const cols = [...WISE_SNIFF.columns, col("Target amount (after fees)"), col("Target currency")];
+  const sniff: BankSniff = { ...WISE_SNIFF, columns: cols, guesses: guesses({ ...WISE_SNIFF.guesses, shop_amount_column: "Target amount (after fees)", shop_currency_column: "Target currency" }) };
+  const s = mappingFromSniff(sniff);
+  const names = cols.map((c) => c.name);
+  expect(roleOf(s, "Target amount (after fees)")).toBe("shop_amount");
+  expect(roleOf(s, "Target currency")).toBe("shop_currency");
+  // One role per column: a held shop role is not offered to another column.
+  expect(roleOptions(s, "Note", names).map((r) => r.role)).not.toContain("shop_amount");
+  const body = mappingBody(s)!;
+  expect(body.shop_amount_column).toBe("Target amount (after fees)");
+  expect(body.shop_currency_column).toBe("Target currency");
+  expect("merge_parts" in body).toBe(false); // absent = merge on, as the server stores it
+  expect("shop_currency_column" in mappingBody(withRole(s, "Target currency", "ignore"))!).toBe(false);
+});
+
+test("merge off is sent as merge_parts false; a new mapping merges", () => {
+  expect(mappingBody({ ...mappingFromSniff(WISE_SNIFF), mergeParts: false })!.merge_parts).toBe(false);
+  expect(mappingFromSniff(WISE_SNIFF).mergeParts).toBe(true);
+});
+
+test("an identical line skip reads in words", () => {
+  expect(skippedLine({ identical_line: 1, money_in: 2 })).toBe("1 identical line · 2 money in");
 });

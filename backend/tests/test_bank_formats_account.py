@@ -13,6 +13,9 @@ from ledger.models import Category, Expense, MerchantMemory
 from ledger.services.expenses import create_expense_from_preset
 from tests.bank_formats_kit import make_format, mapping, read, stage, upload
 
+# 061 added two preview counts; these files never hold repeated bank row ids.
+NO_PARTS = {"identical": 0, "payment_groups": 0}
+
 pytestmark = pytest.mark.django_db
 
 # wise_2026_12.csv, counted by hand: 18 lines; OUT·COMPLETED 8 EUR + 2 GBP.
@@ -135,7 +138,14 @@ def test_unknown_direction_value_is_a_cell_error():
 def test_unknown_direction_listed_value_passes():
     result = formats.preview_file(read("wise_2026_12.csv"), mapping("wise"))
     assert result.clean
-    assert result.counts() == {"out": 10, "in": 0, "skipped": 8, "ignored": 0, "errors": 0}
+    assert result.counts() == {
+        "out": 10,
+        "in": 0,
+        "skipped": 8,
+        "ignored": 0,
+        "errors": 0,
+        **NO_PARTS,
+    }
 
 
 def test_unknown_direction_at_import_names_the_format(world):

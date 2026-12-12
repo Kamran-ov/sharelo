@@ -164,7 +164,15 @@ def test_preview_is_unclean_when_an_error_is_past_the_first_ten_rows(group):
     assert len(shown) == 11  # the first ten and the error line
     assert shown[-1].kind == "error"
     assert shown[-1].problems[0].code == "amount_invalid"
-    assert result.counts() == {"out": 20, "in": 0, "skipped": 0, "ignored": 0, "errors": 1}
+    assert result.counts() == {
+        "out": 20,
+        "in": 0,
+        "skipped": 0,
+        "ignored": 0,
+        "errors": 1,
+        "identical": 0,
+        "payment_groups": 0,
+    }
 
 
 SIMPLE = {

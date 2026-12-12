@@ -1,5 +1,5 @@
 from django.db import models
-from django.db.models import Q
+from django.db.models import F, Q
 from django.db.models.functions import Lower
 
 from ledger.models import SplitType
@@ -52,6 +52,16 @@ class PendingBankRow(models.Model):
     )
     # The format's Hint columns for this line (060): [{"column", "value"}], read-only context.
     hints = models.JSONField(default=list, blank=True)
+    # 061 (ADR 020): `payment_key` = the `bkref:<fid>:<ref>` key of any reference-read row staged
+    # from 061 on ("" before, and without a reference column; such rows are found by
+    # `external_id = key`). A payment paid from several balances is N part rows n/N with one
+    # key; `merged` = shown and decided as one row (lead = part 1).
+    payment_key = models.CharField(max_length=200, blank=True, default="")
+    payment_part = models.PositiveSmallIntegerField(null=True, blank=True)
+    payment_parts = models.PositiveSmallIntegerField(null=True, blank=True)
+    merged = models.BooleanField(default=False)
+    shop_amount_cents = models.IntegerField(null=True, blank=True)
+    shop_currency = models.CharField(max_length=3, blank=True, default="")
     status = models.CharField(
         max_length=10, choices=BankRowStatus.choices, default=BankRowStatus.PENDING
     )
@@ -97,12 +107,32 @@ class PendingBankRow(models.Model):
             ),
             # One hand-typed expense stands for at most one money-out bank row (040); the service
             # locks the expense first, this is the backstop for a race beyond it. Refunds (`in`
-            # rows, 060) may link to a purchase that already has one, several times.
+            # rows, 060) may link to a purchase that already has one, several times. Parts 2..N
+            # of a MERGED payment (061) share their lead's link; a split part stays guarded.
             models.UniqueConstraint(
                 fields=["expense"],
-                condition=Q(status="linked", direction="out"),
-                name="uniq_bankrow_linked_expense",
+                condition=Q(status="linked", direction="out")
+                & (Q(payment_part__isnull=True) | Q(payment_part=1) | Q(merged=False)),
+                name="uniq_bankrow_linked_expense_061",
             ),
+            models.CheckConstraint(
+                condition=(
+                    Q(payment_part__isnull=True) & Q(payment_parts__isnull=True) & Q(merged=False)
+                )
+                | (
+                    ~Q(payment_key="")
+                    # NULL passes a CHECK, so the second shape names its columns NOT NULL.
+                    & Q(payment_part__isnull=False)
+                    & Q(payment_parts__isnull=False)
+                    & Q(payment_parts__gte=2)
+                    & Q(payment_part__gte=1)
+                    & Q(payment_part__lte=F("payment_parts"))
+                ),
+                name="bankrow_payment_part_valid",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["group", "payment_key"], name="bankrow_group_payment_key"),
         ]
 
 
@@ -201,8 +231,16 @@ class BankUpload(models.Model):
     format = models.ForeignKey(
         BankFormat, on_delete=models.SET_NULL, null=True, blank=True, related_name="uploads"
     )
-    # reason -> lines: "money_in", "zero", "status:<VALUE>", "direction:<VALUE>".
+    # reason -> lines: "money_in", "zero", "status:<VALUE>", "direction:<VALUE>",
+    # "identical_line" (061).
     skipped = models.JSONField(default=dict, blank=True)
+    # Lines that were another part of a payment staged before (061): staged as their own row.
+    joined_earlier = models.IntegerField(default=0)
+    # Who uploaded (061), so the review list can show "my last upload" after a reload. Null on
+    # uploads from before 061.
+    uploaded_by = models.ForeignKey(
+        "ledger.Member", on_delete=models.PROTECT, null=True, blank=True, related_name="+"
+    )
 
 
 class SplitwisePersonMap(models.Model):

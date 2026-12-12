@@ -15,6 +15,7 @@ import {
   previewCountsLine,
   roleOf,
   roleOptions,
+  SHOP_ROLES_HELP,
   setDirection,
   skipReasonText,
   THOUSANDS,
@@ -96,8 +97,13 @@ function kindText(r: PreviewRow): string {
   if (r.kind === "out") return "Money out";
   if (r.kind === "in") return "Money in";
   if (r.kind === "skipped") return `Skip: ${skipReasonText(r.skip_reason)}`;
+  // 061: a repeat of an earlier line with the same bank row id; skipped, never blocks Save.
+  if (r.kind === "identical") return r.same_as ? `Skipped: same as line ${r.same_as}` : "Skipped: identical line";
   return "Cannot read";
 }
+
+/** " · part 1/2" on a line that is one balance's part of a payment (061). */
+const partText = (r: PreviewRow) => (r.payment_part && r.payment_parts ? ` · part ${r.payment_part}/${r.payment_parts}` : "");
 
 function PreviewCards({ rows, currency }: { rows: PreviewRow[]; currency: string }) {
   return (
@@ -118,6 +124,7 @@ function PreviewCards({ rows, currency }: { rows: PreviewRow[]; currency: string
           {(r.kind === "out" || r.kind === "in") && (
             <div className="text-xs text-muted">
               {r.date} · {kindText(r)}
+              {partText(r)}
               {r.hints.map((h) => ` · ${h.column}: ${h.value}`).join("")}
             </div>
           )}
@@ -153,7 +160,10 @@ function PreviewTable({ rows, currency }: { rows: PreviewRow[]; currency: string
               <td className="px-2 py-1 text-right tabular-nums">{r.amount_cents === null ? "" : formatMoney(r.amount_cents)}</td>
               <td className="px-2 py-1">{r.amount_cents === null ? "" : (r.currency ?? currency)}</td>
               <td className="max-w-48 break-words px-2 py-1">{r.merchant ?? ""}</td>
-              <td className={`whitespace-nowrap px-2 py-1 ${r.kind === "error" ? "text-danger" : r.kind === "out" ? "" : "text-muted"}`}>{kindText(r)}</td>
+              <td className={`whitespace-nowrap px-2 py-1 ${r.kind === "error" ? "text-danger" : r.kind === "out" ? "" : "text-muted"}`}>
+                {kindText(r)}
+                {partText(r)}
+              </td>
               <td className="max-w-48 break-words px-2 py-1 text-xs text-muted">{r.hints.map((h) => `${h.column}: ${h.value}`).join(" · ")}</td>
               <td className="break-words px-2 py-1">
                 {r.description}
@@ -302,6 +312,15 @@ export default function BankFormatEditor({ desktop = false, ...props }: EditorPr
             <input type="checkbox" className="size-5" data-testid="money-in" checked={state.moneyIn} onChange={(ev) => set({ moneyIn: ev.target.checked })} />
             <span>Import money in (refunds, income) for a decision in review</span>
           </label>
+          {state.reference && (
+            <label className="flex min-h-11 items-center gap-3 text-sm">
+              <input type="checkbox" className="size-5" data-testid="merge-parts" checked={state.mergeParts} onChange={(ev) => set({ mergeParts: ev.target.checked })} />
+              <span>Merge lines with the same id into one payment</span>
+            </label>
+          )}
+          <p data-testid="shop-roles-help" className="text-xs text-muted">
+            {SHOP_ROLES_HELP}
+          </p>
 
           <div className={`grid gap-3 ${desktop ? "grid-cols-4" : "grid-cols-2"}`}>
             <label className={LABEL}>

@@ -84,3 +84,25 @@ no duplicates"), which must test it end to end.
   (status, direction `skip`, zero, money in off) never collides.
 - `format_id` belongs to a person since 060 (ADR 019): two people reading one statement get two
   id sets; `review.reimport_candidates` flags the second.
+
+## Addendum (ticket 061)
+
+- **Lines sharing a reference.** Among the lines that became rows, a line whose every mapped
+  cell (collapsed spaces) equals an earlier line with the same reference is not a row (skip
+  reason `identical_line`). The rest, when they share date and direction and no two have the same
+  (currency, amount after fee), are the parts 1…N (file order) of one payment. Anything else is
+  still `reference_not_unique`, its message naming the cause. Different dates stay refused: one
+  id across days is not one payment, and merging would drop money.
+- **Part ids** (FROZEN): `bkpart:<format_id>:<CUR>:<cents>:<ref>` — reference last so
+  `split(":", 4)` parses it; file order is not in it. A single-line reference keeps
+  `bkref:<format_id>:<ref>` unchanged. No staged row could hold a `bkpart:` id or a repeated
+  `bkref:` before 061 (those files were refused), so no existing id changes.
+- **Payment key** = `bkref:<format_id>:<ref>`, stored on every reference-read row from 061 on
+  (`payment_key`; earlier rows are found by `external_id`). A merged payment's ONE expense uses
+  it as `external_id`.
+- **Across files**, staging compares a row's identity (date, direction, currency, amount) with
+  the rows the group already holds under its key: the same identity is a duplicate; a new one is
+  staged on its own under the part recipe (`joined_earlier`), keeping the key. Pinned in
+  `test_part_ids_do_not_depend_on_line_order`, `test_a_reference_on_one_line_keeps_its_frozen_id`
+  and the three cross-file tests in `backend/tests/test_importers_bank_split_payments.py`.
+- `bkpart:` is in `review.REIMPORT_ID_PREFIXES`/`FORMAT_ID_PREFIXES`; `_reference` reads its ref.

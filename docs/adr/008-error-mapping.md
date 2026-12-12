@@ -61,3 +61,15 @@ deadlock; a deadlock that still happened would be the 409 above.
 
 `re_path(r"^api/", api_not_found)` after the API includes answers `{"code": "not_found"}` with
 404, so a non-numeric id (`expenses/not-a-number/`) reads like a missing numeric one.
+
+## Addendum (ticket 061)
+
+"A racing bank upload is not a conflict" holds when the loser carries the same rows. Two files
+holding *different* parts of one payment are not that case: under READ COMMITTED both would read
+"nothing held under this key", both insert `bkref:<fid>:<ref>`, and ON CONFLICT would swallow the
+loser's other part as a duplicate. So an upload with any reference-read row takes
+`SELECT … FOR NO KEY UPDATE` on its group row, inside the staging transaction, before that read.
+NO KEY UPDATE conflicts with itself but not with the KEY SHARE every FK insert into the group
+takes, so expenses and reference-less uploads never wait on it. No other path locks a pending row
+and then the group (account delete locks groups first, then rows), so the lock adds no deadlock.
+Tests: `backend/tests/test_bank_split_payment_races.py`.

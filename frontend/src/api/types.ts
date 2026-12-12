@@ -528,6 +528,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/groups/{group_id}/bank-rows/{row_id}/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Undo a Split (061). */
+        post: operations["groups_bank_rows_merge_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/groups/{group_id}/bank-rows/{row_id}/resolve": {
         parameters: {
             query?: never;
@@ -544,6 +561,23 @@ export interface paths {
          *     A missing group and a non-member get the same 404 so existence is not revealed.
          */
         post: operations["groups_bank_rows_resolve_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{group_id}/bank-rows/{row_id}/split": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Show a payment paid from several balances as its parts (061). */
+        post: operations["groups_bank_rows_split_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1657,6 +1691,8 @@ export interface components {
             status_keep: string[];
             hint_columns: string[];
             fee_column: string | null;
+            shop_amount_column: string | null;
+            shop_currency_column: string | null;
         };
         BankHint: {
             column: string;
@@ -1689,6 +1725,11 @@ export interface components {
             hint_columns: string[];
             status: components["schemas"]["BankStatusFilter"] | null;
             money_in: boolean;
+            /** @description what the shop got (Wise `Target amount`), to merge a payment paid from several balances (061); absent = not mapped */
+            shop_amount_column?: string;
+            shop_currency_column?: string;
+            /** @description lines sharing a Bank row id become one payment in review; absent = true */
+            merge_parts?: boolean;
         };
         BankPreview: {
             header_row: number;
@@ -1708,6 +1749,10 @@ export interface components {
             skipped: number;
             ignored: number;
             errors: number;
+            /** @description lines repeating an earlier one (061) */
+            identical: number;
+            /** @description payments paid from several balances (061) */
+            payment_groups: number;
             in: number;
         };
         BankPreviewRequest: {
@@ -1721,6 +1766,11 @@ export interface components {
             line: number;
             kind: components["schemas"]["BankPreviewRowKindEnum"];
             skip_reason: string;
+            /** @description an identical line (061): the earlier line it repeats */
+            same_as: number | null;
+            /** @description part n of a payment paid from several balances (061) */
+            payment_part: number | null;
+            payment_parts: number | null;
             /** Format: date */
             date: string | null;
             amount_cents: number | null;
@@ -1735,10 +1785,11 @@ export interface components {
          * @description * `out` - out
          *     * `in` - in
          *     * `skipped` - skipped
+         *     * `identical` - identical
          *     * `error` - error
          * @enum {string}
          */
-        BankPreviewRowKindEnum: "out" | "in" | "skipped" | "error";
+        BankPreviewRowKindEnum: "out" | "in" | "skipped" | "identical" | "error";
         BankRawLine: {
             line: number;
             cells: string[];
@@ -1807,12 +1858,14 @@ export interface components {
             duplicate: number;
             /** @description lines without a date and an amount */
             ignored: number;
-            /** @description reason -> lines: "money_in", "zero", "status:<VALUE>", "direction:<VALUE>" */
+            /** @description reason -> lines: "money_in", "zero", "status:<VALUE>", "direction:<VALUE>", "identical_line" */
             skipped: {
                 [key: string]: number;
             };
             /** @description rows dated before from_date: counted, not staged */
             before_start: number;
+            /** @description another part of a payment staged before (061): staged as its own row */
+            joined_earlier: number;
         };
         /**
          * @description * `rule` - rule
@@ -2289,6 +2342,16 @@ export interface components {
             group_id: number;
             member_id: number;
         };
+        LastUpload: {
+            batch: number;
+            label: string;
+            /** Format: date-time */
+            uploaded_at: string;
+            skipped: {
+                [key: string]: number;
+            };
+            joined_earlier: number;
+        };
         Link: {
             active: boolean;
         };
@@ -2519,6 +2582,31 @@ export interface components {
             member: number;
             paid_cents: number;
         };
+        /** @description One payment paid from several balances (061, ADR 020). */
+        Payment: {
+            key: string;
+            /** @description true: this row stands for every part (listed in parts) and decides them all */
+            merged: boolean;
+            /** @description this row's part number */
+            part: number;
+            /** @description how many parts the payment has */
+            of: number;
+            /** @description every part when merged, else empty */
+            parts: components["schemas"]["PaymentPart"][];
+            /** @description merged: the one expense's amount in the group currency; null when a part's currency has no rate on the date (Import then refuses no_rate) */
+            amount_cents: number | null;
+            original_amount_cents: number | null;
+            original_currency: string | null;
+        };
+        PaymentPart: {
+            id: number;
+            part: number;
+            /** @description this balance's part, fee included */
+            amount_cents: number;
+            currency: string;
+            shop_amount_cents: number | null;
+            shop_currency: string;
+        };
         PendingBankRow: {
             readonly id: number;
             /** Format: date */
@@ -2628,6 +2716,8 @@ export interface components {
         };
         ReviewList: {
             rows: components["schemas"]["ReviewRow"][];
+            /** @description my newest upload into this group: what it skipped (061) */
+            last_upload: components["schemas"]["LastUpload"] | null;
             counts: components["schemas"]["ReviewCounts"];
             /** @description the Suggested rows: what bulk accept would add */
             bulk: components["schemas"]["BulkSummary"];
@@ -2653,6 +2743,7 @@ export interface components {
             readonly possibly_reimported: components["schemas"]["PossiblyReimported"] | null;
             readonly bulk_eligible: boolean;
             readonly result: components["schemas"]["RowResult"] | null;
+            readonly payment: components["schemas"]["Payment"] | null;
         };
         RowResult: {
             expense: number | null;
@@ -4227,6 +4318,28 @@ export interface operations {
             };
         };
     };
+    groups_bank_rows_merge_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+                row_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PendingBankRow"][];
+                };
+            };
+        };
+    };
     groups_bank_rows_resolve_create: {
         parameters: {
             query?: never;
@@ -4251,6 +4364,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Resolved"];
+                };
+            };
+        };
+    };
+    groups_bank_rows_split_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+                row_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PendingBankRow"][];
                 };
             };
         };

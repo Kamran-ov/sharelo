@@ -3,9 +3,9 @@ import { useMemo, useState } from "react";
 import { Link, useOutletContext } from "react-router-dom";
 
 import { api, ApiError, type GroupDetail, type ReviewRow } from "../api";
+import PaymentParts from "../components/PaymentParts";
 import Sheet from "../components/Sheet";
 import { Button, Chip, LoadFailure, LoadingBlock } from "../components/ui";
-import { formatMoney } from "../lib/money";
 import { hintsText } from "../lib/bankFormats";
 import BankUploadForm from "./BankUploadForm";
 import RefundLinkSheet from "./RefundLinkSheet";
@@ -16,11 +16,14 @@ import {
   decisionButtons,
   flagLine,
   historyHint,
+  lastUploadNotice,
+  paymentAmount,
   refusalText,
   reimportLine,
   resolveBody,
   resultLine,
   REVIEW_CHIPS,
+  reviewOrder,
   rowChoice,
   splitLabel,
   totalsText,
@@ -61,7 +64,7 @@ export default function BankImport() {
     for (const d of Object.values(done)) byId.set(d.row.id, d.row);
     const ordered = [...byId.values()];
     if (state === "done" || state === "skipped") return ordered;
-    return ordered.sort((a, b) => (a.date === b.date ? a.id - b.id : a.date < b.date ? -1 : 1));
+    return ordered.sort(reviewOrder);
   }, [list.data, done, state]);
 
   const pickState = (next: string) => {
@@ -132,6 +135,24 @@ export default function BankImport() {
 
   const openBulk = (ids: number[]) => bank.openBulk(ids, rows);
 
+  const reshape = async (row: ReviewRow, how: "split" | "merge") => {
+    setBusy(row.id);
+    setErrors((e) => ({ ...e, [row.id]: "" }));
+    try {
+      await (how === "split" ? bank.splitPayment(row.id) : bank.mergePayment(row.id));
+    } catch (e) {
+      await failed(row, e);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const paymentBlock = (row: ReviewRow, pending: boolean) =>
+    row.payment ? (
+      <PaymentParts payment={row.payment} pending={pending} busy={busy !== null} onSplit={() => reshape(row, "split")} onMerge={() => reshape(row, "merge")} />
+    ) : null;
+  const notice = lastUploadNotice(list.data?.last_upload);
+
   const summary = list.data?.bulk;
   // Exactly the rows the server counted in `bulk`: the confirm restates what is sent.
   const bulkIds = (list.data?.rows ?? []).filter((r) => r.bulk_eligible && !done[r.id]).map((r) => r.id);
@@ -168,14 +189,21 @@ export default function BankImport() {
           onRetry={() => [list, tree].filter((q) => q.isError).forEach((q) => void q.refetch())}
         />
       )}
+      {notice && (
+        <p data-testid="last-upload" role="status" className="break-words rounded-md bg-highlight-soft p-3 text-sm">
+          {notice}
+        </p>
+      )}
       {list.isSuccess && rows.length === 0 && <p className="text-muted">{state === "to_review" ? "Nothing to review." : "Nothing here."}</p>}
       <ul className="space-y-3">
         {rows.map((row) => {
           const finished = done[row.id];
           const shop = row.merchant || row.description;
+          const shown = paymentAmount(row, group.currency);
           const amount = (
-            <span className="shrink-0 content-center pt-2">
-              {formatMoney(row.amount_cents)} {row.currency}
+            <span data-testid="row-amount" className="shrink-0 content-center pt-2 text-right">
+              {shown.main}
+              {shown.converted && <span className="block text-xs text-muted">= {shown.converted}</span>}
             </span>
           );
           if (finished || !row.suggestion) {
@@ -187,6 +215,7 @@ export default function BankImport() {
                   {amount}
                 </div>
                 <div className="text-sm text-muted">{row.date}</div>
+                {paymentBlock(row, false)}
                 <div className="mt-2 flex items-center justify-between gap-2">
                   <span data-testid="result-line" className="min-w-0 break-words text-sm">
                     {line}
@@ -222,6 +251,7 @@ export default function BankImport() {
                     {hintsText(row.hints)}
                   </div>
                 )}
+                {paymentBlock(row, true)}
                 <div className="mt-2 grid grid-cols-2 gap-2">
                   <Button disabled={busy !== null} data-testid="refund-link" onClick={() => setRefund(row)}>
                     Link to an expense
@@ -281,6 +311,7 @@ export default function BankImport() {
                   {hintsText(row.hints)}
                 </div>
               )}
+              {paymentBlock(row, true)}
               {flagged ? (
                 <div data-testid="possibly-recorded" className="mt-2 space-y-2 rounded-md bg-highlight-soft p-3">
                   <p className="break-words text-sm">{flagLine(flagged)}</p>

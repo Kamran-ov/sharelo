@@ -86,6 +86,9 @@ VOCABULARY: dict[str, tuple[str, ...]] = {
     "status": ("status", "state", "stato"),
     "hint": ("category", "categoria", "note", "notes", "nota"),
     "fee": ("fee", "fees", "commissione", "commissioni"),
+    # 061: what the shop got (Wise), to merge a payment paid from several balances.
+    "shop_amount": ("target amount (after fees)", "target amount"),
+    "shop_currency": ("target currency",),
 }
 
 # Folded direction/status cells pre-assigned in the editor; anything else waits for the person.
@@ -116,6 +119,8 @@ class Guesses:
     status_keep: tuple[str, ...] = ()
     hint_columns: tuple[str, ...] = ()
     fee_column: str | None = None
+    shop_amount_column: str | None = None
+    shop_currency_column: str | None = None
 
 
 @dataclass(frozen=True)
@@ -276,8 +281,10 @@ def guess_fields(columns: list[str], rows: list[RawRow], header_index: int) -> G
     merchant = _first(columns, "merchant")
     currency = _first(columns, "currency")
     fee = _first(columns, "fee")
+    shop_amount = _first(columns, "shop_amount")
+    shop_currency = _first(columns, "shop_currency")
     taken = {date_column, amount, debit, credit, direction, status, reference, merchant, currency}
-    taken.add(fee)
+    taken |= {fee, shop_amount, shop_currency}
     taken |= set(descriptions)
     if not descriptions and "reference" in norm and reference != "reference":
         descriptions = ("reference",)
@@ -310,6 +317,8 @@ def guess_fields(columns: list[str], rows: list[RawRow], header_index: int) -> G
         status_keep=_words(values.get(status, []), KEEP_STATUS) if status else (),
         hint_columns=hints,
         fee_column=fee,
+        shop_amount_column=shop_amount,
+        shop_currency_column=shop_currency,
     )
 
 

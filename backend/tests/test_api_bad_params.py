@@ -210,6 +210,9 @@ PARAM_ROUTES: list[tuple[str, str, tuple[str, ...], str, dict, Body, int]] = [
     ),
     ("groups/{g}/bank-rows/{w}/undo", "POST", (), "rome", {}, None, 400),
     ("groups/{g}/bank-rows/{w}/link", "POST", (), "rome", {}, lambda w: {}, 400),
+    # 061: the fixture row is not part of a payment, so both actions refuse invalid_request.
+    ("groups/{g}/bank-rows/{w}/split", "POST", (), "rome", {}, None, 400),
+    ("groups/{g}/bank-rows/{w}/merge", "POST", (), "rome", {}, None, 400),
     ("groups/{g}/shop-rules/", "GET", (), "rome", {}, None, 200),
     ("groups/{g}/shop-rules/", "POST", (), "rome", {}, lambda w: {}, 400),
     ("groups/{g}/shop-rules/{h}/", "PATCH", (), "rome", {}, lambda w: {"match_text": "Coop"}, 200),

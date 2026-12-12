@@ -217,3 +217,18 @@ def test_e2e_reset_with_long_text_seeds_every_card(e2e_on, as_e2e_database):
     assert RecurringRule.objects.get(group=home, description=shop).amount_cents == 1234567
     assert Budget.objects.get(group=home, category=category)
     assert PendingBankRow.objects.get(group=home, description=shop).amount_cents == 1234567
+
+
+def test_e2e_reset_with_split_payments_seeds_the_format_and_rates(e2e_on, as_e2e_database):
+    import datetime
+
+    from importers.models import BankFormat
+    from ledger.models import ExchangeRate
+
+    call_command("e2e_reset", "--with-split-payments")
+    fmt = BankFormat.objects.get(owner__user__username="a@example.com", name="Wise split")
+    assert fmt.mapping["shop_amount_column"] == "target amount (after fees)"
+    assert "merge_parts" not in fmt.mapping  # merge on
+    assert ExchangeRate.objects.filter(currency="VND", date=datetime.date(2026, 11, 5)).exists()
+    call_command("e2e_reset", "--with-split-payments")  # twice gives the same fixture
+    assert BankFormat.objects.filter(name="Wise split").count() == 1

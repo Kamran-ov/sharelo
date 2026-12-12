@@ -59,10 +59,14 @@ class BankUploadResultSerializer(BankImportSerializer):
     ignored = serializers.IntegerField(help_text="lines without a date and an amount")
     skipped = serializers.DictField(
         child=serializers.IntegerField(),
-        help_text='reason -> lines: "money_in", "zero", "status:<VALUE>", "direction:<VALUE>"',
+        help_text='reason -> lines: "money_in", "zero", "status:<VALUE>", "direction:<VALUE>", '
+        '"identical_line"',
     )
     before_start = serializers.IntegerField(
         help_text="rows dated before from_date: counted, not staged"
+    )
+    joined_earlier = serializers.IntegerField(
+        help_text="another part of a payment staged before (061): staged as its own row"
     )
 
 
@@ -121,8 +125,45 @@ class BankHintSerializer(serializers.Serializer):
     value = serializers.CharField()
 
 
+class PaymentPartSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    part = serializers.IntegerField(source="payment_part")
+    amount_cents = serializers.IntegerField(help_text="this balance's part, fee included")
+    currency = serializers.CharField()
+    shop_amount_cents = serializers.IntegerField(allow_null=True)
+    shop_currency = serializers.CharField(allow_blank=True)
+
+
+class PaymentSerializer(serializers.Serializer):
+    """One payment paid from several balances (061, ADR 020)."""
+
+    key = serializers.CharField()
+    merged = serializers.BooleanField(
+        help_text="true: this row stands for every part (listed in parts) and decides them all"
+    )
+    part = serializers.IntegerField(help_text="this row's part number")
+    of = serializers.IntegerField(help_text="how many parts the payment has")
+    parts = PaymentPartSerializer(many=True, help_text="every part when merged, else empty")
+    amount_cents = serializers.IntegerField(
+        allow_null=True,
+        help_text="merged: the one expense's amount in the group currency; null when a part's "
+        "currency has no rate on the date (Import then refuses no_rate)",
+    )
+    original_amount_cents = serializers.IntegerField(allow_null=True)
+    original_currency = serializers.CharField(allow_null=True)
+
+
+class LastUploadSerializer(serializers.Serializer):
+    batch = serializers.IntegerField()
+    label = serializers.CharField(allow_blank=True)
+    uploaded_at = serializers.DateTimeField()
+    skipped = serializers.DictField(child=serializers.IntegerField())
+    joined_earlier = serializers.IntegerField()
+
+
 class ReviewRowSerializer(serializers.ModelSerializer):
     hints = BankHintSerializer(many=True, read_only=True)
+    payment = serializers.SerializerMethodField()
     suggestion = serializers.SerializerMethodField()
     possibly_recorded = serializers.SerializerMethodField()
     possibly_reimported = serializers.SerializerMethodField()
@@ -147,6 +188,7 @@ class ReviewRowSerializer(serializers.ModelSerializer):
             "possibly_reimported",
             "bulk_eligible",
             "result",
+            "payment",
         ]
 
     def _hint(self, row):
@@ -175,6 +217,26 @@ class ReviewRowSerializer(serializers.ModelSerializer):
     def get_bulk_eligible(self, row) -> bool:
         hint = self._hint(row)
         return hint is not None and hint.bulk_eligible
+
+    @extend_schema_field(PaymentSerializer(allow_null=True))
+    def get_payment(self, row):
+        if row.payment_part is None:
+            return None
+        hint = self._hint(row)
+        parts = hint.parts if hint is not None else []
+        merged = hint.merged if hint is not None else None
+        return PaymentSerializer(
+            {
+                "key": row.payment_key,
+                "merged": bool(parts) or (row.merged and row.status != "pending"),
+                "part": row.payment_part,
+                "of": row.payment_parts,
+                "parts": parts,
+                "amount_cents": merged.amount_cents if merged else None,
+                "original_amount_cents": merged.original_amount_cents if merged else None,
+                "original_currency": merged.original_currency if merged else None,
+            }
+        ).data
 
     @extend_schema_field(RowResultSerializer(allow_null=True))
     def get_result(self, row):
@@ -216,6 +278,9 @@ class BulkSummarySerializer(serializers.Serializer):
 
 class ReviewListSerializer(serializers.Serializer):
     rows = ReviewRowSerializer(many=True)
+    last_upload = LastUploadSerializer(
+        allow_null=True, help_text="my newest upload into this group: what it skipped (061)"
+    )
     counts = ReviewCountsSerializer()
     bulk = BulkSummarySerializer(help_text="the Suggested rows: what bulk accept would add")
     category_splits = serializers.DictField(
@@ -670,6 +735,16 @@ class BankMappingSerializer(serializers.Serializer):
     hint_columns = serializers.ListField(child=serializers.CharField())
     status = BankStatusFilterSerializer(allow_null=True)
     money_in = serializers.BooleanField()
+    shop_amount_column = serializers.CharField(
+        required=False,
+        help_text="what the shop got (Wise `Target amount`), to merge a payment paid from "
+        "several balances (061); absent = not mapped",
+    )
+    shop_currency_column = serializers.CharField(required=False)
+    merge_parts = serializers.BooleanField(
+        required=False,
+        help_text="lines sharing a Bank row id become one payment in review; absent = true",
+    )
 
 
 class BankGuessesSerializer(serializers.Serializer):
@@ -693,6 +768,8 @@ class BankGuessesSerializer(serializers.Serializer):
     status_keep = serializers.ListField(child=serializers.CharField())
     hint_columns = serializers.ListField(child=serializers.CharField())
     fee_column = serializers.CharField(allow_null=True)
+    shop_amount_column = serializers.CharField(allow_null=True)
+    shop_currency_column = serializers.CharField(allow_null=True)
 
 
 class BankRawLineSerializer(serializers.Serializer):
@@ -762,8 +839,15 @@ class BankCellErrorSerializer(serializers.Serializer):
 
 class BankPreviewRowSerializer(serializers.Serializer):
     line = serializers.IntegerField()
-    kind = serializers.ChoiceField(choices=["out", "in", "skipped", "error"])
+    kind = serializers.ChoiceField(choices=["out", "in", "skipped", "identical", "error"])
     skip_reason = serializers.CharField(allow_blank=True)
+    same_as = serializers.IntegerField(
+        allow_null=True, help_text="an identical line (061): the earlier line it repeats"
+    )
+    payment_part = serializers.IntegerField(
+        allow_null=True, help_text="part n of a payment paid from several balances (061)"
+    )
+    payment_parts = serializers.IntegerField(allow_null=True)
     date = serializers.DateField(allow_null=True)
     amount_cents = serializers.IntegerField(allow_null=True)
     currency = serializers.CharField(
@@ -786,6 +870,8 @@ class BankPreviewCountsSerializer(serializers.Serializer):
     skipped = serializers.IntegerField()
     ignored = serializers.IntegerField()
     errors = serializers.IntegerField()
+    identical = serializers.IntegerField(help_text="lines repeating an earlier one (061)")
+    payment_groups = serializers.IntegerField(help_text="payments paid from several balances (061)")
 
     def get_fields(self):
         fields = super().get_fields()
