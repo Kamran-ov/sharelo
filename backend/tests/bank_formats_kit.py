@@ -80,6 +80,15 @@ WISE = {
     "money_in": False,
 }
 
+# 061: the same Wise shape with the fee and the shop roles mapped (wise_split_payments.csv): four
+# card payments each paid from two balances, two ordinary lines, one identical repeat.
+WISE_SPLIT = {
+    **WISE,
+    "fee_column": "Source fee amount",
+    "shop_amount_column": "Target amount (after fees)",
+    "shop_currency_column": "Target currency",
+}
+
 # A made-up bank's XLSX with one signed amount column (madeup_signed.xlsx).
 XLSX = {
     "file_type": "xlsx",
@@ -102,6 +111,7 @@ KINDS = {
     "revolut": ("revolut_2026_09.csv", REVOLUT, "Revolut"),
     "wise_old": ("wise_2026_09.csv", WISE_OLD, "Wise (old)"),
     "wise": ("wise_2026_12.csv", WISE, "Wise"),
+    "wise_split": ("wise_split_payments.csv", WISE_SPLIT, "Wise split"),
     "xlsx": ("madeup_signed.xlsx", XLSX, "Made-up Bank"),
 }
 
@@ -118,6 +128,8 @@ def upload(name: str, data: bytes | None = None, extra: bytes = b"") -> SimpleUp
 def kind_of(fixture: str) -> str:
     if fixture.startswith("revolut"):
         return "revolut"
+    if fixture.startswith("wise_split"):
+        return "wise_split"
     if fixture.startswith("wise_2026_12"):
         return "wise"
     if fixture.startswith("wise"):

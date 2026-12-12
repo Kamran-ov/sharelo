@@ -29,6 +29,13 @@ class BankRow:
     raw: dict[str, str] = field(compare=False)
     direction: str = "out"  # "in" only for a format with money in on (060)
     hints: tuple[tuple[str, str], ...] = field(default=(), compare=False)  # (column, value)
+    # 061: the `bkref:` key of a reference-read row ("" without a reference column), the part
+    # number of a payment paid from several balances (None outside one), and the shop roles.
+    payment_key: str = ""
+    payment_part: int | None = None
+    payment_parts: int | None = None
+    shop_amount_cents: int | None = None
+    shop_currency: str = ""
 
 
 @dataclass(frozen=True)

@@ -3,6 +3,7 @@ import { Outlet, Route, Routes } from "react-router-dom";
 
 import type { GroupDetail } from "../../api";
 import BankImport from "../../pages/BankImport";
+import { mergedRow, reviewBody } from "../../lib/bankPaymentFixture";
 import { resetWidth, setWidth } from "../testing";
 import { makeGroup, mockApi, renderWith, tree, type Call, type Routes as ApiRoutes } from "../testkit";
 import { useIsDesktop } from "../useIsDesktop";
@@ -357,3 +358,44 @@ test("test_mismatch_shows_the_columns_and_edit_format_with_this_file_opens_the_e
   expect(screen.getByRole("table", { name: "Bank rows to review" })).toBeInTheDocument();
 });
 
+
+// ---- 061: one payment paid from several balances ----
+
+function renderMerged(extra: ApiRoutes = {}): Call[] {
+  setWidth(1440);
+  const calls = mockApi({
+    "GET /categories/": () => ({ json: tree }),
+    "GET /groups/1/bank-rows/": () => ({ json: reviewBody([mergedRow()]) }),
+    ...extra,
+  });
+  renderWith(
+    <Routes>
+      <Route path="/g/1" element={<Outlet context={makeGroup()} />}>
+        <Route path="bank-import" element={<Screen />} />
+      </Route>
+    </Routes>,
+    "/g/1/bank-import",
+  );
+  return calls;
+}
+
+test("shows the identical line skipped from last_upload", async () => {
+  renderMerged();
+  expect(await screen.findByTestId("last-upload")).toHaveTextContent("Last upload: 1 identical line skipped");
+});
+
+test("merged payment is one table row, collapsed and expanded; Split calls the route", async () => {
+  const calls = renderMerged({ "POST /groups/1/bank-rows/7/split": () => ({ json: [] }) });
+  const t = await table();
+  expect(dataRows(t)).toHaveLength(1);
+  const row = dataRows(t)[0];
+  expect(within(row).getByTestId("row-amount")).toHaveTextContent("660,000.00 VND= 21.46 EUR");
+  expect(within(row).getByTestId("payment-merged")).toHaveTextContent("Paid from 2 balances");
+  expect(within(row).queryByTestId("payment-parts")).toBeNull();
+  fireEvent.click(within(row).getByTestId("payment-toggle"));
+  expect(within(row).getByTestId("payment-parts")).toHaveTextContent("Part 1 22,571.00 VNDPart 2 20.71 EUR");
+  // The summary counts the payment once, as what the shop got.
+  expect(screen.getByTestId("import-summary")).toHaveTextContent("1 rows · 660,000.00 VND total");
+  fireEvent.click(within(row).getByRole("button", { name: "Split into 2 rows" }));
+  await waitFor(() => expect(calls.some((c) => c.path === "/groups/1/bank-rows/7/split")).toBe(true));
+});

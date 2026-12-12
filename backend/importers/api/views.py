@@ -15,6 +15,7 @@ from importers.models import (
     BankFormat,
     BankRowStatus,
     BankSource,
+    BankUpload,
     PendingBankRow,
     ShopRule,
 )
@@ -64,6 +65,7 @@ class BankImportListView(GroupScopedView):
             "ignored": result.ignored,
             "skipped": result.skipped,
             "before_start": result.before_start,
+            "joined_earlier": result.joined_earlier,
         }
         return Response(sz.BankUploadResultSerializer(body).data, status=201)
 
@@ -97,11 +99,48 @@ REVIEW_STATES = ("to_review", "suggested", "possibly_added", "done", "skipped")
 DONE = (BankRowStatus.SHARED, BankRowStatus.PERSONAL, BankRowStatus.LINKED)
 
 
-def _totals(rows) -> list[dict]:
+def _totals(rows, suggestions: dict | None = None) -> list[dict]:
+    """Per currency; a merged payment (061) counts once, as its original (or group) amount."""
     cents: Counter[str] = Counter()
     for r in rows:
+        hint = (suggestions or {}).get(r.id)
+        if hint is not None and hint.parts:
+            if hint.merged is None:
+                for p in hint.parts:
+                    cents[p.currency] += p.amount_cents
+                continue
+            amount, currency = hint.merged.shown or (hint.merged.amount_cents, r.group.currency)
+            cents[currency] += amount
+            continue
         cents[r.currency] += r.amount_cents
     return [{"currency": c, "cents": n} for c, n in sorted(cents.items())]
+
+
+def _created_totals(created) -> list[dict]:
+    """What a bulk decision added, per original currency. The expense's original is the row's
+    amount and currency for a single row, and the payment's for a merged one (061)."""
+    cents: Counter[str] = Counter()
+    for d in created:
+        cents[d.expense.original_currency] += d.expense.original_amount_cents
+    return [{"currency": c, "cents": n} for c, n in sorted(cents.items())]
+
+
+def _last_upload(group, member) -> dict | None:
+    upload = (
+        BankUpload.objects.filter(group=group, uploaded_by=member)
+        .select_related("batch")
+        .order_by("-id")
+        .first()
+    )
+    if upload is None:
+        return None
+    return {
+        "batch": upload.batch_id,
+        "label": upload.batch.label,
+        "uploaded_at": upload.batch.started_at,
+        "skipped": upload.skipped,
+        "joined_earlier": upload.joined_earlier,
+    }
 
 
 class ReviewListView(GroupScopedView):
@@ -120,6 +159,8 @@ class ReviewListView(GroupScopedView):
         # One suggestion pass over every pending row: the three pending chips and the bulk
         # summary all read it, so their counts cannot disagree with the lists.
         suggestions = review.suggest_many(self.group, pending)
+        # Parts 2..N of a merged payment (061) are shown and counted through their lead.
+        pending = [r for r in pending if r.id in suggestions]
         suggested = [r for r in pending if suggestions[r.id].bulk_eligible]
         # "Possibly added" = anything to check before adding: typed by hand (040) or uploaded
         # before (041).
@@ -129,7 +170,9 @@ class ReviewListView(GroupScopedView):
             if suggestions[r.id].possibly_recorded is not None
             or suggestions[r.id].possibly_reimported is not None
         ]
-        by_status = dict(mine.values_list("status").annotate(n=Count("id")))
+        # A merged payment's later parts share their lead's decision (061): counted once.
+        lead_only = mine.exclude(merged=True, payment_part__gt=1)
+        by_status = dict(lead_only.values_list("status").annotate(n=Count("id")))
         if state == "to_review":
             rows = pending
         elif state == "suggested":
@@ -137,7 +180,9 @@ class ReviewListView(GroupScopedView):
         elif state == "possibly_added":
             rows = flagged
         else:
-            decided = mine.filter(status__in=DONE if state == "done" else [BankRowStatus.SKIPPED])
+            decided = lead_only.filter(
+                status__in=DONE if state == "done" else [BankRowStatus.SKIPPED]
+            )
             rows = list(
                 decided.select_related("expense__category").order_by(
                     F("decided_at").desc(nulls_last=True), "-id"
@@ -163,7 +208,8 @@ class ReviewListView(GroupScopedView):
                     "done": sum(by_status.get(s, 0) for s in DONE),
                     "skipped": by_status.get(BankRowStatus.SKIPPED, 0),
                 },
-                "bulk": {"count": len(suggested), "totals": _totals(suggested)},
+                "bulk": {"count": len(suggested), "totals": _totals(suggested, suggestions)},
+                "last_upload": _last_upload(self.group, self.me),
                 "category_splits": {
                     str(cid): {"preset": p, "params": params} for cid, (p, params) in splits.items()
                 },
@@ -223,6 +269,24 @@ class UndoView(ReviewRowView):
         return Response(sz.PendingBankRowSerializer(row).data)
 
 
+class SplitView(ReviewRowView):
+    """Show a payment paid from several balances as its parts (061)."""
+
+    @extend_schema(request=None, responses=sz.PendingBankRowSerializer(many=True))
+    def post(self, request, group_id, row_id):
+        parts = review.split_payment(self.row(row_id), self.me)
+        return Response(sz.PendingBankRowSerializer(parts, many=True).data)
+
+
+class MergeView(ReviewRowView):
+    """Undo a Split (061)."""
+
+    @extend_schema(request=None, responses=sz.PendingBankRowSerializer(many=True))
+    def post(self, request, group_id, row_id):
+        parts = review.merge_payment(self.row(row_id), self.me)
+        return Response(sz.PendingBankRowSerializer(parts, many=True).data)
+
+
 class LinkTargetsView(ReviewRowView):
     """Expenses a money-in row may be linked to (060): the same rule `link_row` checks."""
 
@@ -270,7 +334,6 @@ class ResolveSuggestedView(GroupScopedView):
         data.is_valid(raise_exception=True)
         row_ids = data.validated_data.get("row_ids")
         result = review.resolve_many(self.group, self.me, row_ids)
-        created = [d.row for d in result.created]
         return Response(
             sz.BulkResultSerializer(
                 {
@@ -279,7 +342,7 @@ class ResolveSuggestedView(GroupScopedView):
                         {"row": r.row_id, "code": r.code, "detail": r.detail}
                         for r in result.refused
                     ],
-                    "totals": _totals(created),
+                    "totals": _created_totals(result.created),
                 }
             ).data
         )
@@ -318,7 +381,6 @@ class ResolveChosenView(GroupScopedView):
                 )
             )
         result = review.resolve_chosen(self.group, self.me, items)
-        created = [d.row for d in result.created]
         return Response(
             sz.ChosenResultSerializer(
                 {
@@ -328,7 +390,7 @@ class ResolveChosenView(GroupScopedView):
                         for r in result.refused
                     ],
                     "skipped": [d.row.id for d in result.skipped],
-                    "totals": _totals(created),
+                    "totals": _created_totals(result.created),
                 }
             ).data
         )
@@ -740,6 +802,9 @@ def _format_preview_body(result: formats.PreviewResult) -> dict:
                 "line": r.line.number,
                 "kind": r.kind,
                 "skip_reason": r.skip_reason,
+                "same_as": r.same_as,
+                "payment_part": row.payment_part if row else None,
+                "payment_parts": row.payment_parts if row else None,
                 "date": row.date if row else None,
                 "amount_cents": row.amount_cents if row else None,
                 "currency": (row.currency or None) if row else None,
@@ -816,6 +881,8 @@ class BankFormatSniffView(CsrfProtectedAPIView):
             "status_keep": list(g.status_keep),
             "hint_columns": [show(c) for c in g.hint_columns],
             "fee_column": show(g.fee_column),
+            "shop_amount_column": show(g.shop_amount_column),
+            "shop_currency_column": show(g.shop_currency_column),
         }
         diff = None
         if against is not None:

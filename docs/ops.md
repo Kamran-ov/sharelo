@@ -810,3 +810,28 @@ made once in Settings › Bank formats.
    ``` Uploading a month you imported before 060 shows
    its rows under **Possibly added › Maybe imported before** (new ids, flagged by step 2's rule):
    skip them there.
+
+## Production checks after deploying ticket 061 (expected values)
+
+Migration `importers 0011`: new nullable/defaulted columns on bank rows and uploads, the 040
+linked-expense index replaced by one that also exempts parts 2…N of a merged payment. No staged
+row, id or expense is rewritten.
+
+1. Settings › Bank formats › the Wise format: map "Target amount (after fees)" → Shop amount,
+   "Target currency" → Shop currency, and "Source fee amount" → Fee if not yet; Save → succeeds
+   (before: refused with `reference_not_unique` on lines 422, 423 …). The preview counts the
+   identical lines (expected 0 for the real export) and the payment groups (expected ≥ 4).
+2. Import the export into the trip group. The four ids of the ticket appear as four "Paid from 2
+   balances" rows. The VND …3781165441 row shows **660,000.00 VND**, and in a EUR group its
+   amount in cents equals
+   ```sh
+   sudo $COMPOSE exec web python manage.py shell -c "import datetime; from ledger.services import rates; print(2071 + rates.convert(2257100, datetime.date.fromisoformat('<date of line 422>'), 'VND', 'EUR'))"
+   ```
+   (the stored VND rate of that date; at 30,000 VND/EUR that is 2,146). THB …3499209450 shows
+   **10,301.16 THB**, BGN …3232715661 **20.00 BGN** = **10.26 EUR** (409 + 617 cents). After
+   Import, each expense's `amount_cents` equals the number shown:
+   ```sh
+   sudo $COMPOSE exec db psql -U sharelo -d sharelo -c "SELECT external_id, amount_cents, original_amount_cents, original_currency FROM ledger_expense WHERE source = 'bank' AND external_id LIKE 'bkref:%CARD_TRANSACTION-3781165441'"
+   ```
+3. Re-upload the same file (with an earlier "Import from"): `0 new`, every row "already
+   imported".

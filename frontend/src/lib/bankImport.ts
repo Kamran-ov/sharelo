@@ -154,12 +154,91 @@ export function flagLine(recorded: { description: string; date: string }): strin
  * The summary after an upload (060): new rows go to review; skipped lines are counted per reason
  * ("2 status CANCELLED"); the before-start part only when rows were left out.
  */
-export function uploadLine(res: { created: number; duplicate: number; skipped: Record<string, number>; before_start: number }): string {
+export function uploadLine(res: { created: number; duplicate: number; skipped: Record<string, number>; before_start: number; joined_earlier?: number }): string {
   const parts = [`${res.created} new to review`, `${res.duplicate} already imported`];
   const skipped = skippedLine(res.skipped);
   if (skipped) parts.push(`skipped: ${skipped}`);
   if (res.before_start > 0) parts.push(`${res.before_start} before the start date`);
+  if (res.joined_earlier) parts.push(joinedText(res.joined_earlier));
   return parts.join(", ");
+}
+
+// ---- 061: one payment paid from several balances ----
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+function joinedText(n: number): string {
+  return `${plural(n, "line is another part", "lines are other parts")} of a payment imported before, added as ${n === 1 ? "its own row" : "their own rows"}`;
+}
+
+/**
+ * The notice above the review list about my last upload (061 review round 1, point 4): read from
+ * `last_upload`, so it is the same right after the upload and after a reload. Null when the
+ * upload had nothing of this kind to say.
+ */
+export function lastUploadNotice(last: { skipped: Record<string, number>; joined_earlier: number } | null | undefined): string | null {
+  if (!last) return null;
+  const parts: string[] = [];
+  const identical = last.skipped.identical_line ?? 0;
+  if (identical > 0) parts.push(`${plural(identical, "identical line", "identical lines")} skipped`);
+  if (last.joined_earlier > 0) parts.push(joinedText(last.joined_earlier));
+  return parts.length ? `Last upload: ${parts.join(" · ")}` : null;
+}
+
+export interface PaymentPartLike {
+  id: number;
+  part: number;
+  amount_cents: number;
+  currency: string;
+}
+
+export interface PaymentLike {
+  merged: boolean;
+  part: number;
+  of: number;
+  parts: PaymentPartLike[];
+  amount_cents: number | null;
+  original_amount_cents: number | null;
+  original_currency: string | null;
+}
+
+/**
+ * The review list's order: by date, then id — except that the parts of one payment (061) sit
+ * together in part order (their ids follow the bank id, not the part number).
+ */
+export function reviewOrder(a: { id: number; date: string; payment?: { key: string; part: number } | null }, b: typeof a): number {
+  if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+  const ka = a.payment?.key ?? "";
+  const kb = b.payment?.key ?? "";
+  if (ka !== kb) return ka < kb ? -1 : 1;
+  if (ka && a.payment!.part !== b.payment!.part) return a.payment!.part - b.payment!.part;
+  return a.id - b.id;
+}
+
+/** "Paid from 2 balances" on a merged row; "part 1/2" on a part shown on its own. */
+export function paymentLabel(p: PaymentLike): string {
+  return p.merged ? `Paid from ${p.parts.length} balances` : `part ${p.part}/${p.of}`;
+}
+
+/** One balance's part: "22,571.00 VND". */
+export function partLine(part: PaymentPartLike): string {
+  return `${formatMoney(part.amount_cents)} ${part.currency}`;
+}
+
+/**
+ * What a row's amount reads. A merged payment shows what the shop got (its original, e.g.
+ * "660,000.00 VND") and the one expense's amount in the group currency beside it; with no rate
+ * held the parts are listed. Amounts come from the server: no money maths here.
+ */
+export function paymentAmount(row: { amount_cents: number; currency: string; payment?: PaymentLike | null }, groupCurrency: string): { main: string; converted: string | null } {
+  const p = row.payment;
+  if (!p || !p.merged) return { main: `${formatMoney(row.amount_cents)} ${row.currency}`, converted: null };
+  const converted = p.amount_cents === null ? null : `${formatMoney(p.amount_cents)} ${groupCurrency}`;
+  if (p.original_amount_cents !== null && p.original_currency) {
+    return { main: `${formatMoney(p.original_amount_cents)} ${p.original_currency}`, converted };
+  }
+  if (converted) return { main: converted, converted: null };
+  return { main: p.parts.map(partLine).join(" + "), converted: null };
 }
 
 /** The server message without its `code: ` prefix ("This file was already uploaded on 3 Nov"). */
@@ -182,6 +261,9 @@ const REFUSALS: Record<string, string> = {
   money_in_row: "money in: skip it or link it to an expense",
   link_target_invalid: "that expense is not one this refund can belong to",
   duplicate_external_id: "already an expense in another group",
+  payment_merged: "part of a payment: decide it on its first line",
+  payment_incomplete: "a part of this payment is missing",
+  payment_key_held: "this payment's bank id is already an expense",
 };
 
 /** Why bulk accept left a row alone, in words. Unknown codes are shown as they are. */
@@ -290,8 +372,18 @@ export function matchesFilter(row: DraftableRow, draft: Draft, filter: DraftFilt
 }
 
 /** Per-currency sums of row amounts, in first-seen order. */
-export function sumByCurrency(rows: { amount_cents: number; currency: string }[]): CurrencyTotal[] {
+export function sumByCurrency(rows: { amount_cents: number; currency: string; payment?: PaymentLike | null }[]): CurrencyTotal[] {
   const out = new Map<string, number>();
-  for (const r of rows) out.set(r.currency, (out.get(r.currency) ?? 0) + r.amount_cents);
+  const add = (currency: string, cents: number) => out.set(currency, (out.get(currency) ?? 0) + cents);
+  for (const r of rows) {
+    const p = r.payment;
+    // 061: a merged payment counts once, as what the shop got; without a rate, part by part.
+    if (p?.merged) {
+      if (p.original_amount_cents !== null && p.original_currency) add(p.original_currency, p.original_amount_cents);
+      else for (const part of p.parts) add(part.currency, part.amount_cents);
+      continue;
+    }
+    add(r.currency, r.amount_cents);
+  }
   return [...out].map(([currency, cents]) => ({ currency, cents }));
 }

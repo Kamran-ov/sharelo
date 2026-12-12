@@ -11,6 +11,9 @@ from importers.banks import staging
 from importers.models import BankFormat
 from tests.test_importers_bank_formats import INTESA, mapping
 
+# 061 added two preview counts; these files never hold repeated bank row ids.
+NO_PARTS = {"identical": 0, "payment_groups": 0}
+
 FIXTURES = Path(__file__).parent / "fixtures" / "banks"
 
 pytestmark = pytest.mark.django_db
@@ -91,7 +94,14 @@ def test_preview_returns_rows_counts_totals_and_cell_errors(world, api_a):
     )
     body = res.json()
     assert body["clean"] is True
-    assert body["counts"] == {"out": 5, "in": 0, "skipped": 1, "ignored": 1, "errors": 0}
+    assert body["counts"] == {
+        "out": 5,
+        "in": 0,
+        "skipped": 1,
+        "ignored": 1,
+        "errors": 0,
+        **NO_PARTS,
+    }
     assert body["skipped"] == {"money_in": 1}
     # "" = the group's currency: no currency column, and a preview has no group.
     assert body["totals"] == [{"currency": "", "cents": 213226}]
@@ -99,6 +109,9 @@ def test_preview_returns_rows_counts_totals_and_cell_errors(world, api_a):
         "line": 5,
         "kind": "out",
         "skip_reason": "",
+        "same_as": None,
+        "payment_part": None,
+        "payment_parts": None,
         "date": "2026-10-01",
         "amount_cents": 4530,
         "currency": None,  # no currency column: the group's, decided at import

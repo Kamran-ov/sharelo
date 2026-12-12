@@ -4,6 +4,7 @@ The only writer of a row's decision. Every decision is one transaction: the row,
 and an optional shop rule are written together or not at all.
 """
 
+import copy
 import datetime
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
@@ -13,9 +14,9 @@ from django.db import transaction
 from django.db.models import Exists, F, OuterRef, Q
 from django.utils import timezone
 
-from importers.banks import shop_rules
+from importers.banks import payments, shop_rules
 from importers.banks.common import collapse_spaces
-from importers.banks.mapped import fold_value
+from importers.banks.mapped import fold_value, part_reference
 from importers.models import BankDirection, BankRowStatus, BankSource, PendingBankRow, ShopRule
 from ledger.errors import LedgerError
 from ledger.models import (
@@ -50,10 +51,10 @@ MATCH_DAYS = 3
 BULK_MAX_IDS = 500
 # Ids built from the row's content (041): a bank editing a description, or a mapped format being
 # recreated, gives the same transaction a new id. Wise ids are the bank's transfer id alone.
-REIMPORT_ID_PREFIXES = ("rv:", "bk:", "bkin:", "bkref:")
+REIMPORT_ID_PREFIXES = ("rv:", "bk:", "bkin:", "bkref:", "bkpart:")
 # Format-read ids (060): formats are per person, so the same statement uploaded by two people
 # gets two ids; these rows are compared with every earlier upload of the group (spec 060 §4).
-FORMAT_ID_PREFIXES = ("bk:", "bkin:", "bkref:")
+FORMAT_ID_PREFIXES = ("bk:", "bkin:", "bkref:", "bkpart:")
 # A refund (money-in row) may link to a purchase this many days before it (060).
 REFUND_LINK_DAYS = 90
 
@@ -75,6 +76,10 @@ class Suggestion:
     # A row from an earlier upload this one may repeat (041); computed, never stored.
     possibly_reimported: PendingBankRow | None = None
     money_in: bool = False  # a refund/income row (060): Skip or Link only, never bulk
+    # A complete merged payment (061) led by this row: every part, and the one expense it
+    # becomes (None when a part's currency has no rate on the date).
+    parts: list[PendingBankRow] = field(default_factory=list)
+    merged: "payments.Merged | None" = None
 
     @property
     def bulk_eligible(self) -> bool:
@@ -214,7 +219,10 @@ def recorded_candidates(group: Group, rows: Iterable[PendingBankRow]) -> dict[in
 
 
 def _reference(external_id: str) -> str | None:
-    # `bkref:<format_id>:<ref>` (ADR 010) → the bank's reference.
+    # `bkref:<format_id>:<ref>` (ADR 010) or `bkpart:<fid>:<CUR>:<cents>:<ref>` (061) → the
+    # bank's reference, so a part compares references as one line would.
+    if external_id.startswith("bkpart:"):
+        return part_reference(external_id)
     if not external_id.startswith("bkref:"):
         return None
     return external_id.split(":", 2)[2]
@@ -289,8 +297,35 @@ def suggest_many(group: Group, rows: Iterable[PendingBankRow]) -> dict[int, Sugg
     rows = list(rows)
     if not rows:
         return {}
-    recorded = recorded_candidates(group, rows)
-    reimported = reimport_candidates(group, rows)
+    # 061: a complete merged payment is suggested once, on its lead, from all its parts.
+    groups = payments.merged_parts_by_lead(group, rows)
+    hidden = payments.hidden_ids(groups)
+    merged: dict[int, payments.Merged | None] = {}
+    for lead_id, parts in groups.items():
+        try:
+            merged[lead_id] = payments.merged_amount(group, parts)
+        except LedgerError:
+            merged[lead_id] = None  # no rate: resolve refuses no_rate, as a single row
+    rows = [r for r in rows if r.id not in hidden]
+    # Possibly typed by hand: a merged lead compares the payment's original (or group) amount.
+    compared: list[PendingBankRow] = []
+    for r in rows:
+        if r.id not in groups:
+            compared.append(r)
+            continue
+        m = merged[r.id]
+        if m is None:
+            continue
+        proxy = copy.copy(r)
+        proxy.amount_cents, proxy.currency = m.shown or (m.amount_cents, group.currency)
+        compared.append(proxy)
+    recorded = recorded_candidates(group, compared)
+    every_part = rows + [p for parts in groups.values() for p in parts[1:]]
+    reimported = reimport_candidates(group, every_part)
+    for lead_id, parts in groups.items():
+        flagged = next((reimported[p.id] for p in parts if p.id in reimported), None)
+        if flagged is not None:
+            reimported[lead_id] = flagged
     rules = list(ShopRule.objects.filter(group=group).select_related("category"))
     memory = merchants.lookup_many(group, [shop_rules.row_text(r) for r in rows])
     member_ids = sorted(group.members.values_list("id", flat=True))
@@ -350,12 +385,43 @@ def suggest_many(group: Group, rows: Iterable[PendingBankRow]) -> dict[int, Sugg
             candidates[0] if candidates else None,
             reimported.get(row.id),
             money_in=row.direction == BankDirection.IN,
+            parts=groups.get(row.id, []),
+            merged=merged.get(row.id),
         )
     return out
 
 
 def suggest(row: PendingBankRow) -> Suggestion:
     return suggest_many(row.group, [row])[row.id]
+
+
+def _lock_payment(row: PendingBankRow) -> list[PendingBankRow]:
+    """Lock the row, and with it every merged part sharing its payment key, in id order (061),
+    so two decisions on one payment serialise and never deadlock. The WHERE is re-checked by
+    Postgres after a wait, so a part split meanwhile drops out."""
+    if row.payment_key and row.merged:
+        locked = list(
+            PendingBankRow.objects.select_for_update(of=("self",))
+            .select_related("expense")
+            .filter(
+                group_id=row.group_id,
+                uploaded_by_id=row.uploaded_by_id,
+                payment_key=row.payment_key,
+                merged=True,
+            )
+            .order_by("id")
+        )
+        if any(p.pk == row.pk for p in locked):
+            return locked
+    return [_locked(row)]
+
+
+def _payment_of(row: PendingBankRow, locked: list[PendingBankRow]) -> list[PendingBankRow] | None:
+    """The complete merged payment this locked row belongs to, part order; None = alone."""
+    parts = sorted(locked, key=lambda p: (p.payment_part or 0, p.id))
+    if len(parts) > 1 and row.merged and payments.is_complete(parts):
+        return parts
+    return None
 
 
 def _locked(row: PendingBankRow) -> PendingBankRow:
@@ -410,12 +476,19 @@ def resolve_row(
         raise LedgerError("member_not_in_group", "the payer must belong to the group")
 
     with transaction.atomic():
-        row = _locked(row)
+        locked = _lock_payment(row)
+        row = next(p for p in locked if p.pk == row.pk)
+        row.group = group
         if row.status != BankRowStatus.PENDING:
             raise LedgerError("row_already_resolved", f"row {row.pk} is {row.status}")
+        parts = _payment_of(row, locked)
+        if parts is not None and parts[0].pk != row.pk:
+            raise LedgerError("payment_merged", "decide this payment on its first line")
+        decided = parts or [row]
         if decision == SKIP:
-            row.status = BankRowStatus.SKIPPED
-            row.save(update_fields=["status"])
+            for p in decided:
+                p.status = BankRowStatus.SKIPPED
+                p.save(update_fields=["status"])
             return Resolved(row, None, None)
 
         hint = suggest(row)
@@ -446,27 +519,52 @@ def resolve_row(
         params = dict(params or {})
 
         amount: dict[str, Any]
-        if row.currency == group.currency:
+        if parts is not None:
+            merged = payments.merged_amount(group, parts)  # no_rate like a single row
+            amount = {"amount_cents": merged.amount_cents}
+            if merged.original_amount_cents is not None:
+                amount |= {
+                    "original_amount_cents": merged.original_amount_cents,
+                    "original_currency": merged.original_currency,
+                    "rate_used": merged.rate_used,
+                }
+            external_id = row.payment_key
+        elif row.currency == group.currency:
             amount = {"amount_cents": row.amount_cents}
+            external_id = row.external_id
         else:
             amount = {"original_amount_cents": row.amount_cents, "original_currency": row.currency}
+            external_id = row.external_id
         values = {
             "preset": preset,
             "payer_id": payer.id,
             "params": params,
-            "description": description,
+            # A part decided alone carries "part n/N" on the expense only (061); the memory
+            # below learns `description` without it.
+            "description": description if parts else payments.labelled(row, description),
             "date": row.date,
             "category": category,
             **amount,
         }
         # The bank expense of an earlier decision, kept soft-deleted by Undo: it still holds the
         # row's (source, external_id), so it is revived. A Link's Undo cleared `row.expense`, so
-        # it is found by that id (plan change during the 040 build).
-        previous = row.expense or (
-            Expense.all_objects.filter(
-                group=group, source=row.source, external_id=row.external_id
+        # it is found by that id (plan change during the 040 build). A merged payment's expense
+        # holds the payment key (061); `row.expense` may then be another shape's expense.
+        previous = (
+            row.expense
+            if row.expense is not None and row.expense.external_id == external_id
+            else Expense.all_objects.filter(
+                group=group, source=row.source, external_id=external_id
             ).first()
         )
+        if (
+            parts is not None
+            and previous is not None
+            and not any(p.expense_id == previous.id for p in parts)
+        ):
+            raise LedgerError(
+                "payment_key_held", "an expense already holds this payment's bank row id"
+            )
         if previous is not None:
             expense = revive_expense_from_preset(previous, **values)
         else:
@@ -474,16 +572,12 @@ def resolve_row(
                 group,
                 currency=group.currency,
                 source=row.source,
-                external_id=row.external_id,
+                external_id=external_id,
                 import_batch=row.import_batch,
                 **values,
             )
-        row.status = BankRowStatus.SHARED if decision == SHARED else BankRowStatus.PERSONAL
-        row.expense = expense
-        row.split_preset = preset
-        row.split_params = params
         # Every Shared/Personal decision is remembered, no tap needed (030).
-        row.merchant_memory = merchants.learn(
+        memory = merchants.learn(
             group,
             text=shop_rules.row_text(row),
             description=description,
@@ -491,17 +585,24 @@ def resolve_row(
             preset=preset,
             params=params,
         )
-        row.decided_at = timezone.now()
-        row.save(
-            update_fields=[
-                "status",
-                "expense",
-                "split_preset",
-                "split_params",
-                "merchant_memory",
-                "decided_at",
-            ]
-        )
+        now = timezone.now()
+        for p in decided:
+            p.status = BankRowStatus.SHARED if decision == SHARED else BankRowStatus.PERSONAL
+            p.expense = expense
+            p.split_preset = preset
+            p.split_params = params
+            p.merchant_memory = memory
+            p.decided_at = now
+            p.save(
+                update_fields=[
+                    "status",
+                    "expense",
+                    "split_preset",
+                    "split_params",
+                    "merchant_memory",
+                    "decided_at",
+                ]
+            )
 
         rule = None
         if remember:
@@ -524,26 +625,63 @@ def resolve_row(
 def undo_row(row: PendingBankRow, member: Member) -> PendingBankRow:
     _own_row(row, member)
     with transaction.atomic():
-        row = _locked(row)
+        row = _locked_decided_payment(row)
         if row.status == BankRowStatus.PENDING:
             raise LedgerError("row_not_resolved", f"row {row.pk} has no decision to undo")
+        # A merged payment's decision (061) is one expense on every part: all come back.
+        together = [row]
+        if row.merged and row.payment_key and row.expense_id is not None:
+            together = list(
+                PendingBankRow.objects.filter(
+                    group_id=row.group_id,
+                    uploaded_by_id=row.uploaded_by_id,
+                    payment_key=row.payment_key,
+                    merged=True,
+                    status=row.status,
+                    expense_id=row.expense_id,
+                ).order_by("id")
+            )
         fields = ["status", "split_preset", "split_params", "merchant_memory", "decided_at"]
         if row.status == BankRowStatus.LINKED:
             # The hand-typed expense is someone's own entry: it stays exactly as it was.
-            row.expense = None
             fields.append("expense")
         elif row.expense is not None:
             delete_expense(row.expense)
-        memory_id = row.merchant_memory_id
-        row.status = BankRowStatus.PENDING
-        row.split_preset = ""
-        row.split_params = {}
-        row.merchant_memory = None
-        row.decided_at = None
-        row.save(update_fields=fields)
-        if memory_id is not None:
+        memory_ids = {p.merchant_memory_id for p in together if p.merchant_memory_id}
+        for p in together:
+            if p.status == BankRowStatus.LINKED:
+                p.expense = None
+            p.status = BankRowStatus.PENDING
+            p.split_preset = ""
+            p.split_params = {}
+            p.merchant_memory = None
+            p.decided_at = None
+            p.save(update_fields=fields)
+            if p.pk == row.pk:
+                row = p
+        for memory_id in sorted(memory_ids):
             _relearn(memory_id)
     return row
+
+
+def _locked_decided_payment(row: PendingBankRow) -> PendingBankRow:
+    """Lock a decided row with every merged part of its payment, in id order (061)."""
+    if row.payment_key and row.merged:
+        locked = list(
+            PendingBankRow.objects.select_for_update(of=("self",))
+            .select_related("expense")
+            .filter(
+                group_id=row.group_id,
+                uploaded_by_id=row.uploaded_by_id,
+                payment_key=row.payment_key,
+                merged=True,
+            )
+            .order_by("id")
+        )
+        found = next((p for p in locked if p.pk == row.pk), None)
+        if found is not None:
+            return found
+    return _locked(row)
 
 
 def _relearn(memory_id: int) -> None:
@@ -571,7 +709,8 @@ def _relearn(memory_id: int) -> None:
         merchants.forget(memory)
         return
     newest = rows[0]
-    memory.description = newest.expense.description
+    # The clean text: a part decided alone carries "part n/N" on its expense only (061).
+    memory.description = payments.unlabelled(newest, newest.expense.description)
     memory.category_id = newest.expense.category_id
     memory.preset = decided[0].split_preset
     memory.params = decided[0].split_params
@@ -609,9 +748,13 @@ def link_row(row: PendingBankRow, member: Member, expense_id: int) -> Resolved:
     """
     _own_row(row, member)
     with transaction.atomic():
-        row = _locked(row)
+        locked = _lock_payment(row)
+        row = next(p for p in locked if p.pk == row.pk)
         if row.status != BankRowStatus.PENDING:
             raise LedgerError("row_already_resolved", f"row {row.pk} is {row.status}")
+        parts = _payment_of(row, locked)
+        if parts is not None and parts[0].pk != row.pk:
+            raise LedgerError("payment_merged", "link this payment on its first line")
         # Lock order: row, then expense. Two rows linking one expense serialise here.
         expense = (
             Expense.objects.select_for_update().filter(pk=expense_id, group_id=row.group_id).first()
@@ -634,31 +777,51 @@ def link_row(row: PendingBankRow, member: Member, expense_id: int) -> Resolved:
             status=BankRowStatus.LINKED, direction=BankDirection.OUT, expense=expense
         ).exists():
             raise LedgerError("expense_already_linked", "another bank row is linked to it")
-        candidates = recorded_candidates(row.group, [row]).get(row.id, [])
+        if parts is not None:
+            # A merged payment compares its merged amount, as its "possibly added" flag does.
+            hint = suggest(row)
+            proxies = [_merged_proxy(row, hint)] if hint.merged is not None else []
+            candidates = recorded_candidates(row.group, proxies).get(row.id, [])
+        else:
+            candidates = recorded_candidates(row.group, [row]).get(row.id, [])
         if expense.id not in {e.id for e in candidates}:
             raise LedgerError(
                 "link_mismatch",
                 "only a hand-typed expense you paid, same amount, within 3 days can be linked",
             )
         memory = merchants.learn_link(row.group, text=shop_rules.row_text(row), expense=expense)
-        row.status = BankRowStatus.LINKED
-        row.expense = expense
-        # What the memory held, nothing new: a Link chooses no split (plan 040 round 1).
-        row.split_preset = memory.preset if memory is not None else ""
-        row.split_params = dict(memory.params) if memory is not None else {}
-        row.merchant_memory = memory
-        row.decided_at = timezone.now()
-        row.save(
-            update_fields=[
-                "status",
-                "expense",
-                "split_preset",
-                "split_params",
-                "merchant_memory",
-                "decided_at",
-            ]
-        )
+        now = timezone.now()
+        for p in parts or [row]:
+            p.status = BankRowStatus.LINKED
+            p.expense = expense
+            # What the memory held, nothing new: a Link chooses no split (plan 040 round 1).
+            p.split_preset = memory.preset if memory is not None else ""
+            p.split_params = dict(memory.params) if memory is not None else {}
+            p.merchant_memory = memory
+            p.decided_at = now
+            p.save(
+                update_fields=[
+                    "status",
+                    "expense",
+                    "split_preset",
+                    "split_params",
+                    "merchant_memory",
+                    "decided_at",
+                ]
+            )
+            if p.pk == row.pk:
+                row = p
     return Resolved(row, expense, None)
+
+
+def _merged_proxy(lead: PendingBankRow, hint: Suggestion) -> PendingBankRow:
+    proxy = copy.copy(lead)
+    assert hint.merged is not None
+    proxy.amount_cents, proxy.currency = hint.merged.shown or (
+        hint.merged.amount_cents,
+        lead.group.currency,
+    )
+    return proxy
 
 
 @dataclass
@@ -690,6 +853,9 @@ def resolve_many(group: Group, member: Member, row_ids: list[int] | None) -> Bul
     )
     if row_ids is None:
         rows = list(mine.filter(status=BankRowStatus.PENDING).order_by("id"))
+        # A merged payment is decided once, through its lead (061).
+        hidden = payments.hidden_ids(payments.merged_parts_by_lead(group, rows))
+        rows = [r for r in rows if r.id not in hidden]
         wanted = [r.id for r in rows]
     else:
         wanted = sorted(set(row_ids))
@@ -767,3 +933,46 @@ def resolve_chosen(group: Group, member: Member, items: list[Chosen]) -> BulkRes
         else:
             result.skipped.append(done)
     return result
+
+
+def _lock_all_parts(row: PendingBankRow, member: Member) -> list[PendingBankRow]:
+    _own_row(row, member)
+    if row.payment_part is None:
+        raise LedgerError("invalid_request", "this row is not part of a payment")
+    return list(
+        PendingBankRow.objects.select_for_update()
+        .filter(
+            group_id=row.group_id,
+            uploaded_by_id=row.uploaded_by_id,
+            payment_key=row.payment_key,
+            payment_part__isnull=False,
+        )
+        .order_by("id")
+    )
+
+
+def split_payment(row: PendingBankRow, member: Member) -> list[PendingBankRow]:
+    """Show and decide a payment's parts one by one (061). Every part must be pending."""
+    with transaction.atomic():
+        parts = _lock_all_parts(row, member)
+        decided = [p for p in parts if p.status != BankRowStatus.PENDING]
+        if decided:
+            raise LedgerError("row_already_resolved", f"row {decided[0].pk} is {decided[0].status}")
+        PendingBankRow.objects.filter(pk__in=[p.pk for p in parts]).update(merged=False)
+    return parts
+
+
+def merge_payment(row: PendingBankRow, member: Member) -> list[PendingBankRow]:
+    """Undo a Split (061): only while every part is present and pending."""
+    with transaction.atomic():
+        parts = _lock_all_parts(row, member)
+        decided = [p for p in parts if p.status != BankRowStatus.PENDING]
+        if decided:
+            raise LedgerError("row_already_resolved", f"row {decided[0].pk} is {decided[0].status}")
+        numbers = sorted(p.payment_part or 0 for p in parts)
+        if numbers != list(range(1, (row.payment_parts or 0) + 1)):
+            raise LedgerError(
+                "payment_incomplete", "a part of this payment is not here, so it cannot merge"
+            )
+        PendingBankRow.objects.filter(pk__in=[p.pk for p in parts]).update(merged=True)
+    return parts

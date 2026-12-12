@@ -28,6 +28,11 @@ STATUS = {
     # Two tabs or two people deciding one bank row (040): the second never adds an expense.
     "row_already_resolved": 409,
     "expense_already_linked": 409,
+    # One payment paid from several balances (061): decided through its first line; a group
+    # that lost a part cannot merge; an expense already holds the payment's id.
+    "payment_merged": 409,
+    "payment_incomplete": 409,
+    "payment_key_held": 409,
     # Account delete (043): the groups changed after the confirm screen was shown.
     "delete_preview_stale": 409,
     # Household categories (058): a sibling with the same folded name; a merge whose count moved.
