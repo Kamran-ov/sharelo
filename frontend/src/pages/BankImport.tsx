@@ -12,6 +12,13 @@ import RefundLinkSheet from "./RefundLinkSheet";
 import {
   bulkConfirmText,
   bulkLabel,
+  chosenItem,
+  draftFromSuggestion,
+  draftProblem,
+  includeTargets,
+  isFlagged,
+  withInclude,
+  type Draft,
   decidedLine,
   decisionButtons,
   flagLine,
@@ -30,7 +37,7 @@ import {
   type Decision,
   type Params,
 } from "../lib/bankImport";
-import { ALREADY_DECIDED, bankRowsKey, errorText, useBankImport } from "./useBankImport";
+import { ALREADY_DECIDED, bankRowsKey, errorText, shopsOf, useBankImport, type ChosenResult, type Shops } from "./useBankImport";
 import { pickerTree } from "../lib/categories";
 
 export { ALREADY_DECIDED, bankRowsKey };
@@ -56,6 +63,12 @@ export default function BankImport() {
   const [done, setDone] = useState<Record<number, Done>>({});
   const [addAnyway, setAddAnyway] = useState<Record<number, boolean>>({});
   const [busy, setBusy] = useState<number | null>(null);
+  // 062: Include ticks, page state by row id (as desktop's drafts); they survive every refetch.
+  const [ticks, setTicks] = useState<Record<number, boolean>>({});
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
+  const [imported, setImported] = useState<{ result: ChosenResult; shops: Shops } | null>(null);
 
   const rows = useMemo(() => {
     const byId = new Map<number, ReviewRow>();
@@ -135,6 +148,60 @@ export default function BankImport() {
 
   const openBulk = (ids: number[]) => bank.openBulk(ids, rows);
 
+  // ---- 062: the include model (same rule as desktop, `lib/bankImport.ts`) ----
+  const splits = list.data?.category_splits ?? {};
+  /** A card that can be imported: pending, not decided in this visit, not money in. */
+  const includable = (r: ReviewRow) => !!r.suggestion && !done[r.id] && r.direction !== "in";
+  const decidedView = state === "done" || state === "skipped";
+  const shownPending = decidedView ? [] : rows.filter(includable);
+  /** The draft a card stands for: exactly what the card shows (category, text, remember, split). */
+  const draftOf = (r: ReviewRow): Draft => {
+    const start = draftFromSuggestion(r, solo)!;
+    const triple = rowChoice(r.suggestion!, splits, chosen[r.id], solo);
+    return {
+      ...start,
+      include: ticks[r.id] ?? start.include,
+      category: triple?.category ?? chosen[r.id] ?? start.category,
+      description: texts[r.id] ?? start.description,
+      remember: !!remember[r.id],
+    };
+  };
+  const tripleOf = (r: ReviewRow) => rowChoice(r.suggestion!, splits, chosen[r.id], solo);
+  const setInclude = (targets: ReviewRow[], include: boolean) =>
+    setTicks((t) => {
+      const next = { ...t };
+      for (const r of targets) next[r.id] = withInclude(draftOf(r), include).include;
+      return next;
+    });
+  const included = shownPending.filter((r) => draftOf(r).include);
+  const problems = included.filter((r) => draftProblem(draftOf(r), tripleOf(r)) !== null);
+
+  const runImport = async () => {
+    const items = included.map((r) => chosenItem(r.id, draftOf(r), tripleOf(r)!, isFlagged(r)));
+    const shops = shopsOf(included);
+    setImporting(true);
+    setImportError(null);
+    try {
+      const res = await bank.resolveChosen(items);
+      setErrors((old) => {
+        const next = { ...old };
+        for (const r of res.refused) next[r.row] = `Not added: ${refusalText(r.code)}`;
+        return next;
+      });
+      // A refused row stays, excluded, for a look of its own.
+      setTicks((t) => {
+        const next = { ...t };
+        for (const r of res.refused) next[r.row] = false;
+        return next;
+      });
+      setImported({ result: res, shops });
+    } catch (e) {
+      setImportError(errorText(e));
+    } finally {
+      setImporting(false);
+    }
+  };
+
   const reshape = async (row: ReviewRow, how: "split" | "merge") => {
     setBusy(row.id);
     setErrors((e) => ({ ...e, [row.id]: "" }));
@@ -162,9 +229,46 @@ export default function BankImport() {
     <section className="space-y-4 px-5 pb-4">
       <div className="flex items-center justify-between gap-2">
         <h2 className="font-heading text-lg font-semibold">Import bank file</h2>
+        <span className="flex items-center gap-1">
+        {shownPending.length > 0 && (
+          <span className="relative">
+            <button
+              type="button"
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              data-testid="review-menu"
+              className="min-h-11 px-2 text-sm text-primary"
+              onClick={() => setMenuOpen((o) => !o)}
+            >
+              Menu
+            </button>
+            {menuOpen && (
+              <span role="menu" className="absolute right-0 top-full z-30 mt-1 flex w-56 flex-col overflow-hidden rounded-card border border-line bg-card py-1 shadow-segment">
+                {[
+                  { include: true, label: "Include all shown" },
+                  { include: false, label: "Exclude all shown" },
+                ].map((m) => (
+                  <button
+                    key={m.label}
+                    type="button"
+                    role="menuitem"
+                    className="min-h-11 px-4 text-left text-sm hover:bg-highlight-soft"
+                    onClick={() => {
+                      setInclude(includeTargets(shownPending, m.include), m.include);
+                      setMenuOpen(false);
+                    }}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </span>
+            )}
+          </span>
+        )}
         <Link to={`/g/${group.id}/expenses`} className="min-h-11 content-center text-sm text-primary">
           Back to expenses
         </Link>
+        </span>
       </div>
       <BankUploadForm group={group} bank={bank} />
       <div role="group" aria-label="Filter bank rows" className="flex flex-wrap gap-2">
@@ -179,6 +283,22 @@ export default function BankImport() {
         <Button variant="primary" data-testid="bulk-accept" className="w-full" disabled={busy !== null} onClick={() => openBulk(bulkIds)}>
           {bulkLabel(summary.count, summary.totals, group.currency)}
         </Button>
+      )}
+      {included.length > 0 && (
+        <div role="region" aria-label="Import ticked rows" className="sticky top-0 z-10 -mx-5 space-y-1 border-b border-line-subtle bg-ground px-5 py-2">
+          <Button variant="primary" data-testid="import-chosen" className="w-full" disabled={importing || busy !== null || problems.length > 0} onClick={() => void runImport()}>
+            {importing ? "Importing…" : `Import ${included.length} as shown`}
+          </Button>
+          <p className="text-xs text-muted">
+            Adds each ticked row with the category, description and split on its card. Unticked rows stay here for later.
+            {problems.length > 0 && <span className="text-danger"> {problems.length} ticked rows need a fix first.</span>}
+          </p>
+          {importError && (
+            <p role="alert" className="break-words text-sm text-danger">
+              {importError}
+            </p>
+          )}
+        </div>
       )}
       {(list.isPending || tree.isPending) && !list.isError && !tree.isError && <LoadingBlock label="the review list" />}
       {(list.isError || tree.isError) && (
@@ -312,6 +432,20 @@ export default function BankImport() {
                 </div>
               )}
               {paymentBlock(row, true)}
+              <label className="flex min-h-11 items-center gap-3 text-sm">
+                <input
+                  type="checkbox"
+                  className="size-5"
+                  aria-label={`Include ${shop}`}
+                  checked={draftOf(row).include}
+                  onChange={(e) => setInclude([row], e.target.checked)}
+                />
+                <span data-testid="import-as" className="min-w-0 break-words">
+                  {draftOf(row).include
+                    ? `Import adds it as ${draftOf(row).decision === "personal" ? "Personal" : `Shared · ${label || "no shared split"}`}`
+                    : "Include in Import"}
+                </span>
+              </label>
               {flagged ? (
                 <div data-testid="possibly-recorded" className="mt-2 space-y-2 rounded-md bg-highlight-soft p-3">
                   <p className="break-words text-sm">{flagLine(flagged)}</p>
@@ -408,6 +542,29 @@ export default function BankImport() {
             await refreshAfterWrite();
           }}
         />
+      )}
+      {imported && (
+        <Sheet title="Import finished" onClose={() => setImported(null)}>
+          <div data-testid="import-result" className="space-y-3">
+            <p className="font-medium">
+              {imported.result.created.length} added
+              {imported.result.totals.length > 0 && ` · ${totalsText(imported.result.totals, group.currency)}`}
+              {imported.result.refused.length > 0 && ` · ${imported.result.refused.length} not added`}
+            </p>
+            {imported.result.refused.length > 0 && (
+              <ul className="space-y-1 text-sm">
+                {imported.result.refused.map((r) => (
+                  <li key={r.row} data-testid="import-refused" className="break-words">
+                    {imported.shops[r.row] ?? `Row ${r.row}`} · {refusalText(r.code)}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <Button variant="primary" className="w-full" onClick={() => setImported(null)}>
+              Done
+            </Button>
+          </div>
+        </Sheet>
       )}
       {bulk && (
         <Sheet title="Accept from your rules" onClose={() => bulk.step !== "busy" && setBulk(null)}>
