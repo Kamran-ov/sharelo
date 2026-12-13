@@ -1,7 +1,7 @@
 ---
 id: 062
 title: Bank review — include/exclude all rows at once
-status: in-review
+status: done
 risk: low
 track: light
 depends_on: [061]
