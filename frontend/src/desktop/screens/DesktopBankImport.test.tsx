@@ -91,7 +91,7 @@ test("test_desktop_review_is_one_table_and_no_cards", async () => {
   expect(screen.queryAllByTestId("bank-row")).toHaveLength(0);
   expect(screen.queryByRole("button", { name: "Shared" })).toBeNull();
   expect(screen.queryByTestId("possibly-recorded")).toBeNull();
-  expect(within(t).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["", "Include", "Date", "Bank text", "Amount", "Category", "Description", "Split", "Flag", "Remember"]);
+  expect(within(t).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Select", "Include", "Date", "Bank text", "Amount", "Category", "Description", "Split", "Flag", "Remember"]);
 });
 
 test("test_phone_review_still_shows_cards", async () => {
@@ -398,4 +398,165 @@ test("merged payment is one table row, collapsed and expanded; Split calls the r
   expect(screen.getByTestId("import-summary")).toHaveTextContent("1 rows · 660,000.00 VND total");
   fireEvent.click(within(row).getByRole("button", { name: "Split into 2 rows" }));
   await waitFor(() => expect(calls.some((c) => c.path === "/groups/1/bank-rows/7/split")).toBe(true));
+});
+
+// ---- 062: include / exclude every shown row at once ----
+
+const includeBox = (t: HTMLElement, shop: string) => within(rowOf(t, shop)).getByRole("checkbox", { name: `Include ${shop}` }) as HTMLInputElement;
+const headerBox = () => screen.getByTestId("include-all") as HTMLInputElement;
+const importLabel = () => screen.getByTestId("import-chosen").textContent;
+
+test("test_header_checkbox_with_a_filter_changes_only_the_filtered_rows", async () => {
+  // SHOP 3 is the only new shop (basis none); rows 1/5 are rule rows.
+  renderAt(1440, [bankRow(1), bankRow(3, { suggestion: fresh, bulk_eligible: false }), bankRow(5)]);
+  await table();
+  fireEvent.click(screen.getByTestId("filter-new_shops"));
+  let t = await table();
+  expect(dataRows(t)).toHaveLength(1);
+  expect(headerBox().checked).toBe(true);
+  fireEvent.click(headerBox());
+  expect(includeBox(t, "SHOP 3").checked).toBe(false);
+  fireEvent.click(screen.getByTestId("filter-all"));
+  t = await table();
+  expect(includeBox(t, "SHOP 1").checked).toBe(true);
+  expect(includeBox(t, "SHOP 5").checked).toBe(true);
+  expect(includeBox(t, "SHOP 3").checked).toBe(false);
+  expect(importLabel()).toBe("Import 2");
+});
+
+test("test_header_checkbox_is_mixed_when_some_rows_are_included_and_excludes_all_on_click", async () => {
+  renderAt(1440, [bankRow(1), bankRow(3), bankRow(5)]);
+  const t = await table();
+  fireEvent.click(includeBox(t, "SHOP 3"));
+  expect(headerBox().checked).toBe(false);
+  expect(headerBox().indeterminate).toBe(true);
+  fireEvent.click(headerBox());
+  for (const shop of ["SHOP 1", "SHOP 3", "SHOP 5"]) expect(includeBox(t, shop).checked).toBe(false);
+  expect(headerBox().indeterminate).toBe(false);
+  expect(importLabel()).toBe("Import 0");
+  expect(screen.getByTestId("import-chosen")).toBeDisabled();
+});
+
+test("test_header_checkbox_disabled_when_nothing_shown_is_includable", async () => {
+  // Only flagged rows shown and none ticked: "Include all" would tick nothing.
+  renderAt(1440, ROWS);
+  await table();
+  fireEvent.click(screen.getByTestId("filter-duplicates"));
+  await table();
+  expect(headerBox().checked).toBe(false);
+  expect(headerBox()).toBeDisabled();
+});
+
+test("test_header_checkbox_includes_after_exclude_all", async () => {
+  renderAt(1440, ROWS);
+  const t = await table();
+  // Rows 1 and 3 start included, flagged 2 and 4 excluded: the counted set is all included.
+  expect(headerBox().checked).toBe(true);
+  fireEvent.click(headerBox());
+  expect(importLabel()).toBe("Import 0");
+  fireEvent.click(headerBox());
+  expect(headerBox().checked).toBe(true);
+  expect(includeBox(t, "SHOP 1").checked).toBe(true);
+  expect(includeBox(t, "SHOP 3").checked).toBe(true);
+  expect(includeBox(t, "SHOP 2").checked).toBe(false);
+  expect(includeBox(t, "SHOP 4").checked).toBe(false);
+  expect(importLabel()).toBe("Import 2");
+});
+
+test("test_header_checkbox_never_changes_the_split_or_skip", async () => {
+  const calls = renderAt(1440, [bankRow(1), bankRow(3)], { "POST /groups/1/bank-rows/resolve-chosen": () => ({ json: { created: [], refused: [], skipped: [3], totals: [] } }) });
+  const t = await table();
+  fireEvent.change(within(rowOf(t, "SHOP 3")).getByRole("combobox", { name: "Split for SHOP 3" }), { target: { value: "skip" } });
+  fireEvent.click(headerBox());
+  fireEvent.click(headerBox());
+  expect((within(rowOf(t, "SHOP 3")).getByRole("combobox", { name: "Split for SHOP 3" }) as HTMLSelectElement).value).toBe("skip");
+  expect((within(rowOf(t, "SHOP 1")).getByRole("combobox", { name: "Split for SHOP 1" }) as HTMLSelectElement).value).toBe("shared");
+  fireEvent.click(includeBox(t, "SHOP 1"));
+  fireEvent.click(screen.getByTestId("import-chosen"));
+  await waitFor(() => expect(calls.some((c) => c.method === "POST")).toBe(true));
+  expect((calls.find((c) => c.method === "POST")!.body as { items: unknown[] }).items).toEqual([{ row: 3, decision: "skip" }]);
+});
+
+test("test_bulk_include_and_exclude_change_only_the_selected_rows", async () => {
+  renderAt(1440, [bankRow(1), bankRow(3), bankRow(5)]);
+  const t = await table();
+  fireEvent.click(within(rowOf(t, "SHOP 1")).getByRole("checkbox", { name: /^Select SHOP 1/ }));
+  fireEvent.click(within(rowOf(t, "SHOP 3")).getByRole("checkbox", { name: /^Select SHOP 3/ }));
+  const bar = screen.getByRole("region", { name: "Selection" });
+  fireEvent.click(within(bar).getByRole("button", { name: "Exclude (keep for later)" }));
+  expect(includeBox(t, "SHOP 1").checked).toBe(false);
+  expect(includeBox(t, "SHOP 3").checked).toBe(false);
+  expect(includeBox(t, "SHOP 5").checked).toBe(true);
+  expect(importLabel()).toBe("Import 1");
+  fireEvent.click(within(bar).getByRole("button", { name: "Include" }));
+  expect(includeBox(t, "SHOP 1").checked).toBe(true);
+  expect(includeBox(t, "SHOP 3").checked).toBe(true);
+  expect(importLabel()).toBe("Import 3");
+});
+
+test("test_select_column_header_reads_select", async () => {
+  renderAt(1440);
+  const t = await table();
+  const headers = within(t).getAllByRole("columnheader");
+  expect(headers[0]).toHaveTextContent("Select");
+  expect(within(headers[0]).getByRole("checkbox", { name: "Select all rows" })).toBeInTheDocument();
+  expect(within(headers[1]).getByTestId("include-all")).toBeInTheDocument();
+});
+
+test("test_header_checkbox_leaves_order_and_sort_unchanged", async () => {
+  renderAt(1440, [bankRow(1), bankRow(3), bankRow(5)]);
+  const t = await table();
+  const amount = within(t).getByRole("columnheader", { name: /Amount/ });
+  fireEvent.click(within(amount).getByRole("button"));
+  fireEvent.click(within(amount).getByRole("button"));
+  const order = () => dataRows(t).map((r) => r.getAttribute("aria-label"));
+  const before = order();
+  expect(before[0]).toMatch(/^SHOP 5 /);
+  expect(amount).toHaveAttribute("aria-sort", "descending");
+  const includeHeader = within(t).getAllByRole("columnheader")[1];
+  expect(includeHeader).not.toHaveAttribute("aria-sort");
+  expect(includeHeader.querySelector("button")).toBeNull();
+  fireEvent.click(headerBox());
+  expect(order()).toEqual(before);
+  expect(amount).toHaveAttribute("aria-sort", "descending");
+});
+
+test("test_header_exclude_all_reaches_rows_on_page_two", async () => {
+  const many = Array.from({ length: 150 }, (_, i) => bankRow(i + 1, { date: "2026-11-15" }));
+  renderAt(1440, many);
+  const t = await table();
+  expect(dataRows(t)).toHaveLength(100);
+  expect(importLabel()).toBe("Import 150");
+  fireEvent.click(headerBox());
+  expect(importLabel()).toBe("Import 0");
+  fireEvent.click(screen.getByRole("button", { name: /Next/ }));
+  const second = dataRows(t);
+  expect(second).toHaveLength(50);
+  const shop = second[0].getAttribute("aria-label")!.replace(/ 2026-.*$/, "");
+  expect(includeBox(t, shop).checked).toBe(false);
+  fireEvent.click(headerBox());
+  expect(importLabel()).toBe("Import 150");
+});
+
+test("test_header_absent_on_the_skipped_chip", async () => {
+  renderAt(1440, [bankRow(1, { status: "skipped", suggestion: null })]);
+  await screen.findByRole("table", { name: "Bank rows to review" });
+  fireEvent.click(screen.getByTestId("chip-skipped"));
+  await screen.findByRole("table", { name: "Decided bank rows" });
+  expect(screen.queryByTestId("include-all")).toBeNull();
+  expect(screen.queryByTestId("import-chosen")).toBeNull();
+});
+
+test("test_header_present_on_to_review", async () => {
+  renderAt(1440);
+  await table();
+  expect(screen.getByTestId("include-all")).toBeEnabled();
+});
+
+test("test_header_aria_label_follows_the_action", async () => {
+  renderAt(1440, [bankRow(1)]);
+  await table();
+  expect(screen.getByRole("checkbox", { name: "Exclude all shown rows" })).toBeChecked();
+  fireEvent.click(headerBox());
+  expect(screen.getByRole("checkbox", { name: "Include all shown rows" })).not.toBeChecked();
 });

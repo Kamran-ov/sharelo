@@ -13,6 +13,11 @@ export interface Sort {
 export interface Column<T> {
   id: string;
   header: string;
+  /**
+   * 062: interactive header content (the bank review's Include box). Rendered straight into the
+   * `<th>`, never inside the sort button, so such a column has no sort control.
+   */
+  headerCell?: ReactNode;
   cell: (row: T) => ReactNode;
   /** Amounts are "end": right-aligned with tabular numbers. */
   align?: "start" | "end";
@@ -65,6 +70,7 @@ export default function DataTable<T>({
   emptyText = "Nothing here yet.",
   onOpen,
   selectable,
+  selectHeader,
   bulkActions,
   pageSize = DEFAULT_PAGE_SIZE,
   hasMore,
@@ -86,6 +92,8 @@ export default function DataTable<T>({
   emptyText?: string;
   onOpen?: (row: T) => void;
   selectable?: boolean;
+  /** 062: visible text beside the select-all box, where "select" could be confused with another tick column. */
+  selectHeader?: string;
   bulkActions?: (selected: T[], clear: () => void) => ReactNode;
   pageSize?: number;
   hasMore?: boolean;
@@ -215,7 +223,8 @@ export default function DataTable<T>({
           <thead className="sticky top-0 z-10 bg-card">
             <tr className="border-b border-line">
               {selectable && (
-                <th scope="col" className="w-10 px-3 text-left">
+                <th scope="col" className={`${selectHeader ? "" : "w-10 "}px-3 text-left font-semibold text-muted`}>
+                  <span className="inline-flex items-center gap-2">
                   <input
                     ref={headerBox}
                     type="checkbox"
@@ -225,11 +234,14 @@ export default function DataTable<T>({
                     disabled={rows.length === 0}
                     onChange={() => setSelected(allSelected ? new Set() : new Set(rows.map(rowKey)))}
                   />
+                  {selectHeader}
+                  </span>
                 </th>
               )}
               {columns.map((c) => {
                 const dir = sort?.id === c.id ? sort.dir : null;
-                const ariaSort = dir === "asc" ? "ascending" : dir === "desc" ? "descending" : c.sortValue ? "none" : undefined;
+                const sortable = !!c.sortValue && c.headerCell === undefined;
+                const ariaSort = !sortable ? undefined : dir === "asc" ? "ascending" : dir === "desc" ? "descending" : "none";
                 return (
                   <th
                     key={c.id}
@@ -238,7 +250,9 @@ export default function DataTable<T>({
                     style={c.width ? { width: c.width } : undefined}
                     className={`h-(--table-row-height) px-3 font-semibold text-muted ${c.align === "end" ? "text-right" : "text-left"}`}
                   >
-                    {c.sortValue ? (
+                    {c.headerCell !== undefined ? (
+                      c.headerCell
+                    ) : c.sortValue ? (
                       <button type="button" className={`inline-flex items-center gap-1 rounded-sm hover:text-ink ${c.align === "end" ? "flex-row-reverse" : ""}`} onClick={() => setSort(nextSort(sort, c.id))}>
                         {c.header}
                         <span aria-hidden="true" className="w-3 text-xs">

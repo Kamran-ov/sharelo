@@ -188,3 +188,32 @@ test("test_category_column_edits_through_the_combo", async () => {
   await act(async () => {});
   expect(save).toHaveBeenCalledWith(rows[2], 11);
 });
+
+// ---- 062 ----
+
+test("test_select_header_label_only_when_asked", () => {
+  const { unmount } = show({ selectable: true });
+  expect(screen.getAllByRole("columnheader")[0].textContent).toBe("");
+  unmount();
+  show({ selectable: true, selectHeader: "Select" });
+  const first = screen.getAllByRole("columnheader")[0];
+  expect(first).toHaveTextContent("Select");
+  expect(within(first).getByRole("checkbox", { name: "Select all rows" })).toBeInTheDocument();
+});
+
+test("test_header_cell_is_never_inside_the_sort_button", () => {
+  const toggle = vi.fn();
+  const withBox: Column<Row>[] = [
+    // sortValue given on purpose: a headerCell column still gets no sort control.
+    { id: "tick", header: "Tick", headerCell: <input type="checkbox" aria-label="Tick all" onChange={toggle} />, cell: () => "", sortValue: (r) => r.cents },
+    ...columns,
+  ];
+  show({ columns: withBox });
+  const th = screen.getAllByRole("columnheader")[0];
+  expect(th.querySelector("button")).toBeNull();
+  expect(th).not.toHaveAttribute("aria-sort");
+  const before = amounts();
+  fireEvent.click(within(th).getByRole("checkbox", { name: "Tick all" }));
+  expect(toggle).toHaveBeenCalledTimes(1);
+  expect(amounts()).toEqual(before);
+});

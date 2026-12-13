@@ -338,6 +338,45 @@ export function draftProblem(draft: Draft, triple: Triple | null): string | null
   return null;
 }
 
+// ---- 062: include / exclude every shown row at once ----
+
+export type IncludeState = "all" | "none" | "some";
+
+/**
+ * Rows "Include all shown" may tick. A flagged row (040/041) needs a conscious include, and an
+ * included money-in row (060) is sent as a Skip — a sweep must do neither.
+ */
+export function includableByAll(row: DraftableRow): boolean {
+  return !isFlagged(row) && row.direction !== "in";
+}
+
+/**
+ * The header box's state over the COUNTED rows: the shown rows `includableByAll` allows plus any
+ * other shown row the person ticked by hand. Counting every shown row would read "some" forever
+ * while a flagged row is in view, because "Include all" leaves it excluded.
+ */
+export function includeState<R extends DraftableRow>(rows: R[], draftOf: (r: R) => Draft): IncludeState {
+  const counted = rows.filter((r) => includableByAll(r) || draftOf(r).include);
+  const on = counted.filter((r) => draftOf(r).include).length;
+  if (on === 0) return "none";
+  return on === counted.length ? "all" : "some";
+}
+
+/** The rows a header / menu action patches with `{ include }` — and nothing else of the draft. */
+export function includeTargets<R extends DraftableRow>(rows: R[], include: boolean): R[] {
+  return include ? rows.filter(includableByAll) : rows;
+}
+
+/** A header / menu action's change to one draft: `include` only; Split/Skip, category, text and remember stay. */
+export function withInclude(draft: Draft, include: boolean): Draft {
+  return { ...draft, include };
+}
+
+/** What one click on the header box does: from all or some → exclude all shown, from none → include. */
+export function headerAction(state: IncludeState): boolean {
+  return state === "none";
+}
+
 /**
  * One `resolve-chosen` item: the phone's `resolveBody` plus the row id, and `add_anyway: true`
  * only for a row that is flagged while the person includes it to add (the server re-checks every

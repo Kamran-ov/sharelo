@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { chosenItem, draftFromSuggestion, draftProblem, draftTriple, lastUploadNotice, matchesFilter, partLine, paymentAmount, paymentLabel, reviewOrder, sumByCurrency, uploadLine } from "./bankImport";
+import { chosenItem, draftFromSuggestion, headerAction, includableByAll, includeState, includeTargets, withInclude, type Draft, draftProblem, draftTriple, lastUploadNotice, matchesFilter, partLine, paymentAmount, paymentLabel, reviewOrder, sumByCurrency, uploadLine } from "./bankImport";
 import { MERGED_PAYMENT } from "./bankPaymentFixture";
 
 const suggestion = { category: 12, category_name: "Groceries", decision: "shared", preset: "percentage", params: { basis_points: { "1": 6000, "2": 4000 } }, basis: "rule", rule: 3, description: "Esselunga", times_used: 0 };
@@ -104,4 +104,69 @@ test("reviewOrder keeps a payment's parts together in part order", () => {
     { id: 9, date: "2026-11-04", payment: null },
   ];
   expect([...rows].sort(reviewOrder).map((r) => r.id)).toEqual([9, 2, 3, 1]);
+});
+
+// ---- 062: include / exclude every shown row ----
+
+const recordedFlag = { expense: 5, description: "x", date: "2026-11-01", amount_cents: 1, currency: "EUR" };
+const plain = (id: number) => ({ ...row({ id }), direction: "out" });
+const flaggedRow = { ...row({ id: 90, possibly_recorded: recordedFlag }), direction: "out" };
+const moneyIn = { ...row({ id: 91 }), direction: "in" };
+
+function draftsFor(rows: { id: number }[], include: Record<number, boolean>) {
+  const all = [...rows] as ReturnType<typeof plain>[];
+  const map = new Map<number, Draft>();
+  for (const r of all) map.set(r.id, { ...draftFromSuggestion(r)!, include: include[r.id] ?? false });
+  return (r: { id: number }) => map.get(r.id)!;
+}
+
+test("test_include_state_is_all_none_or_some_over_the_counted_rows", () => {
+  const rows = [plain(1), plain(2)];
+  expect(includeState(rows, draftsFor(rows, { 1: true, 2: true }))).toBe("all");
+  expect(includeState(rows, draftsFor(rows, {}))).toBe("none");
+  expect(includeState(rows, draftsFor(rows, { 1: true }))).toBe("some");
+  expect(includeState([], draftsFor([], {}))).toBe("none");
+  expect(headerAction("none")).toBe(true);
+  expect(headerAction("some")).toBe(false);
+  expect(headerAction("all")).toBe(false);
+});
+
+test("test_include_state_reads_all_after_include_all_with_a_flagged_row_in_view", () => {
+  const rows = [plain(1), plain(2), flaggedRow, moneyIn];
+  const targets = includeTargets(rows, true);
+  const ticked = Object.fromEntries(targets.map((r) => [r.id, true]));
+  const draftOf = draftsFor(rows, ticked);
+  expect(draftOf(flaggedRow).include).toBe(false);
+  expect(draftOf(moneyIn).include).toBe(false);
+  expect(includeState(rows, draftOf)).toBe("all");
+});
+
+test("test_include_state_counts_a_flagged_row_once_ticked_by_hand", () => {
+  const rows = [plain(1), flaggedRow];
+  // Flagged ticked by hand, the plain row not: the header tells the truth — some.
+  expect(includeState(rows, draftsFor(rows, { 90: true }))).toBe("some");
+  expect(includeState(rows, draftsFor(rows, { 1: true, 90: true }))).toBe("all");
+  // Only non-includable rows shown and none ticked: nothing counted, none.
+  expect(includeState([flaggedRow], draftsFor([flaggedRow], {}))).toBe("none");
+});
+
+test("test_include_all_skips_flagged_and_money_in_rows", () => {
+  const rows = [plain(1), flaggedRow, moneyIn];
+  expect(includeTargets(rows, true).map((r) => r.id)).toEqual([1]);
+  expect(includableByAll(flaggedRow)).toBe(false);
+  expect(includableByAll(moneyIn)).toBe(false);
+  expect(includableByAll({ ...row({ possibly_reimported: { row: 1 } }), direction: "out" })).toBe(false);
+});
+
+test("test_include_all_ticks_every_other_shown_row", () => {
+  const rows = [plain(1), plain(2), plain(3)];
+  expect(includeTargets(rows, true).map((r) => r.id)).toEqual([1, 2, 3]);
+  // Exclude reaches every shown row, flagged and money in too.
+  expect(includeTargets([plain(1), flaggedRow, moneyIn], false).map((r) => r.id)).toEqual([1, 90, 91]);
+});
+
+test("test_include_patch_never_changes_decision_category_description_or_remember", () => {
+  const d: Draft = { include: true, category: 11, description: "Edited", decision: "skip", remember: true };
+  expect(withInclude(d, false)).toEqual({ ...d, include: false });
+  expect(withInclude({ ...d, include: false, decision: "personal" }, true)).toEqual({ ...d, decision: "personal", include: true });
 });

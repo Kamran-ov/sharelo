@@ -1,7 +1,7 @@
 // Ticket 053: the bank review on desktop — one table of the pending rows, choices kept on the page
 // as drafts until one Import. Upload, list and bulk accept are the phone page's
 // (`pages/useBankImport.ts`); every request body comes from `lib/bankImport.ts`.
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useOutletContext } from "react-router-dom";
 
 import type { GroupDetail, ReviewRow } from "../../api";
@@ -16,6 +16,10 @@ import {
   draftProblem,
   draftTriple,
   DRAFT_FILTERS,
+  headerAction,
+  includeState,
+  includeTargets,
+  withInclude,
   historyHint,
   isFlagged,
   lastUploadNotice,
@@ -91,6 +95,14 @@ export default function DesktopBankImport() {
     });
 
   const shown = pending.filter((r) => matchesFilter(r, draftOf(r), filter));
+  // 062: the header box acts on every shown row (all table pages), `include` only.
+  const headerState = includeState(shown, draftOf);
+  const headerIncludes = headerAction(headerState);
+  const headerTargets = includeTargets(shown, headerIncludes);
+  const headerBox = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (headerBox.current) headerBox.current.indeterminate = headerState === "some";
+  });
   const included = pending.filter((r) => draftOf(r).include);
   const adding = included.filter((r) => draftOf(r).decision !== "skip");
   const skipping = included.length - adding.length;
@@ -160,7 +172,22 @@ export default function DesktopBankImport() {
     {
       id: "include",
       header: "Include",
-      width: "4.5rem",
+      headerCell: (
+        <label className="inline-flex items-center gap-2">
+          <input
+            ref={headerBox}
+            type="checkbox"
+            className="size-4"
+            data-testid="include-all"
+            aria-label={headerIncludes ? "Include all shown rows" : "Exclude all shown rows"}
+            checked={headerState === "all"}
+            disabled={headerTargets.length === 0}
+            onChange={() => update(headerTargets, (d) => withInclude(d, headerIncludes))}
+          />
+          <span aria-hidden="true">Include</span>
+        </label>
+      ),
+      width: "6rem",
       cell: (r) => (
         <input
           type="checkbox"
@@ -421,6 +448,7 @@ export default function DesktopBankImport() {
           onRetry={retry}
           emptyText={pending.length > 0 ? "No row matches this filter." : "Nothing to review."}
           selectable
+          selectHeader="Select"
           tree={tree.data}
           rowLabel={(r) => `${shopOf(r)} ${r.date}`}
           bulkActions={(selected) => (
@@ -440,7 +468,7 @@ export default function DesktopBankImport() {
                 Include
               </Button>
               <Button className="min-h-9 text-sm" onClick={() => update(selected, () => ({ include: false }))}>
-                Exclude
+                Exclude (keep for later)
               </Button>
               <Button className="min-h-9 text-sm" onClick={() => update(selected, () => ({ remember: true }))}>
                 Remember
