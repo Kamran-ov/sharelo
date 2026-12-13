@@ -79,6 +79,12 @@ with `home=1`; disabled without a main group).
   partial. The bulk bar appears with ≥ 1 selected: "N selected", the screen's actions, Clear.
   With server paging (`hasMore`) select-all means the **loaded rows only** and the bar says
   "· more not loaded"; bulk actions receive only loaded rows.
+- Header labels (062): `selectHeader` puts visible text beside the select-all box — the bank
+  review says "Select" so it is not read as its Include column. A column whose header is a control
+  passes it as `headerCell`: rendered straight into the `<th>`, never inside the sort button, so
+  that column has no sort control (one click never both sorts and toggles). The bank review's
+  Include box is one: checked / unchecked / mixed over every row the chip and filter show (all
+  table pages), acting on `include` only (`lib/bankImport.ts:includeState`/`includeTargets`).
 - Keyboard: one row in the Tab order (roving focus); ↑/↓ move (across pages), Home/End, Enter
   opens, Space selects, → moves into the row's editable cells, F2 edits the first one.
 - 1,000+ rows: client pages of 100 (`pageSize`), "Rows 101–200 of 1,500"; only one page is in the
