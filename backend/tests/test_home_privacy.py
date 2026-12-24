@@ -41,6 +41,10 @@ QUERIES: dict[str, list[dict]] = {
         {"payer": "{profile}"},
         {"share_of": "{profile}"},
         {"our_paid": 1},
+        {"kind": "personal"},
+        {"kind": "shared", "share_of": "{profile}"},
+        {"group": "{trip}"},
+        {"group": "{life}", "payer": "{profile}", "kind": "personal"},
         {"q": "secret"},
         {"sort": "-amount"},
     ],
@@ -82,7 +86,8 @@ def everything_seen(w, viewer) -> dict[str, bytes]:
         group = w.life if "budgets" in path else w.kyoto
         url = path.replace("{group_id}", str(group.id))
         for query in queries:
-            params = {k: str(v).replace("{profile}", str(w.b.id)) for k, v in query.items()}
+            names = {"{profile}": w.b.id, "{trip}": w.kyoto.id, "{life}": w.life.id}
+            params = {k: names.get(v, v) for k, v in query.items()}
             res = c.get(url, {**({} if "budgets" in path else MONTH), **params})
             assert res.status_code == 200, (url, params, res.content)
             out[f"{url} {sorted(params.items())}"] = res.content
@@ -91,6 +96,12 @@ def everything_seen(w, viewer) -> dict[str, bytes]:
 
 def test_the_query_table_covers_every_home_route():
     assert set(QUERIES) == home_routes()
+
+
+def test_the_expense_list_is_asked_with_every_person_filter():
+    """The list's 063 parameters are in the table, so the KEY below compares them too."""
+    asked = {name for query in QUERIES["/api/home/expenses/"] for name in query}
+    assert {"share_of", "payer", "kind", "group", "our_paid"} <= asked
 
 
 def test_a_group_only_the_partner_is_in_changes_nothing_and_is_never_named(w):

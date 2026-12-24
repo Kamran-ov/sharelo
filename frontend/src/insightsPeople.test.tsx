@@ -251,6 +251,16 @@ describe.each([
   });
 });
 
+test("test_a_date_range_reaches_compare_people_and_its_links", async () => {
+  const calls = renderAt("/g/7/insights?view=range&from=2026-10-10&to=2026-11-20&scope=home&tab=compare", true);
+  await screen.findAllByTestId("people-category");
+  const asked = calls.filter((c) => c.includes("/people/"));
+  expect(asked.length).toBeGreaterThan(0);
+  expect(asked.every((c) => c === "/home/analytics/people/?from=2026-10-10&to=2026-11-20")).toBe(true);
+  // A month cut by the range links to the part that was counted.
+  expect(screen.getByRole("link", { name: /^Bea, November 2026/ }).getAttribute("href")).toContain("from=2026-11-01&to=2026-11-20");
+});
+
 test("test_a_drill_down_never_shows_everyone_when_homes_people_fail_to_load", async () => {
   const calls: string[] = [];
   vi.stubGlobal(

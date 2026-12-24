@@ -309,6 +309,40 @@ def test_home_list_figure_equals_the_insights_number(w, trips):
     assert checked > 15
 
 
+# Kyoto in EUR cents, per date/category/kind cell at 160 JPY: Ann 6 personal and 6 + 10 shared,
+# paid 6 personal and 13 shared; Bea 6 + 10 shared, paid nothing. 2080 at once would be 13.
+@pytest.mark.parametrize("trips", ["lines", "spread"])
+@pytest.mark.parametrize(
+    ("who", "measure", "kind", "cents"),
+    [
+        ("ann", "spent", "all", 22),
+        ("ann", "spent", "personal", 6),
+        ("ann", "spent", "shared", 16),
+        ("ann", "paid", "all", 19),
+        ("ann", "paid", "personal", 6),
+        ("ann", "paid", "shared", 13),
+        ("bea", "spent", "shared", 16),
+        ("bea", "spent", "personal", 0),
+        ("bea", "paid", "all", 0),
+    ],
+)
+def test_foreign_trip_list_figure_equals_the_insights_number(w, who, measure, kind, cents, trips):
+    """The trip's days only (10-11 November), so every figure is a foreign one."""
+    profile = {"ann": w.a, "bea": w.b}[who]
+    days = {"from": "2026-11-10", "to": "2026-11-11", "kind": kind}
+    lens = {"person": profile.id, "measure": measure, "trips": trips}
+    figure = get(w.a, "home/analytics/", **days, **lens)["total_cents"]
+    drill = get(w.a, f"home/analytics/trip/{w.kyoto.id}/", by="category", **days, **lens)
+    who_param, field = {
+        "spent": ("share_of", "share_of_cents"),
+        "paid": ("payer", "payer_cents"),
+    }[measure]
+    only = {"group": w.kyoto.id} if trips == "lines" else {}
+    body = get(w.a, "home/expenses/", **days, **only, **{who_param: profile.id})
+    assert body["summary"][field] == figure == drill["total_cents"] == cents
+    assert {r["group_name"] for r in body["results"]} == ({"Kyoto"} if cents else set())
+
+
 def test_fixed_and_shop_lists_equal_a_persons_numbers(w):
     fixed = get(w.a, "home/analytics/", by="fixed_flexible", person=w.b.id)["rows"][0]
     listed = get(w.a, "home/expenses/", source="recurring", share_of=w.b.id)["summary"]
