@@ -253,3 +253,44 @@ test("test_phone_accept_all_suggestions_is_unchanged_beside_the_import_bar", asy
   await waitFor(() => expect(calls.some((c) => c.path.endsWith("/resolve-suggested"))).toBe(true));
   expect(calls.find((c) => c.path.endsWith("/resolve-suggested"))!.body).toEqual({ row_ids: [1] });
 });
+
+// ---- 064 on the phone ----
+
+const phoneRow = (id: number, over: Record<string, unknown> = {}) => card(id, { shop_key: "coop", shop_text: "Coop", saved_rule: null, ...over });
+const rememberBox = (shop: string) => within(cardOf(shop)).getByRole("checkbox", { name: "Remember for this shop" }) as HTMLInputElement;
+
+test("test_phone_shows_and_imports_a_choice_drafted_elsewhere", async () => {
+  const draft = { include: null, category: 11, description: "Dinner", decision: "skip", remember: null };
+  const calls = renderPhone(cardsBody([phoneRow(1, { draft })]), { "POST /groups/1/bank-rows/resolve-chosen": () => ({ json: CHOSEN_OK }) });
+  await screen.findAllByTestId("bank-row");
+  expect(within(cardOf("SHOP 1")).getByRole("textbox")).toHaveValue("Dinner");
+  expect(within(cardOf("SHOP 1")).getByTestId("import-as")).toHaveTextContent("Import skips it");
+  fireEvent.click(screen.getByTestId("import-chosen"));
+  await waitFor(() => expect(calls.some((c) => c.path.endsWith("/resolve-chosen"))).toBe(true));
+  expect(posted(calls).items).toEqual([{ row: 1, decision: "skip" }]);
+});
+
+test("test_phone_skip_with_remember_is_always_skip", async () => {
+  const calls = renderPhone(cardsBody([phoneRow(1)]), { "POST /groups/1/bank-rows/1/resolve": () => ({ json: {} }) });
+  await screen.findAllByTestId("bank-row");
+  fireEvent.click(rememberBox("SHOP 1"));
+  expect(cardOf("SHOP 1")).toHaveTextContent("Skip = always skip ‘coop’");
+  fireEvent.click(within(cardOf("SHOP 1")).getByRole("button", { name: "Skip" }));
+  await waitFor(() => expect(calls.find((c) => c.path.endsWith("/1/resolve"))?.body).toEqual({ decision: "skip", remember: true }));
+});
+
+test("test_phone_conflict_sheet_keeps_one_answer", async () => {
+  const personal = { include: null, category: null, description: null, decision: "personal", remember: true };
+  const calls = renderPhone(cardsBody([phoneRow(1), phoneRow(2, { draft: personal })]), { "POST /groups/1/bank-rows/resolve-chosen": () => ({ json: CHOSEN_OK }) });
+  await screen.findAllByTestId("bank-row");
+  fireEvent.click(rememberBox("SHOP 1"));
+  fireEvent.click(screen.getByTestId("import-chosen"));
+  const sheet = await screen.findByRole("dialog", { name: "Which one should be remembered?" });
+  fireEvent.click(within(sheet).getByRole("radio", { name: /^Shared/ }));
+  fireEvent.click(within(sheet).getByRole("button", { name: "Import 2" }));
+  await waitFor(() => expect(calls.some((c) => c.path.endsWith("/resolve-chosen"))).toBe(true));
+  expect(posted(calls).items.map((i) => [i.row, i.remember])).toEqual([
+    [1, true],
+    [2, false],
+  ]);
+});

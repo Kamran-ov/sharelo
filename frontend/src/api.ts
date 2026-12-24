@@ -49,6 +49,8 @@ export type BankFormat = Schemas["BankFormat"];
 export type BankMapping = Schemas["BankMapping"];
 export type BankSniff = Schemas["BankSniff"];
 export type BankPreview = Schemas["BankPreview"];
+export type DraftsResult = Schemas["DraftsResult"];
+export type OwnAccountName = Schemas["OwnAccountName"];
 export type CategoryDefaults = Record<string, { preset: string; params: Record<string, unknown> }>;
 
 export class ApiError extends Error {
@@ -68,7 +70,7 @@ function csrfToken(): string | null {
   return match ? decodeURIComponent(match.slice("csrftoken=".length)) : null;
 }
 
-async function send(method: string, path: string, body: unknown, token: string | null, extra?: Record<string, string>) {
+async function send(method: string, path: string, body: unknown, token: string | null, extra?: Record<string, string>, keepalive = false) {
   const headers: Record<string, string> = { ...extra };
   const form = body instanceof FormData;
   // A FormData body sets its own multipart Content-Type with the boundary.
@@ -79,6 +81,8 @@ async function send(method: string, path: string, body: unknown, token: string |
       method,
       headers,
       credentials: "same-origin",
+      // Lets a last save finish while the page is being closed (064).
+      ...(keepalive ? { keepalive } : {}),
       body: body === undefined ? undefined : form ? body : JSON.stringify(body),
     });
   } catch {
@@ -87,14 +91,14 @@ async function send(method: string, path: string, body: unknown, token: string |
 }
 
 /** `headers` carries per-request secrets (046: the Splitwise key) that must never be in a URL. */
-export async function api<T>(method: string, path: string, body?: unknown, headers?: Record<string, string>): Promise<T> {
+export async function api<T>(method: string, path: string, body?: unknown, headers?: Record<string, string>, keepalive = false): Promise<T> {
   let token = csrfToken();
   if (method !== "GET" && token === null) {
     // GET /api/me is what sets the csrftoken cookie.
     await send("GET", "/me", undefined, null);
     token = csrfToken();
   }
-  const res = await send(method, path, body, token, headers);
+  const res = await send(method, path, body, token, headers, keepalive);
   if (res.ok) return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
   let code = "network";
   let detail = res.statusText;

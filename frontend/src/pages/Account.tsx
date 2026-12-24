@@ -7,6 +7,7 @@ import { meKey, useMe } from "../auth";
 import GoogleButton from "../components/GoogleButton";
 import Dialog from "../desktop/ui/Dialog";
 import Icon from "../components/Icon";
+import OwnNames from "../components/OwnNames";
 import Sheet from "../components/Sheet";
 import { Button, Card, ErrorText, Field, LoadingBlock, QueryState } from "../components/ui";
 import { mainGroupSentence } from "../lib/mainPrompt";
@@ -64,6 +65,10 @@ export default function Account() {
             .
           </p>
         )}
+      </Card>
+      <Card className="space-y-2 p-4">
+        <h2 className="font-heading text-lg font-semibold">My own names and accounts</h2>
+        <OwnNames />
       </Card>
       <Card className="space-y-2 p-4">
         <h2 className="font-heading text-lg font-semibold">Your data</h2>

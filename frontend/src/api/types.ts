@@ -52,6 +52,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/account/own-names/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description My own names and account numbers as banks write them (064); nobody else reads them. */
+        get: operations["account_own_names_list"];
+        put?: never;
+        /** @description My own names and account numbers as banks write them (064); nobody else reads them. */
+        post: operations["account_own_names_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/account/own-names/{name_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["account_own_names_destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/account/password": {
         parameters: {
             query?: never;
@@ -617,6 +651,23 @@ export interface paths {
          *     A missing group and a non-member get the same 404 so existence is not revealed.
          */
         post: operations["groups_bank_rows_undo_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{group_id}/bank-rows/drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description My unsaved review choices (064): only the changed fields, per row. */
+        post: operations["groups_bank_rows_drafts_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1567,12 +1618,6 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /**
-         * @description * `set_category` - set_category
-         *     * `delete` - delete
-         * @enum {string}
-         */
-        ActionEnum: "set_category" | "delete";
         Analytics: {
             currency: string;
             /** Format: date */
@@ -1667,6 +1712,8 @@ export interface components {
             key: string;
             /** @description most frequent non-blank cells, at most 30 */
             values: string[];
+            /** @description how many different values; a skip rule needs at most 30 (064) */
+            distinct: number;
         };
         BankColumnDiff: {
             missing: string[];
@@ -1764,6 +1811,8 @@ export interface components {
             shop_currency_column?: string;
             /** @description lines sharing a Bank row id become one payment in review; absent = true */
             merge_parts?: boolean;
+            /** @description skip lines by a column's value (064); absent = none */
+            skip_rules?: components["schemas"]["BankSkipRule"][];
         };
         BankPreview: {
             header_row: number;
@@ -1837,6 +1886,12 @@ export interface components {
          * @enum {string}
          */
         BankRowStatusEnum: "pending" | "shared" | "personal" | "skipped" | "linked";
+        BankSkipRule: {
+            column: string;
+            values: string[];
+            /** @description set by the server from the sample; any other value is kept and marked new */
+            known?: string[];
+        };
         BankSniff: {
             file_type: components["schemas"]["BankFileTypeEnum"];
             sheets: string[];
@@ -1892,7 +1947,7 @@ export interface components {
             duplicate: number;
             /** @description lines without a date and an amount */
             ignored: number;
-            /** @description reason -> lines: "money_in", "zero", "status:<VALUE>", "direction:<VALUE>", "identical_line" */
+            /** @description reason -> lines: "money_in", "zero", "status:<VALUE>", "direction:<VALUE>", "identical_line", "column:<Column>: <VALUE>" */
             skipped: {
                 [key: string]: number;
             };
@@ -1900,6 +1955,8 @@ export interface components {
             before_start: number;
             /** @description another part of a payment staged before (061): staged as its own row */
             joined_earlier: number;
+            /** @description rows an always-skip rule put straight into Skipped (064); not in created */
+            always_skipped: number;
         };
         /**
          * @description * `rule` - rule
@@ -2098,6 +2155,29 @@ export interface components {
          * @enum {string}
          */
         DirectionEnum: "out" | "in";
+        /** @description Only the fields that changed; null = back to the suggestion. */
+        DraftItem: {
+            row: number;
+            include?: boolean | null;
+            category?: number | null;
+            description?: string | null;
+            decision?: (components["schemas"]["ResolveDecisionEnum"] | components["schemas"]["NullEnum"]) | null;
+            remember?: boolean | null;
+            /** @description with include: the row's flag_key as the person saw it */
+            seen_flag?: string;
+        };
+        DraftRefused: {
+            row: number;
+            code: string;
+            detail: string;
+        };
+        Drafts: {
+            items: components["schemas"]["DraftItem"][];
+        };
+        DraftsResult: {
+            saved: number[];
+            refused: components["schemas"]["DraftRefused"][];
+        };
         EmailChange: {
             new_email: string;
             password: string;
@@ -2118,9 +2198,15 @@ export interface components {
         ExpenseBulk: {
             /** @description expense ids */
             ids: number[];
-            action: components["schemas"]["ActionEnum"];
+            action: components["schemas"]["ExpenseBulkActionEnum"];
             category?: number;
         };
+        /**
+         * @description * `set_category` - set_category
+         *     * `delete` - delete
+         * @enum {string}
+         */
+        ExpenseBulkActionEnum: "set_category" | "delete";
         ExpenseBulkResult: {
             /** @description with set_category */
             updated?: number;
@@ -2394,6 +2480,7 @@ export interface components {
                 [key: string]: number;
             };
             joined_earlier: number;
+            always_skipped: number;
         };
         Link: {
             active: boolean;
@@ -2536,6 +2623,13 @@ export interface components {
         };
         /** @enum {unknown} */
         NullEnum: null;
+        OwnAccountName: {
+            readonly id: number;
+            text: string;
+        };
+        OwnAccountNameWrite: {
+            text: string;
+        };
         PasswordChange: {
             current_password: string;
             new_password: string;
@@ -2841,6 +2935,30 @@ export interface components {
             readonly bulk_eligible: boolean;
             readonly result: components["schemas"]["RowResult"] | null;
             readonly payment: components["schemas"]["Payment"] | null;
+            /** @description skip-column values the format never saw (064) */
+            readonly new_values: components["schemas"]["BankHint"][];
+            skip_reason?: components["schemas"]["ReviewRowSkipReasonEnum"] | components["schemas"]["BlankEnum"];
+            readonly draft: components["schemas"]["RowDraft"] | null;
+            /** @description names the row's flag; send it as seen_flag when the person ticks the row */
+            readonly flag_key: string;
+            /** @description what Remember saves */
+            readonly shop_text: string;
+            /** @description what always-skip matches; "" = the row has no shop text */
+            readonly shop_key: string;
+            readonly saved_rule: components["schemas"]["SavedRule"] | null;
+        };
+        /**
+         * @description * `always_skip` - always_skip
+         * @enum {string}
+         */
+        ReviewRowSkipReasonEnum: "always_skip";
+        /** @description My unsaved choices on a row (064); null = as suggested. */
+        RowDraft: {
+            include: boolean | null;
+            category: number | null;
+            description: string | null;
+            decision: (components["schemas"]["ResolveDecisionEnum"] | components["schemas"]["NullEnum"]) | null;
+            remember: boolean | null;
         };
         RowResult: {
             expense: number | null;
@@ -2885,6 +3003,30 @@ export interface components {
             /** Format: date */
             end_date?: string | null;
         };
+        /** @description What is saved for the row's shop now (064). */
+        SavedRule: {
+            id: number;
+            match_text: string;
+            action: components["schemas"]["SavedRuleActionEnum"];
+            category: number | null;
+            category_name: string | null;
+            preset: string;
+            params: {
+                [key: string]: unknown;
+            };
+            /** @description same text as the row's shop: Remember changes it; false: Remember adds a rule */
+            exact: boolean;
+            /** @description same shop key: the other action would end it */
+            same_shop: boolean;
+            /** @description it keeps deciding this shop even after Remember (a longer description rule) */
+            outranks: boolean;
+        };
+        /**
+         * @description * `add` - add
+         *     * `skip` - skip
+         * @enum {string}
+         */
+        SavedRuleActionEnum: "add" | "skip";
         SearchSummary: {
             count: number;
             total_cents: number;
@@ -2937,14 +3079,21 @@ export interface components {
         ShopRule: {
             readonly id: number;
             match_text: string;
-            category: number;
-            readonly category_name: string;
-            preset: components["schemas"]["SplitTypeEnum"];
+            action?: components["schemas"]["ShopRuleActionEnum"];
+            category?: number | null;
+            readonly category_name: string | null;
+            preset?: components["schemas"]["SplitTypeEnum"] | components["schemas"]["BlankEnum"];
             params?: unknown;
             created_by: number;
             /** Format: date-time */
             last_used_at?: string | null;
         };
+        /**
+         * @description * `add` - Add
+         *     * `skip` - Skip
+         * @enum {string}
+         */
+        ShopRuleActionEnum: "add" | "skip";
         ShopRuleWrite: {
             match_text: string;
             category: number;
@@ -3463,7 +3612,9 @@ export interface components {
         Suggestion: {
             category: number;
             category_name: string;
-            decision: components["schemas"]["SuggestionDecisionEnum"];
+            decision: components["schemas"]["ResolveDecisionEnum"];
+            /** @description why Skip is suggested (064) */
+            readonly skip_reason: (components["schemas"]["SuggestionSkipReasonEnum"] | components["schemas"]["NullEnum"]) | null;
             /** @description the split the Shared button uses; never personal */
             preset: string;
             params: {
@@ -3476,12 +3627,8 @@ export interface components {
             /** @description the shop's memory count; 0 when none */
             times_used: number;
         };
-        /**
-         * @description * `shared` - shared
-         *     * `personal` - personal
-         * @enum {string}
-         */
-        SuggestionDecisionEnum: "shared" | "personal";
+        /** @enum {string} */
+        SuggestionSkipReasonEnum: "always_skip" | "own_account";
         SummaryExpense: {
             id: number;
             /** Format: date */
@@ -3635,6 +3782,70 @@ export interface operations {
                         [key: string]: unknown;
                     };
                 };
+            };
+        };
+    };
+    account_own_names_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnAccountName"][];
+                };
+            };
+        };
+    };
+    account_own_names_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OwnAccountNameWrite"];
+                "application/x-www-form-urlencoded": components["schemas"]["OwnAccountNameWrite"];
+                "multipart/form-data": components["schemas"]["OwnAccountNameWrite"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnAccountName"];
+                };
+            };
+        };
+    };
+    account_own_names_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -4554,6 +4765,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PendingBankRow"];
+                };
+            };
+        };
+    };
+    groups_bank_rows_drafts_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Drafts"];
+                "application/x-www-form-urlencoded": components["schemas"]["Drafts"];
+                "multipart/form-data": components["schemas"]["Drafts"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftsResult"];
                 };
             };
         };

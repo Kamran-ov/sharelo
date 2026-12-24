@@ -1,18 +1,20 @@
-// Ticket 053: the bank review on desktop — one table of the pending rows, choices kept on the page
-// as drafts until one Import. Upload, list and bulk accept are the phone page's
+// Ticket 053: the bank review on desktop — one table of the pending rows, decided by one Import. The
+// choices are saved on the server as they are made (064, `useRowDrafts`). Upload, list and bulk accept are the phone page's
 // (`pages/useBankImport.ts`); every request body comes from `lib/bankImport.ts`.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useOutletContext } from "react-router-dom";
 
 import type { GroupDetail, ReviewRow } from "../../api";
+import DraftStatus from "../../components/DraftStatus";
 import PaymentParts from "../../components/PaymentParts";
+import RememberConflicts from "../../components/RememberConflicts";
 import { Button, Chip } from "../../components/ui";
 import {
   bulkConfirmText,
   chosenItem,
   dayMonth,
   decidedLine,
-  draftFromSuggestion,
+  canRemember,
   draftProblem,
   draftTriple,
   DRAFT_FILTERS,
@@ -22,17 +24,23 @@ import {
   withInclude,
   historyHint,
   isFlagged,
+  keepChosenRemember,
   lastUploadNotice,
   matchesFilter,
   paymentAmount,
   refusalText,
+  rememberChange,
+  rememberConflicts,
   reviewOrder,
+  skipHint,
   splitLabel,
   sumByCurrency,
   totalsText,
   type Decision,
   type Draft,
   type DraftFilter,
+  type OutcomeContext,
+  type RememberConflict,
   type ReviewState,
   type Triple,
 } from "../../lib/bankImport";
@@ -42,9 +50,10 @@ import CategoryCombo from "../ui/CategoryCombo";
 import { labelMap } from "../../lib/categories";
 import DataTable, { type Column } from "../ui/DataTable";
 import Dialog from "../ui/Dialog";
-import { hintsText } from "../../lib/bankFormats";
+import { hintsText, newValueText } from "../../lib/bankFormats";
 import BankUploadForm from "../../pages/BankUploadForm";
 import RefundLinkSheet from "../../pages/RefundLinkSheet";
+import { useRowDrafts } from "../../pages/useRowDrafts";
 
 const STATE_CHIPS: { state: ReviewState; label: string }[] = [
   { state: "to_review", label: "To review" },
@@ -70,7 +79,8 @@ export default function DesktopBankImport() {
   const memberIds = group.members.map((m) => m.id);
   const splits = list.data?.category_splits ?? {};
 
-  const [drafts, setDrafts] = useState<Record<number, Draft>>({});
+  const drafts = useRowDrafts(group.id, solo);
+  const [conflicts, setConflicts] = useState<{ list: RememberConflict[]; chosen: Record<string, string> } | null>(null);
   const [filter, setFilter] = useState<DraftFilter>("all");
   const [reasons, setReasons] = useState<Record<number, string>>({});
   const [importing, setImporting] = useState(false);
@@ -82,17 +92,10 @@ export default function DesktopBankImport() {
   const all = useMemo(() => [...(list.data?.rows ?? [])].sort(byDate), [list.data]);
   const pending = useMemo(() => all.filter((r) => r.suggestion !== null), [all]);
 
-  const draftOf = (r: ReviewRow): Draft => drafts[r.id] ?? draftFromSuggestion(r, solo)!;
+  const draftOf = (r: ReviewRow): Draft => drafts.draftOf(r);
   const tripleOf = (r: ReviewRow): Triple | null => draftTriple(r, draftOf(r), splits, solo);
-  const update = (rows: ReviewRow[], patch: (d: Draft) => Partial<Draft>) =>
-    setDrafts((ds) => {
-      const next = { ...ds };
-      for (const r of rows) {
-        const d = ds[r.id] ?? draftFromSuggestion(r, solo);
-        if (d) next[r.id] = { ...d, ...patch(d) };
-      }
-      return next;
-    });
+  const update = drafts.update;
+  const outcome: OutcomeContext = { me, memberIds, categoryName: (id) => labels.get(id) ?? "" };
 
   const shown = pending.filter((r) => matchesFilter(r, draftOf(r), filter));
   // 062: the header box acts on every shown row (all table pages), `include` only.
@@ -108,19 +111,33 @@ export default function DesktopBankImport() {
   const skipping = included.length - adding.length;
   const duplicates = pending.filter(isFlagged).length;
   const problems = included.filter((r) => draftProblem(draftOf(r), tripleOf(r)) !== null);
+  const inConflict = new Set(rememberConflicts(included, draftOf, tripleOf, outcome).flatMap((c) => c.options.flatMap((o) => o.rows)));
 
-  const runImport = async () => {
-    const items = included.map((r) => {
+  /** Rows that would remember different things for one shop are settled first (064). */
+  const startImport = () => {
+    const list = rememberConflicts(included, draftOf, tripleOf, outcome);
+    if (list.length > 0) setConflicts({ list, chosen: {} });
+    else void runImport();
+  };
+
+  const runImport = async (settled?: { list: RememberConflict[]; chosen: Record<string, string> }) => {
+    setConflicts(null);
+    const shown = included.map((r) => {
       const d = draftOf(r);
       // A Skip sends the decision only, so it needs no split.
       const triple = tripleOf(r) ?? { category: d.category, preset: "personal", params: {} };
       return chosenItem(r.id, d, triple, isFlagged(r));
     });
+    const items = settled ? keepChosenRemember(shown, settled.list, settled.chosen) : shown;
     const shops = shopsOf(pending);
     setImporting(true);
     setImportError(null);
     try {
-      const res = await bank.resolveChosen(items);
+      const res = await drafts.duringImport(async () => {
+        const done = await bank.resolveChosen(items);
+        drafts.forget([...done.created.map((c) => c.row), ...done.skipped]);
+        return done;
+      });
       setReasons((old) => {
         const next = { ...old };
         for (const c of res.created) delete next[c.row];
@@ -217,6 +234,11 @@ export default function DesktopBankImport() {
               {hintsText(r.hints)}
             </span>
           )}
+          {newValueText(r.new_values) && (
+            <span data-testid="new-value" className="mt-1 inline-block break-words rounded-pill bg-highlight-soft px-2 text-xs font-medium">
+              {newValueText(r.new_values)}
+            </span>
+          )}
           {r.payment && (
             <span className="block" onClick={(e) => e.stopPropagation()}>
               <PaymentParts compact payment={r.payment} pending busy={reshaping !== null || importing} onSplit={() => void reshape(r, "split")} onMerge={() => void reshape(r, "merge")} />
@@ -256,7 +278,7 @@ export default function DesktopBankImport() {
       edit: { kind: "category", value: (r) => draftOf(r).category, label: (r) => `Category of ${shopOf(r)}`, save: async (r, v) => update([r], () => ({ category: Number(v) })) },
       cell: (r) => {
         const d = draftOf(r);
-        const hint = r.suggestion && d.category === r.suggestion.category ? historyHint(r.suggestion) : null;
+        const hint = r.suggestion && !r.suggestion.skip_reason && d.category === r.suggestion.category ? historyHint(r.suggestion) : null;
         return (
           <span className="block text-left">
             <span className="block break-words">{labels.get(d.category) ?? r.suggestion?.category_name}</span>
@@ -294,6 +316,11 @@ export default function DesktopBankImport() {
                 </option>
               ))}
             </select>
+            {d.decision === "skip" && skipHint(r.suggestion) && (
+              <span data-testid="skip-hint" className="text-xs text-muted">
+                {skipHint(r.suggestion)}
+              </span>
+            )}
             {d.decision === "shared" && (
               <span data-testid="split-label" className={`text-xs ${triple ? "text-muted" : "text-danger"}`}>
                 {triple ? splitLabel(triple.preset, triple.params, me, memberIds) : "No shared split"}
@@ -341,19 +368,34 @@ export default function DesktopBankImport() {
     {
       id: "remember",
       header: "Remember",
-      width: "5.5rem",
+      width: "11rem",
       cell: (r) => {
         const d = draftOf(r);
+        const change = rememberChange(r, d, tripleOf(r), outcome);
         return (
-          <input
-            type="checkbox"
-            className="size-4"
-            aria-label={`Remember ${shopOf(r)}`}
-            checked={d.remember}
-            disabled={d.decision === "skip"}
-            onClick={(e) => e.stopPropagation()}
-            onChange={(e) => update([r], () => ({ remember: e.target.checked }))}
-          />
+          <span className="block min-w-0 text-xs">
+            <label className="flex items-start gap-2" onClick={(e) => e.stopPropagation()}>
+              <input
+                type="checkbox"
+                className="size-4 shrink-0"
+                aria-label={d.decision === "skip" ? `Always skip ${shopOf(r)}` : `Remember ${shopOf(r)}`}
+                checked={d.remember}
+                disabled={!canRemember(r)}
+                onChange={(e) => update([r], () => ({ remember: e.target.checked }))}
+              />
+              {d.decision === "skip" && canRemember(r) && <span className="min-w-0 break-words text-muted">Always skip ‘{r.shop_key}’</span>}
+            </label>
+            {change && (
+              <span data-testid="remember-change" className="block break-words">
+                {change}
+              </span>
+            )}
+            {inConflict.has(r.id) && (
+              <span data-testid="remember-conflict" className="block break-words text-danger">
+                Other rows of this shop remember something else.
+              </span>
+            )}
+          </span>
         );
       },
     },
@@ -363,7 +405,7 @@ export default function DesktopBankImport() {
     { id: "date", header: "Date", width: "7rem", sortValue: (r) => r.date, cell: (r) => <span className="whitespace-nowrap tabular-nums">{r.date}</span> },
     { id: "bank", header: "Bank text", cell: (r) => <span className="block break-words">{shopOf(r)}</span> },
     { id: "amount", header: "Amount", width: "8rem", align: "end", sortValue: (r) => r.amount_cents, cell: (r) => `${formatMoney(r.amount_cents)}${r.currency !== group.currency ? ` ${r.currency}` : ""}` },
-    { id: "result", header: "Result", cell: (r) => <span className="block break-words">{decidedLine(r.status ?? "pending", r.result)}</span> },
+    { id: "result", header: "Result", cell: (r) => <span className="block break-words">{decidedLine(r.status ?? "pending", r.result, r.skip_reason)}</span> },
   ];
 
   const bulkSummary = list.data?.bulk;
@@ -400,7 +442,7 @@ export default function DesktopBankImport() {
           </div>
         )}
         {showAccept && (
-          <Button className="ml-auto" data-testid="bulk-accept" onClick={() => bank.openBulk(bulkIds, pending)}>
+          <Button className="ml-auto" data-testid="bulk-accept" onClick={() => drafts.beforeBulk(() => bank.openBulk(bulkIds, pending))}>
             Accept all suggestions ({bulkSummary.count})
           </Button>
         )}
@@ -419,14 +461,14 @@ export default function DesktopBankImport() {
               {pending.length} rows · {money(pending, group.currency)} total · {adding.length} to import ({money(adding, group.currency)})
               {skipping > 0 && ` · ${skipping} to skip`} · {duplicates} duplicates
             </p>
-            <Button variant="primary" data-testid="import-chosen" disabled={importing || included.length === 0 || problems.length > 0} onClick={() => void runImport()}>
+            <Button variant="primary" data-testid="import-chosen" disabled={importing || included.length === 0 || problems.length > 0} onClick={startImport}>
               {importing ? "Importing…" : `Import ${included.length}`}
             </Button>
           </div>
-          <p className="text-xs text-muted">
-            Your choices are kept on this page until you press Import; leaving the page loses them. Excluded rows stay here for later.
+          <div className="text-xs text-muted">
+            Your choices are saved as you make them. Excluded rows stay here for later. <DraftStatus save={drafts.save} onRetry={() => void drafts.flush()} />
             {problems.length > 0 && <span className="text-danger"> {problems.length} included rows need a fix first.</span>}
-          </p>
+          </div>
           {importError && (
             <p role="alert" className="break-words text-sm text-danger">
               {importError}
@@ -493,6 +535,17 @@ export default function DesktopBankImport() {
           }}
         />
       )}
+      {conflicts && (
+        <Dialog
+          title="Which one should be remembered?"
+          confirmLabel={`Import ${included.length}`}
+          busy={conflicts.list.some((c) => !conflicts.chosen[c.shopKey])}
+          onConfirm={() => void runImport(conflicts)}
+          onCancel={() => setConflicts(null)}
+        >
+          <RememberConflicts conflicts={conflicts.list} chosen={conflicts.chosen} onChoose={(shop, option) => setConflicts((c) => c && { ...c, chosen: { ...c.chosen, [shop]: option } })} />
+        </Dialog>
+      )}
       {result && (
         <Dialog title="Import finished" onCancel={() => setResult(null)}>
           <div data-testid="import-result" className="space-y-2">
@@ -525,7 +578,7 @@ export default function DesktopBankImport() {
         >
           <div data-testid="bulk-confirm" className="space-y-2">
             <p>{bulkConfirmText(bulk.ids.length, bulkSummary.totals, group.currency)}</p>
-            <p className="text-sm text-muted">Rows that may already be added by hand are left out. Choices you made on this page are not used for these rows.</p>
+            <p className="text-sm text-muted">Rows that may already be added by hand, and rows you changed yourself, are left out.</p>
             {bulk.step === "error" && (
               <p role="alert" className="break-words text-sm text-danger">
                 {bulk.error}

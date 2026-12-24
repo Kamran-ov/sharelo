@@ -77,7 +77,8 @@ export function splitLabel(preset: string, params: Params, me: number, memberIds
 }
 
 export function resolveBody(decision: Decision, triple: Triple, remember: boolean, description?: string): Record<string, unknown> {
-  if (decision === "skip") return { decision };
+  // 064: Skip with Remember = always skip this shop.
+  if (decision === "skip") return remember ? { decision, remember } : { decision };
   const text = description === undefined ? {} : { description };
   if (decision === "personal") return { decision, category: triple.category, remember, ...text };
   return { decision, category: triple.category, preset: triple.preset, params: triple.params, remember, ...text };
@@ -154,12 +155,13 @@ export function flagLine(recorded: { description: string; date: string }): strin
  * The summary after an upload (060): new rows go to review; skipped lines are counted per reason
  * ("2 status CANCELLED"); the before-start part only when rows were left out.
  */
-export function uploadLine(res: { created: number; duplicate: number; skipped: Record<string, number>; before_start: number; joined_earlier?: number }): string {
+export function uploadLine(res: { created: number; duplicate: number; skipped: Record<string, number>; before_start: number; joined_earlier?: number; always_skipped?: number }): string {
   const parts = [`${res.created} new to review`, `${res.duplicate} already imported`];
   const skipped = skippedLine(res.skipped);
   if (skipped) parts.push(`skipped: ${skipped}`);
   if (res.before_start > 0) parts.push(`${res.before_start} before the start date`);
   if (res.joined_earlier) parts.push(joinedText(res.joined_earlier));
+  if (res.always_skipped) parts.push(`${res.always_skipped} always skipped`);
   return parts.join(", ");
 }
 
@@ -176,12 +178,13 @@ function joinedText(n: number): string {
  * `last_upload`, so it is the same right after the upload and after a reload. Null when the
  * upload had nothing of this kind to say.
  */
-export function lastUploadNotice(last: { skipped: Record<string, number>; joined_earlier: number } | null | undefined): string | null {
+export function lastUploadNotice(last: { skipped: Record<string, number>; joined_earlier: number; always_skipped?: number } | null | undefined): string | null {
   if (!last) return null;
   const parts: string[] = [];
   const identical = last.skipped.identical_line ?? 0;
   if (identical > 0) parts.push(`${plural(identical, "identical line", "identical lines")} skipped`);
   if (last.joined_earlier > 0) parts.push(joinedText(last.joined_earlier));
+  if (last.always_skipped) parts.push(`${last.always_skipped} always skipped (see Skipped)`);
   return parts.length ? `Last upload: ${parts.join(" · ")}` : null;
 }
 
@@ -264,6 +267,9 @@ const REFUSALS: Record<string, string> = {
   payment_merged: "part of a payment: decide it on its first line",
   payment_incomplete: "a part of this payment is missing",
   payment_key_held: "this payment's bank id is already an expense",
+  row_edited: "you changed this row; import it as shown",
+  suggested_skip: "suggested as Skip",
+  no_shop_text: "no shop name to remember",
 };
 
 /** Why bulk accept left a row alone, in words. Unknown codes are shown as they are. */
@@ -272,15 +278,16 @@ export function refusalText(code: string): string {
 }
 
 /** The line a decided row shows in the Done and Skipped lists. */
-export function decidedLine(status: string, result: { description: string; category_name: string; deleted: boolean } | null): string {
+export function decidedLine(status: string, result: { description: string; category_name: string; deleted: boolean } | null, skipReason = ""): string {
+  if (status === "skipped" && skipReason === "always_skip") return "Always skipped";
   if (status === "skipped" || !result) return "Skipped";
   const head = status === "linked" ? `Linked to ${result.description}` : `${status === "personal" ? "Personal" : "Shared"} · ${result.description} · ${result.category_name}`;
   return result.deleted ? `${head} (expense deleted since)` : head;
 }
 
-// ---- 053: the desktop review table. Choices are page state until Import. ----
+// ---- 053/064: one pending row's choices, saved on the server as they are made ----
 
-/** One pending row's choice on the desktop table, kept on the page until Import. */
+/** What a pending row shows: the suggestion with the person's own changes on top. */
 export interface Draft {
   include: boolean;
   category: number;
@@ -289,11 +296,37 @@ export interface Draft {
   remember: boolean;
 }
 
+/** Only what differs from the suggestion; null (or absent) = as suggested. */
+export interface DraftChange {
+  include?: boolean | null;
+  category?: number | null;
+  description?: string | null;
+  decision?: Decision | null;
+  remember?: boolean | null;
+}
+
+export interface SavedRule {
+  match_text: string;
+  action: "add" | "skip";
+  category: number | null;
+  category_name: string | null;
+  preset: string;
+  params: Params;
+  exact: boolean;
+  same_shop: boolean;
+  outranks: boolean;
+}
+
 interface DraftableRow {
-  suggestion: (SuggestionLike & { decision: string; description: string; basis: string }) | null;
+  suggestion: (SuggestionLike & { decision: string; description: string; basis: string; skip_reason?: string | null }) | null;
   possibly_recorded: unknown;
   possibly_reimported: unknown;
   direction?: string;
+  draft?: DraftChange | null;
+  flag_key?: string;
+  shop_text?: string;
+  shop_key?: string;
+  saved_rule?: SavedRule | null;
 }
 
 /** Either 040 "possibly added by hand" or 041 "maybe imported before". */
@@ -315,9 +348,56 @@ export function draftFromSuggestion(row: DraftableRow, solo = false): Draft | nu
     include: !isFlagged(row),
     category: s.category,
     description: s.description,
-    decision: solo ? "personal" : s.decision === "personal" ? "personal" : "shared",
+    // 064: Skip can be suggested (always skipped shop, my own account).
+    decision: s.decision === "skip" ? "skip" : solo || s.decision === "personal" ? "personal" : "shared",
     remember: false,
   };
+}
+
+const DRAFT_KEYS = ["include", "category", "description", "decision", "remember"] as const;
+
+/** `changes` over `draft`, left to right; null and absent fields leave what is below them. */
+export function applyChanges(draft: Draft, ...changes: (DraftChange | null | undefined)[]): Draft {
+  const out: Record<string, unknown> = { ...draft };
+  for (const change of changes) {
+    if (!change) continue;
+    for (const k of DRAFT_KEYS) if (change[k] !== undefined && change[k] !== null) out[k] = change[k];
+  }
+  return out as unknown as Draft;
+}
+
+/** Remember needs a shop name to remember, and is never offered on money in (a refund). */
+export function canRemember(row: DraftableRow): boolean {
+  return row.direction !== "in" && row.shop_key !== "";
+}
+
+/**
+ * What to save for a change the person made: a value equal to the suggestion is saved as null
+ * ("as suggested"), so it keeps following it. A change the row cannot take is left out.
+ */
+export function changeToSave(row: DraftableRow, patch: Partial<Draft>, solo = false): DraftChange {
+  const start = draftFromSuggestion(row, solo);
+  if (!start) return {};
+  const out: Record<string, unknown> = {};
+  for (const k of DRAFT_KEYS) {
+    if (patch[k] === undefined) continue;
+    if (k === "decision" && row.direction === "in" && patch.decision !== "skip") continue;
+    if (k === "remember" && patch.remember && !canRemember(row)) continue;
+    out[k] = patch[k] === start[k] ? null : patch[k];
+  }
+  return out as DraftChange;
+}
+
+/** One item of `POST bank-rows/drafts`: Include names the flag the person saw when ticking. */
+export function draftItem(row: { id: number; flag_key?: string }, change: DraftChange): Record<string, unknown> {
+  return { row: row.id, ...change, ...(change.include ? { seen_flag: row.flag_key ?? "" } : {}) };
+}
+
+/** Why Skip is suggested, in words; null when it is not. */
+export function skipHint(s: { skip_reason?: string | null } | null): string | null {
+  if (s?.skip_reason === "always_skip") return "You always skip this shop";
+  if (s?.skip_reason === "own_account") return "Transfer between my own accounts";
+  return null;
 }
 
 /** The split a draft shows and sends: the phone's `rowChoice` on the draft's category. */
@@ -384,7 +464,7 @@ export function headerAction(state: IncludeState): boolean {
  */
 export function chosenItem(rowId: number, draft: Draft, triple: Triple, flagged: boolean): Record<string, unknown> {
   const skip = draft.decision === "skip";
-  const body = resolveBody(draft.decision, triple, !skip && draft.remember, skip ? undefined : draft.description.trim());
+  const body = resolveBody(draft.decision, triple, draft.remember, skip ? undefined : draft.description.trim());
   return { row: rowId, ...body, ...(flagged && !skip ? { add_anyway: true } : {}) };
 }
 
@@ -405,7 +485,8 @@ export function matchesFilter(row: DraftableRow, draft: Draft, filter: DraftFilt
   const s = row.suggestion;
   if (filter === "all") return true;
   if (filter === "duplicates") return isFlagged(row);
-  if (!s) return false;
+  // A suggested Skip (064) is neither a new shop nor waiting for a category.
+  if (!s || s.skip_reason) return false;
   if (filter === "new_shops") return s.basis === "none";
   return s.basis === "none" && draft.category === s.category;
 }
@@ -425,4 +506,100 @@ export function sumByCurrency(rows: { amount_cents: number; currency: string; pa
     add(r.currency, r.amount_cents);
   }
   return [...out].map(([currency, cents]) => ({ currency, cents }));
+}
+
+// ---- 064: what Remember would change, and rows that disagree ----
+
+export interface OutcomeContext {
+  me: number;
+  memberIds: number[];
+  categoryName: (id: number) => string;
+}
+
+const stable = (v: unknown): string =>
+  v && typeof v === "object" && !Array.isArray(v)
+    ? `{${Object.entries(v as Params)
+        .sort(([a], [b]) => (a < b ? -1 : 1))
+        .map(([k, x]) => `${k}:${stable(x)}`)
+        .join(",")}}`
+    : JSON.stringify(v);
+
+const decisionName = (d: Decision) => (d === "skip" ? "Always skip" : d === "personal" ? "Personal" : "Shared");
+const ruleDecision = (r: SavedRule): Decision => (r.action === "skip" ? "skip" : r.preset === "personal" ? "personal" : "shared");
+
+/** "Shared · 50/50 · Groceries": what a rule or a remembered row stands for. */
+function outcomeText(decision: Decision, preset: string, params: Params, category: string, ctx: OutcomeContext): string {
+  if (decision === "skip") return "Always skip";
+  if (decision === "personal") return `Personal · ${category}`;
+  return `Shared · ${splitLabel(preset, params, ctx.me, ctx.memberIds)} · ${category}`;
+}
+
+export function ruleText(rule: SavedRule, ctx: OutcomeContext): string {
+  return outcomeText(ruleDecision(rule), rule.preset, rule.params, rule.category_name ?? "", ctx);
+}
+
+/** Only the parts that differ between the saved rule and the row: "Shared → Personal"; "" = the same. */
+function difference(rule: SavedRule, draft: Draft, triple: Triple | null, ctx: OutcomeContext): string {
+  const from = ruleDecision(rule);
+  if (from !== draft.decision) return `${decisionName(from)} → ${decisionName(draft.decision)}`;
+  if (from === "skip") return "";
+  const parts: string[] = [];
+  if (from === "shared" && triple && (triple.preset !== rule.preset || stable(triple.params) !== stable(rule.params))) {
+    parts.push(`${splitLabel(rule.preset, rule.params, ctx.me, ctx.memberIds)} → ${splitLabel(triple.preset, triple.params, ctx.me, ctx.memberIds)}`);
+  }
+  if (draft.category !== rule.category) parts.push(`${rule.category_name ?? ""} → ${ctx.categoryName(draft.category)}`);
+  return parts.join(", ");
+}
+
+/** The line under a ticked Remember that would change what is saved for the shop; null when nothing changes. */
+export function rememberChange(row: DraftableRow, draft: Draft, triple: Triple | null, ctx: OutcomeContext): string | null {
+  const rule = row.saved_rule;
+  if (!draft.remember || !rule) return null;
+  const diff = difference(rule, draft, triple, ctx);
+  if (!diff) return null;
+  if (rule.exact) return `Will change the saved rule: ${diff}`;
+  const sameAction = (rule.action === "skip") === (draft.decision === "skip");
+  if (rule.same_shop && !sameAction) return `Will replace the saved rule for ‘${rule.match_text}’: ${diff}`;
+  if (rule.outranks && draft.decision !== "skip") return `The saved rule ‘${rule.match_text}’ is longer, so it will still decide this shop: ${ruleText(rule, ctx)}`;
+  return `Will add a rule for ‘${row.shop_text ?? ""}’, used instead of ‘${rule.match_text}’: ${diff}`;
+}
+
+export interface RememberOption {
+  key: string;
+  label: string;
+  rows: number[];
+}
+
+export interface RememberConflict {
+  shopKey: string;
+  shop: string;
+  options: RememberOption[];
+}
+
+/** Shops whose included rows with Remember ticked do not agree, in the order they are shown. */
+export function rememberConflicts<R extends DraftableRow & { id: number }>(rows: R[], draftOf: (r: R) => Draft, tripleOf: (r: R) => Triple | null, ctx: OutcomeContext): RememberConflict[] {
+  const shops = new Map<string, RememberConflict>();
+  for (const r of rows) {
+    const d = draftOf(r);
+    if (!d.include || !d.remember || !r.shop_key || !canRemember(r)) continue;
+    const t = d.decision === "skip" ? null : tripleOf(r);
+    const split = d.decision === "shared" ? `${t?.preset}|${stable(t?.params ?? {})}` : "";
+    const key = d.decision === "skip" ? "skip" : `${d.decision}|${d.category}|${split}`;
+    const shop = shops.get(r.shop_key) ?? { shopKey: r.shop_key, shop: r.shop_text || r.shop_key, options: [] };
+    const option = shop.options.find((o) => o.key === key);
+    if (option) option.rows.push(r.id);
+    else shop.options.push({ key, label: outcomeText(d.decision, t?.preset ?? "", t?.params ?? {}, ctx.categoryName(d.category), ctx), rows: [r.id] });
+    shops.set(r.shop_key, shop);
+  }
+  return [...shops.values()].filter((s) => s.options.length > 1);
+}
+
+/** The import items with Remember kept only on the rows of each shop's chosen answer; nothing else changes. */
+export function keepChosenRemember<I extends Record<string, unknown>>(items: I[], conflicts: RememberConflict[], chosen: Record<string, string>): I[] {
+  const drop = new Set(conflicts.flatMap((c) => c.options.filter((o) => o.key !== chosen[c.shopKey]).flatMap((o) => o.rows)));
+  return items.map((i) => {
+    if (!drop.has(i.row as number)) return i;
+    const { remember: _dropped, ...rest } = i;
+    return { ...rest, ...(i.decision === "skip" ? {} : { remember: false }) } as unknown as I;
+  });
 }
