@@ -401,6 +401,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/groups/{group_id}/analytics/people/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Compare people (063) in one group; guests included, like its analytics. */
+        get: operations["groups_analytics_people_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/groups/{group_id}/balances/": {
         parameters: {
             query?: never;
@@ -1332,6 +1349,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/home/analytics/people/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Compare the household in the viewer's Home (063); people are profile ids. */
+        get: operations["home_analytics_people_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/home/analytics/trip/{group_id}/": {
         parameters: {
             query?: never;
@@ -2198,7 +2232,7 @@ export interface components {
              */
             kind: components["schemas"]["GroupKindEnum"];
             share_token: string;
-            members: components["schemas"]["Member"][];
+            members: components["schemas"]["GroupMember"][];
             my_member_id: number;
         };
         /**
@@ -2260,6 +2294,15 @@ export interface components {
              *     * `hidden` - hidden
              */
             section: components["schemas"]["SectionEnum"];
+        };
+        GroupMember: {
+            id: number;
+            display_name: string;
+            profile_id: number | null;
+            is_guest: boolean;
+            status: components["schemas"]["StatusEnum"];
+            /** @description 1-8: the person's chart colour for this viewer (063); computed, never stored */
+            color_slot: number;
         };
         GuestRefused: {
             member_id: number;
@@ -2619,6 +2662,60 @@ export interface components {
             direction?: components["schemas"]["DirectionEnum"];
             status?: components["schemas"]["BankRowStatusEnum"];
         };
+        PeopleCategory: {
+            key: string;
+            label: string;
+            cents: number;
+            people: components["schemas"]["PersonCents"][];
+            /** @description pair a - pair b */
+            diff_cents: number | null;
+        };
+        PeopleDifference: {
+            key: string;
+            label: string;
+            a_cents: number;
+            b_cents: number;
+            diff_cents: number;
+        };
+        PeopleOverTime: {
+            unit: components["schemas"]["UnitEnum"];
+            rows: components["schemas"]["PeopleTimeRow"][];
+        };
+        PeoplePair: {
+            a: number;
+            b: number;
+        };
+        PeopleReport: {
+            currency: string;
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            total_cents: number;
+            people: components["schemas"]["PersonFigure"][];
+            over_time: components["schemas"]["PeopleOverTime"];
+            categories: components["schemas"]["PeopleCategory"][];
+            pair: components["schemas"]["PeoplePair"] | null;
+            differences: components["schemas"]["PeopleDifference"][];
+        };
+        PeopleTimeRow: {
+            key: string;
+            people: components["schemas"]["PersonCents"][];
+        };
+        PersonCents: {
+            person: number;
+            cents: number;
+        };
+        PersonFigure: {
+            /** @description member id (group) or profile id (Home) */
+            person: number;
+            label: string;
+            color_slot: number;
+            spent_cents: number;
+            shared_cents: number;
+            personal_cents: number;
+            paid_cents: number;
+        };
         PossiblyRecorded: {
             expense: number;
             description: string;
@@ -2794,6 +2891,9 @@ export interface components {
             our_share_cents: number;
             amount_min_cents: number | null;
             amount_max_cents: number | null;
+            share_of_cents: number | null;
+            payer_cents: number | null;
+            our_paid_cents: number | null;
         };
         /**
          * @description * `main` - main
@@ -3417,6 +3517,12 @@ export interface components {
             id: number;
             display_name: string;
         };
+        /**
+         * @description * `day` - day
+         *     * `month` - month
+         * @enum {string}
+         */
+        UnitEnum: "day" | "month";
         VerifyEmailConfirm: {
             token: string;
         };
@@ -4154,8 +4260,14 @@ export interface operations {
                 compare?: "last_year" | "prev";
                 /** @description default: first day of this month */
                 from?: string;
+                /** @description personal = exactly one member has a share > 0; default all (063) */
+                kind?: "all" | "personal" | "shared";
                 /** @description category level, default 1 */
                 level?: 1 | 2;
+                /** @description spent = own shares (default); paid */
+                measure?: "paid" | "spent";
+                /** @description one person's figures (063): a member id in a group, a profile id in Home */
+                person?: number;
                 /** @description default: last day of this month */
                 to?: string;
             };
@@ -4173,6 +4285,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Analytics"];
+                };
+            };
+        };
+    };
+    groups_analytics_people_retrieve: {
+        parameters: {
+            query?: {
+                /** @description first of the two people compared */
+                a?: number;
+                /** @description second of the two people compared */
+                b?: number;
+                /** @description a level-1 id: its level-2 children */
+                category?: number;
+                /** @description default: first day of this month */
+                from?: string;
+                /** @description personal = exactly one member has a share > 0; default all (063) */
+                kind?: "all" | "personal" | "shared";
+                /** @description default: last day of this month */
+                to?: string;
+            };
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PeopleReport"];
                 };
             };
         };
@@ -4661,6 +4807,8 @@ export interface operations {
                 /** @description a level-1 id includes its children */
                 category?: number;
                 from?: string;
+                /** @description personal = exactly one member has a share > 0; default all (063) */
+                kind?: "all" | "personal" | "shared";
                 /** @description integer cents, inclusive */
                 max_amount?: number;
                 /** @description paid or owes */
@@ -4674,6 +4822,8 @@ export interface operations {
                 payer?: number;
                 /** @description every word in description, notes or shop; case/accent-free */
                 q?: string;
+                /** @description a member with a share > 0 (063) */
+                share_of?: number;
                 /** @description default -date; ties by id in the same direction (053, 057) */
                 sort?: "-amount" | "-category" | "-date" | "-description" | "-payer" | "-share" | "-source" | "-split" | "amount" | "category" | "date" | "description" | "payer" | "share" | "source" | "split";
                 source?: "bank" | "manual" | "recurring" | "splitwise";
@@ -5453,8 +5603,14 @@ export interface operations {
                 compare?: "last_year" | "prev";
                 /** @description default: first day of this month */
                 from?: string;
+                /** @description personal = exactly one member has a share > 0; default all (063) */
+                kind?: "all" | "personal" | "shared";
                 /** @description category level, default 1 */
                 level?: 1 | 2;
+                /** @description spent = own shares (default); paid */
+                measure?: "paid" | "spent";
+                /** @description one person's figures (063): a member id in a group, a profile id in Home */
+                person?: number;
                 /** @description default: last day of this month */
                 to?: string;
                 /** @description default: lines */
@@ -5476,6 +5632,38 @@ export interface operations {
             };
         };
     };
+    home_analytics_people_retrieve: {
+        parameters: {
+            query?: {
+                /** @description first of the two people compared */
+                a?: number;
+                /** @description second of the two people compared */
+                b?: number;
+                /** @description a level-1 id: its level-2 children */
+                category?: number;
+                /** @description default: first day of this month */
+                from?: string;
+                /** @description personal = exactly one member has a share > 0; default all (063) */
+                kind?: "all" | "personal" | "shared";
+                /** @description default: last day of this month */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PeopleReport"];
+                };
+            };
+        };
+    };
     home_analytics_trip_retrieve: {
         parameters: {
             query?: {
@@ -5483,8 +5671,14 @@ export interface operations {
                 by?: "category" | "member_category" | "top_expenses";
                 /** @description default: first day of this month */
                 from?: string;
+                /** @description personal = exactly one member has a share > 0; default all (063) */
+                kind?: "all" | "personal" | "shared";
                 /** @description category level, default 1 */
                 level?: 1 | 2;
+                /** @description spent = own shares (default); paid */
+                measure?: "paid" | "spent";
+                /** @description one person's figures (063): a member id in a group, a profile id in Home */
+                person?: number;
                 /** @description default: last day of this month */
                 to?: string;
             };
@@ -5512,6 +5706,10 @@ export interface operations {
                 /** @description a level-1 id includes its children */
                 category?: number;
                 from?: string;
+                /** @description one group counted in this Home (063) */
+                group?: number;
+                /** @description personal = exactly one member has a share > 0; default all (063) */
+                kind?: "all" | "personal" | "shared";
                 /** @description integer cents, inclusive */
                 max_amount?: number;
                 /** @description paid or owes */
@@ -5520,11 +5718,15 @@ export interface operations {
                 merchant?: string;
                 /** @description integer cents, inclusive */
                 min_amount?: number;
+                /** @description 1: paid by the household (063) */
+                our_paid?: 0 | 1;
                 page?: number;
                 /** @description a profile of this Home who paid */
                 payer?: number;
                 /** @description every word in description, notes or shop; case/accent-free */
                 q?: string;
+                /** @description a profile with a share > 0 (063) */
+                share_of?: number;
                 /** @description default -date; ties by id in the same direction (053, 057) */
                 sort?: "-amount" | "-category" | "-date" | "-description" | "-source" | "-split" | "amount" | "category" | "date" | "description" | "source" | "split";
                 source?: "bank" | "manual" | "recurring" | "splitwise";

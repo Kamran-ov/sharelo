@@ -87,13 +87,13 @@ export function barWidth(value: number, max: number): string {
   return `${Math.max(1, Math.round((value * 1000) / max) / 10)}%`;
 }
 
-export function heroSubtitle(p: Period, today: string, compare: { name: string; diff: number } | null, perMonth: number | null | undefined): string {
+export function heroSubtitle(p: Period, today: string, compare: { name: string; diff: number } | null, perMonth: number | null | undefined, verb = "spent"): string {
   const current = isCurrent(p, today);
   if (p.kind === "year") {
-    const head = current ? `spent so far in ${p.year}` : `spent in ${p.year}`;
+    const head = current ? `${verb} so far in ${p.year}` : `${verb} in ${p.year}`;
     return perMonth != null ? `${head} · about ${formatMoney(perMonth)} a month` : head;
   }
-  const head = `spent in ${monthName(p.month)}`;
+  const head = `${verb} in ${monthName(p.month)}`;
   if (!compare) return head;
   if (compare.diff === 0) return `${head} · same as ${compare.name}`;
   const word = compare.diff > 0 ? "more" : "less";

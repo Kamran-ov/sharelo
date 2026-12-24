@@ -7,7 +7,7 @@ import { useServerZone } from "../../auth";
 import { Button, ErrorText, LoadFailure, LoadingBlock } from "../../components/ui";
 import { dateInZone, localToday } from "../../lib/dates";
 import { buildPatchBody, type FormValues } from "../../lib/expenseBody";
-import { chips, withoutChip } from "../../lib/expenseFilters";
+import { chips, listPeople, personFigures, withoutChip } from "../../lib/expenseFilters";
 import { SOURCE_LABELS, SPLIT_LABELS, shareText } from "../../lib/expenseRows";
 import { highlightParts } from "../../lib/highlight";
 import { allowedSort, type ExpenseSort } from "../../lib/expenseSort";
@@ -60,7 +60,7 @@ function nextServerSort(current: Sort, picked: Sort | null): ExpenseSort {
 
 /** The filters (032) the bar has no field for, shown as removable chips: the URL-only ones and,
  *  since 059, the top-bar search text `q`. */
-const URL_ONLY_CHIPS = new Set(["q", "merchant", "source"]);
+const URL_ONLY_CHIPS = new Set(["q", "merchant", "source", "our_paid", "group"]);
 
 /** 057: the Notes cell shows the first line; the full note is in the tooltip. */
 function NotePreview({ notes }: { notes: string }) {
@@ -271,6 +271,17 @@ export default function DesktopExpenses() {
         </td>
         <td colSpan={4} />
       </tr>
+      {personFigures(summary, filters, L.personName).map((p) => (
+        <tr key={p.key} className="h-(--table-row-height)">
+          <td colSpan={lead} className="px-3">
+            {p.label} (of all filtered)
+          </td>
+          <td className="whitespace-nowrap px-3 text-right tabular-nums" data-testid={`footer-${p.key}`}>
+            {p.label} {formatMoney(p.cents)} {currency}
+          </td>
+          <td colSpan={4} />
+        </tr>
+      ))}
       <tr className="h-(--table-row-height)">
         <td colSpan={lead} className="px-3 font-normal text-muted">
           {group.is_solo ? "My spending" : "Our share"} (the household’s share of all filtered)
@@ -283,7 +294,7 @@ export default function DesktopExpenses() {
     </>
   );
 
-  const urlChips = chips(filters, { category: () => undefined, payer: () => undefined }, localToday()).filter((c) => URL_ONLY_CHIPS.has(c.key));
+  const urlChips = chips(filters, { category: () => undefined, payer: L.personName, group: (id) => rows.find((r) => r.group_id === id)?.group_name }, localToday()).filter((c) => URL_ONLY_CHIPS.has(c.key));
 
   return (
     <section data-desktop-screen="expenses" className="flex flex-col gap-4 pb-6" aria-label="Expenses">
@@ -299,7 +310,7 @@ export default function DesktopExpenses() {
           value={filters}
           onChange={setFilters}
           tree={tree.data}
-          members={group.members.map((m) => ({ id: m.id, name: m.display_name }))}
+          members={listPeople(group.members, home)}
           amount={{ currency, boundMin: summary?.amount_min_cents, boundMax: summary?.amount_max_cents }}
         />
       )}

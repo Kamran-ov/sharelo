@@ -8,8 +8,9 @@ import { Link } from "react-router-dom";
 import { api, type GroupDetail, type GroupSummary } from "../../api";
 import { QueryState } from "../../components/ui";
 import { shortDate, type TripsMode } from "../../lib/insights";
-import { toSearch, type Filters } from "../../lib/expenseFilters";
+import { apiParams, toSearch, type Filters } from "../../lib/expenseFilters";
 import { formatMoney } from "../../lib/money";
+import { EVERYONE, lensActive, lensFilters, lensParams, lensWord, lineGroup, type Lens } from "../../lib/people";
 import { fetchExpensePage, nextExpensePage, type AnyRow } from "../../pages/useExpenseList";
 import { useReport, type ReportRow } from "../../pages/useInsightsData";
 import DataTable, { type Column } from "../ui/DataTable";
@@ -61,8 +62,9 @@ export type ListSpec = {
   url: string;
   filters: Filters;
   /** `total`: every member's amount (a group's Insights counts every member's owed share, whose
-   *  sum is the amount). `our_share`: the household's owed share (032), Home's figure. */
-  figure: "total" | "our_share";
+   *  sum is the amount). `our_share`: the household's owed share (032), Home's figure. The rest
+   *  are the person's (or household's) share or payments (063). */
+  figure: "total" | "our_share" | "share_of" | "payer" | "our_paid";
   /** The Expenses page with exactly this filter. */
   open: string;
   /** Rows carry `group_name` (Home lists). */
@@ -71,10 +73,22 @@ export type ListSpec = {
 
 const page = (groupId: number, f: Filters) => `/g/${groupId}/expenses?${toSearch(f).toString()}`;
 
+/** One person's figure, or Paid (063): the list filtered by the same person and measure. */
+export function lensList(scope: Scope, group: GroupDetail, mainGroupId: number, f: Filters, lens: Lens, only?: number): ListSpec {
+  const range = { from: f.from ?? "", to: f.to ?? "" };
+  const filters = lensFilters(lens, { scope, groupId: group.id, mainGroupId, range, group: only, extra: f });
+  const home = scope === "home";
+  const figure = lens.person ? (lens.measure === "paid" ? "payer" : "share_of") : home ? "our_paid" : "total";
+  return { url: home ? "/home/expenses/" : `/groups/${group.id}/expenses/`, filters, figure, open: page(home ? mainGroupId : group.id, filters), home };
+}
+
+const FIGURES = { total: "total_cents", our_share: "our_share_cents", share_of: "share_of_cents", payer: "payer_cents", our_paid: "our_paid_cents" } as const;
+
 /** The list for a panel (docs/specs/054.md): group → the group's list, total; Home with trips as
  *  lines → the main group's list, our share; Home spread (and Fixed, which `trips` never changes)
  *  → `home/expenses/`, our share. */
-export function panelList(scope: Scope, group: GroupDetail, mainGroupId: number, f: Filters, trips: TripsMode): ListSpec {
+export function panelList(scope: Scope, group: GroupDetail, mainGroupId: number, f: Filters, trips: TripsMode, lens: Lens = EVERYONE): ListSpec {
+  if (lensActive(lens)) return lensList(scope, group, mainGroupId, f, lens, lineGroup(scope, trips, mainGroupId));
   if (scope === "group") return { url: `/groups/${group.id}/expenses/`, filters: f, figure: "total", open: page(group.id, f), home: false };
   if (trips === "lines") return { url: `/groups/${mainGroupId}/expenses/`, filters: f, figure: "our_share", open: page(mainGroupId, f), home: false };
   return { url: "/home/expenses/", filters: f, figure: "our_share", open: page(mainGroupId, { ...f, home: true }), home: true };
@@ -83,7 +97,7 @@ export function panelList(scope: Scope, group: GroupDetail, mainGroupId: number,
 // ---- the expenses table ---------------------------------------------------------------------
 
 function apiQuery(f: Filters): string {
-  const p = toSearch({ ...f, home: undefined, shop: undefined });
+  const p = apiParams(f);
   return p.toString();
 }
 
@@ -104,7 +118,7 @@ export function PanelExpenses({ spec, figureLabel, currencyNote }: { spec: ListS
     ...(spec.home ? [{ id: "group", header: "Group", width: "7rem", cell: (r: AnyRow) => <span className="break-words text-muted">{r.group_name}</span> }] : []),
     { id: "amount", header: "Amount", align: "end", width: "7rem", cell: (r) => <span className="tabular-nums">{formatMoney(r.home_amount_cents ?? r.amount_cents)}</span> },
   ];
-  const figure = summary ? (spec.figure === "total" ? summary.total_cents : summary.our_share_cents) : 0;
+  const figure = summary?.[FIGURES[spec.figure]] ?? 0;
   const footer = summary && rows.length > 0 && (
     <tr className="border-t border-line font-semibold">
       <td colSpan={columns.length - 1} className="px-3 py-2" data-testid="panel-footer-label">
@@ -162,18 +176,24 @@ export type PanelContext = {
   currency: string;
   fixedCents: number;
   dayRows: ReportRow[];
+  lens: Lens;
 };
 
 const plural = (n: number) => `${n} ${n === 1 ? "expense" : "expenses"}`;
-const figureText = (spec: ListSpec) => (count: number) => (spec.figure === "total" ? `All ${plural(count)}` : `Our share of ${plural(count)}`);
+const figureText = (spec: ListSpec, lens: Lens) => (count: number) => {
+  if (spec.figure === "total") return `All ${plural(count)}`;
+  if (spec.figure === "our_share") return `Our share of ${plural(count)}`;
+  if (!lens.person) return `We paid in ${plural(count)}`;
+  return lens.measure === "paid" ? `${lens.person.label} paid in ${plural(count)}` : `${lens.person.label}’s share of ${plural(count)}`;
+};
 
 function CategoryPanel({ ctx, panel, onNarrow }: { ctx: PanelContext; panel: Extract<PanelKey, { kind: "category" }>; onNarrow: (child: string | null) => void }) {
   const trips = ctx.scope === "home" ? panel.trips : "lines";
-  const extra: Record<string, string> = ctx.scope === "home" ? { trips } : {};
+  const extra: Record<string, string> = { ...(ctx.scope === "home" ? { trips } : {}), ...lensParams(ctx.lens) };
   const subs = useReport(ctx.path, { ...ctx.range, ...extra, level: "2", category: panel.id });
   const parent = useReport(ctx.path, { ...ctx.range, ...extra });
   const name = parent.data?.rows.find((r) => r.key === panel.id)?.label ?? "Category";
-  const spec = panelList(ctx.scope, ctx.group, ctx.mainGroupId, { category: Number(panel.child ?? panel.id), ...ctx.range }, trips);
+  const spec = panelList(ctx.scope, ctx.group, ctx.mainGroupId, { category: Number(panel.child ?? panel.id), ...ctx.range }, trips, ctx.lens);
   return (
     <QueryState query={subs} label="this category">
       {(d) => {
@@ -195,7 +215,7 @@ function CategoryPanel({ ctx, panel, onNarrow }: { ctx: PanelContext; panel: Ext
                 </button>
               )}
             </section>
-            <PanelExpenses spec={spec} figureLabel={figureText(spec)} />
+            <PanelExpenses spec={spec} figureLabel={figureText(spec, ctx.lens)} />
           </div>
         );
       }}
@@ -205,23 +225,23 @@ function CategoryPanel({ ctx, panel, onNarrow }: { ctx: PanelContext; panel: Ext
 
 function FixedPanel({ ctx }: { ctx: PanelContext }) {
   // `trips` never changes `fixed_flexible`, so Home always reads home/expenses/ (both modes).
-  const spec = panelList(ctx.scope, ctx.group, ctx.mainGroupId, { source: "recurring", ...ctx.range }, "spread");
+  const spec = panelList(ctx.scope, ctx.group, ctx.mainGroupId, { source: "recurring", ...ctx.range }, "spread", ctx.lens);
   return (
     <div className="space-y-4" data-testid="fixed-panel">
       <p className="text-sm text-muted">{ctx.rangeLabel} · expenses created by recurring rules</p>
       <Figure label="Fixed in Insights" cents={ctx.fixedCents} currency={ctx.currency} />
-      <PanelExpenses spec={spec} figureLabel={figureText(spec)} />
+      <PanelExpenses spec={spec} figureLabel={figureText(spec, ctx.lens)} />
     </div>
   );
 }
 
 function DayPanel({ ctx, day }: { ctx: PanelContext; day: string }) {
   const cents = ctx.dayRows.find((r) => r.key === day)?.cents ?? 0;
-  const spec = panelList("group", ctx.group, ctx.mainGroupId, { from: day, to: day }, "lines");
+  const spec = panelList("group", ctx.group, ctx.mainGroupId, { from: day, to: day }, "lines", ctx.lens);
   return (
     <div className="space-y-4" data-testid="day-panel">
       <Figure label={`${shortDate(day)} in Insights`} cents={cents} currency={ctx.currency} />
-      <PanelExpenses spec={spec} figureLabel={figureText(spec)} />
+      <PanelExpenses spec={spec} figureLabel={figureText(spec, ctx.lens)} />
     </div>
   );
 }
@@ -229,23 +249,25 @@ function DayPanel({ ctx, day }: { ctx: PanelContext; day: string }) {
 function TripPanel({ ctx, panel }: { ctx: PanelContext; panel: Extract<PanelKey, { kind: "trip" }> }) {
   const path = `/home/analytics/trip/${panel.id}/`;
   const range = { from: panel.from, to: panel.to };
-  const cats = useReport(path, { ...range, by: "category" });
-  const top = useReport(path, { ...range, by: "top_expenses" });
+  const cats = useReport(path, { ...range, by: "category", ...lensParams(ctx.lens) });
+  const top = useReport(path, { ...range, by: "top_expenses", ...lensParams(ctx.lens) });
   const groups = useQuery({ queryKey: ["groups"], queryFn: () => api<GroupSummary[]>("GET", "/groups/") });
   const trip = groups.data?.find((g) => String(g.id) === panel.id);
   const tripId = Number(panel.id);
-  const spec: ListSpec = { url: `/groups/${tripId}/expenses/`, filters: range, figure: "our_share", open: page(tripId, range), home: false };
+  // For a person the trip's rows come in Home's currency, so the footer is the figure (063).
+  const active = lensActive(ctx.lens);
+  const spec: ListSpec = active ? lensList("home", ctx.group, ctx.mainGroupId, range, ctx.lens, tripId) : { url: `/groups/${tripId}/expenses/`, filters: range, figure: "our_share", open: page(tripId, range), home: false };
   return (
     <QueryState query={cats} also={[groups]} label="this trip">
       {(d) => {
-        const foreign = trip != null && trip.currency !== ctx.currency;
+        const foreign = !active && trip != null && trip.currency !== ctx.currency;
         const marks: Mark[] = d.rows.filter((r) => r.cents > 0).map((r) => ({ key: r.key, label: r.label, name: r.label, cents: r.cents }));
         return (
           <div className="space-y-4" data-testid="trip-panel">
             <p className="text-sm text-muted">
               {trip?.name ?? "Trip"} · {shortDate(panel.from)} {panel.from.slice(0, 4)} – {shortDate(panel.to)} {panel.to.slice(0, 4)}
             </p>
-            <Figure label="Our share in Insights" cents={d.total_cents ?? 0} currency={ctx.currency} />
+            <Figure label={active ? `${lensWord(ctx.lens)} in Insights` : "Our share in Insights"} cents={d.total_cents ?? 0} currency={ctx.currency} />
             <RankedBars label="Categories" marks={marks} total={d.total_cents ?? 0} />
             <QueryState query={top} label="biggest expenses">
               {(t) => (
@@ -264,7 +286,7 @@ function TripPanel({ ctx, panel }: { ctx: PanelContext; panel: Extract<PanelKey,
             </QueryState>
             <PanelExpenses
               spec={spec}
-              figureLabel={(n) => `Our share of ${plural(n)} in ${trip?.currency ?? ""}`}
+              figureLabel={(n) => active ? figureText(spec, ctx.lens)(n) : `Our share of ${plural(n)} in ${trip?.currency ?? ""}`}
               currencyNote={foreign ? `before conversion; ${formatMoney(d.total_cents ?? 0)} ${ctx.currency} in Insights` : undefined}
             />
           </div>
