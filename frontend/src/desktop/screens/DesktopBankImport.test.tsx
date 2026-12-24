@@ -649,3 +649,12 @@ test("test_import_without_conflict_goes_straight", async () => {
   await waitFor(() => expect(sent(calls)?.items).toHaveLength(2));
   expect(screen.queryByTestId("remember-conflicts")).toBeNull();
 });
+
+test("test_row_says_when_remember_will_not_take_effect", async () => {
+  const longer = { match_text: "issued by coop", action: "add", category: 12, category_name: "Groceries", preset: "equal", params: {}, exact: false, same_shop: false, outranks: true };
+  renderAt(1440, [sameShop(1, { saved_rule: longer })]);
+  const t = await table();
+  fireEvent.change(splitOf(t, "SHOP 1"), { target: { value: "personal" } });
+  fireEvent.click(box(t, "Remember SHOP 1"));
+  expect(screen.getByTestId("remember-change")).toHaveTextContent("The saved rule ‘issued by coop’ is longer, so it will still decide this shop");
+});

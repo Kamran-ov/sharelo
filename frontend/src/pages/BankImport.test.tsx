@@ -303,3 +303,25 @@ test("test_phone_failed_save_is_in_the_sticky_bar_even_with_nothing_ticked", asy
   await waitFor(() => expect(within(bar).getByRole("alert")).toHaveTextContent("Not saved: The server is down"), { timeout: 2000 });
   expect(within(bar).queryByTestId("import-chosen")).toBeNull();
 });
+
+test("test_phone_row_says_when_remember_will_not_take_effect", async () => {
+  const longer = { match_text: "issued by coop", action: "add", category: 12, category_name: "Groceries", preset: "equal", params: {}, exact: false, same_shop: false, outranks: true };
+  const personal = { include: null, category: null, description: null, decision: "personal", remember: true };
+  renderPhone(cardsBody([phoneRow(1, { saved_rule: longer, draft: personal })]));
+  await screen.findAllByTestId("bank-row");
+  expect(screen.getByTestId("remember-change")).toHaveTextContent("The saved rule ‘issued by coop’ is longer, so it will still decide this shop");
+});
+
+test("test_phone_money_in_has_no_remember", async () => {
+  renderPhone(cardsBody([phoneRow(1, { direction: "in" }), phoneRow(2)]));
+  await screen.findAllByTestId("bank-row");
+  expect(within(cardOf("SHOP 1")).queryByRole("checkbox", { name: "Remember for this shop" })).toBeNull();
+  expect(rememberBox("SHOP 2").disabled).toBe(false);
+});
+
+test("test_phone_new_value_badge", async () => {
+  renderPhone(cardsBody([phoneRow(1, { new_values: [{ column: "Tipo", value: "Prelievo" }] }), phoneRow(2)]));
+  await screen.findAllByTestId("bank-row");
+  expect(within(cardOf("SHOP 1")).getByTestId("new-value")).toHaveTextContent("New value: Tipo = Prelievo");
+  expect(within(cardOf("SHOP 2")).queryByTestId("new-value")).toBeNull();
+});

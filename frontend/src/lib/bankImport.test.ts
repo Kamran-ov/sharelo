@@ -272,3 +272,13 @@ test("test_only_the_chosen_row_sends_remember", () => {
   const personal = found[0].options.find((o) => o.label.startsWith("Personal"))!.key;
   expect(keepChosenRemember(items, found, { esselunga: personal })).toEqual([{ ...items[0], remember: false }, items[1], { row: 3, decision: "skip" }]);
 });
+
+test("test_a_rule_that_outranks_remember_is_said_to_keep_deciding", () => {
+  const longer = shopRow(1, { saved_rule: rule({ match_text: "issued by esselunga", exact: false, same_shop: false, outranks: true }) });
+  expect(rememberChange(longer, draft({ decision: "personal" }), half, ctx)).toBe("The saved rule ‘issued by esselunga’ is longer, so it will still decide this shop: Shared · 50/50 · Groceries");
+  // Always skip does win over a contained rule, whatever its length.
+  expect(rememberChange(longer, draft({ decision: "skip" }), half, ctx)).toBe("Will add a rule for ‘Esselunga’, used instead of ‘issued by esselunga’: Shared → Always skip");
+  // Not longer: Remember takes effect, and the line promises exactly that.
+  const shorter = shopRow(1, { shop_text: "Esselunga Bio", saved_rule: rule({ exact: false, same_shop: false }) });
+  expect(rememberChange(shorter, draft({ decision: "personal" }), half, ctx)).toBe("Will add a rule for ‘Esselunga Bio’, used instead of ‘Esselunga’: Shared → Personal");
+});

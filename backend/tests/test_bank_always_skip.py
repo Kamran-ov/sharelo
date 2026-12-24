@@ -10,6 +10,7 @@ from ledger.errors import LedgerError
 from ledger.models import Category, Expense, MerchantMemory
 from ledger.services import merchants
 from tests.bank_formats_kit import make_format, read, upload
+from tests.test_bank_resolve_chosen import bank_row
 from tests.test_importers_bank_split_payments import FIXTURE, VND_REF
 from tests.test_importers_bank_split_payments import stage as stage_split
 from tests.tipo_kit import csv, line, make, rows_of, stage
@@ -298,3 +299,36 @@ def test_undo_of_a_skip_by_hand_brings_back_every_part(world, me, split_fmt):
     assert [p.status for p in held.all()] == ["skipped", "skipped"]
     review.undo_row(held.all()[0], me)
     assert [p.status for p in held.all()] == ["pending", "pending"]
+
+
+# ---- a longer rule on the description keeps deciding after Remember (021) ----
+
+
+def _row_with_text(world, api_a, merchant: str, description: str) -> tuple[PendingBankRow, dict]:
+    row = bank_row(world, text=merchant)
+    PendingBankRow.objects.filter(pk=row.pk).update(description=description)
+    row.refresh_from_db()
+    rows = api_a.get(base(world) + "bank-rows/").json()["rows"]
+    return row, next(r for r in rows if r["id"] == row.id)
+
+
+def test_saved_rule_outranks_when_a_longer_rule_matches_the_description(world, api_a, me):
+    longer = add_rule(world, me, "issued by esselunga")
+    row, shown = _row_with_text(world, api_a, "Esselunga", "Card transaction issued by Esselunga")
+    assert shown["saved_rule"]["match_text"] == "issued by esselunga"
+    assert (shown["saved_rule"]["outranks"], shown["saved_rule"]["exact"]) == (True, False)
+    # What the page then says is true: Remember saves a rule, and the next row still ignores it.
+    saved = review.resolve_row(row, me, "personal", remember=True).rule
+    assert (saved.match_text, saved.preset) == ("Esselunga", "personal")
+    later, again = _row_with_text(world, api_a, "Esselunga", "Card issued by Esselunga 7")
+    assert review.suggest(later).rule == longer
+    assert again["saved_rule"]["outranks"] is True
+
+
+def test_saved_rule_does_not_outrank_when_only_the_exact_rule_matches(world, api_a, me):
+    add_rule(world, me, "Esselunga")
+    row, shown = _row_with_text(world, api_a, "Esselunga", "Card transaction issued by Esselunga")
+    assert (shown["saved_rule"]["outranks"], shown["saved_rule"]["exact"]) == (False, True)
+    saved = review.resolve_row(row, me, "personal", remember=True).rule
+    later, _ = _row_with_text(world, api_a, "Esselunga", "Card issued by Esselunga 7")
+    assert review.suggest(later).rule == saved

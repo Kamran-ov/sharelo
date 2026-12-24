@@ -1006,3 +1006,12 @@ tests/test_bank_draft_races.py::test_two_people_always_skipping_one_shop_make_on
  ✓ src/pages/BankFormatEditor.test.tsx > test_without_a_sample_the_known_values_can_be_changed_but_no_rule_added
  Test Files  7 passed (7)
       Tests  129 passed (129)
+
+# added in result review round 1
+tests/test_bank_always_skip.py::test_saved_rule_does_not_outrank_when_only_the_exact_rule_matches  PASSED
+tests/test_bank_always_skip.py::test_saved_rule_outranks_when_a_longer_rule_matches_the_description  PASSED
+ ✓ src/lib/bankImport.test.ts > test_a_rule_that_outranks_remember_is_said_to_keep_deciding
+ ✓ src/desktop/screens/DesktopBankImport.test.tsx > test_row_says_when_remember_will_not_take_effect
+ ✓ src/pages/BankImport.test.tsx > test_phone_row_says_when_remember_will_not_take_effect
+ ✓ src/pages/BankImport.test.tsx > test_phone_money_in_has_no_remember
+ ✓ src/pages/BankImport.test.tsx > test_phone_new_value_badge
