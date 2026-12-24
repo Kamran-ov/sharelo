@@ -15,7 +15,6 @@ from ledger.models import Expense
 from ledger.services import home as home_service
 from ledger.services.analytics import Lens
 from ledger.services.groups import create_group, join_group_by_token
-from ledger.services.year_review import _year_earlier
 from tests.people_world import add
 from tests.year_world import TODAY, YearWorld
 
@@ -258,7 +257,30 @@ def test_running_year_compares_the_same_days(w):
         "total_cents": 32000,
         "diff_cents": 116701,
     }
-    assert _year_earlier(D(2028, 2, 29)) == D(2027, 2, 28)
+
+
+def test_running_year_on_29_february_compares_until_28_february(w, monkeypatch):
+    monkeypatch.setattr(views, "today", lambda: D(2028, 2, 29))
+    w.half(D(2027, 1, 5), 10000, w.groceries)
+    w.half(D(2027, 2, 28), 600, w.taxi)
+    w.half(D(2027, 3, 1), 90000, w.clothing)  # outside the same days
+    w.half(D(2028, 1, 5), 12000, w.groceries)
+    w.half(D(2028, 2, 29), 400, w.taxi)
+    for got in (home(w, 2028), of_group(w, w.life, 2028)):
+        assert (got["running"], got["until"]) == (True, "2028-02-29")
+        assert got["compare"] == {
+            "from": "2027-01-01",
+            "to": "2027-02-28",
+            "total_cents": 10600,
+            "diff_cents": 1800,
+        }
+        # The same range: the taxi of the 28th counts, the clothes of 1 March do not.
+        assert [(r["label"], r["compare_cents"], r["diff_cents"]) for r in got["grew"]] == [
+            ("Food and drink", 10000, 2000)
+        ]
+        assert [(r["label"], r["compare_cents"], r["diff_cents"]) for r in got["shrank"]] == [
+            ("Transportation", 600, -200)
+        ]
 
 
 def test_a_past_year_compares_the_whole_year(w):

@@ -41,6 +41,19 @@ export function share(part: number, whole: number): string {
   return value === 0 ? "<1%" : `${value}%`;
 }
 
+/** The parts of a shown share as percents that add up to it (largest remainder), so "50%" never
+ *  reads "Shared 50% · Personal 1%". A part too small for a whole percent is "<1%". */
+export function shareParts(parts: number[], whole: number): string[] {
+  const sum = parts.reduce((a, b) => a + b, 0);
+  if (whole <= 0 || sum <= 0) return parts.map(() => "0%");
+  const exact = parts.map((p) => (p * 100) / whole);
+  const out = exact.map(Math.floor);
+  const left = Math.round((sum * 100) / whole) - out.reduce((a, b) => a + b, 0);
+  const order = exact.map((e, i) => ({ i, rest: e - Math.floor(e) })).sort((a, b) => b.rest - a.rest || a.i - b.i);
+  order.slice(0, Math.max(0, left)).forEach(({ i }) => (out[i] += 1));
+  return out.map((v, i) => (v === 0 && parts[i] > 0 ? "<1%" : `${v}%`));
+}
+
 const CODES = "EUR|USD|GBP|CHF|JPY|CNY|INR|TRY|AZN|SEK|NOK|DKK|PLN|CZK|HUF|RON|CAD|AUD|euros?|dollars?";
 const NUMBER = "\\d+(?:[.,'’\\u00a0\\u202f]\\d+)*";
 const MONEY = [
@@ -169,17 +182,19 @@ export function reviewModel(r: YearReview, ctx: ReviewContext, { amounts }: { am
 
   // ---- people ----
   const people = r.people.filter((p) => p.spent_cents > 0);
+  const kinds = (p: (typeof people)[number]) => (amounts ? [formatMoney(p.shared_cents), formatMoney(p.personal_cents)] : shareParts([p.shared_cents, p.personal_cents], total));
+  const alone = people.length === 1 ? shareParts([people[0].shared_cents, people[0].personal_cents], total) : [];
   const peopleRatios = ratios(people.map((p) => p.spent_cents));
   add({
     key: "people",
     title: "Per person",
     kind: "bars",
-    sentence: people.length > 1 ? `${people.map((p) => `${text(p.label)} ${share(p.spent_cents, total)}`).join(", ")}.` : people.length ? `${share(people[0].shared_cents, total)} shared, ${share(people[0].personal_cents, total)} personal.` : "",
+    sentence: people.length > 1 ? `${people.map((p) => `${text(p.label)} ${share(p.spent_cents, total)}`).join(", ")}.` : alone.length ? `${alone[0]} shared, ${alone[1]} personal.` : "",
     rows: people.map((p, i) => ({
       key: String(p.person),
       label: text(p.label),
       value: figure(p.spent_cents),
-      note: `Shared ${figure(p.shared_cents)} · Personal ${figure(p.personal_cents)}`,
+      note: `Shared ${kinds(p)[0]} · Personal ${kinds(p)[1]}`,
       slot: p.color_slot,
       ratio: peopleRatios[i],
     })),

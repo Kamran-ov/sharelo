@@ -1,4 +1,4 @@
-import { maskAmounts, noCompareText, reviewFileName, reviewModel, share, type ReviewContext, type YearReview } from "./yearReview";
+import { maskAmounts, noCompareText, reviewFileName, reviewModel, share, shareParts, type ReviewContext, type YearReview } from "./yearReview";
 import { REPORT } from "./yearReview.fixture";
 
 const CTX: ReviewContext = { name: "Home", home: true, person: null, solo: false };
@@ -83,6 +83,14 @@ describe("changes never pretend a percentage", () => {
       ["Utilities", "−987.65", "none this year"],
       ["Food and drink", "−875.00", "−25%"],
     ]);
+  });
+
+  test("Shared and Personal add up to the person's share", () => {
+    // Bea of the e2e fixture: 50.43 % = 49.57 + 0.86, which rounded apart would read 50 + 1.
+    expect([share(881556, 1748118), ...shareParts([866556, 15000], 1748118)]).toEqual(["50%", "49%", "1%"]);
+    expect(shareParts([100, 200], 300)).toEqual(["33%", "67%"]);
+    expect(shareParts([99999, 1], 100000)).toEqual(["100%", "<1%"]);
+    expect(shareParts([0, 0], 10)).toEqual(["0%", "0%"]);
   });
 
   test("a small share is never 0%", () => {
