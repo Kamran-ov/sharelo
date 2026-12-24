@@ -5,7 +5,6 @@ Pure: no database. Amounts are cents, dates literal; TODAY is 28 November 2026.
 
 import datetime
 import random
-import time
 
 import pytest
 
@@ -367,14 +366,23 @@ def test_a_rule_of_another_price_or_frequency_does_not_cover():
     assert not cover(series, 5, frequency="yearly", month=7)
 
 
-def test_finding_in_a_long_history_is_quick():
-    """5,000 receipts in one shop, the worst case: seconds here would be seconds per page."""
+def test_finding_in_a_long_history_compares_only_near_dates(monkeypatch):
+    """5,000 receipts in one shop, the worst case. Counted, not timed: seconds depend on the
+    machine and on coverage. The time limits are in e2e/foundPayments.ts:checkSpeed."""
     rng = random.Random(1)
     shop = Shop()
     for n in range(5000):
-        shop.add(
-            D(2021, 12, 1) + datetime.timedelta(days=n * 1823 // 5000), rng.randrange(99, 9999)
-        )
-    started = time.process_time()
+        day = D(2021, 12, 1) + datetime.timedelta(days=n * 1823 // 5000)
+        shop.add(day, rng.randrange(99, 9999))
+    compared = 0
+    real = finder._near
+
+    def counting(a, b):
+        nonlocal compared
+        compared += 1
+        return real(a, b)
+
+    monkeypatch.setattr(finder, "_near", counting)
     finder.find(shop.rows, TODAY)
-    assert time.process_time() - started < 1.5
+    # 702,844; without the date window in `_run_back` it is 32 million.
+    assert 0 < compared < 1_000_000
