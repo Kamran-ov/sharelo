@@ -255,3 +255,27 @@ def test_e2e_reset_with_year_review_seeds_the_review(e2e_on, as_e2e_database):
     assert Expense.objects.filter(group=home, description__startswith="Shop").count() == 80
     foreign = Expense.objects.filter(currency__in=["JPY", "SEK"])
     assert foreign.values("group").distinct().count() == 2
+
+
+def test_e2e_reset_with_found_payments_seeds_each_case(e2e_on, as_e2e_database):
+    from django.utils import timezone
+
+    from ledger.models import Group
+    from ledger.services import tracked
+
+    call_command("e2e_reset", "--with-found-payments")
+    home, today = Group.objects.get(name="Home"), timezone.localdate()
+    got = tracked.report(home, [], today)
+    assert [(s["label"], s["frequency"], s["reason"]) for s in got["suggestions"]] == [
+        ("Cleaner", "weekly", "weekly"),
+        ("Gym", "monthly", "bank"),
+        ("Insurance", "yearly", ""),
+        ("Hosting", "monthly", "foreign"),
+        ("Netflix", "monthly", ""),
+    ]
+    assert [(t["label"], t["stopped"], t["price_change"] is None) for t in got["tracked"]] == [
+        ("Spotify", False, False),
+        ("Magazine", True, True),
+    ]
+    call_command("e2e_reset", "--tracked-payments", "10")
+    assert len(tracked.report(Group.objects.get(name="Home"), [], today)["tracked"]) == 10

@@ -1384,6 +1384,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/groups/{group_id}/subscriptions/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Payments that repeat (066): suggestions, tracked ones and "Not recurring". */
+        get: operations["groups_subscriptions_retrieve"];
+        put?: never;
+        /** @description Payments that repeat (066): suggestions, tracked ones and "Not recurring". */
+        post: operations["groups_subscriptions_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{group_id}/subscriptions/{aid}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Every `groups/<group_id>/...` view derives from this; it is the only membership check.
+         *
+         *     CSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.
+         *     A missing group and a non-member get the same 404 so existence is not revealed.
+         */
+        post: operations["groups_subscriptions_dismiss_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{group_id}/subscriptions/{did}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description "Suggest again": forgets a "Not recurring" answer. */
+        delete: operations["groups_subscriptions_destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/groups/{group_id}/summary/": {
         parameters: {
             query?: never;
@@ -1696,7 +1753,10 @@ export interface components {
             /** Format: date */
             date?: string;
             category?: string;
+            /** @description absent for a tracked payment */
             rule_id?: number;
+            /** @description a tracked payment (066); absent for a rule */
+            tracked_id?: number;
             group_id?: number;
             group_name?: string;
             frequency?: string;
@@ -2139,6 +2199,11 @@ export interface components {
          * @enum {string}
          */
         ColorEnum: "cat-1" | "cat-2" | "cat-3" | "cat-4" | "cat-5" | "cat-6" | "cat-7" | "cat-8";
+        CoveringRule: {
+            id: number;
+            description: string;
+            amount_cents: number;
+        };
         CurrencyTotal: {
             currency: string;
             cents: number;
@@ -2165,6 +2230,12 @@ export interface components {
          * @enum {string}
          */
         DecimalEnum: "." | ",";
+        /**
+         * @description * `track` - track
+         *     * `rule` - rule
+         * @enum {string}
+         */
+        DefaultActionEnum: "track" | "rule";
         DeleteAccount: {
             confirm: string;
             password?: string;
@@ -2189,6 +2260,10 @@ export interface components {
          * @enum {string}
          */
         DirectionEnum: "out" | "in";
+        DismissedPayment: {
+            id: number;
+            label: string;
+        };
         /** @description Only the fields that changed; null = back to the suggestion. */
         DraftItem: {
             row: number;
@@ -2320,6 +2395,12 @@ export interface components {
             mapping: string;
             header_row?: number;
             name: string;
+        };
+        FoundSubscriptions: {
+            currency: string;
+            suggestions: components["schemas"]["PaymentSuggestion"][];
+            tracked: components["schemas"]["TrackedPayment"][];
+            dismissed: components["schemas"]["DismissedPayment"][];
         };
         /**
          * @description * `monthly` - Monthly
@@ -2654,6 +2735,7 @@ export interface components {
             payments?: boolean;
             weekly?: boolean;
             budgets?: boolean;
+            prices?: boolean;
         };
         /** @enum {unknown} */
         NullEnum: null;
@@ -2723,6 +2805,7 @@ export interface components {
             payments?: boolean;
             weekly?: boolean;
             budgets?: boolean;
+            prices?: boolean;
         };
         PatchedRuleWrite: {
             description?: string;
@@ -2769,6 +2852,13 @@ export interface components {
             original_amount_cents: number | null;
             original_currency: string | null;
         };
+        /**
+         * @description * `weekly` - Weekly
+         *     * `monthly` - Monthly
+         *     * `yearly` - Yearly
+         * @enum {string}
+         */
+        PaymentCadenceEnum: "weekly" | "monthly" | "yearly";
         PaymentPart: {
             id: number;
             part: number;
@@ -2778,6 +2868,37 @@ export interface components {
             shop_amount_cents: number | null;
             shop_currency: string;
         };
+        PaymentSuggestion: {
+            label: string;
+            frequency: components["schemas"]["PaymentCadenceEnum"];
+            /** @description newest payment, in `currency` (its original currency) */
+            amount_cents: number | null;
+            currency: string;
+            group_amount_cents: number | null;
+            /** Format: date */
+            last_date: string | null;
+            /** Format: date */
+            next_date: string | null;
+            /** @description group currency */
+            per_year_cents: number;
+            count: number;
+            /** @description one of the last 3 payments came from a bank import */
+            by_bank: boolean;
+            /** @description null for weekly */
+            rule_draft: components["schemas"]["RuleDraft"] | null;
+            /** @description newest payment; names the suggestion */
+            expense: number;
+            default_action: components["schemas"]["DefaultActionEnum"];
+            reason: components["schemas"]["PaymentSuggestionReasonEnum"] | components["schemas"]["BlankEnum"];
+        };
+        /**
+         * @description * `` -
+         *     * `bank` - bank
+         *     * `weekly` - weekly
+         *     * `foreign` - foreign
+         * @enum {string}
+         */
+        PaymentSuggestionReasonEnum: "bank" | "weekly" | "foreign";
         PendingBankRow: {
             readonly id: number;
             /** Format: date */
@@ -2866,6 +2987,14 @@ export interface components {
              */
             readonly uploaded_on: string;
         };
+        PriceChange: {
+            old_cents: number;
+            new_cents: number;
+            /** Format: date */
+            since: string;
+            /** @description in the payment's original currency */
+            per_year_cents: number;
+        };
         PushKeys: {
             p256dh: string;
             auth: string;
@@ -2889,13 +3018,6 @@ export interface components {
          * @enum {string}
          */
         RateOutSourceEnum: "ecb" | "secondary" | "manual" | "fixed";
-        /**
-         * @description * `first_year` - first_year
-         *     * `starts_later` - starts_later
-         *     * `empty` - empty
-         * @enum {string}
-         */
-        ReasonEnum: "first_year" | "starts_later" | "empty";
         RecurringStatus: {
             /** Format: date-time */
             last_run_at: string | null;
@@ -3008,6 +3130,44 @@ export interface components {
             /** @description the expense was deleted since the decision */
             deleted: boolean;
         };
+        /** @description 066: the rule may take the place of a found payment; at most one of the two. */
+        RuleCreate: {
+            description: string;
+            amount_cents: number;
+            payer?: number;
+            split_type?: components["schemas"]["SplitTypeEnum"];
+            split_params?: {
+                [key: string]: unknown;
+            };
+            category: number;
+            frequency: components["schemas"]["FrequencyEnum"];
+            day_of_month: number;
+            month?: number | null;
+            /** Format: date */
+            start_date: string;
+            /** Format: date */
+            end_date?: string | null;
+            /** @description the suggestion's `expense` */
+            from_suggestion?: number;
+            /** @description the tracked payment's id */
+            from_tracked?: number;
+        };
+        /** @description The rule form's first values; every key is one of `POST recurring/`. */
+        RuleDraft: {
+            description: string;
+            amount_cents: number;
+            payer: number;
+            split_type: components["schemas"]["SplitTypeEnum"];
+            split_params: {
+                [key: string]: unknown;
+            };
+            category: number;
+            frequency: components["schemas"]["FrequencyEnum"];
+            day_of_month: number;
+            month: number | null;
+            /** Format: date */
+            start_date: string;
+        };
         RuleOut: {
             readonly id: number;
             description: string;
@@ -3026,23 +3186,6 @@ export interface components {
             /** Format: date */
             end_date?: string | null;
             paused?: boolean;
-        };
-        RuleWrite: {
-            description: string;
-            amount_cents: number;
-            payer?: number;
-            split_type?: components["schemas"]["SplitTypeEnum"];
-            split_params?: {
-                [key: string]: unknown;
-            };
-            category: number;
-            frequency: components["schemas"]["FrequencyEnum"];
-            day_of_month: number;
-            month?: number | null;
-            /** Format: date */
-            start_date: string;
-            /** Format: date */
-            end_date?: string | null;
         };
         /** @description What is saved for the row's shop now (064). */
         SavedRule: {
@@ -3650,6 +3793,17 @@ export interface components {
             icon: components["schemas"]["IconEnum"] | components["schemas"]["BlankEnum"];
             color: components["schemas"]["ColorEnum"] | components["schemas"]["BlankEnum"];
         };
+        SubscriptionAnswerWrite: {
+            /** @description the suggestion's newest payment */
+            expense: number;
+            action: components["schemas"]["SubscriptionAnswerWriteActionEnum"];
+        };
+        /**
+         * @description * `track` - track
+         *     * `dismiss` - dismiss
+         * @enum {string}
+         */
+        SubscriptionAnswerWriteActionEnum: "track" | "dismiss";
         Suggestion: {
             category: number;
             category_name: string;
@@ -3693,6 +3847,29 @@ export interface components {
             from_member: number;
             to_member: number;
             amount_cents: number;
+        };
+        TrackedPayment: {
+            label: string;
+            frequency: components["schemas"]["PaymentCadenceEnum"];
+            /** @description newest payment, in `currency` (its original currency) */
+            amount_cents: number | null;
+            currency: string;
+            group_amount_cents: number | null;
+            /** Format: date */
+            last_date: string | null;
+            /** Format: date */
+            next_date: string | null;
+            /** @description group currency */
+            per_year_cents: number;
+            count: number;
+            /** @description one of the last 3 payments came from a bank import */
+            by_bank: boolean;
+            /** @description null for weekly */
+            rule_draft: components["schemas"]["RuleDraft"] | null;
+            id: number;
+            stopped: boolean;
+            price_change: components["schemas"]["PriceChange"] | null;
+            counted_by_rule: components["schemas"]["CoveringRule"] | null;
         };
         Transfer: {
             from_member: number;
@@ -3778,13 +3955,20 @@ export interface components {
             cents: number;
         };
         YearReviewNoCompare: {
-            reason: components["schemas"]["ReasonEnum"];
+            reason: components["schemas"]["YearReviewNoCompareReasonEnum"];
             /**
              * Format: date
              * @description first date with spending
              */
             first: string | null;
         };
+        /**
+         * @description * `first_year` - first_year
+         *     * `starts_later` - starts_later
+         *     * `empty` - empty
+         * @enum {string}
+         */
+        YearReviewNoCompareReasonEnum: "first_year" | "starts_later" | "empty";
         YearReviewSubscriptions: {
             per_year_cents: number;
             count: number;
@@ -5569,9 +5753,9 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["RuleWrite"];
-                "application/x-www-form-urlencoded": components["schemas"]["RuleWrite"];
-                "multipart/form-data": components["schemas"]["RuleWrite"];
+                "application/json": components["schemas"]["RuleCreate"];
+                "application/x-www-form-urlencoded": components["schemas"]["RuleCreate"];
+                "multipart/form-data": components["schemas"]["RuleCreate"];
             };
         };
         responses: {
@@ -5934,6 +6118,97 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SplitwiseCsvPreview"];
                 };
+            };
+        };
+    };
+    groups_subscriptions_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundSubscriptions"];
+                };
+            };
+        };
+    };
+    groups_subscriptions_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubscriptionAnswerWrite"];
+                "application/x-www-form-urlencoded": components["schemas"]["SubscriptionAnswerWrite"];
+                "multipart/form-data": components["schemas"]["SubscriptionAnswerWrite"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DismissedPayment"];
+                };
+            };
+        };
+    };
+    groups_subscriptions_dismiss_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                aid: number;
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DismissedPayment"];
+                };
+            };
+        };
+    };
+    groups_subscriptions_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                did: number;
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

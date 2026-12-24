@@ -11,6 +11,7 @@ PREF_FIELDS = {
     "payments": "notify_payments",
     "weekly": "notify_weekly",
     "budgets": "notify_budgets",
+    "prices": "notify_prices",
 }
 USER_AGENT_MAX = 300
 

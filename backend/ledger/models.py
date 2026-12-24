@@ -528,3 +528,86 @@ class MerchantMemory(models.Model):
                 condition=Q(times_used__gte=1), name="merchantmemory_times_used_positive"
             ),
         ]
+
+
+class PaymentCadence(models.TextChoices):
+    """How often a found payment repeats (066). Wider than `Frequency`: no weekly rules exist."""
+
+    WEEKLY = "weekly"
+    MONTHLY = "monthly"
+    YEARLY = "yearly"
+
+
+class AnswerStatus(models.TextChoices):
+    TRACKED = "tracked"
+    DISMISSED = "dismissed"
+    RULE = "rule"
+
+
+class LiveSubscriptionAnswerManager(models.Manager):
+    def get_queryset(self):
+        return super().get_queryset().filter(deleted_at__isnull=True)
+
+
+class SubscriptionAnswer(models.Model):
+    """What a group answered about a found recurring payment (066, ADR 023).
+
+    The anchor (`currency`, `frequency`, `first_date`, `first_cents`) only says WHICH payments are
+    meant. Newest amount, next date, price change and yearly cost are computed on every read by
+    `services/recurring_finder.py`; nothing here is a total. A dismissal has no anchor: it
+    covers the whole shop, so the next price rise cannot bring the suggestion back.
+    """
+
+    group = models.ForeignKey(Group, on_delete=models.PROTECT, related_name="subscription_answers")
+    merchant_key = models.CharField(max_length=200)
+    status = models.CharField(max_length=10, choices=AnswerStatus.choices)
+    # An answer whose rule was deleted is ignored: its payments may be suggested again.
+    rule = models.ForeignKey(
+        RecurringRule, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    label = models.CharField(max_length=300)
+    currency = models.CharField(max_length=3, blank=True, default="")
+    frequency = models.CharField(
+        max_length=10, choices=PaymentCadence.choices, blank=True, default=""
+    )
+    first_date = models.DateField(null=True, blank=True)
+    first_cents = models.IntegerField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    deleted_at = models.DateTimeField(null=True, blank=True)
+
+    objects = LiveSubscriptionAnswerManager()
+    all_objects = models.Manager()
+
+    class Meta:
+        base_manager_name = "all_objects"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["group", "merchant_key"],
+                condition=Q(deleted_at__isnull=True, status="dismissed"),
+                name="uniq_dismissed_subscription_key",
+            ),
+            models.CheckConstraint(
+                condition=~Q(merchant_key=""), name="subscriptionanswer_key_not_empty"
+            ),
+            models.CheckConstraint(
+                condition=Q(status="rule", rule__isnull=False)
+                | (Q(rule__isnull=True) & ~Q(status="rule")),
+                name="subscriptionanswer_rule_matches_status",
+            ),
+            models.CheckConstraint(
+                condition=Q(
+                    status="dismissed",
+                    currency="",
+                    frequency="",
+                    first_date__isnull=True,
+                    first_cents__isnull=True,
+                )
+                | (
+                    Q(status__in=["tracked", "rule"], first_date__isnull=False, first_cents__gt=0)
+                    & ~Q(currency="")
+                    & ~Q(frequency="")
+                ),
+                name="subscriptionanswer_anchor_matches_status",
+            ),
+        ]

@@ -20,6 +20,8 @@ export default function RulePanel({
   group,
   tree,
   editing,
+  draft,
+  warning,
   error,
   busy,
   onSubmit,
@@ -28,12 +30,15 @@ export default function RulePanel({
   group: GroupDetail;
   tree: CategoryNode[];
   editing?: RuleLike;
+  /** 066: a new rule filled in from a found payment. */
+  draft?: RuleLike;
+  warning?: string;
   error?: string | null;
   busy?: boolean;
   onSubmit: (body: Record<string, unknown>) => void;
   onClose: () => void;
 }) {
-  const { v, set, ids, two, solo, nameOf, cents, dayOk, endOk, valid, preview, body } = useRuleForm(group, tree, editing);
+  const { v, set, ids, two, solo, nameOf, cents, dayOk, endOk, valid, preview, body } = useRuleForm(group, tree, editing, draft);
 
   const save = () => {
     if (!valid || busy) return;
@@ -73,6 +78,11 @@ export default function RulePanel({
         }}
         className="grid grid-cols-2 gap-x-4 gap-y-4"
       >
+        {warning && (
+          <p className="col-span-2 break-words rounded-card border border-highlight bg-highlight-soft p-3 text-sm" data-testid="bank-warning">
+            {warning}
+          </p>
+        )}
         <label className={LABEL}>
           Amount ({group.currency})
           <input

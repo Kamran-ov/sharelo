@@ -7,6 +7,7 @@ from ledger.models import (
     ExpenseSplit,
     Frequency,
     GroupKind,
+    PaymentCadence,
     RecurringRule,
     Settlement,
     SplitType,
@@ -611,6 +612,101 @@ class RuleOutSerializer(serializers.ModelSerializer):
         ]
 
 
+class RuleCreateSerializer(RuleWriteSerializer):
+    """066: the rule may take the place of a found payment; at most one of the two."""
+
+    from_suggestion = serializers.IntegerField(
+        required=False,
+        min_value=1,
+        max_value=INT_MAX,
+        help_text="the suggestion's `expense`",
+    )
+    from_tracked = serializers.IntegerField(
+        required=False, min_value=1, max_value=INT_MAX, help_text="the tracked payment's id"
+    )
+
+    class Meta(RuleWriteSerializer.Meta):
+        fields = [*RuleWriteSerializer.Meta.fields, "from_suggestion", "from_tracked"]
+
+
+class SubscriptionAnswerWriteSerializer(serializers.Serializer):
+    expense = serializers.IntegerField(
+        min_value=1, max_value=INT_MAX, help_text="the suggestion's newest payment"
+    )
+    action = serializers.ChoiceField(choices=["track", "dismiss"])
+
+
+class DismissedPaymentSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    label = serializers.CharField()
+
+
+class RuleDraftSerializer(serializers.Serializer):
+    """The rule form's first values; every key is one of `POST recurring/`."""
+
+    description = serializers.CharField()
+    amount_cents = serializers.IntegerField()
+    payer = serializers.IntegerField()
+    split_type = serializers.ChoiceField(choices=SplitType.choices)
+    split_params = serializers.DictField()
+    category = serializers.IntegerField()
+    frequency = serializers.ChoiceField(choices=Frequency.choices)
+    day_of_month = serializers.IntegerField()
+    month = serializers.IntegerField(allow_null=True)
+    start_date = serializers.DateField()
+
+
+class FoundPaymentSerializer(serializers.Serializer):
+    label = serializers.CharField()
+    frequency = serializers.ChoiceField(choices=PaymentCadence.choices)
+    amount_cents = serializers.IntegerField(
+        allow_null=True, help_text="newest payment, in `currency` (its original currency)"
+    )
+    currency = serializers.CharField()
+    group_amount_cents = serializers.IntegerField(allow_null=True)
+    last_date = serializers.DateField(allow_null=True)
+    next_date = serializers.DateField(allow_null=True)
+    per_year_cents = serializers.IntegerField(help_text="group currency")
+    count = serializers.IntegerField()
+    by_bank = serializers.BooleanField(
+        help_text="one of the last 3 payments came from a bank import"
+    )
+    rule_draft = RuleDraftSerializer(allow_null=True, help_text="null for weekly")
+
+
+class PaymentSuggestionSerializer(FoundPaymentSerializer):
+    expense = serializers.IntegerField(help_text="newest payment; names the suggestion")
+    default_action = serializers.ChoiceField(choices=["track", "rule"])
+    reason = serializers.ChoiceField(choices=["", "bank", "weekly", "foreign"])
+
+
+class PriceChangeSerializer(serializers.Serializer):
+    old_cents = serializers.IntegerField()
+    new_cents = serializers.IntegerField()
+    since = serializers.DateField()
+    per_year_cents = serializers.IntegerField(help_text="in the payment's original currency")
+
+
+class CoveringRuleSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    description = serializers.CharField()
+    amount_cents = serializers.IntegerField()
+
+
+class TrackedPaymentSerializer(FoundPaymentSerializer):
+    id = serializers.IntegerField()
+    stopped = serializers.BooleanField()
+    price_change = PriceChangeSerializer(allow_null=True)
+    counted_by_rule = CoveringRuleSerializer(allow_null=True)
+
+
+class FoundSubscriptionsSerializer(serializers.Serializer):
+    currency = serializers.CharField()
+    suggestions = PaymentSuggestionSerializer(many=True)
+    tracked = TrackedPaymentSerializer(many=True)
+    dismissed = DismissedPaymentSerializer(many=True)
+
+
 class RecurringStatusSerializer(serializers.Serializer):
     last_run_at = serializers.DateTimeField(allow_null=True)
 
@@ -635,7 +731,10 @@ class AnalyticsRowSerializer(AnalyticsLeafRowSerializer):
     date = serializers.DateField(required=False)
     category = serializers.CharField(required=False)
     # by=subscriptions
-    rule_id = serializers.IntegerField(required=False)
+    rule_id = serializers.IntegerField(required=False, help_text="absent for a tracked payment")
+    tracked_id = serializers.IntegerField(
+        required=False, help_text="a tracked payment (066); absent for a rule"
+    )
     group_id = serializers.IntegerField(required=False)
     group_name = serializers.CharField(required=False)
     frequency = serializers.CharField(required=False)

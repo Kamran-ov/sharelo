@@ -275,15 +275,19 @@ def _subscription_report(
     today: datetime.date,
     category: int | None,
 ) -> dict:
-    """Per year from today's active rules; the period is echoed, it does not change a figure."""
+    """Per year from today's active rules and tracked payments (066); the period is echoed, it
+    does not change a figure."""
     if category is not None:
         raise LedgerError("invalid_category", "category is not offered for by=subscriptions")
     rows = [
         {
-            "key": f"rule:{line.rule_id}",
+            **(
+                {"key": f"rule:{line.rule_id}", "rule_id": line.rule_id}
+                if line.rule_id is not None
+                else {"key": f"tracked:{line.tracked_id}", "tracked_id": line.tracked_id}
+            ),
             "label": line.description,
             "cents": line.cents,
-            "rule_id": line.rule_id,
             "group_id": line.group_id,
             "group_name": line.group_name,
             "frequency": line.frequency,

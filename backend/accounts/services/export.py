@@ -50,6 +50,7 @@ def _profile_part(profile: Profile) -> dict:
             "payments": profile.notify_payments,
             "weekly": profile.notify_weekly,
             "budgets": profile.notify_budgets,
+            "prices": profile.notify_prices,
         },
         # 060: my bank formats (header names and settings only, never a statement line).
         "bank_formats": _bank_formats(profile),

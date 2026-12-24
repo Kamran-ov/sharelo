@@ -153,6 +153,7 @@ class Ctx:
         profile.notify_payments = False
         profile.notify_weekly = True
         profile.notify_budgets = False
+        profile.notify_prices = False
         profile.save()
         CategoryDefault.objects.create(
             group=world.home, category=world.groceries, split_type="personal", split_params={}
@@ -192,7 +193,13 @@ def _prefs_snapshot(c: Ctx) -> dict:
     p = type(c.w.a).objects.get(pk=c.w.a.pk)
     return {
         f: getattr(p, f)
-        for f in ("notify_expenses", "notify_payments", "notify_weekly", "notify_budgets")
+        for f in (
+            "notify_expenses",
+            "notify_payments",
+            "notify_weekly",
+            "notify_budgets",
+            "notify_prices",
+        )
     }
 
 
@@ -506,10 +513,11 @@ NOTIFICATIONS = Entry(
         Row(("payments",), lambda c: {"payments": True}),
         Row(("weekly",), lambda c: {"weekly": False}),
         Row(("budgets",), lambda c: {"budgets": True}),
+        Row(("prices",), lambda c: {"prices": True}),
     ],
-    echoed=("expenses", "payments", "weekly", "budgets"),
+    echoed=("expenses", "payments", "weekly", "budgets", "prices"),
 )
-_PREF_COLUMN = {n: f"notify_{n}" for n in ("expenses", "payments", "weekly", "budgets")}
+_PREF_COLUMN = {n: f"notify_{n}" for n in ("expenses", "payments", "weekly", "budgets", "prices")}
 
 # PUT replaces the group's whole set by contract: the census checks that only this group's
 # defaults change and that they become exactly the body.
@@ -694,6 +702,8 @@ NOT_UPDATES: dict[str, str] = {
     "groups/{g}/hide": "a per-person toggle (056): sets or clears the caller's own hidden_at, "
     "never a field of the group",
     "groups/{g}/recurring/": "creates a rule",
+    "groups/{g}/subscriptions/": "answers a suggestion (066): creates an answer",
+    "groups/{g}/subscriptions/{a}/dismiss": "an action without a body (066): stops tracking",
     "groups/{g}/bank-imports/": "stages rows from a file",
     "bank-formats/": "creates a format from a file",
     "bank-formats/sniff": "read-only guesses from a file",
@@ -733,6 +743,8 @@ ID_LETTERS = (
     ("<str:token>", "{t}"),
     ("<int:eid>", "{e}"),
     ("<int:rid>", "{r}"),
+    ("<int:aid>", "{a}"),
+    ("<int:did>", "{d}"),
     ("<int:sid>", "{s}"),
     ("<int:batch_id>", "{b}"),
     ("<int:row_id>", "{w}"),
@@ -797,7 +809,7 @@ COLUMNS = {
     "payer_member": {"payers"},
     "preset": {"split_type", "splits"},
     "params": {"split_type", "splits"},
-    **{n: {f"notify_{n}"} for n in ("expenses", "payments", "weekly", "budgets")},
+    **{n: {f"notify_{n}"} for n in ("expenses", "payments", "weekly", "budgets", "prices")},
 }
 
 

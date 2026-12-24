@@ -160,11 +160,12 @@ export function writePref(key: string, value: string): void {
 export const PREF_COMPARE = "sharelo.insights.compare";
 export const PREF_TRIPS = "sharelo.insights.trips";
 
-/** Subscriptions card (031): "monthly" / "yearly" as the rule's frequency. */
-export const frequencyText = (frequency: string | undefined) => (frequency === "yearly" ? "yearly" : "monthly");
+/** Subscriptions card (031): "monthly" / "yearly" as the rule's frequency; a tracked payment may be weekly (066). */
+export const frequencyText = (frequency: string | undefined) => (frequency === "yearly" || frequency === "weekly" ? frequency : "monthly");
 
-/** The rule on its group's Recurring page (Recurring scrolls to `#rule-<id>`). */
-export const subscriptionLink = (row: { group_id?: number; rule_id?: number }) => `/g/${row.group_id}/recurring#rule-${row.rule_id}`;
+/** The rule or tracked payment on its group's Recurring page, which scrolls to `#rule-<id>` / `#sub-<id>`. */
+export const subscriptionLink = (row: { group_id?: number; rule_id?: number; tracked_id?: number }) =>
+  `/g/${row.group_id}/recurring#${row.rule_id === undefined ? `sub-${row.tracked_id}` : `rule-${row.rule_id}`}`;
 
 /** Top shops (031): the MAIN group's expense list filtered to the shop over the card's period. */
 export function shopLink(mainGroupId: number, row: { merchant?: string; label: string }, range: { from: string; to: string }): string {

@@ -186,7 +186,7 @@ function HomeInsights({ group, state }: { group: GroupDetail; state: InsightsSta
       <p className="px-4 pb-1.5 text-sm text-muted" data-testid="subscriptions-total">
         <b className="text-ink tabular-nums">{formatMoney(subs.data?.total_cents ?? 0)}</b> / year · {formatMoney(subs.data?.per_month_cents ?? 0)} / month
       </p>
-      {subs.isSuccess && subRows.length === 0 && <p className="border-t border-line-subtle px-4 py-2.5 text-sm text-muted">No active recurring rules.</p>}
+      {subs.isSuccess && subRows.length === 0 && <p className="border-t border-line-subtle px-4 py-2.5 text-sm text-muted">No active recurring rules or tracked payments.</p>}
       <ul>
         {subRows.map((r) => (
           <li key={r.key} className="border-t border-line-subtle" data-testid="subscription-row">

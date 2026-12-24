@@ -87,6 +87,7 @@ class NotificationPrefsSerializer(serializers.Serializer):
     payments = StrictBooleanField(required=False)
     weekly = StrictBooleanField(required=False)
     budgets = StrictBooleanField(required=False)
+    prices = StrictBooleanField(required=False)
 
 
 class PushKeysSerializer(serializers.Serializer):
