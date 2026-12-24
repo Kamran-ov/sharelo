@@ -1,7 +1,7 @@
 ---
 id: 063
 title: Insights — compare people, and a person filter for the whole page
-status: ready
+status: in-review
 risk: normal
 depends_on: [062]
 pr:
