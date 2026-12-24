@@ -1,6 +1,6 @@
 // Ticket 066 on the phone. Seed and checks: `foundPayments.ts`.
 import { expect, test } from "./fixtures";
-import { checkPriceChangeAndStopped, checkRuleFromSuggestion, checkSpeed, checkTrackDismissReload, foundShots, openPage, showAll } from "./foundPayments";
+import { checkPriceChangeAndStopped, checkRuleFromSuggestion, checkSpeed, checkSpeedOfOneBigGroup, checkTrackDismissReload, foundShots, openPage, showAll } from "./foundPayments";
 import { expectNoHorizontalScroll, loginAsFixtureUser, resetFixture } from "./helpers";
 
 test.beforeEach(() => resetFixture("--with-found-payments"));
@@ -25,6 +25,10 @@ test("test_price_change_and_stopped", async ({ page }) => {
 
 test("test_5000_expenses_load_within_the_limits", async ({ page }) => {
   await checkSpeed(page);
+});
+
+test("test_one_group_of_5000_expenses_loads_within_the_limits", async ({ page }) => {
+  await checkSpeedOfOneBigGroup(page);
 });
 
 test("test_screens", async ({ page }) => {

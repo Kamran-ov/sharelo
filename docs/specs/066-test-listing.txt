@@ -1130,3 +1130,8 @@ tests/test_bank_formats_migration.py::test_migrated_format_owner_change_still_fl
   ✓  180 [desktop] › e2e/desktop-found-payments.spec.ts:24:1 › test_screens (5.5s)
   232 passed (7.3m)
 make e2e: 452 s
+
+# make e2e-one, after result review round 1
+  ✓  2 [phone] › e2e/found-payments.spec.ts:30:1 › test_one_group_of_5000_expenses_loads_within_the_limits (9.3s)
+  ✓  1 [phone] › e2e/found-payments.spec.ts:26:1 › test_5000_expenses_load_within_the_limits (10.9s)
+  2 passed (16.0s)

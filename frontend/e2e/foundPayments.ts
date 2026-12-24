@@ -86,36 +86,48 @@ export async function checkPriceChangeAndStopped(page: Page) {
 const LIMIT_MS = 2000;
 const API_LIMIT_MS = 500;
 
+async function time(name: string, limit: number, run: () => Promise<unknown>) {
+  const start = Date.now();
+  await run();
+  const took = Date.now() - start;
+  console.log(`066 speed: ${name} ${took} ms`);
+  expect(took, name).toBeLessThan(limit);
+}
+
+async function timeRecurring(page: Page, n: number, name: string, group: number) {
+  await time(`run ${n} Recurring page, ${name}`, LIMIT_MS, async () => {
+    await page.goto(`/g/${group}/recurring`);
+    await expect(page.getByTestId("subscriptions-year")).toBeVisible();
+    if (group === HOME) await expect(page.getByRole("button", { name: "Stop tracking Service A" })).toBeVisible();
+  });
+  await time(`run ${n} GET subscriptions, ${name}`, API_LIMIT_MS, () => apiCall(page, "GET", `/groups/${group}/subscriptions/`));
+}
+
+const expensesIn = async (page: Page, group: number) =>
+  ((await apiCall(page, "GET", `/groups/${group}/expenses/`)) as { summary: { count: number } }).summary.count;
+
 /** 5,000 expenses over Home and 8 linked trips, 10 tracked payments in Home (plan §7 "Cost"). */
 export async function checkSpeed(page: Page) {
   resetFixture("--many-expenses", "5000", "--tracked-payments", "10");
   await loginAsFixtureUser(page);
   const groups = (await apiCall(page, "GET", "/groups/")) as { id: number; name: string }[];
   const trip = groups.find((g) => g.name === "Trip 1")!.id;
-  const time = async (name: string, limit: number, run: () => Promise<unknown>) => {
-    const start = Date.now();
-    await run();
-    const took = Date.now() - start;
-    console.log(`066 speed: ${name} ${took} ms`);
-    expect(took, name).toBeLessThan(limit);
-  };
   for (const n of [1, 2, 3]) {
-    await time(`run ${n} Recurring page, Home`, LIMIT_MS, async () => {
-      await page.goto(PAGE);
-      await expect(page.getByRole("button", { name: "Stop tracking Service A" })).toBeVisible();
-      await expect(page.getByTestId("subscriptions-year")).toBeVisible();
-    });
-    await time(`run ${n} Recurring page, Trip 1`, LIMIT_MS, async () => {
-      await page.goto(`/g/${trip}/recurring`);
-      await expect(page.getByTestId("subscriptions-year")).toBeVisible();
-    });
+    await timeRecurring(page, n, "Home", HOME);
+    await timeRecurring(page, n, "Trip 1", trip);
     await time(`run ${n} Insights, Home`, LIMIT_MS, async () => {
       await page.goto(`/g/${HOME}/insights?scope=home`);
       await expect(page.getByTestId("subscription-row")).toHaveCount(10);
     });
-    await time(`run ${n} GET subscriptions, Home`, API_LIMIT_MS, () => apiCall(page, "GET", `/groups/${HOME}/subscriptions/`));
-    await time(`run ${n} GET subscriptions, Trip 1`, API_LIMIT_MS, () => apiCall(page, "GET", `/groups/${trip}/subscriptions/`));
   }
+}
+
+/** ONE group of 5,000: the seed puts every second row in Home, so 10,000 rows are asked for. */
+export async function checkSpeedOfOneBigGroup(page: Page) {
+  resetFixture("--many-expenses", "10000", "--tracked-payments", "10");
+  await loginAsFixtureUser(page);
+  expect(await expensesIn(page, HOME)).toBeGreaterThanOrEqual(5000);
+  for (const n of [1, 2, 3]) await timeRecurring(page, n, "one group of 5,000", HOME);
 }
 
 export async function foundShots(page: Page, layout: Layout) {
