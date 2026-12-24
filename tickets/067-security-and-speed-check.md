@@ -4,7 +4,7 @@ title: Security and speed check of the whole app, with fixes
 status: in-review
 risk: normal
 depends_on: [066]
-pr:
+pr: 104
 ---
 
 ## Goal
