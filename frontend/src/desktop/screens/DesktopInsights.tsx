@@ -429,7 +429,7 @@ function Dashboard({ group, state, scope, path, mainGroupId, scopeSwitch, span }
     <section aria-label="Insights" className="space-y-4">
       <Header
         title={home ? "Insights" : group.name}
-        sub={`${home ? "Home + linked trips" : "This group"} · ${lensWord(lens) ?? sharesWord(home ? homeIsSolo : group.is_solo)} · ${currency}`}
+        sub={compareTab ? `${home ? "Trips in their categories" : "This group"} · ${group.currency}` : `${home ? "Home + linked trips" : "This group"} · ${lensWord(lens) ?? sharesWord(home ? homeIsSolo : group.is_solo)} · ${currency}`}
         scopeSwitch={scopeSwitch}
         period={period}
         setPeriod={setPeriod}

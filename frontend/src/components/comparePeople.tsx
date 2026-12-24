@@ -109,11 +109,11 @@ export function PeopleOverTime({ report, compare, height = 140 }: { report: Peop
     const text = `${c.person.label}, ${g.name}: ${formatMoney(c.cents)}`;
     const edge = i < groups.length / 2 ? "left-0" : "right-0";
     return (
-      <div key={key} className="relative flex h-full min-w-0 flex-1 flex-col justify-end" data-testid="people-mark" data-key={g.key} data-person={c.person.label}>
+      <div key={key} className="relative flex h-full min-w-0 max-w-6 flex-1 flex-col justify-end" data-testid="people-mark" data-key={g.key} data-person={c.person.label}>
         {tip(key, text, `top-0 ${edge}`)}
         {c.cents > 0 && (
           <Link to={compare.link(c.person.id, { range: g.range })} aria-label={`${text}, show expenses`} className="flex h-full flex-col justify-end hover:opacity-80" {...bind(key)}>
-            <span className={`mx-auto block w-full max-w-6 rounded-t-[3px] ${personFill(c.person.slot)}`} style={{ height: barWidth(c.cents, max) }} />
+            <span className={`block w-full rounded-t-[3px] ${personFill(c.person.slot)}`} style={{ height: barWidth(c.cents, max) }} />
           </Link>
         )}
       </div>

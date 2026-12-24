@@ -38,7 +38,9 @@ Layout: `backend/` (Django project `sharelo`, apps `ledger`, `accounts`, later `
   `ecb > secondary > manual` (ADR 014); a `manual` row answers only its own date.
 - **split_type enum (exact strings):** `equal`, `personal`, `full_for_other`, `percentage`,
   `exact`, `shares`. `personal` = payer owes 100% to themselves: zero effect on balances, full
-  effect on that person's analytics. Analytics "spending" = OWED share, never paid.
+  effect on that person's analytics. Analytics "spending" = OWED share, never paid; **Paid** is a
+  separate measure with its own label, and Personal = exactly one member has a share > 0, read from
+  the shares, not from `split_type` (063, ADR 021).
 - **source enum:** `manual`, `splitwise`, `revolut`, `wise`, `bank` (any user-mapped bank format, ticket 042), `recurring`. `(source, external_id)`
   is unique where external_id is not null; this is the only duplicate guard for imports.
 - **Soft delete only** (`deleted_at`). Default manager hides deleted rows; `all_objects` shows
@@ -53,7 +55,8 @@ Layout: `backend/` (Django project `sharelo`, apps `ledger`, `accounts`, later `
   that person inside one group, or a guest with `profile = NULL`. A profile appears in a group
   at most once. Guest shares never roll into anyone's Home analytics.
 - **Main group + links:** each profile has one `main_group`. Any other group it creates or joins
-  gets a `GroupLink(active=True)` automatically. "Move to Home" = two `Settlement` rows (trip
+  gets a `GroupLink(active=True)` automatically. **Home is per viewer** (ADR 021): a linked group
+  counts only when the viewer is a member of it and links it; every Home read takes `viewer=`. "Move to Home" = two `Settlement` rows (trip
   and main group) pointing at each other via `twin`, in one transaction.
 - **Natural keys:** Group → `share_token`; Member → (group, display_name); Expense from an
   import → (source, external_id).

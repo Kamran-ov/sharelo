@@ -277,6 +277,62 @@ def seed_search(home: Group) -> None:
         )
 
 
+def seed_people(home: Group) -> None:
+    """Ticket 063: November 2026 with uneven, Personal and Paid ≠ Spent rows, and a trip of three.
+
+    Home  Groceries 100.01 Alice pays, half          → Alice 50.01, Bea 50.00
+          Dining     60.00 Bea pays, Alice 25 %      → Alice 15.00, Bea 45.00
+          Taxi       15.00 Alice pays, for herself   → Alice 15.00 personal
+          Clothing   40.00 Alice pays, all for Bea   → Bea 40.00 personal
+    Lisbon (Tim has no account), 21–23 November, linked by both:
+          Dining     90.00 Tim pays, equal           → 30.00 each
+          Groceries  10.00 Alice pays, equal         → Alice 3.34, Bea 3.33, Tim 3.33
+    November: Alice 80.01 at home + 33.34; Bea 135.00 + 33.33. October: Groceries 80.00, half.
+    """
+    alice = Member.objects.get(group=home, display_name="Alice")
+    bea = Member.objects.get(group=home, display_name="Bea")
+    lisbon = groups.create_group(alice.profile, "Lisbon", "EUR")
+    groups.join_group_by_token(lisbon.share_token, "Bea", profile=bea.profile)
+    l_alice = Member.objects.get(group=lisbon, profile=alice.profile)
+    l_bea = Member.objects.get(group=lisbon, profile=bea.profile)
+    tim = groups.add_placeholder_member(lisbon, "Tim", l_alice)
+    pair, three = [alice.id, bea.id], [l_alice.id, l_bea.id, tim.id]
+    quarter = {"basis_points": {alice.id: 2500, bea.id: 7500}}
+    groceries, dining = _cat("Food and drink", "Groceries"), _cat("Food and drink", "Dining out")
+    taxi, clothing = _cat("Transportation", "Taxi"), _cat("Life", "Clothing")
+    for group, payer, preset, params, ids, description, cents, category, day in (
+        (home, bea, "equal", {}, pair, "Market", 8000, groceries, (10, 3)),
+        (home, alice, "equal", {}, pair, "Market", 10001, groceries, (11, 3)),
+        (home, bea, "percentage", quarter, pair, "Pizza", 6000, dining, (11, 5)),
+        (home, alice, "personal", {}, None, "Cab", 1500, taxi, (11, 6)),
+        (
+            home,
+            alice,
+            "full_for_other",
+            {"other_id": bea.id},
+            pair,
+            "Coat",
+            4000,
+            clothing,
+            (11, 7),
+        ),
+        (lisbon, tim, "equal", {}, three, "Fado dinner", 9000, dining, (11, 21)),
+        (lisbon, l_alice, "equal", {}, three, "Fruit", 1000, groceries, (11, 23)),
+    ):
+        expenses.create_expense_from_preset(
+            group,
+            preset=preset,
+            params=params,
+            payer_id=payer.id,
+            member_ids=ids,
+            description=description,
+            amount_cents=cents,
+            currency="EUR",
+            date=datetime.date(2026, *day),
+            category=category,
+        )
+
+
 def seed_solo() -> Profile:
     """A profile with no group at all (036): its first group, made as "Just me" in the browser,
     becomes its main group, so Insights speak of "my spending"."""
@@ -443,6 +499,11 @@ class Command(BaseCommand):
             help="also seed solo@example.com, a profile with no group yet (036)",
         )
         parser.add_argument(
+            "--with-people",
+            action="store_true",
+            help="also seed uneven, personal and Paid rows and a trip of three (063)",
+        )
+        parser.add_argument(
             "--with-long-text",
             action="store_true",
             help="also seed a 60-character shop name and 12,345.67 on every card (044)",
@@ -494,6 +555,8 @@ class Command(BaseCommand):
                 seed_subscriptions(Group.objects.get(name="Home"))
             if options["with_search"]:
                 seed_search(Group.objects.get(name="Home"))
+            if options["with_people"]:
+                seed_people(Group.objects.get(name="Home"))
             if options["with_solo"]:
                 seed_solo()
             if options["with_group_list"]:

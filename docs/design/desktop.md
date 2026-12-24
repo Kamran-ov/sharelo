@@ -256,3 +256,16 @@ Rules these screens add:
 4. Load, failure and empty states (038); the `load-states` guard scans `desktop/` too.
 5. Keyboard: Tab order, Esc, Enter; no shortcut steals a typed letter.
 6. Screenshots light and dark at 1440×900 in `docs/screenshots/<id>/`; phone e2e unchanged.
+
+## People in Insights (063)
+
+- Tabs `Overview | Compare people` sit under the page header, then the person filter
+  (`Everyone | <name> …`, a list above three people) and `Spent | Paid`. Who, which measure, the tab
+  and the scope are in the URL, because person ids mean members in a group and profiles in Home.
+- A person's colour is `--person-N` by their `color_slot`, never by rank or position, the same in every
+  chart and in both layouts. A name or legend is always shown: slots repeat above eight people, and
+  only slots 1–3 are apart for colour-blind readers in every combination
+  (`guard/person-colors.test.ts`).
+- No money or danger colour, arrow or judging word compares people: "Ann 120.00 more than Bea",
+  "The same for both".
+- Every amount in Compare people links to the expense list with that total.

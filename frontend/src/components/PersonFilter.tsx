@@ -7,6 +7,8 @@ export function PersonDot({ slot }: { slot: number }) {
   return <span aria-hidden="true" className={`inline-block size-2.5 shrink-0 rounded-[3px] ${personFill(slot)}`} />;
 }
 
+// The person group takes a whole phone row (260 px and Spent | Paid do not fit beside each
+// other there), so a name is not broken in the middle.
 /** Up to three people as buttons, more as a list. */
 const MAX_BUTTONS = 3;
 
@@ -16,7 +18,7 @@ export function PersonFilter({ people, lens, onPerson, onMeasure }: { people: Pe
   return (
     <div className="flex flex-wrap items-center gap-2" data-testid="person-filter">
       {people.length <= MAX_BUTTONS ? (
-        <div role="group" aria-label="Person" className={`${SEG_TRACK} min-w-0 flex-1`}>
+        <div role="group" aria-label="Person" className={`${SEG_TRACK} min-w-[260px] flex-1`}>
           <button type="button" aria-pressed={who === null} className={segItem(who === null)} onClick={() => onPerson(null)}>
             Everyone
           </button>
@@ -27,7 +29,7 @@ export function PersonFilter({ people, lens, onPerson, onMeasure }: { people: Pe
           ))}
         </div>
       ) : (
-        <label className="flex min-w-0 flex-1 items-center gap-2 text-sm text-muted">
+        <label className="flex min-w-[200px] flex-1 items-center gap-2 text-sm text-muted">
           {lens.person && <PersonDot slot={lens.person.slot} />}
           <select aria-label="Person" className={INPUT} value={who ?? ""} onChange={(e) => onPerson(e.target.value ? Number(e.target.value) : null)}>
             <option value="">Everyone</option>
