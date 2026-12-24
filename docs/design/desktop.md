@@ -182,7 +182,8 @@ Rules these screens add:
   several payers and foreign amounts are refused in the cell with the reason, and nothing is sent.
 - **Bank review choices are saved as they are made** (064, `pages/useRowDrafts.ts`, shared with the phone):
   "Saving…", "Saved", or "Not saved: …" with Retry (`components/DraftStatus.tsx`). Import still sends the rows as
-  shown, in one `resolve-chosen` request.
+  shown, in one `resolve-chosen` request. A flagged row is sent with `add_anyway` only when the person
+  included it while seeing that flag.
 - **Home scope has no selection**: bulk actions are per group.
 - Dates in tables never wrap (`whitespace-nowrap tabular-nums`).
 
