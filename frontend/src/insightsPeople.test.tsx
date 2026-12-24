@@ -8,6 +8,7 @@ import type { GroupDetail } from "./api";
 import DesktopInsights from "./desktop/screens/DesktopInsights";
 import { ROUTER_FUTURE } from "./lib/router";
 import Insights from "./pages/Insights";
+import InsightsCategory from "./pages/InsightsCategory";
 
 const member = (id: number, display_name: string, profile_id: number | null, color_slot: number) => ({ id, display_name, profile_id, color_slot });
 const HOME = { id: 7, name: "Life", currency: "EUR", is_main: true, link_active: null, is_solo: false, my_member_id: 1, members: [member(1, "Ann", 71, 1), member(2, "Bea", 72, 2)] } as unknown as GroupDetail;
@@ -248,6 +249,31 @@ describe.each([
     renderAt(`/g/7/insights?${MONTH}&scope=group&tab=compare`, desktop, HOME, (p) => (p.includes("/people/") ? none : routes(p)));
     expect(await screen.findByTestId("compare-empty")).toHaveTextContent("Nothing spent in November 2026.");
   });
+});
+
+test("test_a_drill_down_never_shows_everyone_when_homes_people_fail_to_load", async () => {
+  const calls: string[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (u: string) => {
+      const path = u.replace(/^\/api/, "");
+      calls.push(path);
+      return path === "/groups/7/" ? new Response("{}", { status: 500 }) : new Response(JSON.stringify(routes(path)), { status: 200 });
+    }),
+  );
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter future={ROUTER_FUTURE} initialEntries={[`/g/5/insights/category/20?${MONTH}&scope=home&person=72`]}>
+        <Routes>
+          <Route path="/g/5" element={<Outlet context={TRIP} />}>
+            <Route path="insights/category/:cat" element={<InsightsCategory />} />
+          </Route>
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByRole("button", { name: "Retry" })).toBeInTheDocument();
+  expect(screen.queryByTestId("hero-total")).toBeNull();
 });
 
 test("test_phone_and_desktop_ask_for_the_same_comparison", async () => {

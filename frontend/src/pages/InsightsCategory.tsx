@@ -6,7 +6,7 @@ import BudgetBars from "../components/BudgetBars";
 import { ChartCard, Columns, HBars } from "../components/charts";
 import Icon from "../components/Icon";
 import { UnknownPerson } from "../components/PersonFilter";
-import { QueryState } from "../components/ui";
+import { LoadFailure, QueryState } from "../components/ui";
 import { compareName, monthColumns, monthSpan, percentOf, periodLabel, periodRange, readPref, PREF_COMPARE, sharesWord, shortDate, type Compare, type Period } from "../lib/insights";
 import { formatMoney } from "../lib/money";
 import { lensActive, lensListLink, lensParams, lensWord, lineGroup } from "../lib/people";
@@ -112,6 +112,7 @@ export default function InsightsCategory() {
 
   // Who the link names is known only with the scope's people: never fetch everyone's first.
   if (state.pending) return <p className="px-5 text-muted">Loading…</p>;
+  if (state.mainFailed) return <LoadFailure className="mx-5" label="insights" error={state.mainFailed.error} retrying={state.mainFailed.isFetching} onRetry={() => void state.mainFailed?.refetch()} />;
   return (
     <section className="space-y-3.5 px-5 pb-6" aria-label={name}>
       <DrillHeader title={name} sub={`${periodLabel(period)} · ${lensWord(lens) ?? sharesWord(inGroup ? group.is_solo : homeIsSolo)} · ${level1.data?.currency ?? group.currency}`} back={back} />

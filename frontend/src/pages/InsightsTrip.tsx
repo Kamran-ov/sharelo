@@ -2,7 +2,8 @@ import { Link, useOutletContext, useParams, useSearchParams } from "react-router
 
 import { type GroupDetail } from "../api";
 import { ChartCard, HBars } from "../components/charts";
-import { QueryState } from "../components/ui";
+import { UnknownPerson } from "../components/PersonFilter";
+import { LoadFailure, QueryState } from "../components/ui";
 import { periodRange, sharesWord } from "../lib/insights";
 import { formatMoney } from "../lib/money";
 import { lensListLink, lensParams, lensWord } from "../lib/people";
@@ -33,9 +34,12 @@ export default function InsightsTrip() {
   const total = cats.data?.total_cents ?? 0;
   const span = from.slice(0, 4) === to.slice(0, 4) && from.endsWith("-01-01") && to.endsWith("-12-31") ? from.slice(0, 4) : `${from} – ${to}`;
 
+  if (state.pending) return <p className="px-5 text-muted">Loading…</p>;
+  if (state.mainFailed) return <LoadFailure className="mx-5" label="insights" error={state.mainFailed.error} retrying={state.mainFailed.isFetching} onRetry={() => void state.mainFailed?.refetch()} />;
   return (
     <section className="space-y-3.5 px-5 pb-6" aria-label={name}>
       <DrillHeader title={name} sub={`${span} · ${lensWord(lens) ?? sharesWord(homeIsSolo)} · ${cats.data?.currency ?? group.currency}`} back={`/g/${group.id}/insights?${backQuery(period, params)}`} />
+      {state.unknown && <UnknownPerson />}
       <QueryState
         query={cats}
         label="this trip"
