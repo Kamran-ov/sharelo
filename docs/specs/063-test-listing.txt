@@ -1031,6 +1031,7 @@ tests/test_e2e_commands.py::test_e2e_settings_refuse_foreign_allowed_hosts[2028-
 tests/test_home_privacy.py::test_a_group_only_the_partner_is_in_changes_nothing_and_is_never_named  PASSED
 tests/test_home_privacy.py::test_a_link_without_a_membership_shows_nothing  PASSED
 tests/test_home_privacy.py::test_each_partner_gets_the_budget_alert_their_own_home_reached  PASSED
+tests/test_home_privacy.py::test_the_expense_list_is_asked_with_every_person_filter  PASSED
 tests/test_home_privacy.py::test_the_partner_herself_sees_her_trip  PASSED
 tests/test_home_privacy.py::test_the_query_table_covers_every_home_route  PASSED
 tests/test_home_privacy.py::test_the_same_group_counts_once_the_viewer_joins_and_links_it  PASSED
@@ -2061,6 +2062,24 @@ tests/test_people_compare.py::test_every_home_report_with_a_person_sums_to_that_
 tests/test_people_compare.py::test_every_home_report_with_a_person_sums_to_that_persons_total[year-lines]  PASSED
 tests/test_people_compare.py::test_every_home_report_with_a_person_sums_to_that_persons_total[year-spread]  PASSED
 tests/test_people_compare.py::test_fixed_and_shop_lists_equal_a_persons_numbers  PASSED
+tests/test_people_compare.py::test_foreign_trip_list_figure_equals_the_insights_number[ann-paid-all-19-lines]  PASSED
+tests/test_people_compare.py::test_foreign_trip_list_figure_equals_the_insights_number[ann-paid-all-19-spread]  PASSED
+tests/test_people_compare.py::test_foreign_trip_list_figure_equals_the_insights_number[ann-paid-personal-6-lines]  PASSED
+tests/test_people_compare.py::test_foreign_trip_list_figure_equals_the_insights_number[ann-paid-personal-6-spread]  PASSED
+tests/test_people_compare.py::test_foreign_trip_list_figure_equals_the_insights_number[ann-paid-shared-13-lines]  PASSED
+tests/test_people_compare.py::test_foreign_trip_list_figure_equals_the_insights_number[ann-paid-shared-13-spread]  PASSED
+tests/test_people_compare.py::test_foreign_trip_list_figure_equals_the_insights_number[ann-spent-all-22-lines]  PASSED
+tests/test_people_compare.py::test_foreign_trip_list_figure_equals_the_insights_number[ann-spent-all-22-spread]  PASSED
+tests/test_people_compare.py::test_foreign_trip_list_figure_equals_the_insights_number[ann-spent-personal-6-lines]  PASSED
+tests/test_people_compare.py::test_foreign_trip_list_figure_equals_the_insights_number[ann-spent-personal-6-spread]  PASSED
+tests/test_people_compare.py::test_foreign_trip_list_figure_equals_the_insights_number[ann-spent-shared-16-lines]  PASSED
+tests/test_people_compare.py::test_foreign_trip_list_figure_equals_the_insights_number[ann-spent-shared-16-spread]  PASSED
+tests/test_people_compare.py::test_foreign_trip_list_figure_equals_the_insights_number[bea-paid-all-0-lines]  PASSED
+tests/test_people_compare.py::test_foreign_trip_list_figure_equals_the_insights_number[bea-paid-all-0-spread]  PASSED
+tests/test_people_compare.py::test_foreign_trip_list_figure_equals_the_insights_number[bea-spent-personal-0-lines]  PASSED
+tests/test_people_compare.py::test_foreign_trip_list_figure_equals_the_insights_number[bea-spent-personal-0-spread]  PASSED
+tests/test_people_compare.py::test_foreign_trip_list_figure_equals_the_insights_number[bea-spent-shared-16-lines]  PASSED
+tests/test_people_compare.py::test_foreign_trip_list_figure_equals_the_insights_number[bea-spent-shared-16-spread]  PASSED
 tests/test_people_compare.py::test_full_for_other_is_personal_for_the_one_who_owes_it  PASSED
 tests/test_people_compare.py::test_group_list_figure_equals_the_insights_number  PASSED
 tests/test_people_compare.py::test_home_list_figure_equals_the_insights_number[lines]  PASSED
@@ -2089,61 +2108,67 @@ tests/test_people_compare.py::test_trip_members_outside_the_main_group_are_not_i
 tests/test_people_compare.py::test_viewer_without_an_active_link_loses_the_whole_trip  PASSED
 
 ✓ src/insights.test.tsx > test_month_view_shows_cards_in_board_order
-✓ src/insights.test.tsx > test_bars_have_accessible_labels_and_trip_tag
 ✓ src/insightsPeople.test.tsx > phone > test_choosing_a_person_asks_every_card_for_that_person
+✓ src/insights.test.tsx > test_bars_have_accessible_labels_and_trip_tag
+✓ src/insightsPeople.test.tsx > phone > test_paid_is_asked_and_named
 ✓ src/insights.test.tsx > test_show_as_table_renders_the_same_numbers
 ✓ src/desktop/insights/DesktopInsights.test.tsx > desktop and phone request the same default period
-✓ src/insightsPeople.test.tsx > phone > test_paid_is_asked_and_named
+✓ src/insightsPeople.test.tsx > phone > test_budgets_are_hidden_with_a_reason_for_a_person_and_shown_for_everyone
 ✓ src/insights.test.tsx > test_switch_to_last_year_changes_subtitle_and_changes_and_is_remembered
+✓ src/insightsPeople.test.tsx > phone > test_an_unknown_person_shows_everyone_and_says_so
 ✓ src/insights.test.tsx > test_remembered_compare_is_used_on_open
 ✓ src/insights.test.tsx > test_page_renders_when_storage_throws
-✓ src/insightsPeople.test.tsx > phone > test_budgets_are_hidden_with_a_reason_for_a_person_and_shown_for_everyone
-✓ src/insights.test.tsx > test_year_view_order_and_requests
-✓ src/insightsPeople.test.tsx > phone > test_an_unknown_person_shows_everyone_and_says_so
-✓ src/desktop/insights/DesktopInsights.test.tsx > every desktop chart has a show-as-table toggle
-✓ src/insights.test.tsx > test_empty_month_says_nothing_spent
-✓ src/insights.test.tsx > test_next_is_disabled_on_the_current_period
 ✓ src/insightsPeople.test.tsx > phone > test_the_url_scope_wins_and_switching_scope_maps_the_person
+✓ src/desktop/insights/DesktopInsights.test.tsx > every desktop chart has a show-as-table toggle
+✓ src/insights.test.tsx > test_year_view_order_and_requests
+✓ src/insightsPeople.test.tsx > phone > test_switching_to_home_drops_someone_who_is_not_in_home
 ✓ src/desktop/insights/DesktopInsights.test.tsx > the group chart by day has a show-as-table toggle
+✓ src/insights.test.tsx > test_empty_month_says_nothing_spent
+✓ src/insightsPeople.test.tsx > phone > test_solo_group_has_no_filter_and_no_tab_and_ignores_the_url
+✓ src/insights.test.tsx > test_next_is_disabled_on_the_current_period
+✓ src/insightsPeople.test.tsx > phone > test_compare_tab_shows_each_person_and_links_each_number_to_its_list
 ✓ src/insights.test.tsx > test_category_screen_shows_children_trend_and_biggest
 ✓ src/insights.test.tsx > test_insights_tab_in_every_group_for_everyone
 ✓ src/insights.test.tsx > test_insights_tab_sits_between_balances_and_recurring
-✓ src/insightsPeople.test.tsx > phone > test_switching_to_home_drops_someone_who_is_not_in_home
-✓ src/insightsPeople.test.tsx > phone > test_solo_group_has_no_filter_and_no_tab_and_ignores_the_url
-✓ src/insights.test.tsx > test_subscriptions_card_shows_year_and_month_totals_and_links_rules
-✓ src/insightsPeople.test.tsx > phone > test_compare_tab_shows_each_person_and_links_each_number_to_its_list
 ✓ src/desktop/insights/DesktopInsights.test.tsx > tooltip shows label and amount on hover and on focus
-✓ src/insights.test.tsx > test_top_shops_card_shows_visits_and_links_filtered_list
 ✓ src/insightsPeople.test.tsx > phone > test_compare_wording_is_neutral_and_equal_amounts_say_so
-✓ src/insights.test.tsx > test_cards_show_empty_text
+✓ src/insights.test.tsx > test_subscriptions_card_shows_year_and_month_totals_and_links_rules
 ✓ src/insightsPeople.test.tsx > phone > test_colours_stay_with_the_person_when_the_order_of_amounts_flips
-✓ src/insights.test.tsx > test_trip_group_insights_read_the_group_and_show_by_day
-✓ src/desktop/insights/DesktopInsights.test.tsx > clicking a month column selects that month
 ✓ src/insightsPeople.test.tsx > phone > test_pair_picker_only_above_two_people_and_writes_the_pair
+✓ src/insights.test.tsx > test_top_shops_card_shows_visits_and_links_filtered_list
+✓ src/desktop/insights/DesktopInsights.test.tsx > clicking a month column selects that month
 ✓ src/insightsPeople.test.tsx > phone > test_two_people_have_no_pair_picker
-✓ src/insights.test.tsx > test_home_scope_has_no_by_day_card_and_is_remembered
+✓ src/insights.test.tsx > test_cards_show_empty_text
 ✓ src/insightsPeople.test.tsx > phone > test_personal_only_is_asked_and_kept_in_the_links
-✓ src/insights.test.tsx > test_guest_sees_the_group_scope_without_a_home_option
-✓ src/insights.test.tsx > test_profile_without_main_group_is_pointed_to_the_setting
+✓ src/insights.test.tsx > test_trip_group_insights_read_the_group_and_show_by_day
 ✓ src/desktop/insights/DesktopInsights.test.tsx > clicking a year column selects that year
-✓ src/insights.test.tsx > test_group_scope_hides_year_over_year_under_thirteen_months_and_links_to_compare_people
-✓ src/insights.test.tsx > test_solo_group_scope_says_my_spending
 ✓ src/desktop/insights/DesktopInsights.test.tsx > clicking a day column opens the day panel
-✓ src/insightsPeople.test.tsx > phone > test_a_category_opens_its_level_two_and_back
+✓ src/insights.test.tsx > test_home_scope_has_no_by_day_card_and_is_remembered
 ✓ src/desktop/insights/DesktopInsights.test.tsx > kpi strip takes every figure from the api
+✓ src/insights.test.tsx > test_guest_sees_the_group_scope_without_a_home_option
+✓ src/insightsPeople.test.tsx > phone > test_a_category_opens_its_level_two_and_back
+✓ src/insights.test.tsx > test_profile_without_main_group_is_pointed_to_the_setting
 ✓ src/desktop/insights/DesktopInsights.test.tsx > month view shows both compare tiles
-✓ src/insightsPeople.test.tsx > phone > test_compare_charts_have_a_table
+✓ src/insights.test.tsx > test_group_scope_hides_year_over_year_under_thirteen_months_and_links_to_compare_people
 ✓ src/desktop/insights/DesktopInsights.test.tsx > range view shows no compare tiles
+✓ src/insights.test.tsx > test_solo_group_scope_says_my_spending
+✓ src/insightsPeople.test.tsx > phone > test_compare_charts_have_a_table
 ✓ src/insightsPeople.test.tsx > phone > test_an_empty_period_says_so
 ✓ src/desktop/insights/DesktopInsights.test.tsx > budget tile counts states and never sums limits
 ✓ src/insightsPeople.test.tsx > desktop > test_choosing_a_person_asks_every_card_for_that_person
 ✓ src/insightsPeople.test.tsx > desktop > test_paid_is_asked_and_named
 ✓ src/desktop/insights/DesktopInsights.test.tsx > category panel footer uses the figure that equals the bar
 ✓ src/insightsPeople.test.tsx > desktop > test_budgets_are_hidden_with_a_reason_for_a_person_and_shown_for_everyone
-✓ src/insightsPeople.test.tsx > desktop > test_an_unknown_person_shows_everyone_and_says_so
 ✓ src/desktop/insights/DesktopInsights.test.tsx > a sub-category narrows the panel table
+✓ src/insightsPeople.test.tsx > desktop > test_an_unknown_person_shows_everyone_and_says_so
 ✓ src/insightsPeople.test.tsx > desktop > test_the_url_scope_wins_and_switching_scope_maps_the_person
+✓ src/desktop/insights/DesktopInsights.test.tsx > panel state lives in the url
 ✓ src/insightsPeople.test.tsx > desktop > test_switching_to_home_drops_someone_who_is_not_in_home
+✓ src/desktop/insights/DesktopInsights.test.tsx > fixed opens the recurring expenses of the period
+✓ src/insightsPeople.test.tsx > desktop > test_solo_group_has_no_filter_and_no_tab_and_ignores_the_url
+✓ src/insightsPeople.test.tsx > desktop > test_compare_tab_shows_each_person_and_links_each_number_to_its_list
+✓ src/desktop/insights/DesktopInsights.test.tsx > trip panel lists the trip's expenses with a labelled footer
+✓ src/desktop/insights/DesktopInsights.test.tsx > range view sends the chosen from and to
 ✓ src/lib/expenseFilters.test.ts > presetRange > runs in Rome, or the midnight cases below prove nothing
 ✓ src/lib/expenseFilters.test.ts > presetRange > is the new year at 00:30 on 1 January in Rome (23:30 UTC the day before)
 ✓ src/lib/expenseFilters.test.ts > presetRange > is still the old year at 23:59 on 31 December
@@ -2165,27 +2190,22 @@ tests/test_people_compare.py::test_viewer_without_an_active_link_loses_the_whole
 ✓ src/lib/expenseFilters.test.ts > person filters (063) > names each filter and drops the Home-only ones with the Home chip
 ✓ src/lib/expenseFilters.test.ts > person filters (063) > the result line leads with the person's figure
 ✓ src/lib/expenseFilters.test.ts > person filters (063) > switching to linked trips carries people over by profile, or drops them
-✓ src/desktop/insights/DesktopInsights.test.tsx > panel state lives in the url
-✓ src/insightsPeople.test.tsx > desktop > test_solo_group_has_no_filter_and_no_tab_and_ignores_the_url
-✓ src/insightsPeople.test.tsx > desktop > test_compare_tab_shows_each_person_and_links_each_number_to_its_list
 ✓ src/insightsPeople.test.tsx > desktop > test_compare_wording_is_neutral_and_equal_amounts_say_so
-✓ src/desktop/insights/DesktopInsights.test.tsx > fixed opens the recurring expenses of the period
 ✓ src/insightsPeople.test.tsx > desktop > test_colours_stay_with_the_person_when_the_order_of_amounts_flips
-✓ src/insightsPeople.test.tsx > desktop > test_pair_picker_only_above_two_people_and_writes_the_pair
-✓ src/desktop/insights/DesktopInsights.test.tsx > trip panel lists the trip's expenses with a labelled footer
-✓ src/desktop/insights/DesktopInsights.test.tsx > range view sends the chosen from and to
-✓ src/insightsPeople.test.tsx > desktop > test_two_people_have_no_pair_picker
 ✓ src/desktop/insights/DesktopInsights.test.tsx > an invalid range url says so and shows the stated month
-✓ src/insightsPeople.test.tsx > desktop > test_personal_only_is_asked_and_kept_in_the_links
 ✓ src/desktop/insights/DesktopInsights.test.tsx > phone at a range url shows the range fallback notice and asks for the stated month
+✓ src/insightsPeople.test.tsx > desktop > test_pair_picker_only_above_two_people_and_writes_the_pair
 ✓ src/desktop/insights/DesktopInsights.test.tsx > phone at a month url asks for that month
 ✓ src/desktop/insights/DesktopInsights.test.tsx > phone at a year url asks for that year
+✓ src/insightsPeople.test.tsx > desktop > test_two_people_have_no_pair_picker
 ✓ src/desktop/insights/DesktopInsights.test.tsx > no main group shows the banner and the group scope only
-✓ src/insightsPeople.test.tsx > desktop > test_a_category_opens_its_level_two_and_back
+✓ src/insightsPeople.test.tsx > desktop > test_personal_only_is_asked_and_kept_in_the_links
 ✓ src/desktop/insights/DesktopInsights.test.tsx > a failed card shows retry and the others still render
 ✓ src/desktop/insights/DesktopInsights.test.tsx > an empty period keeps the strip and says nothing was spent
+✓ src/insightsPeople.test.tsx > desktop > test_a_category_opens_its_level_two_and_back
 ✓ src/insightsPeople.test.tsx > desktop > test_compare_charts_have_a_table
 ✓ src/insightsPeople.test.tsx > desktop > test_an_empty_period_says_so
+✓ src/insightsPeople.test.tsx > test_a_date_range_reaches_compare_people_and_its_links
 ✓ src/insightsPeople.test.tsx > test_a_drill_down_never_shows_everyone_when_homes_people_fail_to_load
 ✓ src/insightsPeople.test.tsx > test_phone_and_desktop_ask_for_the_same_comparison
 ✓ src/lib/people.test.ts > test_people_are_members_in_a_group_and_profiles_in_home
@@ -2204,4 +2224,4 @@ tests/test_people_compare.py::test_viewer_without_an_active_link_loses_the_whole
 ✓ guard/person-colors.test.ts > test_dark_theme_has_its_own_steps
 ✓ guard/person-colors.test.ts > test_the_check_catches_two_colours_that_look_alike
 ✓ guard/person-colors.test.ts > test_every_slot_has_a_theme_class
-Tests  116 passed (116)
+Tests  117 passed (117)
