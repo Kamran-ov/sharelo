@@ -66,8 +66,9 @@ test("test_home_group_scope_shows_the_groups_own_numbers", async ({ page }) => {
   // Home spans 2024–2026: Year over year shows, By day does not (> 60 days).
   await expect(card(page, "Year over year")).toBeVisible();
   await expect(card(page, "By day")).toHaveCount(0);
-  await card(page, "Who spent on what").getByRole("button", { name: "Who spent on what" }).click();
-  await expect(page.getByTestId("member-split")).toContainText("Alice836.40");
+  // 063: "Who spent on what" is a link to Compare people, which shows the same share.
+  await card(page, "Who spent on what").getByRole("button", { name: "Compare people" }).click();
+  await expect(page.getByRole("link", { name: /^Alice spent: 836.40/ })).toBeVisible();
 });
 
 async function freshPage(browser: Browser) {
