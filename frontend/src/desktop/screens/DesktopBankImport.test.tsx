@@ -211,7 +211,7 @@ test("test_summary_bar_counts_and_totals", async () => {
   const t = await table();
   fireEvent.change(within(rowOf(t, "SHOP 3")).getByRole("combobox", { name: "Split for SHOP 3" }), { target: { value: "skip" } });
   expect(screen.getByTestId("import-summary")).toHaveTextContent("4 rows · 100.00 total · 1 to import (10.00) · 1 to skip · 2 duplicates");
-  expect(screen.getByText(/kept on this page until you press Import/)).toBeInTheDocument();
+  expect(screen.getByText(/saved as you make them/)).toBeInTheDocument();
 });
 
 test("test_refused_rows_stay_with_their_reason", async () => {
@@ -559,4 +559,102 @@ test("test_header_aria_label_follows_the_action", async () => {
   expect(screen.getByRole("checkbox", { name: "Exclude all shown rows" })).toBeChecked();
   fireEvent.click(headerBox());
   expect(screen.getByRole("checkbox", { name: "Include all shown rows" })).not.toBeChecked();
+});
+
+// ---- 064: saved choices, always skip, Remember conflicts, new values ----
+
+const IMPORT_OK = { "POST /groups/1/bank-rows/resolve-chosen": () => ({ json: { created: [], refused: [], skipped: [], totals: [] } }) };
+const sameShop = (id: number, over: Record<string, unknown> = {}) => bankRow(id, { shop_key: "coop", shop_text: "Coop", saved_rule: null, ...over });
+const box = (t: HTMLElement, name: string) => within(t).getByRole("checkbox", { name }) as HTMLInputElement;
+const splitOf = (t: HTMLElement, shop: string) => within(t).getByRole("combobox", { name: `Split for ${shop}` }) as HTMLSelectElement;
+const sent = (calls: Call[]) => calls.find((c) => c.path.endsWith("/resolve-chosen"))?.body as { items: Record<string, unknown>[] } | undefined;
+
+test("test_saved_draft_is_shown_and_sent", async () => {
+  const draft = { include: null, category: 11, description: "Dinner", decision: "personal", remember: true };
+  const calls = renderAt(1440, [bankRow(1, { draft })], IMPORT_OK);
+  const t = await table();
+  expect(rowOf(t, "SHOP 1")).toHaveTextContent("Dinner");
+  expect(splitOf(t, "SHOP 1").value).toBe("personal");
+  expect(box(t, "Remember SHOP 1").checked).toBe(true);
+  fireEvent.click(screen.getByTestId("import-chosen"));
+  await waitFor(() => expect(sent(calls)).toBeDefined());
+  expect(sent(calls)!.items).toEqual([{ row: 1, decision: "personal", category: 11, remember: true, description: "Dinner" }]);
+});
+
+test("test_skip_enables_always_skip", async () => {
+  const calls = renderAt(1440, [sameShop(1)], IMPORT_OK);
+  const t = await table();
+  fireEvent.change(splitOf(t, "SHOP 1"), { target: { value: "skip" } });
+  const always = box(t, "Always skip SHOP 1");
+  expect(always.disabled).toBe(false);
+  expect(rowOf(t, "SHOP 1")).toHaveTextContent("Always skip ‘coop’");
+  fireEvent.click(always);
+  fireEvent.click(screen.getByTestId("import-chosen"));
+  await waitFor(() => expect(sent(calls)?.items).toEqual([{ row: 1, decision: "skip", remember: true }]));
+});
+
+test("test_money_in_has_no_remember", async () => {
+  renderAt(1440, [sameShop(1, { direction: "in" }), sameShop(2, { shop_key: "" }), sameShop(3)]);
+  const t = await table();
+  expect(box(t, "Always skip SHOP 1").disabled).toBe(true);
+  expect(box(t, "Remember SHOP 2").disabled).toBe(true);
+  expect(box(t, "Remember SHOP 3").disabled).toBe(false);
+});
+
+test("test_new_value_badge", async () => {
+  renderAt(1440, [bankRow(1, { new_values: [{ column: "Tipo", value: "Prelievo" }] }), bankRow(2, { new_values: [] })]);
+  const t = await table();
+  expect(within(rowOf(t, "SHOP 1")).getByTestId("new-value")).toHaveTextContent("New value: Tipo = Prelievo");
+  expect(within(rowOf(t, "SHOP 2")).queryByTestId("new-value")).toBeNull();
+});
+
+test("test_remember_says_what_it_would_change", async () => {
+  const saved = { match_text: "Coop", action: "add", category: 12, category_name: "Groceries", preset: "equal", params: {}, exact: true, same_shop: true, outranks: false };
+  renderAt(1440, [sameShop(1, { saved_rule: saved })]);
+  const t = await table();
+  fireEvent.click(box(t, "Remember SHOP 1"));
+  expect(screen.queryByTestId("remember-change")).toBeNull(); // the same answer as the rule
+  fireEvent.change(splitOf(t, "SHOP 1"), { target: { value: "personal" } });
+  expect(screen.getByTestId("remember-change")).toHaveTextContent("Will change the saved rule: Shared → Personal");
+});
+
+test("test_import_waits_for_the_conflict_choice", async () => {
+  const calls = renderAt(1440, [sameShop(1), sameShop(2)], IMPORT_OK);
+  const t = await table();
+  fireEvent.click(box(t, "Remember SHOP 1"));
+  fireEvent.click(box(t, "Remember SHOP 2"));
+  fireEvent.change(splitOf(t, "SHOP 2"), { target: { value: "personal" } });
+  expect(screen.getAllByTestId("remember-conflict")).toHaveLength(2);
+  fireEvent.click(screen.getByTestId("import-chosen"));
+  const dialog = await screen.findByRole("alertdialog", { name: "Which one should be remembered?" });
+  expect(sent(calls)).toBeUndefined();
+  const go = within(dialog).getByRole("button", { name: "Import 2" }) as HTMLButtonElement;
+  expect(go.disabled).toBe(true);
+  expect(within(dialog).getAllByRole("radio").some((r) => (r as HTMLInputElement).checked)).toBe(false);
+  fireEvent.click(within(dialog).getByRole("radio", { name: /^Personal/ }));
+  fireEvent.click(go);
+  await waitFor(() => expect(sent(calls)).toBeDefined());
+  expect(sent(calls)!.items.map((i) => [i.row, i.decision, i.remember])).toEqual([
+    [1, "shared", false],
+    [2, "personal", true],
+  ]);
+});
+
+test("test_import_without_conflict_goes_straight", async () => {
+  const calls = renderAt(1440, [sameShop(1), sameShop(2)], IMPORT_OK);
+  const t = await table();
+  fireEvent.click(box(t, "Remember SHOP 1"));
+  fireEvent.click(box(t, "Remember SHOP 2"));
+  fireEvent.click(screen.getByTestId("import-chosen"));
+  await waitFor(() => expect(sent(calls)?.items).toHaveLength(2));
+  expect(screen.queryByTestId("remember-conflicts")).toBeNull();
+});
+
+test("test_row_says_when_remember_will_not_take_effect", async () => {
+  const longer = { match_text: "issued by coop", action: "add", category: 12, category_name: "Groceries", preset: "equal", params: {}, exact: false, same_shop: false, outranks: true };
+  renderAt(1440, [sameShop(1, { saved_rule: longer })]);
+  const t = await table();
+  fireEvent.change(splitOf(t, "SHOP 1"), { target: { value: "personal" } });
+  fireEvent.click(box(t, "Remember SHOP 1"));
+  expect(screen.getByTestId("remember-change")).toHaveTextContent("The saved rule ‘issued by coop’ is longer, so it will still decide this shop");
 });

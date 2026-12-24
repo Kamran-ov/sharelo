@@ -37,6 +37,8 @@ def _labels() -> dict[int, str]:
 
 
 def _profile_part(profile: Profile) -> dict:
+    from importers.banks.own_names import list_names
+
     return {
         "display_name": profile.display_name,
         "email": profile.user.email,
@@ -51,6 +53,8 @@ def _profile_part(profile: Profile) -> dict:
         },
         # 060: my bank formats (header names and settings only, never a statement line).
         "bank_formats": _bank_formats(profile),
+        # 064: my own names and account numbers, as I typed them.
+        "own_account_names": [n.text for n in list_names(profile)],
     }
 
 

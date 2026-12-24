@@ -707,6 +707,10 @@ NOT_UPDATES: dict[str, str] = {
     "groups/{g}/bank-rows/{w}/split": "an action: shows a payment's parts one by one (061)",
     "groups/{g}/bank-rows/{w}/merge": "an action: undoes a split (061)",
     "groups/{g}/bank-rows/resolve-suggested": "an action: decides many rows at once",
+    # 064: rows + changed fields, many at once, like expenses/bulk/: the response names rows, not
+    # one GET row. "Each field alone" is tests/test_bank_drafts.py, over the item serializer.
+    "groups/{g}/bank-rows/drafts": "bulk save; covered by test_a_field_alone_changes_only_itself",
+    "account/own-names/": "creates a name",
     "groups/{g}/bank-rows/resolve-chosen": "an action: decides many rows with the person's choices",
     # 053: the body is ids + action (+ category), not an expense's fields, so the census cannot
     # send "each writable field alone"; only `category` can change, guarded by

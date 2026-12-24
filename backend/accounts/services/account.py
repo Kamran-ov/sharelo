@@ -190,7 +190,7 @@ def delete_account(profile: Profile, solo_group_ids: list[int]) -> None:
     """One transaction: purge my solo groups, turn my other members into unclaimable guests,
     end my sessions, delete the user (cascades: profile, links, devices, claims). No expense,
     payer, split or settlement of a shared group is written, so every balance stays."""
-    from importers.models import BankRowStatus, PendingBankRow
+    from importers.models import BankRowDraft, BankRowStatus, PendingBankRow
 
     profile = Profile.objects.select_for_update().get(pk=profile.pk)
     # Lock my groups in id order: a join into a solo group waits until this commits.
@@ -204,6 +204,7 @@ def delete_account(profile: Profile, solo_group_ids: list[int]) -> None:
         groups.purge_group(group)
     mine = Member.objects.filter(profile=profile)
     # Statements are uploader-only (020): nobody could ever decide these rows after today.
+    BankRowDraft.objects.filter(row__uploaded_by__in=mine).delete()
     PendingBankRow.objects.filter(uploaded_by__in=mine, status=BankRowStatus.PENDING).update(
         status=BankRowStatus.SKIPPED
     )

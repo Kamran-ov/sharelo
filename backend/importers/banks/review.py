@@ -14,10 +14,18 @@ from django.db import transaction
 from django.db.models import Exists, F, OuterRef, Q
 from django.utils import timezone
 
-from importers.banks import payments, shop_rules
+from importers.banks import drafts, own_names, payments, shop_rules
 from importers.banks.common import collapse_spaces
 from importers.banks.mapped import fold_value, part_reference
-from importers.models import BankDirection, BankRowStatus, BankSource, PendingBankRow, ShopRule
+from importers.models import (
+    BankDirection,
+    BankRowDraft,
+    BankRowStatus,
+    BankSource,
+    PendingBankRow,
+    RuleAction,
+    ShopRule,
+)
 from ledger.errors import LedgerError
 from ledger.models import (
     Category,
@@ -64,7 +72,7 @@ Split = tuple[str, dict[str, Any]]
 @dataclass
 class Suggestion:
     category: Category
-    decision: str  # which button is highlighted: shared | personal
+    decision: str  # which button is highlighted: shared | personal | skip (064)
     preset: str  # the split the Shared button uses; never `personal`
     params: dict[str, Any] = field(default_factory=dict)
     basis: str = "none"  # rule | history | none
@@ -80,16 +88,32 @@ class Suggestion:
     # becomes (None when a part's currency has no rate on the date).
     parts: list[PendingBankRow] = field(default_factory=list)
     merged: "payments.Merged | None" = None
+    # Why Skip is suggested (064): always_skip | own_account | "".
+    skip_reason: str = ""
+    # What is saved for the shop now (064), whether or not it decided this suggestion.
+    saved_rule: ShopRule | None = None
+    draft: BankRowDraft | None = None
+
+    @property
+    def flag_key(self) -> str:
+        """Names the flag on this row, so "I saw it" never covers a later, different one (064)."""
+        if self.possibly_recorded is not None:
+            return f"expense:{self.possibly_recorded.pk}"
+        if self.possibly_reimported is not None:
+            return f"row:{self.possibly_reimported.pk}"
+        return ""
 
     @property
     def bulk_eligible(self) -> bool:
         """The one rule for "Accept from your rules": confident, not possibly typed by hand, not
-        possibly imported before, not money in."""
+        possibly imported before, not money in, not a suggested Skip, not edited (064)."""
         return (
             self.basis in CONFIDENT
             and self.possibly_recorded is None
             and self.possibly_reimported is None
             and not self.money_in
+            and self.decision != SKIP
+            and not drafts.edited(self.draft)
         )
 
 
@@ -333,6 +357,11 @@ def suggest_many(group: Group, rows: Iterable[PendingBankRow]) -> dict[int, Sugg
     solo = len(member_ids) == 1
     general = default_category()
     by_hint = _hint_categories() if any(r.hints for r in rows) else {}
+    own = {
+        uploader.id: own_names.names_of(uploader.profile_id)
+        for uploader in {r.uploaded_by_id: r.uploaded_by for r in rows}.values()
+    }
+    kept = {d.row_id: d for d in BankRowDraft.objects.filter(row_id__in=[r.id for r in rows])}
     split_cache: dict[tuple[int, int], Split] = {}
 
     def category_split(category: Category, payer_id: int) -> Split:
@@ -344,7 +373,14 @@ def suggest_many(group: Group, rows: Iterable[PendingBankRow]) -> dict[int, Sugg
     out: dict[int, Suggestion] = {}
     for row in rows:
         payer_id = row.uploaded_by_id
-        rule = shop_rules.find_rule(rules, row)
+        # Order (064): exact add rule, always-skip, own name, containing add rule, history, hint.
+        rule = shop_rules.applicable_rule(rules, row)
+        skip_reason = ""
+        if rule is not None and rule.action == RuleAction.SKIP:
+            # The category and split stay ready for a person who changes the Skip.
+            skip_reason, rule = "always_skip", shop_rules.find_rule(rules, row)
+        elif not shop_rules.has_exact(rules, row) and own_names.matches(own[payer_id], row):
+            skip_reason = "own_account"
         text = shop_rules.row_text(row)
         past = memory.get(merchants.merchant_key(text))
         description = past.description if past is not None else text
@@ -372,6 +408,8 @@ def suggest_many(group: Group, rows: Iterable[PendingBankRow]) -> dict[int, Sugg
             preset, params = category_split(category, payer_id)
         else:
             preset, params = decided, dict(params)
+        if skip_reason:
+            decision = SKIP
         candidates = recorded.get(row.id)
         out[row.id] = Suggestion(
             category,
@@ -387,6 +425,9 @@ def suggest_many(group: Group, rows: Iterable[PendingBankRow]) -> dict[int, Sugg
             money_in=row.direction == BankDirection.IN,
             parts=groups.get(row.id, []),
             merged=merged.get(row.id),
+            skip_reason=skip_reason,
+            saved_rule=shop_rules.saved_rule(rules, row),
+            draft=kept.get(row.id),
         )
     return out
 
@@ -464,9 +505,10 @@ def resolve_row(
             raise LedgerError("invalid_request", "the description is empty")
     if decision is not None and decision not in DECISIONS:
         raise LedgerError("invalid_request", f"decision must be one of {', '.join(DECISIONS)}")
-    if remember and decision == SKIP:
-        raise LedgerError("remember_needs_category", "a skipped row has nothing to remember")
     group = row.group
+    if remember and row.direction == BankDirection.IN:
+        # A remembered refund would skip the shop's purchases too.
+        raise LedgerError("money_in_row", "money in is decided one by one, never remembered")
     if row.direction == BankDirection.IN and (require_confident or decision != SKIP):
         raise LedgerError("money_in_row", "money in can be skipped or linked, never added")
     if decision == SHARED and is_solo(group):
@@ -486,14 +528,25 @@ def resolve_row(
             raise LedgerError("payment_merged", "decide this payment on its first line")
         decided = parts or [row]
         if decision == SKIP:
+            # 064: Skip with Remember = always skip this shop.
+            skip_rule = (
+                shop_rules.save_skip_rule(group, member, shop_rules.row_text(row))
+                if remember
+                else None
+            )
             for p in decided:
                 p.status = BankRowStatus.SKIPPED
                 p.save(update_fields=["status"])
-            return Resolved(row, None, None)
+            drafts.drop_drafts(decided)
+            return Resolved(row, None, skip_rule)
 
         hint = suggest(row)
         if require_confident and hint.basis not in CONFIDENT:
             raise LedgerError("no_confident_suggestion", "no shop rule or history for this row")
+        if require_confident and hint.decision == SKIP:
+            raise LedgerError("suggested_skip", "suggested as Skip, so there is nothing to add")
+        if require_confident and drafts.edited(hint.draft):
+            raise LedgerError("row_edited", "you changed this row; import it as shown instead")
         if require_confident or check_flags:
             # The only place a bulk decision refuses a flagged row: checked under the row lock,
             # so a manual expense typed (or a batch uploaded) after the page loaded is caught.
@@ -604,6 +657,8 @@ def resolve_row(
                 ]
             )
 
+        drafts.drop_drafts(decided)
+
         rule = None
         if remember:
             rule = shop_rules.save_rule(
@@ -628,9 +683,11 @@ def undo_row(row: PendingBankRow, member: Member) -> PendingBankRow:
         row = _locked_decided_payment(row)
         if row.status == BankRowStatus.PENDING:
             raise LedgerError("row_not_resolved", f"row {row.pk} has no decision to undo")
-        # A merged payment's decision (061) is one expense on every part: all come back.
+        # A merged payment's decision (061) is one expense, or one Skip, on every part: all come
+        # back. (Until 064 an undone Skip brought back its first part only.)
         together = [row]
-        if row.merged and row.payment_key and row.expense_id is not None:
+        skipped = row.status == BankRowStatus.SKIPPED
+        if row.merged and row.payment_key and (skipped or row.expense_id is not None):
             together = list(
                 PendingBankRow.objects.filter(
                     group_id=row.group_id,
@@ -638,10 +695,17 @@ def undo_row(row: PendingBankRow, member: Member) -> PendingBankRow:
                     payment_key=row.payment_key,
                     merged=True,
                     status=row.status,
-                    expense_id=row.expense_id,
+                    **({} if skipped else {"expense_id": row.expense_id}),
                 ).order_by("id")
             )
-        fields = ["status", "split_preset", "split_params", "merchant_memory", "decided_at"]
+        fields = [
+            "status",
+            "split_preset",
+            "split_params",
+            "merchant_memory",
+            "decided_at",
+            "skip_reason",
+        ]
         if row.status == BankRowStatus.LINKED:
             # The hand-typed expense is someone's own entry: it stays exactly as it was.
             fields.append("expense")
@@ -652,6 +716,7 @@ def undo_row(row: PendingBankRow, member: Member) -> PendingBankRow:
             if p.status == BankRowStatus.LINKED:
                 p.expense = None
             p.status = BankRowStatus.PENDING
+            p.skip_reason = ""
             p.split_preset = ""
             p.split_params = {}
             p.merchant_memory = None
@@ -772,6 +837,7 @@ def link_row(row: PendingBankRow, member: Member, expense_id: int) -> Resolved:
             row.expense = expense
             row.decided_at = timezone.now()
             row.save(update_fields=["status", "expense", "decided_at"])
+            drafts.drop_drafts([row])
             return Resolved(row, expense, None)
         if PendingBankRow.objects.filter(
             status=BankRowStatus.LINKED, direction=BankDirection.OUT, expense=expense
@@ -811,6 +877,7 @@ def link_row(row: PendingBankRow, member: Member, expense_id: int) -> Resolved:
             )
             if p.pk == row.pk:
                 row = p
+        drafts.drop_drafts(parts or [row])
     return Resolved(row, expense, None)
 
 

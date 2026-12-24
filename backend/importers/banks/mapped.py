@@ -33,6 +33,17 @@ def fold_value(text: str) -> str:
 
 
 @dataclass(frozen=True)
+class SkipRule:
+    """Skip the lines whose `column` holds one of `values` (064). `known` = every value the
+    format's sample had; anything outside it is kept and marked. Both folded."""
+
+    column: str
+    label: str  # as written in the file
+    values: frozenset[str]
+    known: frozenset[str]
+
+
+@dataclass(frozen=True)
 class MappedSpec:
     format_id: int
     date_column: str
@@ -67,6 +78,7 @@ class MappedSpec:
     # payment paid from several balances. Amount by magnitude; blank = none.
     shop_amount_column: str | None = None
     shop_currency_column: str | None = None
+    skip_rules: tuple[SkipRule, ...] = ()
 
     def __post_init__(self) -> None:
         single = self.amount_column is not None
@@ -153,7 +165,8 @@ def _amount_cells(spec: MappedSpec, line: CsvLine) -> list[str]:
 
 
 def _spec_columns(spec: "MappedSpec") -> list[str]:
-    """Every column the format maps: what "identical line" compares (061)."""
+    """Every column the format maps: what "identical line" compares (061). Skip columns (064)
+    stay out: adding a rule must never turn an identical line into `reference_not_unique`."""
     cols = [spec.date_column, *spec.description_columns, *spec.hint_columns]
     cols += [
         c
@@ -269,7 +282,8 @@ def _read_line(
     """One line → its result. The only reader of a mapped line: parse and preview both use it,
     so a clean preview and the upload read the same rows and the same ids.
 
-    Order (spec 060 §2): blank → ignored; status not kept → skipped; direction `skip` →
+    Order (spec 060 §2, 064 §4): blank → ignored; status not kept → skipped; a skip column's
+    value → skipped, before anything is parsed so such a line has no cell error; direction `skip` →
     skipped; date and amount read; zero → skipped; money in with `money_in` off → skipped.
     """
     bad = BadRows()
@@ -288,6 +302,14 @@ def _read_line(
         status = _cell(line, spec.status_column)
         if fold_value(status) not in spec.status_keep:
             return skipped(f"status:{_shown_value(status)}")
+    new_values: list[tuple[str, str]] = []
+    for rule in spec.skip_rules:
+        written = collapse_spaces(_cell(line, rule.column))
+        value = fold_value(written)
+        if value in rule.values:
+            return skipped(f"column:{rule.label}: {written}")
+        if value and value not in rule.known:
+            new_values.append((rule.label, written))
     direction: str | None = None
     if spec.direction_column is not None:
         written = _cell(line, spec.direction_column)
@@ -391,6 +413,7 @@ def _read_line(
         payment_key=payment_key,
         shop_amount_cents=shop_amount,
         shop_currency=shop_currency,
+        new_values=tuple(new_values),
     )
     return LineResult(line, "in" if is_in else "out", row, [], reference=reference)
 

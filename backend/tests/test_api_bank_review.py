@@ -45,6 +45,7 @@ def test_pending_rows_list_has_suggestions_and_only_mine(world, api_a):
         "rule": None,
         "description": "Esselunga",
         "times_used": 0,
+        "skip_reason": None,
     }
     leaves = Category.objects.filter(children__isnull=True).count()
     assert len(body["category_splits"]) == leaves

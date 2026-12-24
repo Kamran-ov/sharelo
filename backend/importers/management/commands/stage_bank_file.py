@@ -85,7 +85,7 @@ class Command(BaseCommand):
         out(
             f"{result.format.name} batch {b.pk}  seen {b.rows_seen}  created {result.created}  "
             f"duplicate {result.duplicate}  ignored {result.ignored}  "
-            f"before start {result.before_start}"
+            f"before start {result.before_start}  always skipped {result.always_skipped}"
         )
         skipped = ", ".join(f"{k} {n}" for k, n in result.skipped.items())
         out(f"  skipped: {skipped or '-'}")

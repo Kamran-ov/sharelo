@@ -56,6 +56,8 @@ function mockApi(replies: Record<string, Reply[]>, initialMe: object = ME, meDel
       }
       // 051: the Main group card reads the groups list; a read, not one of the writes asserted here.
       if (method === "GET" && path === "/groups/") return new Response(JSON.stringify([]), { status: 200 });
+      // 064: the own names list, likewise a read.
+      if (method === "GET" && path === "/account/own-names/") return new Response(JSON.stringify([]), { status: 200 });
       calls.push({ method, path, body: init?.body ? JSON.parse(String(init.body)) : undefined });
       const next = replies[`${method} ${path}`]?.shift() ?? { status: 200, body: {} };
       // Like the server: once the account is gone, /api/me answers signed out.

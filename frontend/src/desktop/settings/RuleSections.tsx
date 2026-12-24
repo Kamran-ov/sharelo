@@ -6,6 +6,7 @@ import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 
 import { api, ApiError, type CategoryDefaults, type CategoryNode, type GroupDetail, type MerchantMemory, type ShopRule } from "../../api";
 import { useServerZone } from "../../auth";
+import AlwaysSkipped from "../../components/AlwaysSkipped";
 import { Button, ErrorText } from "../../components/ui";
 import { splitLabel, type Params } from "../../lib/bankImport";
 import { dateInZone } from "../../lib/dates";
@@ -14,7 +15,7 @@ import { formatMoney, parseAmountForSubmit } from "../../lib/money";
 import { storedPercent } from "../../lib/presets";
 import { budgetsKey, type BudgetOut } from "../../pages/budgetQueries";
 import { ERRORS as BUDGET_ERRORS } from "../../pages/BudgetSettings";
-import { presetBody, whoOf, type Who } from "../../pages/ShopRules";
+import { addRules, presetBody, whoOf, type AddRule, type Who } from "../../pages/ShopRules";
 import DataTable, { type Column } from "../ui/DataTable";
 import Dialog from "../ui/Dialog";
 import { CellRefusal } from "../ui/EditableCell";
@@ -268,7 +269,7 @@ export function BudgetsSection({ group }: { group: GroupDetail }) {
 // ---- Shop rules + learned shops ---------------------------------------------------------------
 
 /** The phone RuleEditor's PATCH body (021) with one field changed: the rest as stored. */
-export function shopRuleBody(group: GroupDetail, rule: ShopRule, change: { match_text?: string; category?: number; who?: Who; percent?: number }) {
+export function shopRuleBody(group: GroupDetail, rule: AddRule, change: { match_text?: string; category?: number; who?: Who; percent?: number }) {
   const me = group.my_member_id ?? 0;
   const who = change.who ?? whoOf(rule);
   const percent = change.percent ?? storedPercent(rule.params as Params, me) ?? 50;
@@ -280,18 +281,18 @@ export function ShopRulesSection({ group }: { group: GroupDetail }) {
   const zone = useServerZone();
   const tree = useTree(group.id);
   const rules = useQuery({ queryKey: ["shop-rules", group.id], queryFn: () => api<ShopRule[]>("GET", `/groups/${group.id}/shop-rules/`) });
-  const [confirm, setConfirm] = useState<ShopRule | null>(null);
+  const [confirm, setConfirm] = useState<AddRule | null>(null);
   const [busy, setBusy] = useState(false);
   const [rowError, setRowError] = useState<{ id: number; text: string } | null>(null);
   const two = group.members.length === 2;
   const memberIds = group.members.map((m) => m.id);
   const refresh = () => qc.invalidateQueries({ queryKey: ["shop-rules", group.id] });
 
-  const patch = async (rule: ShopRule, change: Parameters<typeof shopRuleBody>[2]) => {
+  const patch = async (rule: AddRule, change: Parameters<typeof shopRuleBody>[2]) => {
     await api("PATCH", `/groups/${group.id}/shop-rules/${rule.id}/`, shopRuleBody(group, rule, change));
     await refresh();
   };
-  const patchInRow = async (rule: ShopRule, change: Parameters<typeof shopRuleBody>[2]) => {
+  const patchInRow = async (rule: AddRule, change: Parameters<typeof shopRuleBody>[2]) => {
     setBusy(true);
     setRowError(null);
     try {
@@ -317,7 +318,7 @@ export function ShopRulesSection({ group }: { group: GroupDetail }) {
     }
   };
 
-  const columns: Column<ShopRule>[] = [
+  const columns: Column<AddRule>[] = [
     {
       id: "text",
       header: "Shop text",
@@ -329,7 +330,7 @@ export function ShopRulesSection({ group }: { group: GroupDetail }) {
       id: "category",
       header: "Category",
       cell: (r) => <span className="break-words">{r.category_name}</span>,
-      sortValue: (r) => r.category_name,
+      sortValue: (r) => r.category_name ?? "",
       edit: { kind: "category", value: (r) => r.category, label: (r) => `Category of ${r.match_text}`, save: (r, v) => patch(r, { category: Number(v) }) },
     },
     {
@@ -386,7 +387,7 @@ export function ShopRulesSection({ group }: { group: GroupDetail }) {
         <SectionHead title="Shop rules">A bank row whose text contains a rule's shop text gets its category and split. Double-click a cell to edit it.</SectionHead>
         <DataTable
           label="Shop rules"
-          rows={rules.data ?? []}
+          rows={addRules(rules.data ?? [])}
           rowKey={(r) => r.id}
           columns={columns}
           loading={rules.isPending || tree.isPending}
@@ -397,6 +398,7 @@ export function ShopRulesSection({ group }: { group: GroupDetail }) {
           rowLabel={(r) => r.match_text}
         />
       </div>
+      {rules.data && <AlwaysSkipped group={group} rules={rules.data} />}
       <LearnedShopsTable group={group} />
       {confirm && (
         <Dialog title="Delete this shop rule?" confirmLabel="Delete it" danger busy={busy} onCancel={() => setConfirm(null)} onConfirm={() => void remove(confirm)}>

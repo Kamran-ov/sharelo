@@ -334,15 +334,15 @@ def test_shared_with_personal_preset_is_refused(pair):
     assert review.resolve_row(row, alice, "shared", preset="equal").expense
 
 
-def test_remember_on_skip_is_refused(pair, cats):
+def test_remember_on_skip_saves_a_skip_rule_and_no_expense(pair, cats):
+    # 064 replaced the refusal `remember_needs_category`: Skip + Remember = always skip.
     group, alice, _ = pair
     row = stage(group, alice, "revolut_review.csv")["Transfer to Bea"]
-    with pytest.raises(LedgerError) as exc:
-        review.resolve_row(row, alice, "skip", remember=True)
-    assert exc.value.code == "remember_needs_category"
+    done = review.resolve_row(row, alice, "skip", remember=True)
+    assert (done.rule.action, done.rule.category, done.rule.preset) == ("skip", None, "")
+    assert done.expense is None
     row.refresh_from_db()
-    assert row.status == "pending"
-    assert review.resolve_row(row, alice, "personal", remember=True).rule.preset == "personal"
+    assert row.status == "skipped"
 
 
 def test_remember_creates_rule_that_prefills_next_upload(pair, cats):

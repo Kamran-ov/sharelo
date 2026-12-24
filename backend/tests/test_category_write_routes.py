@@ -19,7 +19,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.forms.models import model_to_dict
 
 from importers.banks import shop_rules
-from importers.models import PendingBankRow, ShopRule
+from importers.models import BankRowDraft, PendingBankRow, ShopRule
 from ledger.models import (
     Budget,
     Category,
@@ -159,6 +159,11 @@ CATEGORY_WRITES: dict[tuple[str, str], Write] = {
         lambda s: f"/api/groups/{s.w.rome.id}/bank-rows/resolve-chosen",
         lambda s, c: {"items": [{"row": s.bank_row.id, "decision": "personal", "category": c}]},
     ),
+    ("POST", "/api/groups/{group_id}/bank-rows/drafts"): Write(
+        "POST",
+        lambda s: f"/api/groups/{s.w.rome.id}/bank-rows/drafts",
+        lambda s, c: {"items": [{"row": s.bank_row.id, "category": c}]},
+    ),
     # Keyed by category id (039): the foreign id is the KEY of the map.
     ("PUT", "/api/groups/{group_id}/category-defaults/"): Write(
         "PUT", lambda s: _home(s, "category-defaults/"), lambda s, c: {str(c): {"preset": "half"}}
@@ -247,6 +252,7 @@ def _snapshot() -> dict:
         Category,
         CategoryPreference,
         PendingBankRow,
+        BankRowDraft,
     ):
         manager = getattr(model, "all_objects", model.objects)
         out[model.__name__] = sorted(
