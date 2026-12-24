@@ -1,7 +1,7 @@
 ---
 id: 066
 title: Find recurring payments by itself, and point out price changes
-status: ready
+status: in-review
 risk: normal
 depends_on: [065]
 pr:
