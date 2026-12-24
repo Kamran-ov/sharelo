@@ -33,6 +33,10 @@ STATUS = {
     "payment_merged": 409,
     "payment_incomplete": 409,
     "payment_key_held": 409,
+    # Found subscriptions (066): somebody answered it already; it is a rule; it is not dismissed.
+    "suggestion_gone": 409,
+    "already_a_rule": 409,
+    "not_dismissed": 409,
     # Account delete (043): the groups changed after the confirm screen was shown.
     "delete_preview_stale": 409,
     # Household categories (058): a sibling with the same folded name; a merge whose count moved.

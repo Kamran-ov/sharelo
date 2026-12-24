@@ -18,14 +18,17 @@ interface Props {
   group: GroupDetail;
   tree: CategoryNode[];
   editing?: RuleLike;
+  /** 066: a new rule filled in from a found payment. */
+  draft?: RuleLike;
+  warning?: string;
   error?: string | null;
   busy?: boolean;
   onSubmit: (body: Record<string, unknown>) => void;
   onClose: () => void;
 }
 
-export default function RuleSheet({ group, tree, editing, error, busy, onSubmit, onClose }: Props) {
-  const { v, set, ids, two, solo, nameOf, categoryName, cents, dayOk, endOk, valid, preview, body } = useRuleForm(group, tree, editing);
+export default function RuleSheet({ group, tree, editing, draft, warning, error, busy, onSubmit, onClose }: Props) {
+  const { v, set, ids, two, solo, nameOf, categoryName, cents, dayOk, endOk, valid, preview, body } = useRuleForm(group, tree, editing, draft);
   const [picking, setPicking] = useState(false);
   const counts = useMemo(() => new Map<number, number>(), []);
 
@@ -38,6 +41,11 @@ export default function RuleSheet({ group, tree, editing, error, busy, onSubmit,
   return (
     <Sheet title={editing ? "Edit recurring expense" : "New recurring expense"} onClose={onClose}>
       <form onSubmit={submit} className="space-y-4">
+        {warning && (
+          <p className="break-words rounded-card border border-highlight bg-highlight-soft p-3 text-sm" data-testid="bank-warning">
+            {warning}
+          </p>
+        )}
         <label className="block">
           <span className="text-sm text-muted">Amount ({group.currency})</span>
           <input

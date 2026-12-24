@@ -1,10 +1,10 @@
 ---
 id: 066
 title: Find recurring payments by itself, and point out price changes
-status: ready
+status: done
 risk: normal
 depends_on: [065]
-pr:
+pr: 103
 ---
 
 ## Goal

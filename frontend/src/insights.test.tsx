@@ -275,7 +275,7 @@ test("test_top_shops_card_shows_visits_and_links_filtered_list", async () => {
 
 test("test_cards_show_empty_text", async () => {
   renderAt("/g/7/insights", (path) => (path.includes("by=subscriptions") || path.includes("by=top_merchants") ? empty() : defaultRoutes(path)));
-  expect(await screen.findByText("No active recurring rules.")).toBeInTheDocument();
+  expect(await screen.findByText("No active recurring rules or tracked payments.")).toBeInTheDocument();
   expect(await screen.findByText("No shop expenses in November 2026.")).toBeInTheDocument();
 });
 

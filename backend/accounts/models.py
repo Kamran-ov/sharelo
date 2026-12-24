@@ -23,6 +23,7 @@ class Profile(models.Model):
     notify_payments = models.BooleanField(default=True)
     notify_weekly = models.BooleanField(default=False)
     notify_budgets = models.BooleanField(default=True)
+    notify_prices = models.BooleanField(default=True)  # a tracked subscription's price (066)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -79,7 +80,8 @@ class PushSubscription(models.Model):
 
 class NotificationSent(models.Model):
     """The only idempotence guard for scheduled pushes: one row per (profile, key), claimed
-    before sending. Keys: `weekly:<ISO year>-W<ww>`, `budget:<id>:<YYYY-MM>:warning|over`."""
+    before sending. Keys: `weekly:<ISO year>-W<ww>`, `budget:<id>:<YYYY-MM>:warning|over`,
+    `price:<answer id>:<old>:<new>:<YYYY-MM>` (066)."""
 
     profile = models.ForeignKey(Profile, on_delete=models.CASCADE, related_name="+")
     key = models.CharField(max_length=100)

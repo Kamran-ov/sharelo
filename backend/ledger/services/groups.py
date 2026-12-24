@@ -503,6 +503,7 @@ def purge_order() -> tuple:
         ImportBatch,
         MerchantMemory,
         RecurringRule,
+        SubscriptionAnswer,
     )
 
     return (
@@ -512,6 +513,7 @@ def purge_order() -> tuple:
         MerchantMemory,
         Expense,  # payers and splits cascade
         Settlement,
+        SubscriptionAnswer,  # before RecurringRule: it may name one (066)
         RecurringRule,
         Budget,  # limits cascade
         ImportBatch,

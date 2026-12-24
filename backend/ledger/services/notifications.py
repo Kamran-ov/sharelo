@@ -12,16 +12,27 @@ from collections import Counter
 from dataclasses import dataclass
 
 from django.db import connection, transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from accounts.models import NotificationSent, Profile, PushSubscription
 from accounts.push import webpush
-from ledger.models import Budget, Category, Expense, Group, Member, Settlement
-from ledger.services import budgets, home, insights
+from ledger.models import (
+    Budget,
+    Category,
+    Expense,
+    ExpensePayer,
+    ExpenseSplit,
+    Group,
+    Member,
+    Settlement,
+)
+from ledger.services import budgets, home, insights, tracked
+from ledger.services.recurring_finder import PriceChange
 
 logger = logging.getLogger(__name__)
 
-PREFS = ("expenses", "payments", "weekly", "budgets")
+PREFS = ("expenses", "payments", "weekly", "budgets", "prices")
 
 
 def format_cents(cents: int) -> str:
@@ -318,3 +329,71 @@ def _budget_alerts_for(main: Group, month: datetime.date, today: datetime.date) 
         _send_claimed([profile_id], key, message, extra=extra)
         for profile_id, key, extra, message in sends
     )
+
+
+# A price change is news for this many days after its expense was ENTERED; the daily pass retries
+# inside them. Older ones are never announced to a device that signs up later.
+PRICE_NEWS_DAYS = 7
+
+
+def signed_cents(cents: int) -> str:
+    """+24.00 / −24.00 (U+2212), as `frontend/src/lib/money.ts` writes a minus."""
+    return ("\u2212" if cents < 0 else "+") + format_cents(abs(cents))
+
+
+def price_message(
+    group: Group, item: tracked.Tracked, change: PriceChange, today: datetime.date
+) -> Message:
+    """Same words as `frontend/src/lib/subscriptions.ts:priceChangeText`."""
+    code = f" {item.answer.currency}" if item.answer.currency != group.currency else ""
+    since = f"{change.since:%B}" + (
+        f" {change.since.year}" if change.since.year != today.year else ""
+    )
+    return Message(
+        title=group.name,
+        body=f"{item.label}: {format_cents(change.old_cents)} → {format_cents(change.new_cents)}"
+        f"{code} since {since}, {signed_cents(change.per_year_cents)}{code} a year",
+        url=f"/g/{group.id}/recurring#sub-{item.answer.id}",
+        tag=f"price-{item.answer.id}",
+    )
+
+
+def _price_changes_for(group: Group, today: datetime.date) -> int:
+    changes = tracked.price_changes(group, today)
+    entered = dict(
+        Expense.objects.filter(pk__in=[c.payment_id for _, c in changes]).values_list(
+            "id", "created_at"
+        )
+    )
+    # Every message is built before the first claim (044).
+    sends: list[tuple[list[int], str, Message]] = []
+    for item, change in changes:
+        at = entered[change.payment_id]
+        news = (today - timezone.localtime(at).date()).days <= PRICE_NEWS_DAYS
+        if not news or at <= item.answer.created_at or item.series is None:
+            continue
+        newest = item.series.newest.id
+        people = Profile.objects.filter(
+            Q(id__in=_profiles_of(ExpenseSplit, newest, owed_cents__gt=0))
+            | Q(id__in=_profiles_of(ExpensePayer, newest, paid_cents__gt=0))
+        )
+        key = f"price:{item.answer.id}:{change.old_cents}:{change.new_cents}:{change.since:%Y-%m}"
+        wanted = _subscribed(list(people.values_list("id", flat=True)), "prices")
+        sends.append((wanted, key, price_message(group, item, change, today)))
+    return sum(_send_claimed(wanted, key, message) for wanted, key, message in sends if wanted)
+
+
+def _profiles_of(model, expense_id: int, **having):
+    rows = model.objects.filter(expense_id=expense_id, member__profile__isnull=False, **having)
+    return rows.values("member__profile_id")
+
+
+def send_price_changes(today: datetime.date, failures: Failures | None = None) -> int:
+    failures = failures if failures is not None else Failures()
+    sent = 0
+    for group in Group.objects.filter(id__in=tracked.tracked_group_ids()).order_by("id"):
+        try:
+            sent += _price_changes_for(group, today)
+        except Exception as exc:  # one group's failure must not cost every later group its push
+            failures.add("prices", group, exc)
+    return sent

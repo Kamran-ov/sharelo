@@ -5,6 +5,7 @@ and its own database connection, released together by a barrier. A crash is coll
 outcome instead of dying inside the thread.
 """
 
+import datetime
 import threading
 from collections.abc import Callable
 
@@ -14,8 +15,10 @@ from django.db import connection
 
 from importers.banks import shop_rules
 from importers.models import PendingBankRow, ShopRule
-from ledger.models import Budget, Category, ImportBatch, Member
+from ledger.api import views
+from ledger.models import Budget, Category, ImportBatch, Member, SubscriptionAnswer
 from ledger.services import groups
+from ledger.services.expenses import create_expense_from_preset
 from tests.test_api_access import FIXTURES
 
 # Two-plus threads, each its own connection, on a committed database.
@@ -167,3 +170,29 @@ def test_upsert_rule_race_updates_the_winner(world, monkeypatch):
     loser = next(name for name, pks in writes.items() if len(pks) == 2)
     assert writes[loser] == [None, live[0].pk]  # failed INSERT, then UPDATE of the winner
     assert live[0].category_id == choices[loser].id
+
+
+def test_concurrent_answers_to_one_suggestion_one_201_rest_409(world, monkeypatch):
+    """066: tracking twice would count one subscription twice."""
+    monkeypatch.setattr(views, "today", lambda: datetime.date(2026, 11, 28))
+    payer = world.member(world.a, world.home)
+    for month in (9, 10, 11):
+        newest = create_expense_from_preset(
+            world.home,
+            preset="equal",
+            payer_id=payer.id,
+            description="Netflix",
+            amount_cents=1199,
+            currency="EUR",
+            date=datetime.date(2026, month, 5),
+            category=world.groceries,
+        )
+    clients = [world.login(p) for p in (world.a, world.b, world.a, world.b)]
+    url = f"/api/groups/{world.home.id}/subscriptions/"
+    body = {"expense": newest.id, "action": "track"}
+
+    outcomes = race(
+        [lambda c=c: status_and_code(c.post(url, body, format="json")) for c in clients]
+    )
+    assert sorted(outcomes) == [(201, None), *[(409, "suggestion_gone")] * (N - 1)]
+    assert SubscriptionAnswer.objects.count() == 1

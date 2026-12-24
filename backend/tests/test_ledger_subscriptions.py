@@ -283,4 +283,4 @@ def test_subscriptions_query_count_does_not_grow_with_rules():
     t2 = create_group(p, "T2", "USD")
     add(t2, t2.members.get(profile=p), "t2a")
     assert _count(w) == one_trip + 1  # one rate read per foreign sub-group
-    assert one_rule == 3  # links, rules, members
+    assert one_rule == 4  # links, rules, answers (066), members

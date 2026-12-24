@@ -135,7 +135,9 @@ need the CSRF token (see above), guests included.
 | `groups/{id}/settlements/` | GET, POST | POST `{from_member, to_member, amount_cents, date, notes?}`; rows carry `twin_group_name` (group of the twin row, null without a twin) and `is_home_side` (true for the Home row of a Move to Home pair); the badge reads "<trip>: moved to Home" with the trip = `twin_group_name` on the Home side, else the group's own name |
 | `groups/{id}/settlements/{sid}/` | DELETE | soft delete (204); a row with a `twin` → 400 `twin_settlement`; another group's id → 404 |
 | `groups/{id}/move-to-home` | POST | `{to_profile, amount_cents, date}`; the main group → 400 `not_a_sub_group` |
-| `groups/{id}/recurring/` | GET, POST | rule fields use the model's `split_type` + `split_params` (service form) |
+| `groups/{id}/recurring/` | GET, POST | rule fields use the model's `split_type` + `split_params` (service form); POST takes one of `from_suggestion`, `from_tracked` (066, see "Found payments") |
+| `groups/{id}/subscriptions/` | GET, POST | payments that repeat (066, see "Found payments") |
+| `groups/{id}/subscriptions/{id}/dismiss`, `groups/{id}/subscriptions/{id}/` | POST, DELETE | stop tracking / suggest again |
 | `groups/{id}/recurring/{rid}/` | PATCH, DELETE | |
 | `groups/{id}/recurring/{rid}/pause`, `resume`, `skip` | POST | `skip` on a paused rule is refused: 400 `rule_paused` (resume it first) |
 | `groups/{id}/recurring/status/` | GET | `{last_run_at}`: when `run_daily` last ran (ISO datetime), `null` before the first run; same for every group |
@@ -584,7 +586,7 @@ trip once per report; it lives for one request and stores nothing.
 
 | by | Where | What |
 |---|---|---|
-| `by=subscriptions` | group, Home | one row per active recurring rule (live, not paused, `end_date` empty or ≥ today in Rome; a future `start_date` counts): `key` `rule:<id>`, `label` the rule's description, `cents` our yearly share, `rule_id`, `group_id`, `group_name`, `frequency` (`monthly`\|`yearly`); rows with a 0 share are left out; ordered by cents desc, then rule id. `total_cents` per year, `per_month_cents` = total / 12 half-even, `projection_cents` `null`. `from`/`to` are echoed but change nothing. `compare` → 400 `invalid_compare`, `category` → 400 `invalid_category`; `trips` is ignored |
+| `by=subscriptions` | group, Home | one row per tracked payment (066: `key` `tracked:<id>`, `tracked_id` instead of `rule_id`, `frequency` may be `weekly`; a stopped one or one a rule stands for is left out) and one per active recurring rule (live, not paused, `end_date` empty or ≥ today in Rome; a future `start_date` counts): `key` `rule:<id>`, `label` the rule's description, `cents` our yearly share, `rule_id`, `group_id`, `group_name`, `frequency` (`monthly`\|`yearly`); rows with a 0 share are left out; ordered by cents desc, then rule id. `total_cents` per year, `per_month_cents` = total / 12 half-even, `projection_cents` `null`. `from`/`to` are echoed but change nothing. `compare` → 400 `invalid_compare`, `category` → 400 `invalid_category`; `trips` is ignored |
 | `by=top_merchants` | group, Home | the 5 biggest shops of the period: `key` `merchant:<merchant_key>`, `label` the shop's remembered description (030 memory) or else the newest expense's description, `cents` our share summed, `count` visits, `merchant` the key. No `total_cents`. Range limit as usual; `compare`/`category` refused as above |
 
 **What "yearly share" means.** The rule's yearly amount (`amount × 12` monthly, `× 1` yearly) is
@@ -608,6 +610,35 @@ shop sources, a share > 0 for a member with a profile, same `merchant_key` — s
 equals the Home card's visits. It does not match the group-scope `by=top_merchants` count, which
 counts every member's share. Blank → 400 `invalid_request`. Since 032 the key is the stored,
 indexed `Expense.merchant_key` (same meaning, same predicate, one subquery).
+
+### Found payments (ticket 066)
+
+`GET groups/{id}/subscriptions/`, any member: `{currency, suggestions, tracked, dismissed}`. The rules are in
+`docs/adr/023-found-subscriptions.md`.
+
+- Every suggestion and tracked row: `label` (newest payment's description), `frequency`, `amount_cents` in
+  `currency` (the original one), `group_amount_cents`, `last_date`, `next_date`, `per_year_cents` (group currency:
+  newest payment × 52, 12 or 1), `count`, `by_bank` (one of the last three payments came from, or is linked to,
+  a bank row) and `rule_draft`: a body for `POST recurring/`, null for weekly.
+- Suggestions add `expense` (the newest payment, which names the suggestion), `default_action` (`track`\|`rule`)
+  and `reason` (`bank`\|`weekly`\|`foreign`\|`""`).
+- Tracked rows add `id`, `stopped`, `price_change` `{old_cents, new_cents, since, per_year_cents}` or null (original
+  currency, for 12 months) and `counted_by_rule` `{id, description, amount_cents}` or null. With no payment left
+  the amounts and dates are null.
+- `dismissed`: `{id, label}`.
+
+`POST groups/{id}/subscriptions/` `{expense, action: "track"|"dismiss"}` → 201 `{id, label}`. Nothing here ever
+creates an expense. `POST recurring/` with `from_suggestion` (that expense id) or `from_tracked` (the id) creates the
+rule and the answer in one transaction. Refusals write nothing:
+
+| Case | Answer |
+|---|---|
+| both sources | 400 `invalid_request` |
+| the payment is weekly | 400 `weekly_rule_not_supported` |
+| not the newest payment of a current suggestion here | 409 `suggestion_gone` |
+| `from_tracked` unknown, in another group, or dismissed | 404 `not_found` |
+| `from_tracked` already became a rule | 409 `already_a_rule` |
+| DELETE on something not dismissed | 409 `not_dismissed` |
 
 ## Search and filters (ticket 032)
 
@@ -705,8 +736,8 @@ frontend hides the section and `POST push/subscriptions` answers 404 `push_disab
 
 | Route | Body | Answer |
 |---|---|---|
-| `GET notifications` | | `{expenses, payments, weekly, budgets}` booleans; defaults all `true` except `weekly` |
-| `PATCH notifications` | any subset, JSON `true`/`false` only | 200 with all four; 400 `invalid_request` for anything else (`"yes"`, `1`, `null`) |
+| `GET notifications` | | `{expenses, payments, weekly, budgets, prices}` booleans; defaults all `true` except `weekly` |
+| `PATCH notifications` | any subset, JSON `true`/`false` only | 200 with all five; 400 `invalid_request` for anything else (`"yes"`, `1`, `null`) |
 | `POST push/subscriptions` | `{endpoint, keys: {p256dh, auth}}` | 201 `{}`; upsert on `endpoint` (the same browser registered by someone else moves to them); 400 `invalid_request` unless `endpoint` is `https://` on the default port at `fcm.googleapis.com`, `updates.push.services.mozilla.com`, `*.push.apple.com` or `*.notify.windows.com` |
 | `DELETE push/subscriptions` | `{endpoint}` | 204; deletes only the caller's own row (unknown or someone else's: 204, nothing changes) |
 
@@ -721,6 +752,9 @@ Push payload `{title, body, url, tag}`; `url` is always a same-origin path:
 - budget alert: `"Food and drink › Groceries: 82% of 400.00 used"` / `"… is over budget by 12.30"`,
   url `/g/{main}/insights`; once per (person, budget, month, state), and going straight over
   sends only the over alert;
+- price change of a tracked payment (066): `"Netflix: 11.99 → 13.99 since November, +24.00 a year"`, url
+  `/g/{id}/recurring#sub-{s}`; people with a share in the newest payment or who paid it, once each, and only
+  when the expense was entered after tracking began and in the last 7 days;
 - weekly (Mondays): `"Last week 312.40 · most on Food and drink 120.00 · budgets: 3 ok, 1 almost
   used, 0 over"` — Insights' Home figures (trips spread) for last Monday–Sunday; budgets for the
   month of that Sunday. Once per person per ISO week.

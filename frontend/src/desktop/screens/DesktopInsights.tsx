@@ -378,7 +378,7 @@ function Dashboard({ group, state, scope, path, mainGroupId, scopeSwitch, span }
     <QueryState query={subs} label="subscriptions">
       {(d) => (
         <Card title="Subscriptions" aside={<span className="text-xs text-muted tabular-nums">{formatMoney(d.total_cents ?? 0)} / year · {formatMoney(d.per_month_cents ?? 0)} / month</span>}>
-          {subs.isSuccess && d.rows.length === 0 && <p className="border-t border-line-subtle px-4 py-2.5 text-sm text-muted">No active recurring rules.</p>}
+          {subs.isSuccess && d.rows.length === 0 && <p className="border-t border-line-subtle px-4 py-2.5 text-sm text-muted">No active recurring rules or tracked payments.</p>}
           <ul>
             {d.rows.map((r) => (
               <li key={r.key} className="border-t border-line-subtle" data-testid="subscription-row">

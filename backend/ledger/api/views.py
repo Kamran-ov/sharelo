@@ -45,7 +45,9 @@ from ledger.services import (
     rates,
     recurring,
     search,
+    subscriptions,
     summary,
+    tracked,
     year_review,
 )
 from ledger.services.analytics import KINDS, MEASURES, Lens
@@ -766,16 +768,65 @@ class RuleListView(RecurringScopedView):
         rules = RecurringRule.objects.filter(group=self.group).order_by("id")
         return Response(sz.RuleOutSerializer(rules, many=True).data)
 
-    @extend_schema(request=sz.RuleWriteSerializer, responses={201: sz.RuleOutSerializer})
+    @extend_schema(request=sz.RuleCreateSerializer, responses={201: sz.RuleOutSerializer})
     def post(self, request, group_id):
         solo = groups.check_solo_body(self.group, _keys(request), groups.SOLO_RULE_SPLIT_KEYS)
-        data = sz.RuleWriteSerializer(data=request.data, context={"solo": solo is not None})
+        data = sz.RuleCreateSerializer(data=request.data, context={"solo": solo is not None})
         data.is_valid(raise_exception=True)
         fields = _rule_fields(self.group, data.validated_data, self.household)
+        suggestion = fields.pop("from_suggestion", None)
+        tracked_id = fields.pop("from_tracked", None)
         if solo is not None:
             fields.update(payer=solo, split_type=SplitType.PERSONAL, split_params={})
-        rule = recurring.create_rule(self.group, **fields)
+        if suggestion is None and tracked_id is None:
+            rule = recurring.create_rule(self.group, **fields)
+        else:
+            rule = tracked.create_rule_from(
+                self.group,
+                fields,
+                subscriptions.active_rules([self.group.id], today()),
+                today(),
+                suggestion=suggestion,
+                tracked_id=tracked_id,
+            )
         return Response(sz.RuleOutSerializer(rule).data, status=201)
+
+
+class FoundSubscriptionsView(GroupScopedView):
+    """Payments that repeat (066): suggestions, tracked ones and "Not recurring"."""
+
+    @extend_schema(responses=sz.FoundSubscriptionsSerializer)
+    def get(self, request, group_id):
+        rules = subscriptions.active_rules([self.group.id], today())
+        found = tracked.report(self.group, rules, today())
+        return Response(sz.FoundSubscriptionsSerializer(found).data)
+
+    @extend_schema(
+        request=sz.SubscriptionAnswerWriteSerializer,
+        responses={201: sz.DismissedPaymentSerializer},
+    )
+    def post(self, request, group_id):
+        data = sz.SubscriptionAnswerWriteSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        d = data.validated_data
+        rules = subscriptions.active_rules([self.group.id], today())
+        made = tracked.answer(self.group, d["expense"], d["action"], rules, today())
+        return Response(sz.DismissedPaymentSerializer(made).data, status=201)
+
+
+class SubscriptionAnswerView(GroupScopedView):
+    @extend_schema(responses={204: None})
+    def delete(self, request, group_id, did):
+        """ "Suggest again": forgets a "Not recurring" answer."""
+        tracked.suggest_again(self.group, did)
+        return Response(status=204)
+
+
+class StopTrackingView(GroupScopedView):
+    @extend_schema(request=None, responses=sz.DismissedPaymentSerializer)
+    def post(self, request, group_id, aid):
+        made = tracked.stop_tracking(self.group, aid)
+        return Response(sz.DismissedPaymentSerializer(made).data)
 
 
 class RuleDetailView(RecurringScopedView):

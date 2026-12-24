@@ -135,6 +135,9 @@ SPECTACULAR_SETTINGS = {
         "GroupKindEnum": ["home", "trip", "other"],
         # 060: a bank format's file type (model, mapping and sniff share it).
         "BankFileTypeEnum": ["csv", "xlsx"],
+        # 066: rules are monthly or yearly, a found payment may also be weekly.
+        "FrequencyEnum": "ledger.models.Frequency",
+        "PaymentCadenceEnum": "ledger.models.PaymentCadence",
     },
 }
 

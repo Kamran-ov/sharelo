@@ -281,3 +281,12 @@ Rules these screens add:
 - Print: `styles/print.css` applies only while `.review-print` is mounted. Paper is narrower than 1024 px, so
   `useIsDesktop` keeps its answer meanwhile, or the layout swap would unmount the print view.
 - Dark tokens are `screen` only: paper always gets the light values.
+
+## Found and tracked payments (066)
+
+On Recurring, two tables above the rules: "Found in your expenses" and "Tracked", each shown only when it has
+rows; without any, the page is as before. In the Actions column the suggested answer comes first and is the only
+filled button, with its reason under it. A tracked row carries its notes (price change, "Not seen since …",
+"Counted as your recurring rule …") under the name; a stopped one has "—" for Next and Per year. "Create recurring
+rule" opens the normal rule SidePanel, filled in; "Stop tracking" asks in a Dialog. "Not recurring" is a closed list
+under the rules.

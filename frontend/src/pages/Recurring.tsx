@@ -3,14 +3,17 @@ import { useEffect, useMemo, useState } from "react";
 import { useLocation, useOutletContext } from "react-router-dom";
 
 import { api, ApiError, type CategoryNode, type GroupDetail, type RuleOut } from "../api";
-import { Button, ErrorText, Fab, IconTile, LoadFailure } from "../components/ui";
+import { FoundFailure, NotRecurring, Suggestions, Tracked, YearlyTotal } from "../components/FoundPayments";
+import { Button, ErrorText, Fab, IconTile, LoadFailure, SectionTitle } from "../components/ui";
 import { formatMoney } from "../lib/money";
 import { describeRule } from "../lib/recurrence";
 import { splitText, toRuleLike, type RuleLike } from "../lib/ruleBody";
+import { BANK_WARNING, draftRule, type RuleDraft, type RuleSource } from "../lib/subscriptions";
 import RuleSheet from "./RuleSheet";
+import { useSubscriptions } from "./useSubscriptions";
 import { useCategories } from "../lib/categories";
 
-type SheetState = { kind: "add" } | { kind: "edit"; rule: RuleLike } | null;
+type SheetState = { kind: "add" } | { kind: "draft"; draft: RuleLike; source: RuleSource; byBank: boolean } | { kind: "edit"; rule: RuleLike } | null;
 type Confirm = { id: number; kind: "skip" | "delete" } | null;
 
 const errorText = (e: unknown) => (e instanceof ApiError ? e.detail || e.code : "Something went wrong");
@@ -29,6 +32,7 @@ export default function Recurring() {
 
   const rulesQuery = useQuery({ queryKey: ["rules", group.id], queryFn: () => api<RuleOut[]>("GET", `${base}/`) });
   const tree = useCategories(group.id);
+  const subs = useSubscriptions(group.id);
   const rules = useMemo(() => (rulesQuery.data ?? []).map(toRuleLike), [rulesQuery.data]);
 
   useEffect(() => {
@@ -36,14 +40,26 @@ export default function Recurring() {
   }, [hash, rules.length]);
 
   const memberName = (id: number) => group.members.find((m) => m.id === id)?.display_name ?? "?";
-  const refresh = () => qc.invalidateQueries({ queryKey: ["rules", group.id] });
+  // A rule changes the yearly total and what is still suggested (066).
+  const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: ["rules", group.id] }), subs.refresh()]);
+  const tracked = subs.found.data?.tracked.length ?? 0;
+  const hasFound = tracked + (subs.found.data?.suggestions.length ?? 0) > 0;
+
+  useEffect(() => {
+    if (tracked > 0 && hash.startsWith("#sub-")) document.getElementById(hash.slice(1))?.scrollIntoView?.({ block: "center" });
+  }, [hash, tracked]);
+
+  const openDraft = (draft: RuleDraft, source: RuleSource, byBank: boolean) => {
+    setSheetError(null);
+    setSheet({ kind: "draft", draft: draftRule(draft), source, byBank });
+  };
 
   const save = async (body: Record<string, unknown>) => {
     setBusy(true);
     setSheetError(null);
     try {
       if (sheet?.kind === "edit") await api("PATCH", `${base}/${sheet.rule.id}/`, body);
-      else await api("POST", `${base}/`, body);
+      else await api("POST", `${base}/`, sheet?.kind === "draft" ? { ...body, ...sheet.source } : body);
       await refresh();
       setSheet(null);
     } catch (e) {
@@ -69,6 +85,11 @@ export default function Recurring() {
 
   return (
     <section className="px-5 pb-4">
+      <YearlyTotal subs={subs} />
+      <FoundFailure subs={subs} className="mt-2" />
+      <Suggestions subs={subs} currency={group.currency} onRule={openDraft} />
+      <Tracked subs={subs} currency={group.currency} onRule={openDraft} highlight={hash} />
+      {hasFound && <SectionTitle>Recurring rules</SectionTitle>}
       {rulesQuery.isPending && <p className="pt-2 text-muted">Loading…</p>}
       {rulesQuery.isError && <LoadFailure className="mt-2" label="recurring expenses" error={rulesQuery.error} retrying={rulesQuery.isFetching} onRetry={() => void rulesQuery.refetch()} />}
       {rulesQuery.isSuccess && rules.length === 0 && <p className="pt-2 text-muted">No recurring expenses yet.</p>}
@@ -146,15 +167,18 @@ export default function Recurring() {
           </li>
         ))}
       </ul>
+      <NotRecurring subs={subs} />
       <div className="pointer-events-none sticky bottom-24 flex justify-end pt-4">
         <Fab label="Add recurring expense" disabled={!tree.data} onClick={() => { setSheetError(null); setSheet({ kind: "add" }); }} />
       </div>
       {sheet && tree.data && (
         <RuleSheet
-          key={sheet.kind === "edit" ? sheet.rule.id : "add"}
+          key={sheet.kind === "edit" ? sheet.rule.id : sheet.kind}
           group={group}
           tree={tree.data}
           editing={sheet.kind === "edit" ? sheet.rule : undefined}
+          draft={sheet.kind === "draft" ? sheet.draft : undefined}
+          warning={sheet.kind === "draft" && sheet.byBank ? BANK_WARNING : undefined}
           error={sheetError}
           busy={busy}
           onSubmit={save}

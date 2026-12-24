@@ -3532,17 +3532,17 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/RuleWrite"
+                                "$ref": "#/components/schemas/RuleCreate"
                             }
                         },
                         "application/x-www-form-urlencoded": {
                             "schema": {
-                                "$ref": "#/components/schemas/RuleWrite"
+                                "$ref": "#/components/schemas/RuleCreate"
                             }
                         },
                         "multipart/form-data": {
                             "schema": {
-                                "$ref": "#/components/schemas/RuleWrite"
+                                "$ref": "#/components/schemas/RuleCreate"
                             }
                         }
                     },
@@ -4258,6 +4258,181 @@
                             }
                         },
                         "description": ""
+                    }
+                }
+            }
+        },
+        "/api/groups/{group_id}/subscriptions/": {
+            "get": {
+                "operationId": "groups_subscriptions_retrieve",
+                "description": "Payments that repeat (066): suggestions, tracked ones and \"Not recurring\".",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/FoundSubscriptions"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
+            "post": {
+                "operationId": "groups_subscriptions_create",
+                "description": "Payments that repeat (066): suggestions, tracked ones and \"Not recurring\".",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SubscriptionAnswerWrite"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SubscriptionAnswerWrite"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SubscriptionAnswerWrite"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DismissedPayment"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/groups/{group_id}/subscriptions/{aid}/dismiss": {
+            "post": {
+                "operationId": "groups_subscriptions_dismiss_create",
+                "description": "Every `groups/<group_id>/...` view derives from this; it is the only membership check.\n\nCSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.\nA missing group and a non-member get the same 404 so existence is not revealed.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "aid",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DismissedPayment"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/groups/{group_id}/subscriptions/{did}/": {
+            "delete": {
+                "operationId": "groups_subscriptions_destroy",
+                "description": "\"Suggest again\": forgets a \"Not recurring\" answer.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "did",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No response body"
                     }
                 }
             }
@@ -5568,7 +5743,12 @@
                         "type": "string"
                     },
                     "rule_id": {
-                        "type": "integer"
+                        "type": "integer",
+                        "description": "absent for a tracked payment"
+                    },
+                    "tracked_id": {
+                        "type": "integer",
+                        "description": "a tracked payment (066); absent for a rule"
                     },
                     "group_id": {
                         "type": "integer"
@@ -7176,6 +7356,25 @@
                 "type": "string",
                 "description": "* `` - \n* `cat-1` - cat-1\n* `cat-2` - cat-2\n* `cat-3` - cat-3\n* `cat-4` - cat-4\n* `cat-5` - cat-5\n* `cat-6` - cat-6\n* `cat-7` - cat-7\n* `cat-8` - cat-8"
             },
+            "CoveringRule": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "description": {
+                        "type": "string"
+                    },
+                    "amount_cents": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "amount_cents",
+                    "description",
+                    "id"
+                ]
+            },
             "CurrencyTotal": {
                 "type": "object",
                 "properties": {
@@ -7218,6 +7417,14 @@
                 ],
                 "type": "string",
                 "description": "* `.` - .\n* `,` - ,"
+            },
+            "DefaultActionEnum": {
+                "enum": [
+                    "track",
+                    "rule"
+                ],
+                "type": "string",
+                "description": "* `track` - track\n* `rule` - rule"
             },
             "DeleteAccount": {
                 "type": "object",
@@ -7279,6 +7486,21 @@
                 ],
                 "type": "string",
                 "description": "* `out` - Out\n* `in` - In"
+            },
+            "DismissedPayment": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "label": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "id",
+                    "label"
+                ]
             },
             "DraftItem": {
                 "type": "object",
@@ -7735,6 +7957,38 @@
                     "file",
                     "mapping",
                     "name"
+                ]
+            },
+            "FoundSubscriptions": {
+                "type": "object",
+                "properties": {
+                    "currency": {
+                        "type": "string"
+                    },
+                    "suggestions": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PaymentSuggestion"
+                        }
+                    },
+                    "tracked": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TrackedPayment"
+                        }
+                    },
+                    "dismissed": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/DismissedPayment"
+                        }
+                    }
+                },
+                "required": [
+                    "currency",
+                    "dismissed",
+                    "suggestions",
+                    "tracked"
                 ]
             },
             "FrequencyEnum": {
@@ -8766,6 +9020,9 @@
                     },
                     "budgets": {
                         "type": "boolean"
+                    },
+                    "prices": {
+                        "type": "boolean"
                     }
                 }
             },
@@ -8996,6 +9253,9 @@
                     },
                     "budgets": {
                         "type": "boolean"
+                    },
+                    "prices": {
+                        "type": "boolean"
                     }
                 }
             },
@@ -9140,6 +9400,15 @@
                     "parts"
                 ]
             },
+            "PaymentCadenceEnum": {
+                "enum": [
+                    "weekly",
+                    "monthly",
+                    "yearly"
+                ],
+                "type": "string",
+                "description": "* `weekly` - Weekly\n* `monthly` - Monthly\n* `yearly` - Yearly"
+            },
             "PaymentPart": {
                 "type": "object",
                 "properties": {
@@ -9172,6 +9441,101 @@
                     "shop_amount_cents",
                     "shop_currency"
                 ]
+            },
+            "PaymentSuggestion": {
+                "type": "object",
+                "properties": {
+                    "label": {
+                        "type": "string"
+                    },
+                    "frequency": {
+                        "$ref": "#/components/schemas/PaymentCadenceEnum"
+                    },
+                    "amount_cents": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "newest payment, in `currency` (its original currency)"
+                    },
+                    "currency": {
+                        "type": "string"
+                    },
+                    "group_amount_cents": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "last_date": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "next_date": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "per_year_cents": {
+                        "type": "integer",
+                        "description": "group currency"
+                    },
+                    "count": {
+                        "type": "integer"
+                    },
+                    "by_bank": {
+                        "type": "boolean",
+                        "description": "one of the last 3 payments came from a bank import"
+                    },
+                    "rule_draft": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/RuleDraft"
+                            }
+                        ],
+                        "nullable": true,
+                        "description": "null for weekly"
+                    },
+                    "expense": {
+                        "type": "integer",
+                        "description": "newest payment; names the suggestion"
+                    },
+                    "default_action": {
+                        "$ref": "#/components/schemas/DefaultActionEnum"
+                    },
+                    "reason": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/PaymentSuggestionReasonEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            }
+                        ]
+                    }
+                },
+                "required": [
+                    "amount_cents",
+                    "by_bank",
+                    "count",
+                    "currency",
+                    "default_action",
+                    "expense",
+                    "frequency",
+                    "group_amount_cents",
+                    "label",
+                    "last_date",
+                    "next_date",
+                    "per_year_cents",
+                    "reason",
+                    "rule_draft"
+                ]
+            },
+            "PaymentSuggestionReasonEnum": {
+                "enum": [
+                    "bank",
+                    "weekly",
+                    "foreign"
+                ],
+                "type": "string",
+                "description": "* `` - \n* `bank` - bank\n* `weekly` - weekly\n* `foreign` - foreign"
             },
             "PendingBankRow": {
                 "type": "object",
@@ -9500,6 +9864,31 @@
                     "uploaded_on"
                 ]
             },
+            "PriceChange": {
+                "type": "object",
+                "properties": {
+                    "old_cents": {
+                        "type": "integer"
+                    },
+                    "new_cents": {
+                        "type": "integer"
+                    },
+                    "since": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "per_year_cents": {
+                        "type": "integer",
+                        "description": "in the payment's original currency"
+                    }
+                },
+                "required": [
+                    "new_cents",
+                    "old_cents",
+                    "per_year_cents",
+                    "since"
+                ]
+            },
             "PushKeys": {
                 "type": "object",
                 "properties": {
@@ -9566,15 +9955,6 @@
                 ],
                 "type": "string",
                 "description": "* `ecb` - ecb\n* `secondary` - secondary\n* `manual` - manual\n* `fixed` - fixed"
-            },
-            "ReasonEnum": {
-                "enum": [
-                    "first_year",
-                    "starts_later",
-                    "empty"
-                ],
-                "type": "string",
-                "description": "* `first_year` - first_year\n* `starts_later` - starts_later\n* `empty` - empty"
             },
             "RecurringStatus": {
                 "type": "object",
@@ -10020,6 +10400,130 @@
                     "expense"
                 ]
             },
+            "RuleCreate": {
+                "type": "object",
+                "description": "066: the rule may take the place of a found payment; at most one of the two.",
+                "properties": {
+                    "description": {
+                        "type": "string",
+                        "maxLength": 300
+                    },
+                    "amount_cents": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": -2147483648
+                    },
+                    "payer": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": -2147483648
+                    },
+                    "split_type": {
+                        "$ref": "#/components/schemas/SplitTypeEnum"
+                    },
+                    "split_params": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    },
+                    "category": {
+                        "type": "integer"
+                    },
+                    "frequency": {
+                        "$ref": "#/components/schemas/FrequencyEnum"
+                    },
+                    "day_of_month": {
+                        "type": "integer",
+                        "maximum": 32767,
+                        "minimum": -32768
+                    },
+                    "month": {
+                        "type": "integer",
+                        "maximum": 32767,
+                        "minimum": -32768,
+                        "nullable": true
+                    },
+                    "start_date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "end_date": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "from_suggestion": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": 1,
+                        "description": "the suggestion's `expense`"
+                    },
+                    "from_tracked": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": 1,
+                        "description": "the tracked payment's id"
+                    }
+                },
+                "required": [
+                    "amount_cents",
+                    "category",
+                    "day_of_month",
+                    "description",
+                    "frequency",
+                    "start_date"
+                ]
+            },
+            "RuleDraft": {
+                "type": "object",
+                "description": "The rule form's first values; every key is one of `POST recurring/`.",
+                "properties": {
+                    "description": {
+                        "type": "string"
+                    },
+                    "amount_cents": {
+                        "type": "integer"
+                    },
+                    "payer": {
+                        "type": "integer"
+                    },
+                    "split_type": {
+                        "$ref": "#/components/schemas/SplitTypeEnum"
+                    },
+                    "split_params": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    },
+                    "category": {
+                        "type": "integer"
+                    },
+                    "frequency": {
+                        "$ref": "#/components/schemas/FrequencyEnum"
+                    },
+                    "day_of_month": {
+                        "type": "integer"
+                    },
+                    "month": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "start_date": {
+                        "type": "string",
+                        "format": "date"
+                    }
+                },
+                "required": [
+                    "amount_cents",
+                    "category",
+                    "day_of_month",
+                    "description",
+                    "frequency",
+                    "month",
+                    "payer",
+                    "split_params",
+                    "split_type",
+                    "start_date"
+                ]
+            },
             "RuleOut": {
                 "type": "object",
                 "properties": {
@@ -10087,66 +10591,6 @@
                     "next_date",
                     "payer",
                     "split_type",
-                    "start_date"
-                ]
-            },
-            "RuleWrite": {
-                "type": "object",
-                "properties": {
-                    "description": {
-                        "type": "string",
-                        "maxLength": 300
-                    },
-                    "amount_cents": {
-                        "type": "integer",
-                        "maximum": 2147483647,
-                        "minimum": -2147483648
-                    },
-                    "payer": {
-                        "type": "integer",
-                        "maximum": 2147483647,
-                        "minimum": -2147483648
-                    },
-                    "split_type": {
-                        "$ref": "#/components/schemas/SplitTypeEnum"
-                    },
-                    "split_params": {
-                        "type": "object",
-                        "additionalProperties": {}
-                    },
-                    "category": {
-                        "type": "integer"
-                    },
-                    "frequency": {
-                        "$ref": "#/components/schemas/FrequencyEnum"
-                    },
-                    "day_of_month": {
-                        "type": "integer",
-                        "maximum": 32767,
-                        "minimum": -32768
-                    },
-                    "month": {
-                        "type": "integer",
-                        "maximum": 32767,
-                        "minimum": -32768,
-                        "nullable": true
-                    },
-                    "start_date": {
-                        "type": "string",
-                        "format": "date"
-                    },
-                    "end_date": {
-                        "type": "string",
-                        "format": "date",
-                        "nullable": true
-                    }
-                },
-                "required": [
-                    "amount_cents",
-                    "category",
-                    "day_of_month",
-                    "description",
-                    "frequency",
                     "start_date"
                 ]
             },
@@ -12159,6 +12603,32 @@
                     "own"
                 ]
             },
+            "SubscriptionAnswerWrite": {
+                "type": "object",
+                "properties": {
+                    "expense": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": 1,
+                        "description": "the suggestion's newest payment"
+                    },
+                    "action": {
+                        "$ref": "#/components/schemas/SubscriptionAnswerWriteActionEnum"
+                    }
+                },
+                "required": [
+                    "action",
+                    "expense"
+                ]
+            },
+            "SubscriptionAnswerWriteActionEnum": {
+                "enum": [
+                    "track",
+                    "dismiss"
+                ],
+                "type": "string",
+                "description": "* `track` - track\n* `dismiss` - dismiss"
+            },
             "Suggestion": {
                 "type": "object",
                 "properties": {
@@ -12317,6 +12787,98 @@
                     "amount_cents",
                     "from_member",
                     "to_member"
+                ]
+            },
+            "TrackedPayment": {
+                "type": "object",
+                "properties": {
+                    "label": {
+                        "type": "string"
+                    },
+                    "frequency": {
+                        "$ref": "#/components/schemas/PaymentCadenceEnum"
+                    },
+                    "amount_cents": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "newest payment, in `currency` (its original currency)"
+                    },
+                    "currency": {
+                        "type": "string"
+                    },
+                    "group_amount_cents": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "last_date": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "next_date": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "per_year_cents": {
+                        "type": "integer",
+                        "description": "group currency"
+                    },
+                    "count": {
+                        "type": "integer"
+                    },
+                    "by_bank": {
+                        "type": "boolean",
+                        "description": "one of the last 3 payments came from a bank import"
+                    },
+                    "rule_draft": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/RuleDraft"
+                            }
+                        ],
+                        "nullable": true,
+                        "description": "null for weekly"
+                    },
+                    "id": {
+                        "type": "integer"
+                    },
+                    "stopped": {
+                        "type": "boolean"
+                    },
+                    "price_change": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/PriceChange"
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "counted_by_rule": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/CoveringRule"
+                            }
+                        ],
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "amount_cents",
+                    "by_bank",
+                    "count",
+                    "counted_by_rule",
+                    "currency",
+                    "frequency",
+                    "group_amount_cents",
+                    "id",
+                    "label",
+                    "last_date",
+                    "next_date",
+                    "per_year_cents",
+                    "price_change",
+                    "rule_draft",
+                    "stopped"
                 ]
             },
             "Transfer": {
@@ -12640,7 +13202,7 @@
                 "type": "object",
                 "properties": {
                     "reason": {
-                        "$ref": "#/components/schemas/ReasonEnum"
+                        "$ref": "#/components/schemas/YearReviewNoCompareReasonEnum"
                     },
                     "first": {
                         "type": "string",
@@ -12653,6 +13215,15 @@
                     "first",
                     "reason"
                 ]
+            },
+            "YearReviewNoCompareReasonEnum": {
+                "enum": [
+                    "first_year",
+                    "starts_later",
+                    "empty"
+                ],
+                "type": "string",
+                "description": "* `first_year` - first_year\n* `starts_later` - starts_later\n* `empty` - empty"
             },
             "YearReviewSubscriptions": {
                 "type": "object",

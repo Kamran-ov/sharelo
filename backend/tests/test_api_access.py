@@ -6,7 +6,7 @@ from django.urls import URLPattern, URLResolver, get_resolver
 from rest_framework.test import APIClient
 
 from importers.banks import own_names, shop_rules
-from ledger.models import Category, Expense, ImportBatch, RecurringRule
+from ledger.models import Category, Expense, ImportBatch, RecurringRule, SubscriptionAnswer
 from ledger.services import balances, budgets, expenses, merchants, recurring
 from tests.bank_formats_kit import make_format, stage
 
@@ -50,6 +50,11 @@ ROUTES = [
     ("groups/{g}/recurring/", "GET", None, 200),
     ("groups/{g}/recurring/status/", "GET", None, 200),
     ("groups/{g}/recurring/", "POST", lambda w: {}, 400),
+    # 066: {a} is a tracked payment of Rome, {d} a dismissed one.
+    ("groups/{g}/subscriptions/", "GET", None, 200),
+    ("groups/{g}/subscriptions/", "POST", lambda w: {}, 400),
+    ("groups/{g}/subscriptions/{d}/", "DELETE", None, 204),
+    ("groups/{g}/subscriptions/{a}/dismiss", "POST", None, 200),
     ("groups/{g}/recurring/{r}/", "PATCH", lambda w: {"description": "x"}, 200),
     ("groups/{g}/recurring/{r}/", "DELETE", None, 204),
     ("groups/{g}/recurring/{r}/pause", "POST", None, 200),
@@ -139,7 +144,21 @@ def rome_ids(world):
         preset="equal",
         params={},
     )
+    paid = {"group": rome, "merchant_key": "netflix", "label": "Netflix"}
+    tracked = SubscriptionAnswer.objects.create(
+        **paid,
+        status="tracked",
+        currency="EUR",
+        frequency="monthly",
+        first_date=datetime.date(2026, 10, 1),
+        first_cents=1199,
+    )
+    dismissed = SubscriptionAnswer.objects.create(
+        **{**paid, "merchant_key": "gym"}, status="dismissed"
+    )
     return {
+        "a": tracked.id,
+        "d": dismissed.id,
         "m": memory.id,
         "u": budget.id,
         "g": rome.id,
@@ -197,6 +216,8 @@ def test_route_table_covers_every_group_url():
             .replace("<int:group_id>", "{g}")
             .replace("<int:eid>", "{e}")
             .replace("<int:rid>", "{r}")
+            .replace("<int:aid>", "{a}")
+            .replace("<int:did>", "{d}")
             .replace("<int:sid>", "{s}")
             .replace("<int:batch_id>", "{b}")
             .replace("<int:row_id>", "{w}")
