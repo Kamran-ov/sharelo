@@ -65,6 +65,7 @@ def test_only_regular_payments_are_found():
     dates = Shop()  # one price, irregular days
     for day in (D(2026, 7, 2), D(2026, 7, 29), D(2026, 9, 18), D(2026, 10, 3), D(2026, 11, 20)):
         dates.add(day, 1500)
+    nearly = Shop().add(D(2026, 9, 1), 1800).add(D(2026, 10, 7), 1800).add(D(2026, 11, 1), 1800)
     amounts = Shop().monthly([5000, 7100, 4400, 6300, 5800], D(2026, 7, 10)).rows
     quarterly = Shop()
     for day in (D(2025, 11, 15), D(2026, 2, 15), D(2026, 5, 15), D(2026, 8, 15), D(2026, 11, 15)):
@@ -74,7 +75,7 @@ def test_only_regular_payments_are_found():
     assert found(monthly) == [("monthly", 1199, D(2026, 11, 5), D(2026, 12, 5), 6)]
     assert found(weekly.rows) == [("weekly", 2500, D(2026, 11, 26), D(2026, 12, 3), 6)]
     assert found(yearly) == [("yearly", 8900, D(2026, 9, 2), D(2027, 9, 3), 3)]
-    for irregular in (dates.rows, amounts, quarterly.rows, once):
+    for irregular in (dates.rows, nearly.rows, amounts, quarterly.rows, once):
         assert found(irregular) == []
 
 

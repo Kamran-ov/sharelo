@@ -125,6 +125,9 @@ def test_only_regular_payments_are_suggested(world, api_a):
         spend(world, home, "Cleaner", 2500, D(2026, 11, 26) - datetime.timedelta(days=7 * n))
     for day in (D(2026, 7, 2), D(2026, 7, 29), D(2026, 9, 18), D(2026, 10, 3), D(2026, 11, 20)):
         spend(world, home, "Taxi", 1500, day)
+    # Nearly monthly: 6 days off each time, where 4 are allowed. The case that needs the check.
+    for day in (D(2026, 9, 1), D(2026, 10, 7), D(2026, 11, 1)):
+        spend(world, home, "Haircut", 1800, day)
     monthly(world, home, "Electricity", [5000, 7100, 4400, 6300, 5800])
     for day in (D(2025, 11, 15), D(2026, 2, 15), D(2026, 5, 15), D(2026, 8, 15), D(2026, 11, 15)):
         spend(world, home, "Water", 3000, day)
