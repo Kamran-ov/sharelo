@@ -306,13 +306,47 @@ params?, remember?}` → 200 `{row, expense, rule}`. Shared/Personal create the 
 row's, foreign rows converted at the row's date); Skip creates nothing. `remember` creates or
 updates the shop rule for the row's merchant (else description). Presets accept the sheet's
 `half` and `percent_payer`. 400 codes: `shared_needs_split` (Shared with
-`personal`), `remember_needs_category` (remember with skip), `no_rate`, `duplicate_external_id`
+`personal`), `money_in_row`, `no_shop_text` (always skip on a row without a shop name, 064), `no_rate`, `duplicate_external_id`
 (the same bank row is already an expense in another group), `invalid_params`; 409
 `row_already_resolved` (since 040).
 
 `POST groups/{id}/bank-rows/{row}/undo` → 200 row, back to `pending`; its expense is soft-deleted
 (balances revert). Deciding again revives that same expense (a deleted expense keeps its
 `(source, external_id)`). 400 `row_not_resolved` on a pending row. A remembered rule stays.
+
+### Saved choices, always skip, own names, new values (ticket 064, ADR 022)
+
+`POST groups/{id}/bank-rows/drafts` `{items: [{row, include?, category?, description?, decision?,
+remember?, seen_flag?}]}` (1–500 rows, each once) → 200 `{saved: [row], refused: [{row, code,
+detail}]}`. Only the sent fields change; `null` = back to the suggestion. Per-row refusals:
+`not_pending`, `not_found`, `money_in_row`, `solo_group_no_split`; a category that is a main type or
+another household's refuses the whole request. Send the row's `flag_key` as `seen_flag` with
+`include`. A draft is its uploader's alone and is deleted by whatever decides its row.
+
+`GET bank-rows/` rows gain:
+- `draft: null | {include, category, description, decision, remember}` (null field = as suggested);
+- `flag_key` — names the "possibly added" flag; `include: true` saved for another flag reads as null;
+- `new_values: [{column, value}]` — skip-column values the format's sample never had;
+- `skip_reason: "" | "always_skip"` — why the import itself skipped the row;
+- `shop_text`, `shop_key` ("" = nothing to remember), and `saved_rule: null | {id, match_text, action,
+  category, category_name, preset, params, exact, same_shop, outranks}` — what is saved for the shop now.
+
+`suggestion.decision` may be `skip`, with `suggestion.skip_reason` `always_skip | own_account`. Such a row,
+and a row whose draft changes anything but `include`, is never `bulk_eligible` (`suggested_skip`,
+`row_edited`).
+
+Skip with `remember: true` saves an always-skip rule. `shop-rules/` rows gain `action: add | skip`; a skip
+rule has `category: null`, is removed with DELETE and refuses PATCH (`skip_rule_not_editable`). Saving a
+rule ends the live rules of the other action for the same shop. The upload result and `last_upload` gain
+`always_skipped`; `created` does not count those rows.
+
+`GET/POST account/own-names/` (`{text}` → 201 `{id, text}`; `name_empty`, `invalid_name`) and
+`DELETE account/own-names/{id}/`: my own names and account numbers, profile only.
+
+Bank format mapping: `skip_rules: [{column, values, known}]`, at most 10, one per column, absent when unused.
+`known` is set by the server from the sample; a sent one is ignored. Codes: `skip_column_too_many_values`
+(over 30 different values), `skip_column_needs_sample` (a new column without a file). Skipped lines are
+counted as `column:<Column>: <VALUE>`. `sniff` columns gain `distinct`.
 
 ### A payment paid from several balances (ticket 061)
 

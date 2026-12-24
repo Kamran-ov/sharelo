@@ -180,9 +180,9 @@ Rules these screens add:
   household figure, not a sum of the My share column).
 - **Inline amount edits follow one rule** (`lib/inlineAmount.ts:inlineAmountBlock`): exact splits,
   several payers and foreign amounts are refused in the cell with the reason, and nothing is sent.
-- **Bank review choices are page state until Import**; one request (`resolve-chosen`) sends the
-  included rows, and a row flagged as possibly added is sent with `add_anyway` only when the person
-  included it while flagged.
+- **Bank review choices are saved as they are made** (064, `pages/useRowDrafts.ts`, shared with the phone):
+  "Saving…", "Saved", or "Not saved: …" with Retry (`components/DraftStatus.tsx`). Import still sends the rows as
+  shown, in one `resolve-chosen` request.
 - **Home scope has no selection**: bulk actions are per group.
 - Dates in tables never wrap (`whitespace-nowrap tabular-nums`).
 

@@ -292,8 +292,12 @@ export default function BankImport() {
           {bulkLabel(summary.count, summary.totals, group.currency)}
         </Button>
       )}
-      {included.length > 0 && (
+      {!decidedView && (included.length > 0 || drafts.save.state !== "idle") && (
         <div role="region" aria-label="Import ticked rows" className="sticky top-0 z-10 -mx-5 space-y-1 border-b border-line-subtle bg-ground px-5 py-2">
+          {/* 064: in the sticky bar, so a failed save is seen from any card. */}
+          <DraftStatus save={drafts.save} onRetry={() => void drafts.flush()} />
+          {included.length > 0 && (
+            <>
           <Button variant="primary" data-testid="import-chosen" className="w-full" disabled={importing || busy !== null || problems.length > 0} onClick={startImport}>
             {importing ? "Importing…" : `Import ${included.length} as shown`}
           </Button>
@@ -301,6 +305,8 @@ export default function BankImport() {
             Adds each ticked row with the category, description and split on its card. Unticked rows stay here for later.
             {problems.length > 0 && <span className="text-danger"> {problems.length} ticked rows need a fix first.</span>}
           </p>
+            </>
+          )}
           {importError && (
             <p role="alert" className="break-words text-sm text-danger">
               {importError}
@@ -308,7 +314,6 @@ export default function BankImport() {
           )}
         </div>
       )}
-      {!decidedView && <DraftStatus save={drafts.save} onRetry={() => void drafts.flush()} />}
       {(list.isPending || tree.isPending) && !list.isError && !tree.isError && <LoadingBlock label="the review list" />}
       {(list.isError || tree.isError) && (
         <LoadFailure

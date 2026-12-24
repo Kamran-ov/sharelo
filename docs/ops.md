@@ -849,3 +849,19 @@ different totals, and a different "spent" on the same budget. Nothing is lost: t
    groups only the other partner is in, and at most 0.01 per day on which one person has a personal and a
    shared expense in the same category of a foreign trip. Any other difference is a bug.
 4. Click three category bars of one person: the list's "…'s share" − the bar = **0.00** each time.
+
+## Production checks after deploying ticket 064 (expected values)
+
+Migration `importers 0012` only adds columns and two tables; no row is rewritten.
+
+1. Right after the deploy, bank review of Life: To review, Done and Skipped show the same three counts as
+   before, and Settings › Shop rules has the same number of rules.
+2. Edit 3 waiting rows on the computer until it says "Saved", then open the review on the phone:
+   **3 of 3** rows show the edits.
+3. Skip one shop with "Always skip", then import the next month. With N lines of that shop in the file, the
+   result says "**N always skipped**" and To review grows by the new rows minus N. Skipped shows them as
+   "Always skipped".
+4. In the Revolut format, skip `Tipo` = currency exchange. The preview's count equals the lines with that value:
+   `grep -c "Cambio valuta" file.csv` (use the value your file has).
+5. Add your name exactly as one real transfer line writes it: that row shows "Transfer between my own
+   accounts" with Split = Skip, and a payment to a shop with a longer name does not.
