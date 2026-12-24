@@ -1,7 +1,7 @@
 ---
 id: 064
 title: Bank review and formats — keep my edits, always skip, skip by column value, say what is missing
-status: in-review
+status: done
 risk: normal
 depends_on: [063]
 pr: 100
