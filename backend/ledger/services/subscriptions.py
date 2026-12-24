@@ -8,7 +8,8 @@ else here rounds except the one conversion of a foreign line at today's rate (ha
 
 Who counts is the Home rule of `home`: in the main group every member with a profile; in a
 linked sub-group only the members of the profiles whose link into the main group is active.
-Guests never count. `today` is passed in by the caller (`timezone.localdate()`, Rome).
+Guests never count. A lens (063) keeps one person's part; with `paid` a rule's whole yearly
+amount belongs to its payer. `today` is passed in by the caller (`timezone.localdate()`, Rome).
 """
 
 import datetime
@@ -67,7 +68,7 @@ def _counted_members(scope: Scope) -> dict[int, set[int] | None]:
     counted: dict[int, set[int] | None] = {}
     # `_links` has one row per (sub-group, profile): grouped here so a trip linked by both
     # partners yields its rules once, with both shares.
-    for group_id, _, _, profile_id in home._links(scope.group):
+    for group_id, _, _, profile_id in home._links(scope.group, scope.home_viewer):
         profiles = counted.setdefault(group_id, set())
         assert profiles is not None
         profiles.add(profile_id)
@@ -93,12 +94,21 @@ def subscriptions(scope: Scope, today: datetime.date) -> list[SubscriptionLine]:
         group_members = members[rule.group_id]
         shares = yearly_shares(rule, [m for m, _ in group_members])
         if not scope.home:
-            ours = set(shares)
+            ours = {m for m, _ in group_members}
         elif rule.group_id == main.id:
             ours = {m for m, profile in group_members if profile is not None}
         else:
             linked = counted[rule.group_id] or set()
             ours = {m for m, profile in group_members if profile in linked}
+        personal = sum(c > 0 for c in shares.values()) == 1
+        if scope.lens.kind != "all" and personal != (scope.lens.kind == "personal"):
+            continue
+        if scope.lens.measure == "paid":
+            shares = {rule.payer_id: rule.amount_cents * OCCURRENCES[rule.frequency]}
+        if scope.lens.member is not None:
+            ours &= {scope.lens.member}
+        if scope.lens.profile is not None:
+            ours &= {m for m, profile in group_members if profile == scope.lens.profile}
         cents = sum(c for m, c in shares.items() if m in ours)
         if cents and rule.group.currency != main.currency:
             if rule.group_id not in to_main:

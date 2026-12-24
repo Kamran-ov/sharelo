@@ -171,8 +171,8 @@ def test_category_service_creates_only_owned_rows():
 # Modules that read paid_cents/owed_cents by name, and why each is not a second "net".
 ALLOWED_MONEY_READERS = {
     "ledger/services/balances.py": "the one net: paid − owed ± settlements",
-    "ledger/services/analytics.py": "owed-share spending (FACTS: spending = OWED share)",
-    "ledger/services/home.py": "Home spending cells, owed share only",
+    "ledger/services/analytics.py": "owed-share spending, and Paid as its own measure (ADR 021)",
+    "ledger/services/people.py": "names Spent and Paid side by side; sums home's cells only",
     "ledger/services/search.py": "our-share total of a filtered list, owed share only",
     "importers/splitwise/importer.py": "import check: nets of its own source only",
     "importers/splitwise/csv_import.py": "import check: nets of its own source only",

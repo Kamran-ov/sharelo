@@ -445,7 +445,9 @@ def test_weekly_numbers_equal_insights_for_the_week(push):
     device(w.a, "ann")
     weekly_on(w.a)
     monday, sunday = notifications.week_before(MONDAY)
-    report = analytics_report.home_report(w.home, monday, sunday, "category", "spread", 1)
+    report = analytics_report.home_report(
+        w.home, monday, sunday, "category", "spread", 1, viewer=w.a
+    )
     top = max(report["rows"], key=lambda r: r["cents"])
     assert notifications.send_weekly_summaries(MONDAY) == 1
     assert push.bodies() == [

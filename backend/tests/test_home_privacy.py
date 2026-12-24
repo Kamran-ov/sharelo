@@ -1,0 +1,184 @@
+"""Ticket 063, ADR 021: a group only the other person is in never reaches the viewer's Home."""
+
+import pytest
+from rest_framework.test import APIClient
+
+from ledger.api import views
+from ledger.services import budgets, home, notifications
+from ledger.services.groups import join_group_by_token, set_link_active
+from tests.people_world import PeopleWorld, nov
+
+pytestmark = pytest.mark.django_db
+
+MONTH = {"from": "2026-11-01", "to": "2026-11-30"}
+
+# Every query a Home route answers, so each path of each figure is compared. {profile} is the
+# partner, {trip} a trip both are in, {life} the main group.
+REPORTS = (
+    "member",
+    "category",
+    "month",
+    "fixed_flexible",
+    "year",
+    "trip",
+    "top_expenses",
+    "subscriptions",
+    "top_merchants",
+)
+WHO = ({}, {"person": "{profile}"}, {"measure": "paid"}, {"kind": "personal"})
+QUERIES: dict[str, list[dict]] = {
+    "/api/home/analytics/": [
+        {"by": by, "trips": trips, **who}
+        for by in REPORTS
+        for trips in ("lines", "spread")
+        for who in WHO
+    ]
+    + [{"compare": "prev", "trips": "spread"}, {"level": 2, "trips": "spread"}],
+    "/api/home/analytics/people/": [{}, {"kind": "personal"}],
+    "/api/home/analytics/trip/{group_id}/": [{"by": "category"}, {"person": "{profile}"}],
+    "/api/home/expenses/": [
+        {},
+        {"payer": "{profile}"},
+        {"share_of": "{profile}"},
+        {"our_paid": 1},
+        {"kind": "personal"},
+        {"kind": "shared", "share_of": "{profile}"},
+        {"group": "{trip}"},
+        {"group": "{life}", "payer": "{profile}", "kind": "personal"},
+        {"q": "secret"},
+        {"sort": "-amount"},
+    ],
+    "/api/groups/{group_id}/budgets/status/": [{"month": "2026-11"}],
+}
+
+
+@pytest.fixture
+def w(monkeypatch):
+    monkeypatch.setattr(views, "today", lambda: nov(28))
+    world = PeopleWorld()
+    budgets.create_budget(world.life, world.food, 5000, world.a, nov(1))
+    return world
+
+
+def client(profile) -> APIClient:
+    c = APIClient()
+    c.force_login(profile.user)
+    return c
+
+
+def home_routes() -> set[str]:
+    """Every GET route of the schema that answers with Home figures: all of `home/`, and the
+    budget status, whose "spent" is a Home read. Derived, so a new Home route must be added."""
+    from drf_spectacular.generators import SchemaGenerator
+
+    paths = SchemaGenerator().get_schema(request=None, public=True)["paths"]
+    return {
+        path
+        for path, methods in paths.items()
+        if "get" in methods and (path.startswith("/api/home/") or path.endswith("/status/"))
+    } - {"/api/groups/{group_id}/recurring/status/"}  # the daily job's status, no figures
+
+
+def everything_seen(w, viewer) -> dict[str, bytes]:
+    c = client(viewer)
+    out = {}
+    for path, queries in QUERIES.items():
+        group = w.life if "budgets" in path else w.kyoto
+        url = path.replace("{group_id}", str(group.id))
+        for query in queries:
+            names = {"{profile}": w.b.id, "{trip}": w.kyoto.id, "{life}": w.life.id}
+            params = {k: names.get(v, v) for k, v in query.items()}
+            res = c.get(url, {**({} if "budgets" in path else MONTH), **params})
+            assert res.status_code == 200, (url, params, res.content)
+            out[f"{url} {sorted(params.items())}"] = res.content
+    return out
+
+
+def test_the_query_table_covers_every_home_route():
+    assert set(QUERIES) == home_routes()
+
+
+def test_the_expense_list_is_asked_with_every_person_filter():
+    """The list's 063 parameters are in the table, so the KEY below compares them too."""
+    asked = {name for query in QUERIES["/api/home/expenses/"] for name in query}
+    assert {"share_of", "payer", "kind", "group", "our_paid"} <= asked
+
+
+def test_a_group_only_the_partner_is_in_changes_nothing_and_is_never_named(w):
+    """KEY: Bea links a trip Ann is not in; Ann gets the same bytes from every Home route."""
+    before = everything_seen(w, w.a)
+    secret = w.secret_trip()
+    after = everything_seen(w, w.a)
+    assert after == before
+    assert not [key for key, body in after.items() if b"Secret" in body]
+    # Its drill-down and its filter answer as for a group that does not exist.
+    for path, params in (
+        (f"/api/home/analytics/trip/{secret.id}/", MONTH),
+        ("/api/home/expenses/", {"group": secret.id}),
+    ):
+        hidden = client(w.a).get(path, params)
+        missing = client(w.a).get(
+            path.replace(str(secret.id), "2000000"),
+            {**params, **({"group": 2_000_000} if "group" in params else {})},
+        )
+        assert hidden.status_code == missing.status_code in (400, 404)
+        assert hidden.json()["code"] == missing.json()["code"]
+
+
+def test_the_partner_herself_sees_her_trip(w):
+    before = everything_seen(w, w.b)
+    w.secret_trip()
+    after = everything_seen(w, w.b)
+    assert after != before
+    assert any(b"Secret trip" in body for body in after.values())
+
+
+def test_the_same_group_counts_once_the_viewer_joins_and_links_it(w):
+    def total() -> int:
+        params = {**MONTH, "trips": "spread"}
+        return client(w.a).get("/api/home/analytics/", params).json()["total_cents"]
+
+    before = total()
+    secret = w.secret_trip()
+    assert total() == before
+    join_group_by_token(secret.share_token, "Ann", profile=w.a)  # joining links it
+    assert total() == before + 12345
+    set_link_active(w.a, secret, False)
+    assert total() == before
+
+
+def test_a_link_without_a_membership_shows_nothing(w):
+    """Belt and braces: a stray link row alone is not enough to see a group."""
+    from ledger.models import GroupLink
+
+    secret = w.secret_trip()
+    GroupLink.objects.create(profile=w.a, sub_group=secret, main_group=w.life, active=True)
+    names = {t.name for t in home.linked_trips(w.life, viewer=w.a)}
+    assert names == {"Kyoto"}
+
+
+def test_weekly_and_budget_push_use_each_persons_own_home(w):
+    """Each partner's message carries their own Insights figure (029: budget = bar)."""
+    w.secret_trip()
+    monday = nov(16)  # summarises 9..15 November: Kyoto for both, Secret trip for Bea
+    ann, bea = (notifications.weekly_message(w.life, monday, p).body for p in (w.a, w.b))
+    assert ann.startswith("Last week 0.38 ") and bea.startswith("Last week 123.83 ")
+    spent = {
+        p.id: budgets.budget_status(w.life, nov(1), nov(28), viewer=p)[0].spent_cents
+        for p in (w.a, w.b)
+    }
+    assert spent == {w.a.id: 4868 + 38, w.b.id: 4868 + 38 + 12345}
+
+
+def test_each_partner_gets_the_budget_alert_their_own_home_reached(w, push):
+    from tests.test_notifications import device
+
+    w.secret_trip()
+    device(w.a, "ann")
+    device(w.b, "bea")
+    notifications.send_budget_alerts(nov(28))
+    # Ann: 49.06 of 50.00 is a warning; Bea: over by 122.51.
+    assert sorted(push.bodies()) == [
+        "Food and drink is over budget by 122.51",
+        "Food and drink: 98% of 50.00 used",
+    ]

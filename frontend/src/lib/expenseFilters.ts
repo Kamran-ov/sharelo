@@ -32,6 +32,11 @@ export interface Filters {
   source?: Source;
   splitTypes?: SplitType[]; // 057: any of these; sent as split_type=a,b
   home?: boolean; // include linked trips: read home/expenses/
+  // 063: the filters behind an Insights number. People are member ids, on the Home list profile ids.
+  shareOf?: number; // has a share > 0
+  kind?: "personal" | "shared"; // exactly one person has a share / more than one
+  group?: number; // Home list only: this one group's rows
+  ourPaid?: boolean; // Home list only: paid by the household
 }
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -64,6 +69,15 @@ export function fromSearch(p: URLSearchParams): Filters {
   const splits = (p.get("split_type") ?? "").split(",").filter((t): t is SplitType => (SPLIT_TYPES as readonly string[]).includes(t));
   if (splits.length) f.splitTypes = SPLIT_TYPES.filter((t) => splits.includes(t));
   if (p.get("home") === "1") f.home = true;
+  const shareOf = int(p.get("share_of"));
+  if (shareOf !== undefined) f.shareOf = shareOf;
+  const kind = p.get("kind");
+  if (kind === "personal" || kind === "shared") f.kind = kind;
+  if (f.home) {
+    const group = int(p.get("group"));
+    if (group !== undefined) f.group = group;
+    if (p.get("our_paid") === "1") f.ourPaid = true;
+  }
   return f;
 }
 
@@ -88,6 +102,10 @@ export function apiParams(f: Filters): URLSearchParams {
   if (f.max !== undefined) p.set("max_amount", String(f.max));
   if (f.source) p.set("source", f.source);
   if (f.splitTypes?.length) p.set("split_type", f.splitTypes.join(","));
+  if (f.shareOf !== undefined) p.set("share_of", String(f.shareOf));
+  if (f.kind) p.set("kind", f.kind);
+  if (f.home && f.group !== undefined) p.set("group", String(f.group));
+  if (f.home && f.ourPaid) p.set("our_paid", "1");
   return p;
 }
 
@@ -141,6 +159,7 @@ export interface FilterChip {
 export interface ChipNames {
   category: (id: number) => string | undefined;
   payer: (id: number) => string | undefined;
+  group?: (id: number) => string | undefined;
 }
 
 function dateLabel(f: Filters, today: string): string {
@@ -154,6 +173,8 @@ function dateLabel(f: Filters, today: string): string {
   return f.from ? `From ${f.from}` : `Until ${f.to}`;
 }
 
+const KIND_CHIP = { personal: "Personal", shared: "Shared" } as const;
+
 export function chips(f: Filters, names: ChipNames, today: string): FilterChip[] {
   const out: FilterChip[] = [];
   if (f.q) out.push({ key: "q", label: `“${f.q}”`, remove: ["q"] });
@@ -166,7 +187,11 @@ export function chips(f: Filters, names: ChipNames, today: string): FilterChip[]
   else if (f.max !== undefined) out.push({ key: "amount", label: `≤ ${formatMoney(f.max)}`, remove: ["max"] });
   if (f.source) out.push({ key: "source", label: SOURCES.find((s) => s.value === f.source)!.label, remove: ["source"] });
   if (f.splitTypes?.length) out.push({ key: "split", label: `Split: ${f.splitTypes.map((t) => SPLIT_TYPE_LABELS[t]).join(", ")}`, remove: ["splitTypes"] });
-  if (f.home) out.push({ key: "home", label: "With linked trips", remove: ["home"] });
+  if (f.shareOf !== undefined) out.push({ key: "share", label: `Share of ${names.payer(f.shareOf) ?? "?"}`, remove: ["shareOf"] });
+  if (f.kind) out.push({ key: "kind", label: KIND_CHIP[f.kind], remove: ["kind"] });
+  if (f.home && f.ourPaid) out.push({ key: "our_paid", label: "Paid by us", remove: ["ourPaid"] });
+  if (f.home && f.group !== undefined) out.push({ key: "group", label: `Only ${names.group?.(f.group) ?? "one group"}`, remove: ["group"] });
+  if (f.home) out.push({ key: "home", label: "With linked trips", remove: ["home", "group", "ourPaid"] });
   return out;
 }
 
@@ -183,6 +208,10 @@ export interface SearchSummary {
   /** 057: the amount range's bounds over every filter but min/max (null = no row). */
   amount_min_cents?: number | null;
   amount_max_cents?: number | null;
+  /** 063: set only with the matching filter. */
+  share_of_cents?: number | null;
+  payer_cents?: number | null;
+  our_paid_cents?: number | null;
 }
 
 /** The slider's bounds: whole units of the currency, rounded outward so the extreme rows are
@@ -192,9 +221,20 @@ export function roundedBounds(min: number | null | undefined, max: number | null
   return { min: Math.floor(min / 100) * 100, max: Math.ceil(max / 100) * 100 };
 }
 
+/** 063: the figures a person filter is about, first on the result line: exactly the Insights
+ *  number that opened the list. */
+export function personFigures(s: SearchSummary, f: Filters, name: (id: number) => string | undefined): { key: string; label: string; cents: number }[] {
+  const out = [];
+  if (f.shareOf !== undefined && s.share_of_cents != null) out.push({ key: "share", label: `${name(f.shareOf) ?? "?"}’s share`, cents: s.share_of_cents });
+  if (f.payer !== undefined && s.payer_cents != null) out.push({ key: "payer", label: `${name(f.payer) ?? "?"} paid`, cents: s.payer_cents });
+  if (f.ourPaid && s.our_paid_cents != null) out.push({ key: "our_paid", label: "We paid", cents: s.our_paid_cents });
+  return out;
+}
+
 /** "37 expenses · 1,840.20 · our share 920.10"; a solo group (036) says "my spending". */
-export function resultLine(s: SearchSummary, solo = false): string {
+export function resultLine(s: SearchSummary, solo = false, figures: { label: string; cents: number }[] = []): string {
   const n = s.count === 1 ? "1 expense" : `${s.count} expenses`;
+  if (figures.length > 0) return [n, ...figures.map((p) => `${p.label} ${formatMoney(p.cents)}`), `of ${formatMoney(s.total_cents)} in total`].join(" · ");
   return `${n} · ${formatMoney(s.total_cents)} · ${solo ? "my spending" : "our share"} ${formatMoney(s.our_share_cents)}`;
 }
 
@@ -204,4 +244,24 @@ export function resultLine(s: SearchSummary, solo = false): string {
 export function categoryListLink(mainGroupId: number, category: string | number, range: { from: string; to: string }, trips: "lines" | "spread"): string {
   const f: Filters = { category: Number(category), from: range.from, to: range.to, ...(trips === "spread" ? { home: true } : {}) };
   return `/g/${mainGroupId}/expenses?${toSearch(f).toString()}`;
+}
+
+/** The people a list can be filtered by: members, or on the Home list the household's profiles
+ *  (the ids `payer` and `share_of` mean there). */
+export function listPeople(members: { id: number; display_name: string; profile_id: number | null }[], home: boolean): { id: number; name: string }[] {
+  if (!home) return members.map((m) => ({ id: m.id, name: m.display_name }));
+  return members.flatMap((m) => (m.profile_id == null ? [] : [{ id: m.profile_id, name: m.display_name }]));
+}
+
+/** "Include linked trips" on or off: people are carried over by profile (dropped when the other
+ *  list does not know them), and the Home-only filters go with Home. */
+export function switchHome(f: Filters, home: boolean, members: { id: number; profile_id: number | null }[]): Filters {
+  const map = (id: number | undefined) => {
+    if (id === undefined) return undefined;
+    return home ? (members.find((m) => m.id === id)?.profile_id ?? undefined) : members.find((m) => m.profile_id === id)?.id;
+  };
+  const next: Filters = { ...f, home: home || undefined, payer: map(f.payer), shareOf: map(f.shareOf) };
+  if (!home) next.group = next.ourPaid = undefined;
+  for (const k of Object.keys(next) as (keyof Filters)[]) if (next[k] === undefined) delete next[k];
+  return next;
 }

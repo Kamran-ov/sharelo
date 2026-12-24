@@ -52,7 +52,7 @@ class Solo:
         return InsightsWorld.spend(self.home, self.me, cents, category or self.groceries, day)
 
     def status(self, month: D = NOV_1, today: D = AFTER):
-        rows = budget_status(self.home, month, today)
+        rows = budget_status(self.home, month, today, viewer=self.p)
         return {r.category_id: r for r in rows}
 
 
@@ -112,7 +112,7 @@ def test_percent_is_floored_so_just_under_80_never_reads_80(solo):
 def test_level1_budget_counts_its_children(w):
     create_budget(w.home, w.food, 50000, w.a, NOV_1)
     create_budget(w.home, w.groceries, 40000, w.a, NOV_1)
-    rows = {r.category_id: r for r in budget_status(w.home, NOV_1, AFTER)}
+    rows = {r.category_id: r for r in budget_status(w.home, NOV_1, AFTER, viewer=w.a)}
     # Groceries 30000 + 2000 (Ann+Bea of 3000) + Tokyo 13; Food and drink adds Pizza 6000.
     assert rows[w.groceries.id].spent_cents == 32013
     assert rows[w.food.id].spent_cents == 38013
@@ -122,10 +122,10 @@ def test_level1_budget_counts_its_children(w):
 
 def test_trip_expense_in_category_counts_and_guest_share_does_not(w):
     create_budget(w.home, w.food, 50000, w.a, D(2026, 7, 1))
-    july = {r.category_id: r for r in budget_status(w.home, D(2026, 7, 1), AFTER)}
+    july = {r.category_id: r for r in budget_status(w.home, D(2026, 7, 1), AFTER, viewer=w.a)}
     # Rome dinner 9000 three ways: Ann + Bea 6000 count, guest Tim's 3000 does not.
     assert july[w.food.id].spent_cents == 6000
-    nov = {r.category_id: r for r in budget_status(w.home, NOV_1, AFTER)}
+    nov = {r.category_id: r for r in budget_status(w.home, NOV_1, AFTER, viewer=w.a)}
     # Home guest Gus's 1000 of the 3000 groceries is out.
     assert nov[w.food.id].spent_cents == 30000 + 2000 + 13 + 6000
 
@@ -133,14 +133,14 @@ def test_trip_expense_in_category_counts_and_guest_share_does_not(w):
 def test_inactive_link_trip_does_not_count(w):
     create_budget(w.home, w.groceries, 40000, w.a, NOV_1)
     GroupLink.objects.filter(sub_group=w.tokyo).update(active=False)
-    rows = {r.category_id: r for r in budget_status(w.home, NOV_1, AFTER)}
+    rows = {r.category_id: r for r in budget_status(w.home, NOV_1, AFTER, viewer=w.a)}
     assert rows[w.groceries.id].spent_cents == 32000
 
 
 def test_foreign_trip_expense_counts_converted(w):
     create_budget(w.home, w.groceries, 40000, w.a, NOV_1)
     Expense.objects.filter(group=w.home, date__gte=NOV_1).update(deleted_at=timezone.now())
-    rows = {r.category_id: r for r in budget_status(w.home, NOV_1, AFTER)}
+    rows = {r.category_id: r for r in budget_status(w.home, NOV_1, AFTER, viewer=w.a)}
     assert rows[w.groceries.id].spent_cents == 13  # 2080 JPY cents at 160 JPY/EUR, one cell
     assert TOKYO_DAY.month == 11
 
@@ -149,9 +149,9 @@ def test_budget_spent_equals_insights_category_bar(w):
     create_budget(w.home, w.food, 50000, w.a, NOV_1)
     create_budget(w.home, w.groceries, 40000, w.a, NOV_1)
     create_budget(w.home, w.home_cat, 90000, w.a, NOV_1)
-    rows = {r.category_id: r.spent_cents for r in budget_status(w.home, NOV_1, AFTER)}
+    rows = {r.category_id: r.spent_cents for r in budget_status(w.home, NOV_1, AFTER, viewer=w.a)}
     for level, ids in ((1, (w.food.id, w.home_cat.id)), (2, (w.groceries.id,))):
-        report = analytics_report.home_report(w.home, *NOV, "category", "spread", level)
+        report = analytics_report.home_report(w.home, *NOV, "category", "spread", level, viewer=w.a)
         bars = {r["key"]: r["cents"] for r in report["rows"]}
         for category_id in ids:
             assert rows[category_id] == bars[str(category_id)]
@@ -338,7 +338,7 @@ def test_status_query_count_is_flat(w):
     create_budget(w.home, w.food, 50000, w.a, NOV_1)
 
     def run():
-        budget_status(w.home, NOV_1, AFTER)
+        budget_status(w.home, NOV_1, AFTER, viewer=w.a)
 
     one_budget_n1 = _count(run)
     for category in (w.groceries, w.home_cat, w.transport, w.taxi):

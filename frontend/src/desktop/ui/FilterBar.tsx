@@ -8,7 +8,7 @@ const FIELD = "h-9 min-w-0 rounded-sm border border-line bg-card px-2 text-sm te
 
 /** True when any filter is set, the top-bar search text (`q`, 059) included: Clear all clears it too. */
 export function anyFilter(f: Filters): boolean {
-  return Boolean(f.q || f.from || f.to || f.category !== undefined || f.payer !== undefined || f.min !== undefined || f.max !== undefined || f.splitTypes?.length);
+  return Boolean(f.q || f.from || f.to || f.category !== undefined || f.payer !== undefined || f.shareOf !== undefined || f.kind || f.group !== undefined || f.ourPaid || f.min !== undefined || f.max !== undefined || f.splitTypes?.length);
 }
 
 /** 057: the split-type multi-select (any of the ticked types; none ticked = any). */
@@ -93,6 +93,29 @@ export default function FilterBar({
       {amount && (
         <>
           <AmountRange min={value.min} max={value.max} boundMin={amount.boundMin} boundMax={amount.boundMax} currency={amount.currency} onChange={(r) => set(r)} />
+          {members.length > 1 && (
+            <>
+              <label className="flex flex-col gap-1 text-xs text-muted">
+                Share of
+                <select className={FIELD} value={value.shareOf ?? ""} onChange={(e) => set({ shareOf: e.target.value ? Number(e.target.value) : undefined })}>
+                  <option value="">Anyone</option>
+                  {members.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex flex-col gap-1 text-xs text-muted">
+                Shared or personal
+                <select className={FIELD} value={value.kind ?? ""} onChange={(e) => set({ kind: e.target.value === "" ? undefined : (e.target.value as "shared" | "personal") })}>
+                  <option value="">Both</option>
+                  <option value="shared">Shared</option>
+                  <option value="personal">Personal</option>
+                </select>
+              </label>
+            </>
+          )}
           <SplitSelect value={value.splitTypes ?? []} onChange={(splitTypes) => set({ splitTypes })} />
         </>
       )}

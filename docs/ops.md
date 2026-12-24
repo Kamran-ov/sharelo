@@ -835,3 +835,17 @@ row, id or expense is rewritten.
    ```
 3. Re-upload the same file (with an earlier "Import from"): `0 new`, every row "already
    imported".
+
+## Production checks after deploying ticket 063 (expected values)
+
+No migration. **Expected change:** Home is now per person (ADR 021). A trip only your partner is in no
+longer counts in your Home, search or budgets, and is no longer named. So the two of you can see
+different totals, and a different "spent" on the same budget. Nothing is lost: the partner still sees it.
+
+1. Life › Insights › This group › Compare people, one past month: Spent of both people adds up to the
+   month's total on the Overview (difference **0.00**), and Paid of both adds up to the same total.
+2. The same month, each person: Shared + Personal − Spent = **0.00**.
+3. Home, one past month, before and after the deploy, each partner signed in: equal, except for
+   groups only the other partner is in, and at most 0.01 per day on which one person has a personal and a
+   shared expense in the same category of a foreign trip. Any other difference is a bug.
+4. Click three category bars of one person: the list's "…'s share" − the bar = **0.00** each time.

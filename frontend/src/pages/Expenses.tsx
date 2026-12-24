@@ -8,7 +8,7 @@ import Toast from "../components/Toast";
 import { Amount, Button, Card, Fab, List, ListRow, LoadFailure, type Tone } from "../components/ui";
 import { topCardParts } from "../lib/balances";
 import { localToday, monthKey, monthLabel } from "../lib/dates";
-import { chips, fromSearch, resultLine, withoutChip } from "../lib/expenseFilters";
+import { chips, fromSearch, personFigures, resultLine, withoutChip } from "../lib/expenseFilters";
 import { shareText } from "../lib/expenseRows";
 import type { FormValues } from "../lib/expenseBody";
 import { formatMoney, parseAmount } from "../lib/money";
@@ -103,7 +103,7 @@ export default function Expenses() {
   const counter = useRef(0);
   const base = `/groups/${group.id}`;
   // 032: the URL is the filter state (search field, Filters sheet, chips, Insights links).
-  const { me, canIncludeTrips, search, filters, filtered, setFilters, sort, applyFiltersAndSort, home, currency, list, tree, categoryName, parentName, memberName, rows, firstPage, totals, summary } = useExpenseList(group);
+  const { me, canIncludeTrips, search, filters, filtered, setFilters, sort, applyFiltersAndSort, home, currency, list, tree, categoryName, parentName, memberName, personName, rows, firstPage, totals, summary } = useExpenseList(group);
   const [filterSheet, setFilterSheet] = useState(false);
   const [text, setText] = useState(filters.q ?? "");
   const urlQ = filters.q ?? "";
@@ -134,7 +134,7 @@ export default function Expenses() {
   }, [hash, rows.length]);
   const activeChips = chips(
     filters,
-    { category: (id) => tree.data?.find((p) => p.id === id)?.name ?? categoryName.get(id), payer: (id) => group.members.find((m) => m.id === id)?.display_name },
+    { category: (id) => tree.data?.find((p) => p.id === id)?.name ?? categoryName.get(id), payer: personName, group: (id) => rows.find((x) => x.group_id === id)?.group_name },
     localToday(),
   );
 
@@ -262,7 +262,7 @@ export default function Expenses() {
       )}
       {filtered && summary && (
         <p data-testid="result-bar" aria-live="polite" className="sticky top-0 z-10 -mx-5 mt-3 break-words border-b border-line-subtle bg-ground px-6 py-2.5 text-sm font-semibold">
-          {resultLine(summary, solo)} {group.currency}
+          {resultLine(summary, solo, personFigures(summary, filters, personName))} {group.currency}
         </p>
       )}
       {list.isPending && <p className="pt-4 text-muted">Loading…</p>}

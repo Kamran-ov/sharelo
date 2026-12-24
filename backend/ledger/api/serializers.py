@@ -112,6 +112,9 @@ class ExpenseQuerySerializer(serializers.Serializer):
         required=False, min_value=0, max_value=INT_MAX
     )  # integer cents
     source = serializers.CharField(required=False)
+    # 063: the person filters of an Insights number
+    share_of = serializers.IntegerField(required=False, min_value=INT_MIN, max_value=INT_MAX)
+    group = serializers.IntegerField(required=False, min_value=INT_MIN, max_value=INT_MAX)
 
 
 class RateQuerySerializer(serializers.Serializer):
@@ -237,6 +240,12 @@ class MemberSerializer(serializers.Serializer):
     status = serializers.ChoiceField(choices=["joined", "guest", "unclaimed"])
 
 
+class GroupMemberSerializer(MemberSerializer):
+    color_slot = serializers.IntegerField(
+        help_text="1-8: the person's chart colour for this viewer (063); computed, never stored"
+    )
+
+
 class GroupSummarySerializer(serializers.Serializer):
     id = serializers.IntegerField()
     name = serializers.CharField()
@@ -279,7 +288,7 @@ class GroupListRowSerializer(GroupSummarySerializer):
 
 class GroupDetailSerializer(GroupSummarySerializer):
     share_token = serializers.CharField()
-    members = MemberSerializer(many=True)
+    members = GroupMemberSerializer(many=True)
     my_member_id = serializers.IntegerField()
 
 
@@ -451,6 +460,10 @@ class SearchSummarySerializer(serializers.Serializer):
     # 057: bounds of the amount range over every filter except min/max; null = no row
     amount_min_cents = serializers.IntegerField(allow_null=True)
     amount_max_cents = serializers.IntegerField(allow_null=True)
+    # 063: set only with `share_of` / `payer` / `our_paid=1`
+    share_of_cents = serializers.IntegerField(allow_null=True)
+    payer_cents = serializers.IntegerField(allow_null=True)
+    our_paid_cents = serializers.IntegerField(allow_null=True)
 
 
 class ExpensePageSerializer(serializers.Serializer):
@@ -660,6 +673,66 @@ AnalyticsSerializer = type(
         "days": serializers.IntegerField(required=False),
         "per_day_cents": serializers.IntegerField(required=False, allow_null=True),
         "tallest": serializers.ListField(child=serializers.CharField(), required=False),
+    },
+)
+
+
+class PersonCentsSerializer(serializers.Serializer):
+    person = serializers.IntegerField()
+    cents = serializers.IntegerField()
+
+
+class PersonFigureSerializer(serializers.Serializer):
+    person = serializers.IntegerField(help_text="member id (group) or profile id (Home)")
+    label = serializers.CharField()
+    color_slot = serializers.IntegerField()
+    spent_cents = serializers.IntegerField()
+    shared_cents = serializers.IntegerField()
+    personal_cents = serializers.IntegerField()
+    paid_cents = serializers.IntegerField()
+
+
+class PeopleTimeRowSerializer(serializers.Serializer):
+    key = serializers.CharField()
+    people = PersonCentsSerializer(many=True)
+
+
+class PeopleOverTimeSerializer(serializers.Serializer):
+    unit = serializers.ChoiceField(choices=["day", "month"])
+    rows = PeopleTimeRowSerializer(many=True)
+
+
+class PeopleCategorySerializer(AnalyticsLeafRowSerializer):
+    people = PersonCentsSerializer(many=True)
+    diff_cents = serializers.IntegerField(allow_null=True, help_text="pair a - pair b")
+
+
+class PeoplePairSerializer(serializers.Serializer):
+    a = serializers.IntegerField()
+    b = serializers.IntegerField()
+
+
+class PeopleDifferenceSerializer(serializers.Serializer):
+    key = serializers.CharField()
+    label = serializers.CharField()
+    a_cents = serializers.IntegerField()
+    b_cents = serializers.IntegerField()
+    diff_cents = serializers.IntegerField()
+
+
+PeopleReportSerializer = type(
+    "PeopleReportSerializer",
+    (serializers.Serializer,),
+    {
+        "currency": serializers.CharField(),
+        "from": serializers.DateField(),
+        "to": serializers.DateField(),
+        "total_cents": serializers.IntegerField(),
+        "people": PersonFigureSerializer(many=True),
+        "over_time": PeopleOverTimeSerializer(),
+        "categories": PeopleCategorySerializer(many=True),
+        "pair": PeoplePairSerializer(allow_null=True),
+        "differences": PeopleDifferenceSerializer(many=True),
     },
 )
 

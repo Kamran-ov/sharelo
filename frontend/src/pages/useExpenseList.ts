@@ -4,7 +4,7 @@ import { useSearchParams } from "react-router-dom";
 
 import { api, type CategoryNode, type ExpensePage, type ExpenseRow, type GroupDetail, type HomeExpenseRow } from "../api";
 import { useMe } from "../auth";
-import { apiParams, fromSearch, hasFilters, toSearch, type Filters } from "../lib/expenseFilters";
+import { apiParams, fromSearch, hasFilters, listPeople, toSearch, type Filters } from "../lib/expenseFilters";
 import { DEFAULT_SORT, readStoredSort, resolveSort, storeSort, type ExpenseSort } from "../lib/expenseSort";
 import { useCategories } from "../lib/categories";
 
@@ -35,7 +35,7 @@ export function useExpenseList(group: GroupDetail) {
   const [stored, setStored] = useState(readStoredSort);
   const sort = resolveSort(search.get("sort"), stored, home);
   const filtered = hasFilters(filters);
-  const params = apiParams(home ? { ...filters, payer: undefined } : filters);
+  const params = apiParams(home ? filters : { ...filters, home: undefined });
   // The default order is not sent, so a list without a chosen sort asks exactly what it did before 053.
   if (sort !== DEFAULT_SORT) params.set("sort", sort);
   const filterQuery = params.toString();
@@ -101,6 +101,8 @@ export function useExpenseList(group: GroupDetail) {
     for (const p of tree.data ?? []) for (const k of p.children) names.set(k.id, p.name);
     return names;
   }, [tree.data]);
+  /** A person of the filters: a member, or a profile on the Home list (063). */
+  const personName = (id: number) => listPeople(group.members, home).find((p) => p.id === id)?.name;
   const memberName = (id: number) => group.members.find((m) => m.id === id)?.display_name ?? "?";
 
   const pages = list.data?.pages ?? [];
@@ -128,6 +130,7 @@ export function useExpenseList(group: GroupDetail) {
     categoryName,
     parentName,
     memberName,
+    personName,
     pages,
     rows,
     firstPage,

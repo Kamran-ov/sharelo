@@ -31,6 +31,16 @@
   --category-6: #F8DDE6;
   --category-7: #E3EED9;
   --category-8: #E8E4DE;
+  /* 063: one colour per person in charts, by slot (a person keeps theirs whatever the rank).
+     Checked for contrast and colour-blind separation by guard/person-colors.test.ts. */
+  --person-1: #0D5ECC;
+  --person-2: #8B4518;
+  --person-3: #1D8C73;
+  --person-4: #C28011;
+  --person-5: #C2307F;
+  --person-6: #2A7F14;
+  --person-7: #8141DB;
+  --person-8: #B03A4C;
 
   /* Surfaces and text */
   --surface-ground: #F4F9F8;       /* page background (mist) */
@@ -105,6 +115,14 @@
     --category-6: #4A2635;
     --category-7: #2E4426;
     --category-8: #3D3A35;
+    --person-1: #228DE2;
+    --person-2: #DF6729;
+    --person-3: #33B494;
+    --person-4: #CB9031;
+    --person-5: #E0559B;
+    --person-6: #39BB35;
+    --person-7: #987DEA;
+    --person-8: #E0606C;
     --surface-ground: #0F2E33;
     --surface-card: #15393F;
     --surface-sunken: #0B2428;

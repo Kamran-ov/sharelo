@@ -17,6 +17,9 @@ const snap = (page: Page, info: import("@playwright/test").TestInfo) => shot(pag
 
 async function serviceWorkerControlsPage(page: Page) {
   await page.evaluate(() => navigator.serviceWorker.ready);
+  // A navigation in flight while the new worker claims open pages is missed by the claim and stays
+  // uncontrolled for good (reproduced in 063: 14 of 87 tries). Any load after "ready" is controlled.
+  if (await page.evaluate(() => navigator.serviceWorker.controller === null)) await page.reload();
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
 }
 

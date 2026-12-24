@@ -5,6 +5,8 @@ import { type GroupDetail } from "../api";
 import { useMe } from "../auth";
 import BudgetBars from "../components/BudgetBars";
 import { ChartCard, Columns, HBars, RangeNotice } from "../components/charts";
+import { InsightsTabs } from "../components/PersonFilter";
+import { PeriodKindSwitch, PeriodStepper } from "../components/PhonePeriod";
 import Icon from "../components/Icon";
 import { LoadFailure, QueryState, segItem, SEG_TRACK, type LoadableQuery } from "../components/ui";
 import {
@@ -12,10 +14,8 @@ import {
   changePercent,
   compareName,
   compareOptions,
-  currentPeriod,
   heroSubtitle,
   isCurrent,
-  isCurrentOrLater,
   monthColumns,
   monthSpan,
   paceText,
@@ -23,7 +23,6 @@ import {
   periodLabel,
   periodRange,
   rangeNoticeText,
-  shiftPeriod,
   shopLink,
   signedMoney,
   subscriptionLink,
@@ -36,9 +35,12 @@ import {
 } from "../lib/insights";
 import { monthParam } from "../lib/budgets";
 import { formatMoney } from "../lib/money";
+import { lensActive, lensParams, lensQuery, lensWord } from "../lib/people";
 import { useBudgetStatus, useHomeIsSolo } from "./budgetQueries";
+import InsightsCompare from "./InsightsCompare";
+import { BudgetsHidden, InsightsControls, shopListLink } from "./InsightsControls";
 import GroupInsights from "./InsightsGroup";
-import { categoryBars, periodQuery, useInsightsScope, usePeriod, usePrefs, useReport } from "./useInsightsData";
+import { categoryBars, periodQuery, useInsightsScope, usePeriod, usePrefs, useReport, type InsightsState } from "./useInsightsData";
 
 export { categoryBars, periodQuery, usePeriod, usePrefs, useReport, type Report, type ReportRow } from "./useInsightsData";
 
@@ -57,7 +59,8 @@ function TripsSwitch({ value, onChange }: { value: TripsMode; onChange: (v: Trip
   );
 }
 
-function HomeInsights({ group }: { group: GroupDetail }) {
+function HomeInsights({ group, state }: { group: GroupDetail; state: InsightsState }) {
+  const { lens } = state;
   const homeIsSolo = useHomeIsSolo(group);
   const base = `/g/${group.id}`;
   const [period, setPeriod, today, rangeNotice] = usePeriod();
@@ -66,15 +69,18 @@ function HomeInsights({ group }: { group: GroupDetail }) {
   const range = periodRange(period);
   const yearRange = periodRange({ ...period, kind: "year" });
   const span = monthSpan(period);
-  const query = `${periodQuery(period)}&trips=${trips}&scope=home`;
+  const query = `${periodQuery(period)}&trips=${trips}&scope=home${lensQuery(lens)}`;
+  const who = lensParams(lens);
+  const verb = lens.measure === "paid" ? "paid" : "spent";
+  const controls = <InsightsControls state={state} />;
 
-  const cats = useReport(HOME, { ...range, compare, trips });
-  const fixed = useReport(HOME, { ...range, by: "fixed_flexible" });
-  const months = useReport(HOME, { ...span, by: "month" });
-  const years = useReport(HOME, { by: "year" });
-  const tripRows = useReport(HOME, { ...yearRange, by: "trip" });
-  const subs = useReport(HOME, { by: "subscriptions" });
-  const shops = useReport(HOME, { ...range, by: "top_merchants" });
+  const cats = useReport(HOME, { ...range, compare, trips, ...who });
+  const fixed = useReport(HOME, { ...range, by: "fixed_flexible", ...who });
+  const months = useReport(HOME, { ...span, by: "month", ...who });
+  const years = useReport(HOME, { by: "year", ...who });
+  const tripRows = useReport(HOME, { ...yearRange, by: "trip", ...who });
+  const subs = useReport(HOME, { by: "subscriptions", ...who });
+  const shops = useReport(HOME, { ...range, by: "top_merchants", ...who });
   const me = useMe();
   // Top shops always open the MAIN group's list, also when Insights is opened inside a trip.
   const mainGroupId = me.data?.profile?.main_group_id ?? group.id;
@@ -84,17 +90,7 @@ function HomeInsights({ group }: { group: GroupDetail }) {
   const total = cats.data?.total_cents ?? 0;
   const current = isCurrent(period, today);
   const compareTotal = cats.data?.compare?.total_cents;
-  const subtitle = cats.data ? heroSubtitle(period, today, compareTotal == null ? null : { name: compareName(period, compare), diff: total - compareTotal }, cats.data.per_month_cents) : "";
-
-  const kindSwitch = (
-    <div role="group" aria-label="Period" className={`${SEG_TRACK} w-[140px] shrink-0`}>
-      {(["month", "year"] as const).map((k) => (
-        <button key={k} type="button" aria-pressed={period.kind === k} className={segItem(period.kind === k)} onClick={() => setPeriod(currentPeriod(k, today))}>
-          {k === "month" ? "Month" : "Year"}
-        </button>
-      ))}
-    </div>
-  );
+  const subtitle = cats.data ? heroSubtitle(period, today, compareTotal == null ? null : { name: compareName(period, compare), diff: total - compareTotal }, cats.data.per_month_cents, verb) : "";
 
   const monthCols = monthColumns(period).map((c) => ({ ...c, cents: months.data?.rows.find((r) => r.key === c.key)?.cents ?? 0, current: period.kind === "month" ? c.key === range.from.slice(0, 7) : c.key === today.slice(0, 7), name: c.key }));
   const monthCard = (
@@ -216,7 +212,7 @@ function HomeInsights({ group }: { group: GroupDetail }) {
       <ul>
         {shopRows.map((r) => (
           <li key={r.key} className="border-t border-line-subtle" data-testid="shop-row">
-            <Link to={shopLink(mainGroupId, r, range)} className="flex min-h-11 items-center justify-between gap-2 px-4 py-2.5 text-md text-ink">
+            <Link to={lensActive(lens) ? shopListLink(lens, mainGroupId, r, range) : shopLink(mainGroupId, r, range)} className="flex min-h-11 items-center justify-between gap-2 px-4 py-2.5 text-md text-ink">
               <span className="flex min-w-0 flex-col">
                 <span className="break-words font-medium">{r.label}</span>
                 <span className="text-xs text-muted">{visitsText(r.count)}</span>
@@ -244,7 +240,7 @@ function HomeInsights({ group }: { group: GroupDetail }) {
   );
 
   const budgetRows = period.kind === "month" ? (budgetStatus.data?.rows ?? []) : [];
-  const budgetCard = budgetRows.length > 0 && <BudgetBars key="budgets" rows={budgetRows} />;
+  const budgetCard = budgetRows.length > 0 && (lensActive(lens) ? <BudgetsHidden lens={lens} /> : <BudgetBars key="budgets" rows={budgetRows} />);
 
   // Each card shows its own failure with Retry: zeros or "No trips" are never what a failed fetch looks like.
   const loaded = (key: string, q: LoadableQuery<unknown>, what: string, node: ReactNode) => (
@@ -264,34 +260,18 @@ function HomeInsights({ group }: { group: GroupDetail }) {
     period.kind === "month"
       ? [onTrack, whereCard, guarded.fixed, guarded.subs, guarded.shops, changesCard, guarded.months, guarded.years, guarded.trips]
       : [onTrack, guarded.months, whereCard, guarded.fixed, guarded.subs, guarded.shops, changesCard, guarded.years, guarded.trips];
-  const next = shiftPeriod(period, 1);
 
   return (
     <section className="space-y-3.5 px-5 pb-6" aria-label="Insights">
       <div className="flex items-center justify-between gap-3">
         <div className="flex min-w-0 flex-col">
           <h2 className="font-heading text-xl font-semibold">Insights</h2>
-          <span className="text-xs text-muted">Home + linked trips · {sharesWord(homeIsSolo)} · {cats.data?.currency ?? group.currency}</span>
+          <span className="text-xs text-muted">Home + linked trips · {lensWord(lens) ?? sharesWord(homeIsSolo)} · {cats.data?.currency ?? group.currency}</span>
         </div>
-        {kindSwitch}
+        <PeriodKindSwitch period={period} today={today} onChange={setPeriod} />
       </div>
-      <div className="flex items-center justify-between">
-        <button type="button" aria-label={period.kind === "month" ? "Previous month" : "Previous year"} className="flex size-11 items-center justify-center" onClick={() => setPeriod(shiftPeriod(period, -1))}>
-          <Icon name="chevronLeft" size={20} />
-        </button>
-        <span className="text-md font-semibold" data-testid="period">
-          {label}
-        </span>
-        <button
-          type="button"
-          aria-label={period.kind === "month" ? "Next month" : "Next year"}
-          className="flex size-11 items-center justify-center disabled:text-muted disabled:opacity-50"
-          disabled={isCurrentOrLater(period, today)}
-          onClick={() => setPeriod(next)}
-        >
-          <Icon name="chevronRight" size={20} />
-        </button>
-      </div>
+      <PeriodStepper period={period} today={today} onChange={setPeriod} />
+      {controls}
       {rangeNotice && <RangeNotice text={rangeNoticeText(period)} />}
       {cats.isPending && <p className="text-muted">Loading…</p>}
       {cats.isError && <LoadFailure label="insights" error={cats.error} retrying={cats.isFetching} onRetry={() => void cats.refetch()} />}
@@ -319,7 +299,7 @@ function HomeInsights({ group }: { group: GroupDetail }) {
         </div>
       )}
       {cats.data && budgetCard}
-      {cats.isSuccess && total === 0 && <p className="rounded-card border border-line bg-card p-4 text-md">Nothing spent in {label} yet.</p>}
+      {cats.isSuccess && total === 0 && <p className="rounded-card border border-line bg-card p-4 text-md">{lens.person ? `Nothing for ${lens.person.label} in ${label}.` : `Nothing ${verb} in ${label} yet.`}</p>}
       {cats.data && total > 0 && cards}
     </section>
   );
@@ -340,9 +320,12 @@ function ScopeSwitch({ value, onChange }: { value: InsightScope; onChange: (v: I
 
 export default function Insights() {
   const group = useOutletContext<GroupDetail>();
-  const { me, options, needsMain, scope, change } = useInsightsScope(group);
+  const state = useInsightsScope(group);
+  const { me, pending, mainFailed, options, needsMain, scope, change } = state;
   // Wait for /me: choosing a scope before it is known would fetch the wrong scope's figures first.
-  if (me.isPending) return <p className="px-5 text-muted">Loading…</p>;
+  // The same for Home's people, so the page never flashes everyone's figures for one person's.
+  if (me.isPending || pending) return <p className="px-5 text-muted">Loading…</p>;
+  if (mainFailed) return <LoadFailure className="mx-5" label="insights" error={mainFailed.error} retrying={mainFailed.isFetching} onRetry={() => void mainFailed.refetch()} />;
   return (
     <div className="space-y-3.5">
       {options.length > 1 && (
@@ -360,7 +343,12 @@ export default function Insights() {
           </section>
         </div>
       )}
-      {scope === "home" ? <HomeInsights group={group} /> : <GroupInsights group={group} />}
+      {state.people.length > 1 && (
+        <div className="px-5">
+          <InsightsTabs compare={state.compareTab} onChange={state.setTab} />
+        </div>
+      )}
+      {scope === "group" ? <GroupInsights group={group} state={state} /> : state.compareTab ? <InsightsCompare group={group} state={state} /> : <HomeInsights group={group} state={state} />}
     </div>
   );
 }

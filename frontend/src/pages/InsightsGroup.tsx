@@ -1,21 +1,18 @@
 // Insights for ONE group (051): that group's own numbers from `groups/{id}/analytics/` — every
 // member's owed share, as the group report counts them. Home cards (trips, subscriptions, shops,
 // budgets) live in the Home scope only.
-import { useState } from "react";
-
 import { type GroupDetail } from "../api";
 import { ChartCard, Columns, HBars, RangeNotice } from "../components/charts";
-import Icon from "../components/Icon";
-import { LoadFailure, QueryState, segItem, SEG_TRACK } from "../components/ui";
+import { CompareLink } from "../components/PersonFilter";
+import { PeriodKindSwitch, PeriodStepper } from "../components/PhonePeriod";
+import { LoadFailure, QueryState } from "../components/ui";
 import {
   changePercent,
   compareName,
   compareOptions,
-  currentPeriod,
   daySpanText,
   heroSubtitle,
   isCurrent,
-  isCurrentOrLater,
   monthColumns,
   monthSpan,
   paceText,
@@ -24,27 +21,31 @@ import {
   periodRange,
   rangeNoticeText,
   sharesWord,
-  shiftPeriod,
   shortDate,
   signedMoney,
   spansThirteenMonths,
   type Compare,
 } from "../lib/insights";
 import { formatMoney } from "../lib/money";
-import { categoryBars, periodQuery, usePeriod, usePrefs, useReport, type ReportRow } from "./useInsightsData";
+import { lensParams, lensQuery, lensWord } from "../lib/people";
+import InsightsCompare from "./InsightsCompare";
+import { InsightsControls } from "./InsightsControls";
+import { categoryBars, periodQuery, usePeriod, usePrefs, useReport, type InsightsState, type ReportRow } from "./useInsightsData";
 
-export default function GroupInsights({ group }: { group: GroupDetail }) {
+export default function GroupInsights({ group, state }: { group: GroupDetail; state: InsightsState }) {
+  const { lens } = state;
   const path = `/groups/${group.id}/analytics/`;
-  const span = useReport(path, { by: "day" });
+  const span = useReport(path, { by: "day", ...lensParams(lens) });
   return (
     <QueryState query={span} label="insights">
-      {(data) => <GroupCards group={group} path={path} first={data.from ?? null} last={data.to ?? null} dayRows={data.rows ?? []} days={data.days ?? 0} perDay={data.per_day_cents ?? null} tallest={data.tallest ?? []} />}
+      {(data) => state.compareTab ? <InsightsCompare group={group} state={state} last={data.to ?? null} /> : <GroupCards group={group} state={state} path={path} first={data.from ?? null} last={data.to ?? null} dayRows={data.rows ?? []} days={data.days ?? 0} perDay={data.per_day_cents ?? null} tallest={data.tallest ?? []} />}
     </QueryState>
   );
 }
 
 function GroupCards({
   group,
+  state,
   path,
   first,
   last,
@@ -54,6 +55,7 @@ function GroupCards({
   tallest,
 }: {
   group: GroupDetail;
+  state: InsightsState;
   path: string;
   first: string | null;
   last: string | null;
@@ -63,24 +65,26 @@ function GroupCards({
   tallest: string[];
 }) {
   const base = `/g/${group.id}`;
+  const { lens } = state;
+  const who = lensParams(lens);
+  const verb = lens.measure === "paid" ? "paid" : "spent";
+  const controls = <InsightsControls state={state} />;
   const [period, setPeriod, today, rangeNotice] = usePeriod(last);
   const { compare: savedCompare, setCompare } = usePrefs();
   const compare: Compare = period.kind === "year" ? "prev" : savedCompare;
   const range = periodRange(period);
-  const query = `${periodQuery(period)}&scope=group`;
+  const query = `${periodQuery(period)}&scope=group${lensQuery(lens)}`;
   const showYears = spansThirteenMonths(first, last);
 
-  const cats = useReport(path, { ...range, compare });
-  const fixed = useReport(path, { ...range, by: "fixed_flexible" });
-  const months = useReport(path, { ...monthSpan(period), by: "month" });
-  const years = useReport(path, { by: "year" }, showYears);
-  const perMember = useReport(path, { ...range, by: "member_category" });
-  const [membersOpen, setMembersOpen] = useState(false);
+  const cats = useReport(path, { ...range, compare, ...who });
+  const fixed = useReport(path, { ...range, by: "fixed_flexible", ...who });
+  const months = useReport(path, { ...monthSpan(period), by: "month", ...who });
+  const years = useReport(path, { by: "year", ...who }, showYears);
 
   const label = periodLabel(period);
   const total = cats.data?.total_cents ?? 0;
   const compareTotal = cats.data?.compare?.total_cents;
-  const subtitle = cats.data ? heroSubtitle(period, today, compareTotal == null ? null : { name: compareName(period, compare), diff: total - compareTotal }, cats.data.per_month_cents) : "";
+  const subtitle = cats.data ? heroSubtitle(period, today, compareTotal == null ? null : { name: compareName(period, compare), diff: total - compareTotal }, cats.data.per_month_cents, verb) : "";
   const projection = cats.data?.projection_cents;
 
   const dayCard = dayRows.length > 0 && first && last && (
@@ -165,40 +169,7 @@ function GroupCards({
       )}
     </QueryState>
   );
-  const memberCard = (
-    <QueryState key="members" query={perMember} label="who spent on what">
-      {(data) => (
-        <section aria-label="Who spent on what" className="rounded-card border border-line bg-card">
-          <button type="button" aria-expanded={membersOpen} onClick={() => setMembersOpen(!membersOpen)} className="flex min-h-11 w-full items-center justify-between gap-2 px-4 py-3 font-heading text-md font-semibold">
-            Who spent on what
-            <span className={membersOpen ? "rotate-90" : ""} aria-hidden="true">
-              <Icon name="chevronRight" size={18} />
-            </span>
-          </button>
-          {membersOpen && (
-            <ul data-testid="member-split">
-              {data.rows.map((m) => (
-                <li key={m.key} className="border-t border-line-subtle px-4 py-2.5">
-                  <div className="flex justify-between gap-2 text-md font-medium">
-                    <span className="min-w-0 break-words">{m.label}</span>
-                    <b className="tabular-nums">{formatMoney(m.cents)}</b>
-                  </div>
-                  <ul className="text-sm text-muted">
-                    {(m.rows ?? []).map((c) => (
-                      <li key={c.key} className="flex justify-between gap-2">
-                        <span className="min-w-0 break-words">{c.label}</span>
-                        <span className="tabular-nums">{formatMoney(c.cents)}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      )}
-    </QueryState>
-  );
+  const memberCard = state.people.length > 1 && <CompareLink key="compare" onOpen={() => state.setTab(true)} />;
   const onTrack = isCurrent(period, today) && projection != null && (
     <section key="track" aria-label="On track" className="flex flex-col gap-0.5 rounded-card border border-line bg-card px-4 py-3.5">
       <span className="text-md">
@@ -218,35 +189,14 @@ function GroupCards({
             {group.name}
           </h2>
           <span className="text-xs text-muted">
-            This group · {sharesWord(group.is_solo)} · {group.currency}
+            This group · {lensWord(lens) ?? sharesWord(group.is_solo)} · {group.currency}
           </span>
         </div>
-        <div role="group" aria-label="Period" className={`${SEG_TRACK} w-[140px] shrink-0`}>
-          {(["month", "year"] as const).map((k) => (
-            <button key={k} type="button" aria-pressed={period.kind === k} className={segItem(period.kind === k)} onClick={() => setPeriod(currentPeriod(k, today))}>
-              {k === "month" ? "Month" : "Year"}
-            </button>
-          ))}
-        </div>
+        <PeriodKindSwitch period={period} today={today} onChange={setPeriod} />
       </div>
       {dayCard}
-      <div className="flex items-center justify-between">
-        <button type="button" aria-label={period.kind === "month" ? "Previous month" : "Previous year"} className="flex size-11 items-center justify-center" onClick={() => setPeriod(shiftPeriod(period, -1))}>
-          <Icon name="chevronLeft" size={20} />
-        </button>
-        <span className="text-md font-semibold" data-testid="period">
-          {label}
-        </span>
-        <button
-          type="button"
-          aria-label={period.kind === "month" ? "Next month" : "Next year"}
-          className="flex size-11 items-center justify-center disabled:text-muted disabled:opacity-50"
-          disabled={isCurrentOrLater(period, today)}
-          onClick={() => setPeriod(shiftPeriod(period, 1))}
-        >
-          <Icon name="chevronRight" size={20} />
-        </button>
-      </div>
+      <PeriodStepper period={period} today={today} onChange={setPeriod} />
+      {controls}
       {rangeNotice && <RangeNotice text={rangeNoticeText(period)} />}
       {cats.isPending && <p className="text-muted">Loading…</p>}
       {cats.isError && <LoadFailure label="insights" error={cats.error} retrying={cats.isFetching} onRetry={() => void cats.refetch()} />}
@@ -273,7 +223,7 @@ function GroupCards({
           </div>
         </div>
       )}
-      {cats.isSuccess && total === 0 && <p className="rounded-card border border-line bg-card p-4 text-md">Nothing spent in {label} yet.</p>}
+      {cats.isSuccess && total === 0 && <p className="rounded-card border border-line bg-card p-4 text-md">{lens.person ? `Nothing for ${lens.person.label} in ${label}.` : `Nothing ${verb} in ${label} yet.`}</p>}
       {cats.data && total > 0 && cards}
     </section>
   );

@@ -135,7 +135,7 @@ def test_merge_moves_budget_when_target_has_none(s):
     budget = budgets.create_budget(s.w.home, s.vet, 10000, s.w.a, DAY)
     assert categories.merge_preview(s.household, s.vet, s.target)["budget"] == "move"
     categories.merge(s.household, s.vet, s.target, 1)
-    status = {b.category_id: b for b in budgets.budget_status(s.w.home, MONTH, DAY)}
+    status = {b.category_id: b for b in budgets.budget_status(s.w.home, MONTH, DAY, viewer=s.w.a)}
     assert set(status) == {s.target.id}
     assert status[s.target.id].budget_id == budget.id
     assert (status[s.target.id].limit_cents, status[s.target.id].spent_cents) == (10000, 5000)
@@ -150,7 +150,7 @@ def test_merge_drops_source_budget_when_target_has_one(s):
     assert categories.merge_preview(s.household, s.vet, s.target)["budget"] == "drop"
     result = categories.merge(s.household, s.vet, s.target, 1)
     assert result["budget"] == "drop"
-    status = {b.category_id: b for b in budgets.budget_status(s.w.home, MONTH, DAY)}
+    status = {b.category_id: b for b in budgets.budget_status(s.w.home, MONTH, DAY, viewer=s.w.a)}
     assert set(status) == {s.target.id}
     assert (status[s.target.id].budget_id, status[s.target.id].limit_cents) == (kept.id, 7000)
     assert status[s.target.id].spent_cents == 5000  # old A + old B

@@ -405,10 +405,10 @@ def test_recurring_rule_i_pay_keeps_running_for_the_group(w):
 
 def test_home_analytics_of_the_partner_drop_the_deleted_members_shares(w):
     oct_ = (D(2026, 10, 1), D(2026, 10, 31))
-    before = home.home_spending_by_member(w.home, *oct_)
+    before = home.home_spending_by_member(w.home, *oct_, viewer=w.b)
     h_bea = DeleteWorld.m(w.home, w.b)
     delete(client_for(w.a))
-    after = home.home_spending_by_member(w.home, *oct_)
+    after = home.home_spending_by_member(w.home, *oct_, viewer=w.b)
     # Home: Ann owed 2000 + 750; Rome feeds Ann's and Bea's owed shares (Bea's line stays).
     assert after == {h_bea.id: before[h_bea.id]}
     assert sum(before.values()) - sum(after.values()) == before[DeleteWorld_ann_home(w)]

@@ -11,6 +11,7 @@ from ledger.management.commands import e2e_reset
 from ledger.models import Category, ExchangeRate, Expense, Group, GroupLink, Member, RecurringRule
 from ledger.services.recurring import job_status
 from sharelo.e2e import check_e2e_settings
+from tests.home_viewer import viewer_of
 
 pytestmark = [pytest.mark.django_db, pytest.mark.calendar_matrix]  # 044 class 20
 
@@ -111,11 +112,13 @@ def test_e2e_reset_with_insights_seeds_the_insights_figures(e2e_on, as_e2e_datab
 
     call_command("e2e_reset", "--with-insights")
     home = Group.objects.get(name="Home")
-    scope = insights.Scope(home, home=True)
+    scope = insights.Scope(home, home=True, viewer=viewer_of(home))
     nov = (datetime.date(2026, 11, 1), datetime.date(2026, 11, 30))
     assert insights.total(scope, *nov) == 167280
     assert insights.fixed_flexible(scope, *nov) == (95000, 72280)
-    rome = insights.trips(home, datetime.date(2026, 1, 1), datetime.date(2026, 12, 31))
+    rome = insights.trips(
+        home, datetime.date(2026, 1, 1), datetime.date(2026, 12, 31), viewer=viewer_of(home)
+    )
     assert [(t.name, t.cents, t.days, t.per_day_cents) for t in rome] == [
         ("Rome trip", 162000, 5, 32400)
     ]
@@ -130,7 +133,9 @@ def test_e2e_reset_with_subscriptions_seeds_rules_and_shops(e2e_on, as_e2e_datab
     call_command("e2e_reset", "--with-subscriptions")
     home = Group.objects.get(name="Home")
     today = timezone.localdate()
-    found = subscriptions.subscriptions(insights.Scope(home, home=True), today)
+    found = subscriptions.subscriptions(
+        insights.Scope(home, home=True, viewer=viewer_of(home)), today
+    )
     assert [(s.description, s.cents) for s in found] == [
         ("Rent", 570000),
         ("Insurance", 12000),

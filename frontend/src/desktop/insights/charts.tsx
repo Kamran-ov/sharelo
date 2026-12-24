@@ -2,8 +2,9 @@
 // display ratios of the API's cents, every colour a theme name from tokens.css. Every mark is a
 // focusable button (or `role="img"`) whose `aria-label` carries the tooltip's text, so the
 // tooltip shown on hover and on keyboard focus is never the only way to read a value.
-import { useId, useState, type ReactNode } from "react";
+import { type ReactNode } from "react";
 
+import { useTip } from "../../components/useTip";
 import { barWidth, compactMoney, percentOf } from "../../lib/insights";
 import { formatMoney } from "../../lib/money";
 
@@ -13,26 +14,6 @@ export const tipText = (m: { name: string; cents: number }, total?: number) => {
   const share = total != null ? percentOf(m.cents, total) : "";
   return `${m.name} · ${formatMoney(m.cents)}${share ? ` · ${share}` : ""}`;
 };
-
-/** One tooltip per chart: the mark under the pointer or with focus. */
-function useTip() {
-  const id = useId();
-  const [active, setActive] = useState<string | null>(null);
-  const bind = (key: string) => ({
-    onMouseEnter: () => setActive(key),
-    onMouseLeave: () => setActive((a) => (a === key ? null : a)),
-    onFocus: () => setActive(key),
-    onBlur: () => setActive((a) => (a === key ? null : a)),
-    "aria-describedby": active === key ? id : undefined,
-  });
-  const tip = (key: string, text: string, className = "") =>
-    active === key ? (
-      <span id={id} role="tooltip" className={`pointer-events-none absolute z-10 whitespace-nowrap rounded-md border border-line bg-card px-2 py-1 text-xs font-medium text-ink shadow-segment ${className}`}>
-        {text}
-      </span>
-    ) : null;
-  return { bind, tip };
-}
 
 /** Columns over time (months, days or years). The selected column is dark; a click selects. */
 export function TimeChart({ marks, height = 220, onSelect, label }: { marks: Mark[]; height?: number; onSelect?: (m: Mark) => void; label: string }) {

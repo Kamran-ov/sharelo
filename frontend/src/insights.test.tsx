@@ -337,15 +337,18 @@ test("test_profile_without_main_group_is_pointed_to_the_setting", async () => {
   expect(await screen.findByTestId("insights-title")).toHaveTextContent("Rome");
 });
 
-test("test_group_scope_hides_year_over_year_under_thirteen_months_and_folds_member_split", async () => {
+test("test_group_scope_hides_year_over_year_under_thirteen_months_and_links_to_compare_people", async () => {
   window.localStorage.removeItem("sharelo.insights.scope");
-  const calls = renderGroup("/g/5/insights", {}, PROFILE, (path) => (path.includes("by=member_category") ? empty({ rows: [{ key: "1", label: "Kamran", cents: 100, rows: [{ key: "20", label: "Food and drink", cents: 100 }] }] }) : defaultRoutes(path)));
-  const members = await screen.findByRole("region", { name: "Who spent on what" });
-  expect(within(members).queryByTestId("member-split")).toBeNull();
-  fireEvent.click(within(members).getByRole("button", { name: "Who spent on what" }));
-  expect(within(members).getByTestId("member-split")).toHaveTextContent("Kamran1.00Food and drink1.00");
+  // 063: the folded "Who spent on what" list became a link to Compare people.
+  const members = [
+    { id: 1, display_name: "Kamran", profile_id: 1, color_slot: 1 },
+    { id: 2, display_name: "Cami", profile_id: 2, color_slot: 2 },
+  ];
+  const calls = renderGroup("/g/5/insights", { members } as never, PROFILE);
+  const card = await screen.findByRole("region", { name: "Who spent on what" });
+  expect(within(card).getByRole("button", { name: "Compare people" })).toBeInTheDocument();
   expect(screen.queryByRole("region", { name: "Year over year" })).toBeNull();
-  expect(calls.some((c) => c.includes("by=year"))).toBe(false);
+  expect(calls.some((c) => c.includes("by=year") || c.includes("by=member_category"))).toBe(false);
 });
 
 test("test_solo_group_scope_says_my_spending", async () => {

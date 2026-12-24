@@ -1267,6 +1267,19 @@
                     },
                     {
                         "in": "query",
+                        "name": "kind",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "all",
+                                "personal",
+                                "shared"
+                            ]
+                        },
+                        "description": "personal = exactly one member has a share > 0; default all (063)"
+                    },
+                    {
+                        "in": "query",
                         "name": "level",
                         "schema": {
                             "type": "integer",
@@ -1276,6 +1289,26 @@
                             ]
                         },
                         "description": "category level, default 1"
+                    },
+                    {
+                        "in": "query",
+                        "name": "measure",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "paid",
+                                "spent"
+                            ]
+                        },
+                        "description": "spent = own shares (default); paid"
+                    },
+                    {
+                        "in": "query",
+                        "name": "person",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "one person's figures (063): a member id in a group, a profile id in Home"
                     },
                     {
                         "in": "query",
@@ -1302,6 +1335,98 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/Analytics"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/groups/{group_id}/analytics/people/": {
+            "get": {
+                "operationId": "groups_analytics_people_retrieve",
+                "description": "Compare people (063) in one group; guests included, like its analytics.",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "a",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "first of the two people compared"
+                    },
+                    {
+                        "in": "query",
+                        "name": "b",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "second of the two people compared"
+                    },
+                    {
+                        "in": "query",
+                        "name": "category",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "a level-1 id: its level-2 children"
+                    },
+                    {
+                        "in": "query",
+                        "name": "from",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "default: first day of this month"
+                    },
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "kind",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "all",
+                                "personal",
+                                "shared"
+                            ]
+                        },
+                        "description": "personal = exactly one member has a share > 0; default all (063)"
+                    },
+                    {
+                        "in": "query",
+                        "name": "to",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "default: last day of this month"
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PeopleReport"
                                 }
                             }
                         },
@@ -2319,6 +2444,19 @@
                     },
                     {
                         "in": "query",
+                        "name": "kind",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "all",
+                                "personal",
+                                "shared"
+                            ]
+                        },
+                        "description": "personal = exactly one member has a share > 0; default all (063)"
+                    },
+                    {
+                        "in": "query",
                         "name": "max_amount",
                         "schema": {
                             "type": "integer"
@@ -2371,6 +2509,14 @@
                             "type": "string"
                         },
                         "description": "every word in description, notes or shop; case/accent-free"
+                    },
+                    {
+                        "in": "query",
+                        "name": "share_of",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "a member with a share > 0 (063)"
                     },
                     {
                         "in": "query",
@@ -3993,6 +4139,19 @@
                     },
                     {
                         "in": "query",
+                        "name": "kind",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "all",
+                                "personal",
+                                "shared"
+                            ]
+                        },
+                        "description": "personal = exactly one member has a share > 0; default all (063)"
+                    },
+                    {
+                        "in": "query",
                         "name": "level",
                         "schema": {
                             "type": "integer",
@@ -4002,6 +4161,26 @@
                             ]
                         },
                         "description": "category level, default 1"
+                    },
+                    {
+                        "in": "query",
+                        "name": "measure",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "paid",
+                                "spent"
+                            ]
+                        },
+                        "description": "spent = own shares (default); paid"
+                    },
+                    {
+                        "in": "query",
+                        "name": "person",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "one person's figures (063): a member id in a group, a profile id in Home"
                     },
                     {
                         "in": "query",
@@ -4048,6 +4227,90 @@
                 }
             }
         },
+        "/api/home/analytics/people/": {
+            "get": {
+                "operationId": "home_analytics_people_retrieve",
+                "description": "Compare the household in the viewer's Home (063); people are profile ids.",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "a",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "first of the two people compared"
+                    },
+                    {
+                        "in": "query",
+                        "name": "b",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "second of the two people compared"
+                    },
+                    {
+                        "in": "query",
+                        "name": "category",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "a level-1 id: its level-2 children"
+                    },
+                    {
+                        "in": "query",
+                        "name": "from",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "default: first day of this month"
+                    },
+                    {
+                        "in": "query",
+                        "name": "kind",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "all",
+                                "personal",
+                                "shared"
+                            ]
+                        },
+                        "description": "personal = exactly one member has a share > 0; default all (063)"
+                    },
+                    {
+                        "in": "query",
+                        "name": "to",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "default: last day of this month"
+                    }
+                ],
+                "tags": [
+                    "home"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PeopleReport"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/home/analytics/trip/{group_id}/": {
             "get": {
                 "operationId": "home_analytics_trip_retrieve",
@@ -4084,6 +4347,19 @@
                     },
                     {
                         "in": "query",
+                        "name": "kind",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "all",
+                                "personal",
+                                "shared"
+                            ]
+                        },
+                        "description": "personal = exactly one member has a share > 0; default all (063)"
+                    },
+                    {
+                        "in": "query",
                         "name": "level",
                         "schema": {
                             "type": "integer",
@@ -4093,6 +4369,26 @@
                             ]
                         },
                         "description": "category level, default 1"
+                    },
+                    {
+                        "in": "query",
+                        "name": "measure",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "paid",
+                                "spent"
+                            ]
+                        },
+                        "description": "spent = own shares (default); paid"
+                    },
+                    {
+                        "in": "query",
+                        "name": "person",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "one person's figures (063): a member id in a group, a profile id in Home"
                     },
                     {
                         "in": "query",
@@ -4150,6 +4446,27 @@
                     },
                     {
                         "in": "query",
+                        "name": "group",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "one group counted in this Home (063)"
+                    },
+                    {
+                        "in": "query",
+                        "name": "kind",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "all",
+                                "personal",
+                                "shared"
+                            ]
+                        },
+                        "description": "personal = exactly one member has a share > 0; default all (063)"
+                    },
+                    {
+                        "in": "query",
                         "name": "max_amount",
                         "schema": {
                             "type": "integer"
@@ -4182,6 +4499,18 @@
                     },
                     {
                         "in": "query",
+                        "name": "our_paid",
+                        "schema": {
+                            "type": "integer",
+                            "enum": [
+                                0,
+                                1
+                            ]
+                        },
+                        "description": "1: paid by the household (063)"
+                    },
+                    {
+                        "in": "query",
                         "name": "page",
                         "schema": {
                             "type": "integer"
@@ -4202,6 +4531,14 @@
                             "type": "string"
                         },
                         "description": "every word in description, notes or shop; case/accent-free"
+                    },
+                    {
+                        "in": "query",
+                        "name": "share_of",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "a profile with a share > 0 (063)"
                     },
                     {
                         "in": "query",
@@ -7072,7 +7409,7 @@
                     "members": {
                         "type": "array",
                         "items": {
-                            "$ref": "#/components/schemas/Member"
+                            "$ref": "#/components/schemas/GroupMember"
                         }
                     },
                     "my_member_id": {
@@ -7204,6 +7541,39 @@
                     "section",
                     "settled",
                     "years"
+                ]
+            },
+            "GroupMember": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "display_name": {
+                        "type": "string"
+                    },
+                    "profile_id": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "is_guest": {
+                        "type": "boolean"
+                    },
+                    "status": {
+                        "$ref": "#/components/schemas/StatusEnum"
+                    },
+                    "color_slot": {
+                        "type": "integer",
+                        "description": "1-8: the person's chart colour for this viewer (063); computed, never stored"
+                    }
+                },
+                "required": [
+                    "color_slot",
+                    "display_name",
+                    "id",
+                    "is_guest",
+                    "profile_id",
+                    "status"
                 ]
             },
             "GuestRefused": {
@@ -8412,6 +8782,226 @@
                     "id"
                 ]
             },
+            "PeopleCategory": {
+                "type": "object",
+                "properties": {
+                    "key": {
+                        "type": "string"
+                    },
+                    "label": {
+                        "type": "string"
+                    },
+                    "cents": {
+                        "type": "integer"
+                    },
+                    "people": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PersonCents"
+                        }
+                    },
+                    "diff_cents": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "pair a - pair b"
+                    }
+                },
+                "required": [
+                    "cents",
+                    "diff_cents",
+                    "key",
+                    "label",
+                    "people"
+                ]
+            },
+            "PeopleDifference": {
+                "type": "object",
+                "properties": {
+                    "key": {
+                        "type": "string"
+                    },
+                    "label": {
+                        "type": "string"
+                    },
+                    "a_cents": {
+                        "type": "integer"
+                    },
+                    "b_cents": {
+                        "type": "integer"
+                    },
+                    "diff_cents": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "a_cents",
+                    "b_cents",
+                    "diff_cents",
+                    "key",
+                    "label"
+                ]
+            },
+            "PeopleOverTime": {
+                "type": "object",
+                "properties": {
+                    "unit": {
+                        "$ref": "#/components/schemas/UnitEnum"
+                    },
+                    "rows": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PeopleTimeRow"
+                        }
+                    }
+                },
+                "required": [
+                    "rows",
+                    "unit"
+                ]
+            },
+            "PeoplePair": {
+                "type": "object",
+                "properties": {
+                    "a": {
+                        "type": "integer"
+                    },
+                    "b": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "a",
+                    "b"
+                ]
+            },
+            "PeopleReport": {
+                "type": "object",
+                "properties": {
+                    "currency": {
+                        "type": "string"
+                    },
+                    "from": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "to": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "total_cents": {
+                        "type": "integer"
+                    },
+                    "people": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PersonFigure"
+                        }
+                    },
+                    "over_time": {
+                        "$ref": "#/components/schemas/PeopleOverTime"
+                    },
+                    "categories": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PeopleCategory"
+                        }
+                    },
+                    "pair": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/PeoplePair"
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "differences": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PeopleDifference"
+                        }
+                    }
+                },
+                "required": [
+                    "categories",
+                    "currency",
+                    "differences",
+                    "from",
+                    "over_time",
+                    "pair",
+                    "people",
+                    "to",
+                    "total_cents"
+                ]
+            },
+            "PeopleTimeRow": {
+                "type": "object",
+                "properties": {
+                    "key": {
+                        "type": "string"
+                    },
+                    "people": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PersonCents"
+                        }
+                    }
+                },
+                "required": [
+                    "key",
+                    "people"
+                ]
+            },
+            "PersonCents": {
+                "type": "object",
+                "properties": {
+                    "person": {
+                        "type": "integer"
+                    },
+                    "cents": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "cents",
+                    "person"
+                ]
+            },
+            "PersonFigure": {
+                "type": "object",
+                "properties": {
+                    "person": {
+                        "type": "integer",
+                        "description": "member id (group) or profile id (Home)"
+                    },
+                    "label": {
+                        "type": "string"
+                    },
+                    "color_slot": {
+                        "type": "integer"
+                    },
+                    "spent_cents": {
+                        "type": "integer"
+                    },
+                    "shared_cents": {
+                        "type": "integer"
+                    },
+                    "personal_cents": {
+                        "type": "integer"
+                    },
+                    "paid_cents": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "color_slot",
+                    "label",
+                    "paid_cents",
+                    "person",
+                    "personal_cents",
+                    "shared_cents",
+                    "spent_cents"
+                ]
+            },
             "PossiblyRecorded": {
                 "type": "object",
                 "properties": {
@@ -9029,13 +9619,28 @@
                     "amount_max_cents": {
                         "type": "integer",
                         "nullable": true
+                    },
+                    "share_of_cents": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "payer_cents": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "our_paid_cents": {
+                        "type": "integer",
+                        "nullable": true
                     }
                 },
                 "required": [
                     "amount_max_cents",
                     "amount_min_cents",
                     "count",
+                    "our_paid_cents",
                     "our_share_cents",
+                    "payer_cents",
+                    "share_of_cents",
                     "total_cents"
                 ]
             },
@@ -11113,6 +11718,14 @@
                     "display_name",
                     "id"
                 ]
+            },
+            "UnitEnum": {
+                "enum": [
+                    "day",
+                    "month"
+                ],
+                "type": "string",
+                "description": "* `day` - day\n* `month` - month"
             },
             "VerifyEmailConfirm": {
                 "type": "object",

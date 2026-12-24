@@ -437,6 +437,7 @@ Spending is the owed share (FACTS), in cents.
 |---|---|---|
 | `groups/{id}/analytics/` | `from`, `to`, `by=member\|category\|month\|member_category`, `level=1\|2` | any member, guests included (the group's own spending, guests' shares counted); outsider 404 |
 | `home/analytics/` | `from`, `to`, `by=member\|category\|month`, `trips=lines\|spread`, `level=1\|2` | the caller's main group plus active linked sub-groups, profiles only: guest session or anonymous → 401 `not_authenticated`, a profile without a main group → 404 |
+| `groups/{id}/analytics/people/`, `home/analytics/people/` (063) | `from`, `to`, `kind`, `category`, `a`, `b` | as the two rows above: Compare people |
 | `home/analytics/trip/{group_id}/` | `from`, `to`, `level=1\|2` | same 401/404; a group not linked into the caller's Home (or missing) → 404 |
 
 Response: `{currency, from, to, rows: [{key, label, cents}]}`; `member_category` and the trip
@@ -478,6 +479,47 @@ Built in `ledger/services/insights.py` from the same `analytics`/`home` reads; a
 | `by=trip` | Home only (group → 400 `invalid_by`) | per linked trip with Home spending in the range, ordered by first date: `key` `trip:<id>`, `cents`, `first`/`last` (first and last date with a Home share), `days` (inclusive), `per_day_cents` (half-even) |
 | `by=top_expenses` | group, Home, trip drill-down | the 3 biggest single expenses by our owed share: `key` `expense:<id>`, `label` description, `cents`, `date`, `category` (the expense's own category name). Home: trip expenses only with `trips=spread`. Each trip expense is converted once at its date, so these are not cells and need not sum to a category figure; no `total_cents` |
 | trip drill-down `by=member_category\|category\|top_expenses` | `home/analytics/trip/{id}/` | default `member_category` (the 022 nested shape); `category` sums the members per category |
+
+### People: Spent, Paid, Shared, Personal (ticket 063)
+
+**Words.** **Spent** = a person's own share of expenses (their splits). **Paid** = the money that
+left their pocket (their payer rows). Spent is **Shared** (expenses in which more than one member
+has a share > 0) plus **Personal** (exactly one member has). Personal is read from the shares, not
+from `split_type`: `full_for_other` is Personal for the one who owes it, also when someone else
+paid. Guests' shares count when deciding it. Settlements are neither and never counted.
+
+**Home belongs to the caller (ADR 021).** Every Home read — `home/analytics/…`, `home/expenses/`,
+budget status, the weekly push and the budget alerts — counts a linked group only when the CALLER is
+a member of it and has it actively linked. Within such a group a household profile counts while
+their own link is active. A group only the partner is in changes no figure and is never named; its
+id answers like one that does not exist. So two partners can see different Home totals, and a
+different "spent" on the same budget.
+
+| Param | On | What |
+|---|---|---|
+| `person` | every analytics route | one person's figures: a **member id** in `groups/…`, a **profile id** in `home/…`. Not counted there → 400 `invalid_member`, the same whether or not the id exists |
+| `measure=spent\|paid` | every analytics route | default `spent` |
+| `kind=all\|personal\|shared` | every analytics route and both expense lists | default `all` |
+
+They apply to every `by`. `by=day` keeps the group's span; `by=trip` keeps the trip's own dates (only
+`cents` follow the person); `by=top_merchants` still needs a household share for a visit;
+`by=subscriptions` with `paid` gives a rule's whole yearly amount to its payer. Budgets take none.
+
+In a group the Spent of everyone equals the Paid of everyone. In Home they can differ: a guest may
+have paid for the household, or the household for a guest.
+
+**Compare people** (`…/analytics/people/`): `{currency, from, to, total_cents, people: [{person,
+label, color_slot, spent_cents, shared_cents, personal_cents, paid_cents}], over_time: {unit, rows:
+[{key, people: [{person, cents}]}]}, categories: [{key, label, cents, people, diff_cents}], pair: {a,
+b} | null, differences: [{key, label, a_cents, b_cents, diff_cents}]}`. Everyone is listed in member
+order, 0 included; Home lists the main group's profiles under their names there. `kind` narrows every
+amount except `shared_cents`/`personal_cents`. `unit` is `day` (the group's whole span, as `by=day`)
+for a group of at most 60 days, else `month`; Home is always `month`. `category` (level 1) lists its
+level-2 children. The pair is `a`/`b` or else the caller and the first other person; unknown or equal
+→ 400 `invalid_member`. `diff_cents` is always `a − b`: positive reads "a … more than b".
+`differences` are the 5 largest `|diff_cents|` (then key), equal categories left out. Trips are always
+spread into their categories. `color_slot` (1–8, also on `members[]` of the group detail) is computed
+for the caller: their household first, then the others in member order.
 
 ### Subscriptions and top shops (ticket 031)
 
@@ -547,9 +589,17 @@ profile outside the household → 400 `invalid_member`. Rows add `group_id`, `gr
 `home_amount_cents` (the row converted to Home's currency at its own date, half-even); the page
 adds `currency`. `min_amount`/`max_amount` compare the converted amount. `summary.total_cents` is
 the sum of the converted rows; `our_share_cents` is the main group's profiles' share plus each
-trip's linked profiles' share converted per (date, member, category) cell exactly as Insights, so
+trip's linked profiles' share converted per (date, member, category, personal or shared) cell exactly as Insights, so
 it equals `home/analytics/?by=category&trips=spread` `total_cents` for the same range to the cent
 (and can differ by a cent from the row conversions). `month_totals` are in Home's currency.
+
+**The list behind a number (063).** `share_of=<person>` keeps expenses in which that person has a
+share > 0; `kind` as above; ids are member ids on the group list and profile ids on the Home list
+(others → 400 `invalid_member`). The Home list also takes `group=<id>` (one counted group; else 400
+`invalid_group`) and `our_paid=1` (paid by the household). `summary` then carries `share_of_cents`,
+`payer_cents` (with `payer`) and `our_paid_cents`, `null` otherwise: over the same converted cells as
+Insights, so each equals the number that opened the list to the cent. On the Home list `payer` and
+`share_of` follow the links: a trip that person has not linked is not listed for them.
 
 Matching: the search text is `public.sharelo_search_text(description, notes, merchant_key)`
 (lower + unaccent, NULL-safe), indexed with a trigram GIN index; the search words go through the

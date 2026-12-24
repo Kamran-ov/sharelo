@@ -1,3 +1,4 @@
+import dataclasses
 import datetime
 from typing import Any
 
@@ -40,11 +41,13 @@ from ledger.services import (
     group_list,
     groups,
     notifications,
+    people,
     rates,
     recurring,
     search,
     summary,
 )
+from ledger.services.analytics import KINDS, MEASURES, Lens
 from ledger.services.splits import default_split_for, split_for_preset
 from sharelo import params as params_
 
@@ -63,10 +66,13 @@ def _group_detail(request, group: Group, me: Member | None) -> dict:
         if profile is not None
         else None
     )
+    slots = people.color_slots(group, profile)
     return {
         **_group_summary(profile, group, link.active if link is not None else None),
         "share_token": group.share_token,
-        "members": [_member_row(m) for m in group.members.order_by("id")],
+        "members": [
+            {**_member_row(m), "color_slot": slots[m.id]} for m in group.members.order_by("id")
+        ],
         "my_member_id": me.id if me else None,
     }
 
@@ -314,6 +320,20 @@ class CategoryDefaultsView(GroupScopedView):
         return self.get(request, group_id)
 
 
+_KIND_PARAM = OpenApiParameter(
+    "kind",
+    str,
+    enum=list(KINDS),
+    description="personal = exactly one member has a share > 0; default all (063)",
+)
+
+
+def _kind(raw) -> str:
+    kind = params_.choice_param(raw, "kind", KINDS, default="all")
+    assert kind is not None
+    return kind
+
+
 _FILTER_PARAMS = (
     ("date_from", "from"),
     ("date_to", "to"),
@@ -326,18 +346,22 @@ _FILTER_PARAMS = (
     ("min_amount", "min_amount"),
     ("max_amount", "max_amount"),
     ("source", "source"),
+    ("share_of", "share_of"),
+    ("group", "group"),
 )
 
 
 def _filters(
-    request, sorts: tuple[str, ...] = search.SORTS
+    request, sorts: tuple[str, ...] = search.SORTS, *, home: bool = False
 ) -> tuple[search.ExpenseFilters, int, str]:
     """The query string as `ExpenseFilters`, the page and the sort; all filter rules live in the
     service."""
     raw = request.query_params
     sort = params_.choice_param(raw, "sort", sorts, default="-date")
     assert sort is not None
-    q = sz.ExpenseQuerySerializer(data={k: raw[src] for k, src in _FILTER_PARAMS if src in raw})
+    q = sz.ExpenseQuerySerializer(
+        data={k: raw[src] for k, src in _FILTER_PARAMS if (home or k != "group") and src in raw}
+    )
     q.is_valid(raise_exception=True)
     d = q.validated_data
     filters = search.ExpenseFilters(
@@ -352,6 +376,10 @@ def _filters(
         max_cents=d.get("max_amount"),
         source=d.get("source"),
         split_types=search.split_types_param(raw.get("split_type")),
+        share_of=d.get("share_of"),
+        kind=_kind(raw),
+        group=d.get("group"),
+        our_paid=home and params_.choice_param(raw, "our_paid", ("0", "1"), default="0") == "1",
     )
     return filters, d.get("page", 1), sort
 
@@ -377,6 +405,7 @@ _LIST_PARAMS = [
         str,
         description="comma-separated split types (equal,personal,…); any of them (057)",
     ),
+    _KIND_PARAM,
     OpenApiParameter("page", int),
 ]
 
@@ -407,6 +436,7 @@ class ExpenseListView(GroupScopedView):
             *_LIST_PARAMS,
             _sort_param(search.SORTS),
             OpenApiParameter("payer", int, description="a member of this group who paid"),
+            OpenApiParameter("share_of", int, description="a member with a share > 0 (063)"),
         ],
         responses=sz.ExpensePageSerializer,
     )
@@ -416,8 +446,11 @@ class ExpenseListView(GroupScopedView):
             Expense.objects.filter(group=self.group), filters, amounts=False
         )
         if filters.payer is not None:
-            search.check_payer(self.group, filters.payer)
+            search.check_member(self.group, "payer", filters.payer)
             unbounded = search.payer_filter(unbounded, [filters.payer])
+        if filters.share_of is not None:
+            search.check_member(self.group, "share_of", filters.share_of)
+            unbounded = search.share_filter(unbounded, Member.objects.filter(pk=filters.share_of))
         qs = search.amount_filter(unbounded, filters)
         profile = profile_of(request)
         found = search.summary(
@@ -426,6 +459,12 @@ class ExpenseListView(GroupScopedView):
             unbounded,
             search.amount_q(filters),
         )
+        if filters.share_of is not None:
+            owed = search.member_cents(qs, "spent", filters.share_of)
+            found = dataclasses.replace(found, share_of_cents=owed)
+        if filters.payer is not None:
+            paid = search.member_cents(qs, "paid", filters.payer)
+            found = dataclasses.replace(found, payer_cents=paid)
         if page > 1 and (page - 1) * PAGE_SIZE >= found.count:
             raise exceptions.NotFound("no such page")
         rows = list(
@@ -821,6 +860,26 @@ _INSIGHT_PARAMS = [
 ]
 
 
+_LENS_PARAMS = [
+    OpenApiParameter(
+        "person",
+        int,
+        description="one person's figures (063): a member id in a group, a profile id in Home",
+    ),
+    OpenApiParameter(
+        "measure", str, enum=list(MEASURES), description="spent = own shares (default); paid"
+    ),
+    _KIND_PARAM,
+]
+
+
+def _lens(params, *, home: bool) -> Lens:
+    person = params_.int_param(params, "person", min_value=0, code="invalid_member")
+    measure = params_.choice_param(params, "measure", MEASURES, default="spent")
+    who = {"profile": person} if home else {"member": person}
+    return Lens(**who, measure=measure, kind=_kind(params))  # type: ignore[arg-type]
+
+
 def _analytics_level(params) -> int:
     level = params_.choice_param(params, "level", ("1", "2"), default="1", code="invalid_level")
     return int(level)
@@ -839,6 +898,7 @@ class GroupAnalyticsView(GroupScopedView):
         parameters=[
             *_ANALYTICS_PARAMS,
             *_INSIGHT_PARAMS,
+            *_LENS_PARAMS,
             OpenApiParameter(
                 "by",
                 str,
@@ -860,6 +920,7 @@ class GroupAnalyticsView(GroupScopedView):
             compare=params.get("compare"),
             category=_analytics_category(params),
             today=today(),
+            lens=_lens(params, home=False),
         )
         return Response(sz.AnalyticsSerializer(report).data)
 
@@ -873,6 +934,7 @@ class HomeAnalyticsView(CsrfProtectedAPIView):
             ),
             OpenApiParameter("trips", str, enum=["lines", "spread"], description="default: lines"),
             *_INSIGHT_PARAMS,
+            *_LENS_PARAMS,
         ],
         responses=sz.AnalyticsSerializer,
     )
@@ -890,6 +952,8 @@ class HomeAnalyticsView(CsrfProtectedAPIView):
             compare=params.get("compare"),
             category=_analytics_category(params),
             today=today(),
+            viewer=require_profile(request),
+            lens=_lens(params, home=True),
         )
         return Response(sz.AnalyticsSerializer(report).data)
 
@@ -898,6 +962,7 @@ class HomeTripAnalyticsView(CsrfProtectedAPIView):
     @extend_schema(
         parameters=[
             *_ANALYTICS_PARAMS,
+            *_LENS_PARAMS,
             OpenApiParameter(
                 "by",
                 str,
@@ -917,13 +982,76 @@ class HomeTripAnalyticsView(CsrfProtectedAPIView):
         if trip is None:
             raise LedgerError("not_found")
         try:
-            report = analytics_report.trip_report(main_group, trip, date_from, date_to, level, by)
+            report = analytics_report.trip_report(
+                main_group,
+                trip,
+                date_from,
+                date_to,
+                level,
+                by,
+                viewer=require_profile(request),
+                lens=_lens(params, home=True),
+            )
         except LedgerError as exc:
             if exc.code == "trip_not_linked":
                 # Same 404 as a missing group: the route must not reveal other groups.
                 raise LedgerError("not_found") from exc
             raise
         return Response(sz.AnalyticsSerializer(report).data)
+
+
+_PEOPLE_PARAMS = [
+    *_ANALYTICS_PARAMS[:2],
+    _KIND_PARAM,
+    OpenApiParameter("category", int, description="a level-1 id: its level-2 children"),
+    OpenApiParameter("a", int, description="first of the two people compared"),
+    OpenApiParameter("b", int, description="second of the two people compared"),
+]
+
+
+def _people_params(params) -> dict:
+    return {
+        "kind": _kind(params),
+        "category": _analytics_category(params),
+        "a": params_.int_param(params, "a", min_value=0, code="invalid_member"),
+        "b": params_.int_param(params, "b", min_value=0, code="invalid_member"),
+    }
+
+
+class GroupPeopleView(GroupScopedView):
+    """Compare people (063) in one group; guests included, like its analytics."""
+
+    @extend_schema(parameters=_PEOPLE_PARAMS, responses=sz.PeopleReportSerializer)
+    def get(self, request, group_id):
+        params = request.query_params
+        report = people.people_report(
+            self.group,
+            *_analytics_dates(params),
+            viewer=profile_of(request),
+            me=self.me.id,
+            in_home=False,
+            **_people_params(params),
+        )
+        return Response(sz.PeopleReportSerializer(report).data)
+
+
+class HomePeopleView(CsrfProtectedAPIView):
+    """Compare the household in the viewer's Home (063); people are profile ids."""
+
+    @extend_schema(parameters=_PEOPLE_PARAMS, responses=sz.PeopleReportSerializer)
+    def get(self, request):
+        main_group = _home_group(request)
+        profile = require_profile(request)
+        params = request.query_params
+        report = people.people_report(
+            main_group,
+            *_analytics_dates(params),
+            viewer=profile,
+            me=profile.id,
+            in_home=True,
+            **_people_params(params),
+        )
+        return Response(sz.PeopleReportSerializer(report).data)
 
 
 class HomeExpenseListView(CsrfProtectedAPIView):
@@ -934,20 +1062,27 @@ class HomeExpenseListView(CsrfProtectedAPIView):
             *_LIST_PARAMS,
             _sort_param(search.HOME_SORTS),
             OpenApiParameter("payer", int, description="a profile of this Home who paid"),
+            OpenApiParameter("share_of", int, description="a profile with a share > 0 (063)"),
+            OpenApiParameter("group", int, description="one group counted in this Home (063)"),
+            OpenApiParameter(
+                "our_paid", int, enum=[0, 1], description="1: paid by the household (063)"
+            ),
         ],
         responses=sz.HomeExpensePageSerializer,
     )
     def get(self, request):
         main_group = _home_group(request)
-        filters, page, sort = _filters(request, search.HOME_SORTS)
-        if (
-            filters.payer is not None
-            and not Member.objects.filter(group=main_group, profile_id=filters.payer).exists()
-        ):
-            raise LedgerError(
-                "invalid_member", f"payer={filters.payer}: not a profile of this Home"
-            )
-        found = search.home_search(main_group, filters, page, PAGE_SIZE, _with_rows, sort)
+        filters, page, sort = _filters(request, search.HOME_SORTS, home=True)
+        for name in ("payer", "share_of"):
+            who = getattr(filters, name)
+            if (
+                who is not None
+                and not Member.objects.filter(group=main_group, profile_id=who).exists()
+            ):
+                raise LedgerError("invalid_member", f"{name}={who}: not a profile of this Home")
+        found = search.home_search(
+            main_group, filters, page, PAGE_SIZE, _with_rows, sort, viewer=require_profile(request)
+        )
         context = {"group_names": found.group_names, "home_cents": found.home_cents}
         return Response(
             {
@@ -1038,7 +1173,7 @@ class BudgetStatusView(BudgetScopedView):
     )
     def get(self, request, group_id):
         month = params_.month_param(request.query_params, default=today().replace(day=1))
-        rows = budgets.budget_status(self.group, month, today())
+        rows = budgets.budget_status(self.group, month, today(), viewer=self.profile)
         body = {
             "currency": self.group.currency,
             "month": f"{month.year:04d}-{month.month:02d}",

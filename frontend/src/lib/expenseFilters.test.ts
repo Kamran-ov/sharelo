@@ -1,5 +1,5 @@
 import { localToday } from "./dates";
-import { apiParams, categoryListLink, chips, fromSearch, presetRange, resultLine, toSearch, withoutChip, type Filters } from "./expenseFilters";
+import { apiParams, categoryListLink, chips, fromSearch, personFigures, presetRange, resultLine, switchHome, toSearch, withoutChip, type Filters } from "./expenseFilters";
 
 const names = { category: (id: number) => (id === 7 ? "Groceries" : undefined), payer: (id: number) => (id === 3 ? "Bea" : undefined) };
 
@@ -114,5 +114,42 @@ describe("split type filter (057)", () => {
     const chip = chips(f, names, localToday()).find((c) => c.key === "split")!;
     expect(chip.label).toBe("Split: Equal, Personal");
     expect(withoutChip(f, chip)).toEqual({ category: 7 });
+  });
+});
+
+describe("person filters (063)", () => {
+  const f: Filters = { shareOf: 3, kind: "personal", home: true, group: 9, ourPaid: true };
+
+  it("round-trips through the URL and reaches the API", () => {
+    expect(fromSearch(toSearch(f))).toEqual(f);
+    expect(apiParams(f).toString()).toBe("share_of=3&kind=personal&group=9&our_paid=1");
+  });
+
+  it("group and our_paid belong to the Home list only", () => {
+    expect(apiParams({ ...f, home: undefined }).toString()).toBe("share_of=3&kind=personal");
+    expect(fromSearch(new URLSearchParams("group=9&our_paid=1&kind=nope&share_of=x"))).toEqual({});
+  });
+
+  it("names each filter and drops the Home-only ones with the Home chip", () => {
+    const list = chips(f, { ...names, group: (id) => (id === 9 ? "Kyoto" : undefined) }, "2027-03-03");
+    expect(list.map((c) => c.label)).toEqual(["Share of Bea", "Personal", "Paid by us", "Only Kyoto", "With linked trips"]);
+    expect(withoutChip(f, list[4])).toEqual({ shareOf: 3, kind: "personal" });
+  });
+
+  it("the result line leads with the person's figure", () => {
+    const s = { count: 12, total_cents: 24000, our_share_cents: 24000, share_of_cents: 12000, payer_cents: 500 };
+    const line = (x: Filters) => resultLine(s, false, personFigures(s, x, names.payer));
+    expect(line({ shareOf: 3 })).toBe("12 expenses · Bea’s share 120.00 · of 240.00 in total");
+    expect(line({ payer: 3 })).toBe("12 expenses · Bea paid 5.00 · of 240.00 in total");
+    expect(line({})).toBe("12 expenses · 240.00 · our share 240.00");
+  });
+
+  it("switching to linked trips carries people over by profile, or drops them", () => {
+    const members = [
+      { id: 1, profile_id: 71 },
+      { id: 2, profile_id: null },
+    ];
+    expect(switchHome({ payer: 1, shareOf: 2, q: "x" }, true, members)).toEqual({ payer: 71, q: "x", home: true });
+    expect(switchHome({ payer: 71, home: true, group: 9, ourPaid: true }, false, members)).toEqual({ payer: 1 });
   });
 });

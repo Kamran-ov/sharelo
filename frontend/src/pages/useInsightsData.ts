@@ -27,6 +27,8 @@ import {
   type TripsMode,
 } from "../lib/insights";
 import { localToday } from "../lib/dates";
+import { LENS_KEYS, mapPerson, peopleOf, readLens, type Measure } from "../lib/people";
+import { groupKey } from "./GroupShell";
 
 export type Report = Schemas["Analytics"];
 export type ReportRow = Report["rows"][number];
@@ -83,17 +85,69 @@ export function usePrefs() {
   return { compare, setCompare, trips, setTrips };
 }
 
-/** Which scope Insights shows here (051): options, the remembered choice, and /me's state. */
-export function useInsightsScope(group: GroupDetail) {
+/**
+ * Which scope Insights shows here (051), whose figures and which measure (063), and /me's state.
+ * The URL wins over the remembered scope: person ids mean members in one scope and profiles in the
+ * other, so a shared link must open in the scope it was made in. Every hook user reads the same
+ * URL, so the page, its drill-downs and its panels always show the same person.
+ */
+export function useInsightsScope(group: GroupDetail, page?: InsightScope) {
   const me = useMe();
   const { options, needsMain } = insightScopes(me.data, group);
   const [saved, setSaved] = useState<string | null>(() => readPref(PREF_SCOPE, ["group", "home"] as const, "group"));
-  const scope: InsightScope = chooseScope(saved, options);
+  const [params, setParams] = useSearchParams();
+  const scope: InsightScope = chooseScope(page ?? params.get("scope") ?? saved, options);
+  const mainGroupId = me.data?.profile?.main_group_id ?? null;
+  const homeOffered = options.includes("home");
+  // Home's people are the main group's; inside it they are already here.
+  const main = useQuery({
+    queryKey: groupKey(String(mainGroupId)),
+    queryFn: () => api<GroupDetail>("GET", `/groups/${mainGroupId}/`),
+    enabled: homeOffered && mainGroupId !== null && mainGroupId !== group.id,
+  });
+  const homePeople = homeOffered ? peopleOf(mainGroupId === group.id ? group : main.data, "home") : [];
+  const people = scope === "home" ? homePeople : peopleOf(group, "group");
+  const { lens, unknown } = readLens(params, people);
+  // Until Home's people are known the person in the URL cannot be told from an unknown one.
+  const pending = me.isPending || (scope === "home" && main.isLoading);
+  const write = (patch: Record<string, string | null>, replace = true) =>
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        for (const [k, v] of Object.entries(patch)) {
+          if (v === null) next.delete(k);
+          else next.set(k, v);
+        }
+        return next;
+      },
+      { replace },
+    );
   const change = (v: InsightScope) => {
     setSaved(v);
     writePref(PREF_SCOPE, v);
+    const map = (key: string) => {
+      const id = mapPerson(params.has(key) ? Number(params.get(key)) : null, v, group, homePeople);
+      return id === null ? null : String(id);
+    };
+    const [a, b] = [map("a"), map("b")];
+    // A pair is only carried over whole; an open panel belongs to the scope it was opened in.
+    write({ scope: v, person: map("person"), a: a && b ? a : null, b: a && b ? b : null, panel: null });
   };
-  return { me, options, needsMain, scope, change, mainGroupId: me.data?.profile?.main_group_id ?? null };
+  // `scope` goes with the ids, so the link means the same person wherever it is opened.
+  const setPerson = (id: number | null) => write({ person: id === null ? null : String(id), scope, panel: null });
+  const setMeasure = (m: Measure) => write({ measure: m === "paid" ? m : null, scope, panel: null });
+  const compareTab = params.get("tab") === "compare" && people.length > 1;
+  const setTab = (compare: boolean) => write({ tab: compare ? "compare" : null, scope, panel: null }, false);
+  return { me, pending, mainFailed: scope === "home" && main.isError ? main : null, options, needsMain, scope, change, mainGroupId, people, lens, unknown, setPerson, setMeasure, compareTab, setTab, write, params };
+}
+
+export type InsightsState = ReturnType<typeof useInsightsScope>;
+
+/** The query a drill-down's Back link needs: the period plus who and what (063). */
+export function backQuery(p: AnyPeriod, params: URLSearchParams): string {
+  const next = new URLSearchParams(periodSearch(p));
+  for (const k of LENS_KEYS) if (params.has(k)) next.set(k, params.get(k) as string);
+  return next.toString();
 }
 
 export const isTripKey = (key: string) => key.startsWith("trip:");
