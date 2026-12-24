@@ -296,6 +296,34 @@ def _subscription_report(
     return report
 
 
+def merchant_rows(lines: list[insights.MerchantLine]) -> list[Row]:
+    return [
+        {
+            "key": f"merchant:{line.key}",
+            "label": line.label,
+            "cents": line.cents,
+            "count": line.count,
+            "merchant": line.key,
+        }
+        for line in lines
+    ]
+
+
+def trip_rows(lines: list[insights.TripLine]) -> list[Row]:
+    return [
+        {
+            "key": f"trip:{t.group_id}",
+            "label": t.name,
+            "cents": t.cents,
+            "first": t.first,
+            "last": t.last,
+            "days": t.days,
+            "per_day_cents": t.per_day_cents,
+        }
+        for t in lines
+    ]
+
+
 def _merchant_report(
     group: Group,
     date_from: datetime.date,
@@ -307,18 +335,9 @@ def _merchant_report(
 ) -> dict:
     if category is not None:
         raise LedgerError("invalid_category", "category is not offered for by=top_merchants")
-    rows = [
-        {
-            "key": f"merchant:{line.key}",
-            "label": line.label,
-            "cents": line.cents,
-            "count": line.count,
-            "merchant": line.key,
-        }
-        for line in insights.top_merchants(
-            group, date_from, date_to, profiles_only=profiles_only, lens=lens
-        )
-    ]
+    rows = merchant_rows(
+        insights.top_merchants(group, date_from, date_to, profiles_only=profiles_only, lens=lens)
+    )
     return _report(group, date_from, date_to, rows, totals=False)
 
 
@@ -486,18 +505,7 @@ def home_report(
         fixed, flexible = insights.fixed_flexible(scope, date_from, date_to, category=category)
         rows = _fixed_flexible_rows(fixed, flexible)
     elif by == "trip":
-        rows = [
-            {
-                "key": f"trip:{t.group_id}",
-                "label": t.name,
-                "cents": t.cents,
-                "first": t.first,
-                "last": t.last,
-                "days": t.days,
-                "per_day_cents": t.per_day_cents,
-            }
-            for t in insights.trips(main_group, date_from, date_to, viewer=viewer, lens=lens)
-        ]
+        rows = trip_rows(insights.trips(main_group, date_from, date_to, viewer=viewer, lens=lens))
         return _report(main_group, date_from, date_to, rows)
     else:
         found = home.home_top_expenses(

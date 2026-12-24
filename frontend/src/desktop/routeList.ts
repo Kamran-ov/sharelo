@@ -43,6 +43,7 @@ export const DESKTOP_ROUTES: DesktopRoute[] = [
   { path: "bank-import", kind: "screen", screen: "bank-import", auth: "signed-in", url: `/g/${E2E_HOME}/bank-import`, shot: "bank-import" },
   { path: "balances", kind: "screen", screen: "balances", auth: "signed-in", url: `/g/${E2E_HOME}/balances`, shot: "balances" },
   { path: "insights", kind: "screen", screen: "insights", auth: "signed-in", url: `/g/${E2E_HOME}/insights`, shot: "insights" },
+  { path: "insights/year", kind: "screen", screen: "year-review", auth: "signed-in", url: `/g/${E2E_HOME}/insights/year?scope=home`, shot: "year-review" },
   {
     path: "insights/category/:cat",
     kind: "redirect",

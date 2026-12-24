@@ -15,7 +15,7 @@ from django.db.models import Max, Min, QuerySet
 
 from accounts.models import Profile
 from ledger.errors import LedgerError
-from ledger.models import Expense, ExpenseSplit, Group, MerchantMemory, Source
+from ledger.models import Expense, ExpenseSplit, Group, GroupKind, MerchantMemory, Source
 from ledger.services import analytics, home, merchants
 from ledger.services.analytics import EVERYONE, Lens
 
@@ -187,6 +187,12 @@ def trips(
     return out
 
 
+def trip_kind_ids(group_ids: list[int]) -> set[int]:
+    """Which of these groups are trips by `kind` (056), not other linked groups."""
+    trips_only = Group.objects.filter(pk__in=group_ids, kind=GroupKind.TRIP)
+    return set(trips_only.values_list("id", flat=True))
+
+
 # The By-day card (051) shows a group whose expenses span at most this many days, counted
 # inclusively; a longer span is not a trip and gets no rows. The one place the rule lives.
 DAY_CARD_MAX_DAYS = 60
@@ -209,6 +215,17 @@ def expense_span(group: Group) -> tuple[datetime.date, datetime.date] | None:
     if found["first"] is None:
         return None
     return found["first"], found["last"]
+
+
+def last_expense_date(
+    scope: Scope, date_from: datetime.date, date_to: datetime.date
+) -> datetime.date | None:
+    """Last live expense date in the range over every group the scope counts."""
+    ids = [scope.group.id]
+    if scope.home:
+        ids += [t.group_id for t in home.linked_trips(scope.group, viewer=scope.home_viewer)]
+    found = Expense.objects.filter(group_id__in=ids, date__gte=date_from, date__lte=date_to)
+    return found.aggregate(last=Max("date"))["last"]
 
 
 def days(group: Group, lens: Lens = EVERYONE) -> DaySpan:
@@ -312,7 +329,7 @@ def top_merchants(
     date_to: datetime.date,
     *,
     profiles_only: bool,
-    limit: int = 5,
+    limit: int | None = 5,
     lens: Lens = EVERYONE,
 ) -> list[MerchantLine]:
     """Shops ranked by the counted members' owed share, grouped by `merchant_key`.

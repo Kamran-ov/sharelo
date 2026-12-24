@@ -6,6 +6,7 @@ import { ChartCard, Columns, HBars, RangeNotice } from "../components/charts";
 import { CompareLink } from "../components/PersonFilter";
 import { PeriodKindSwitch, PeriodStepper } from "../components/PhonePeriod";
 import { LoadFailure, QueryState } from "../components/ui";
+import { YearReviewLink } from "../components/YearReviewParts";
 import {
   changePercent,
   compareName,
@@ -20,6 +21,7 @@ import {
   periodLabel,
   periodRange,
   rangeNoticeText,
+  reviewable,
   sharesWord,
   shortDate,
   signedMoney,
@@ -194,6 +196,7 @@ function GroupCards({
         </div>
         <PeriodKindSwitch period={period} today={today} onChange={setPeriod} />
       </div>
+      {reviewable(days) && <YearReviewLink groupId={group.id} state={state} period={period} />}
       {dayCard}
       <PeriodStepper period={period} today={today} onChange={setPeriod} />
       {controls}

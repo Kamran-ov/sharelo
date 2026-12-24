@@ -304,6 +304,16 @@ def spending_total(
     return total or 0
 
 
+def first_spending_date(
+    group: Group, lens: Lens = EVERYONE, *, profiles_only: bool = False
+) -> datetime.date | None:
+    """The first date with a counted amount > 0 through the lens (065: is a year complete?)."""
+    rows = rows_in_range(
+        group, datetime.date.min, datetime.date.max, None, profiles_only, lens=lens
+    ).filter(cents__gt=0)
+    return rows.aggregate(first=Min("expense__date"))["first"]
+
+
 def first_expense_date(group_ids: list[int]) -> datetime.date | None:
     return Expense.objects.filter(group_id__in=group_ids).aggregate(first=Min("date"))["first"]
 

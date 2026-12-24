@@ -118,6 +118,7 @@ PARAM_ROUTES: list[tuple[str, str, tuple[str, ...], str, dict, Body, int]] = [
     ),
     ("home/analytics/", "GET", (*ANALYTICS, "trips"), "rome", {"by": "month"}, None, 200),
     ("home/analytics/people/", "GET", PEOPLE, "rome", {}, None, 200),
+    ("home/analytics/year/", "GET", ("year", "person"), "rome", {}, None, 200),
     (
         "home/expenses/",
         "GET",
@@ -177,6 +178,8 @@ PARAM_ROUTES: list[tuple[str, str, tuple[str, ...], str, dict, Body, int]] = [
     ("groups/{g}/balances/", "GET", (), "rome", {}, None, 200),
     ("groups/{g}/summary/", "GET", (), "rome", {}, None, 200),
     ("groups/{g}/analytics/people/", "GET", PEOPLE, "rome", {}, None, 200),
+    # 400 year_review_too_short: this world's groups span a few days.
+    ("groups/{g}/analytics/year/", "GET", ("year", "person"), "rome", {}, None, 400),
     ("groups/{g}/analytics/", "GET", ANALYTICS, "rome", {"by": "member"}, None, 200),
     ("groups/{g}/budgets/", "GET", (), "home", {}, None, 200),
     ("groups/{g}/budgets/", "POST", (), "home", {}, lambda w: {}, 400),

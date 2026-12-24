@@ -865,3 +865,16 @@ Migration `importers 0012` only adds columns and two tables; no row is rewritten
    `grep -c "Cambio valuta" file.csv` (use the value your file has).
 5. Add your name exactly as one real transfer line writes it: that row shows "Transfer between my own
    accounts" with Split = Skip, and a payment to a shop with a longer name does not.
+
+## Production checks after deploying ticket 065 (expected values)
+
+No migration, nothing is stored.
+
+1. Home › Insights › Year, one past year, Trips: spread. Note the total and the first three categories, then
+   open "Year in review" for that year: each figure − its Insights figure = **0.00**.
+2. The first year of the Splitwise history: a sentence instead of a comparison, and no "Compared with" card.
+   The year after it is compared only if the first expense was in January.
+3. This year: "so far, until <today>". The change is against the same days of last year, so it is not the
+   difference Insights' Year view shows until 31 December.
+4. Share with **Only percentages**, once as an image and once as a PDF: **0** amounts in either.
+5. The page is complete in under **2 s** at home.

@@ -12,7 +12,7 @@ export function PersonDot({ slot }: { slot: number }) {
 /** Up to three people as buttons, more as a list. */
 const MAX_BUTTONS = 3;
 
-export function PersonFilter({ people, lens, onPerson, onMeasure }: { people: Person[]; lens: Lens; onPerson: (id: number | null) => void; onMeasure: (m: Measure) => void }) {
+export function PersonFilter({ people, lens, onPerson, onMeasure }: { people: Person[]; lens: Lens; onPerson: (id: number | null) => void; /** Left out: the page is always Spent (065). */ onMeasure?: (m: Measure) => void }) {
   if (people.length < 2) return null;
   const who = lens.person?.id ?? null;
   return (
@@ -41,13 +41,15 @@ export function PersonFilter({ people, lens, onPerson, onMeasure }: { people: Pe
           </select>
         </label>
       )}
-      <div role="group" aria-label="Spent or paid" className={`${SEG_TRACK} w-[132px] shrink-0`}>
-        {(["spent", "paid"] as const).map((m) => (
-          <button key={m} type="button" aria-pressed={lens.measure === m} className={segItem(lens.measure === m)} onClick={() => onMeasure(m)}>
-            {m === "spent" ? "Spent" : "Paid"}
-          </button>
-        ))}
-      </div>
+      {onMeasure && (
+        <div role="group" aria-label="Spent or paid" className={`${SEG_TRACK} w-[132px] shrink-0`}>
+          {(["spent", "paid"] as const).map((m) => (
+            <button key={m} type="button" aria-pressed={lens.measure === m} className={segItem(lens.measure === m)} onClick={() => onMeasure(m)}>
+              {m === "spent" ? "Spent" : "Paid"}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

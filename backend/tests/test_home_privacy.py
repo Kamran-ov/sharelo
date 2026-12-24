@@ -35,6 +35,7 @@ QUERIES: dict[str, list[dict]] = {
     ]
     + [{"compare": "prev", "trips": "spread"}, {"level": 2, "trips": "spread"}],
     "/api/home/analytics/people/": [{}, {"kind": "personal"}],
+    "/api/home/analytics/year/": [{"year": 2026}, {"year": 2026, "person": "{profile}"}, {}],
     "/api/home/analytics/trip/{group_id}/": [{"by": "category"}, {"person": "{profile}"}],
     "/api/home/expenses/": [
         {},
