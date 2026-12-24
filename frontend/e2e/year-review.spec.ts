@@ -62,7 +62,7 @@ test("test_print_from_dark_mode_uses_the_light_colours", async ({ page }) => {
   await openReview(page);
   await page.getByRole("button", { name: "Share", exact: true }).click();
   await page.getByRole("button", { name: "Print or save as PDF" }).click();
-  const title = page.getByTestId("review-print").getByRole("heading", { level: 1 });
+  const title = page.getByTestId("review-print").getByRole("heading", { level: 1, includeHidden: true });
   const color = () => title.evaluate((e) => getComputedStyle(e).color);
   await page.emulateMedia({ media: "print", colorScheme: "light" });
   await expect(title).toBeVisible();
