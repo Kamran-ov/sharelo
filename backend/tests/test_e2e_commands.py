@@ -237,3 +237,21 @@ def test_e2e_reset_with_split_payments_seeds_the_format_and_rates(e2e_on, as_e2e
     assert ExchangeRate.objects.filter(currency="VND", date=datetime.date(2026, 11, 5)).exists()
     call_command("e2e_reset", "--with-split-payments")  # twice gives the same fixture
     assert BankFormat.objects.filter(name="Wise split").count() == 1
+
+
+def test_e2e_reset_with_year_review_seeds_the_review(e2e_on, as_e2e_database):
+    import datetime
+
+    from django.utils import timezone
+
+    from ledger.models import Expense, Group
+    from ledger.services.year_review import year_review
+
+    call_command("e2e_reset", "--with-year-review", "--many-expenses", "160")
+    home = Group.objects.get(name="Home")
+    got = year_review(home, 2023, in_home=True, viewer=viewer_of(home), today=timezone.localdate())
+    assert got["no_compare"] == {"reason": "first_year", "first": datetime.date(2023, 3, 14)}
+    assert got["total_cents"] == 10 * 21000 + sum(range(3, 13)) + 14500
+    assert Expense.objects.filter(group=home, description__startswith="Shop").count() == 80
+    foreign = Expense.objects.filter(currency__in=["JPY", "SEK"])
+    assert foreign.values("group").distinct().count() == 2

@@ -1,12 +1,14 @@
 """Ticket 063, ADR 021: a group only the other person is in never reaches the viewer's Home."""
 
+import datetime
+
 import pytest
 from rest_framework.test import APIClient
 
 from ledger.api import views
 from ledger.services import budgets, home, notifications
 from ledger.services.groups import join_group_by_token, set_link_active
-from tests.people_world import PeopleWorld, nov
+from tests.people_world import PeopleWorld, add, nov
 
 pytestmark = pytest.mark.django_db
 
@@ -35,6 +37,13 @@ QUERIES: dict[str, list[dict]] = {
     ]
     + [{"compare": "prev", "trips": "spread"}, {"level": 2, "trips": "spread"}],
     "/api/home/analytics/people/": [{}, {"kind": "personal"}],
+    # 065: the running year, a past one and the default; everyone and each partner.
+    "/api/home/analytics/year/": [{}]
+    + [
+        {"year": year, **who}
+        for year in (2025, 2026)
+        for who in ({}, {"person": "{viewer}"}, {"person": "{profile}"})
+    ],
     "/api/home/analytics/trip/{group_id}/": [{"by": "category"}, {"person": "{profile}"}],
     "/api/home/expenses/": [
         {},
@@ -86,7 +95,12 @@ def everything_seen(w, viewer) -> dict[str, bytes]:
         group = w.life if "budgets" in path else w.kyoto
         url = path.replace("{group_id}", str(group.id))
         for query in queries:
-            names = {"{profile}": w.b.id, "{trip}": w.kyoto.id, "{life}": w.life.id}
+            names = {
+                "{viewer}": w.a.id,
+                "{profile}": w.b.id,
+                "{trip}": w.kyoto.id,
+                "{life}": w.life.id,
+            }
             params = {k: names.get(v, v) for k, v in query.items()}
             res = c.get(url, {**({} if "budgets" in path else MONTH), **params})
             assert res.status_code == 200, (url, params, res.content)
@@ -123,6 +137,54 @@ def test_a_group_only_the_partner_is_in_changes_nothing_and_is_never_named(w):
         )
         assert hidden.status_code == missing.status_code in (400, 404)
         assert hidden.json()["code"] == missing.json()["code"]
+
+
+def _secret_trip_of_two_years(w):
+    """Bea's private group as the year in review would show it: a trip by `kind`, with a shop, the
+    year's biggest expense and a category of its own, in a past year and in the running one."""
+    secret = w.secret_trip()
+    type(secret).objects.filter(pk=secret.pk).update(kind="trip")
+    me = w.member(secret, w.b)
+    for year, cents in ((2025, 7654321), (2026, 7654322)):
+        add(
+            secret,
+            {me: cents},
+            {me: cents},
+            w.rent,
+            datetime.date(year, 11, 13),
+            "personal",
+            "Secret shop",
+        )
+    return secret
+
+
+YEAR_QUERIES = QUERIES["/api/home/analytics/year/"]
+
+
+def _year_answers(w, viewer) -> list[bytes]:
+    names = {"{viewer}": w.a.id, "{profile}": w.b.id}
+    params = [{k: names.get(v, v) for k, v in q.items()} for q in YEAR_QUERIES]
+    return [client(viewer).get("/api/home/analytics/year/", p).content for p in params]
+
+
+def test_the_year_in_review_never_holds_the_partners_private_trip(w):
+    before = _year_answers(w, w.a)
+    secret = _secret_trip_of_two_years(w)
+    after = _year_answers(w, w.a)
+    assert after == before  # every section, `years` and the comparison included
+    for body in after:
+        assert b"ecret" not in body and f"trip:{secret.id}".encode() not in body
+        assert not any(c in body for c in (b"7654321", b"7654322", b"12345"))
+
+
+def test_the_partners_own_year_in_review_holds_it_in_every_section(w):
+    """The companion: the same trip would be seen in each of these places."""
+    secret = _secret_trip_of_two_years(w)
+    for year, cents in ((2025, 7654321), (2026, 7654322)):
+        got = client(w.b).get("/api/home/analytics/year/", {"year": year}).json()
+        assert f"trip:{secret.id}" in [t["key"] for t in got["trips"]] and got["top_trip"]
+        assert got["top_expenses"][0]["cents"] == cents
+        assert got["total_cents"] >= cents and 2025 in got["years"]
 
 
 def test_the_partner_herself_sees_her_trip(w):

@@ -21,7 +21,11 @@ main-group `analytics` call, Home members with a profile, active links) plus per
 cell aggregate and at most one rate query. A missing rate raises `LedgerError(no_rate)`.
 """
 
+import dataclasses
 import datetime
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Literal
 
@@ -150,7 +154,69 @@ def own_cells(
     return [Cell(group.id, *row) for row in cell_rows(rows)]
 
 
+# Trip cells already read inside a `one_read_per_trip` block; None outside one.
+_reads: ContextVar[dict | None] = ContextVar("home_trip_reads", default=None)
+
+
+@contextmanager
+def one_read_per_trip() -> Iterator[None]:
+    """Inside the block a trip read is reused by every later one it contains (065: a report of
+    many figures would otherwise read and convert each trip once per figure).
+
+    Reuse changes no cent: a cell is converted once at its own date's rate, whatever the range
+    asked for, so a narrower range is a subset of the cells already read, and one person's cells
+    are the subset with their profile. Nothing outlives the block."""
+    token = _reads.set({})
+    try:
+        yield
+    finally:
+        _reads.reset(token)
+
+
 def trip_cells(
+    main_group: Group,
+    date_from: datetime.date,
+    date_to: datetime.date,
+    only_group_id: int | None = None,
+    *,
+    viewer: Profile,
+    category: int | None = None,
+    recurring: bool | None = None,
+    lens: Lens = EVERYONE,
+) -> tuple[list[Cell], list[LinkedTrip]]:
+    def read() -> tuple[list[Cell], list[LinkedTrip]]:
+        return _read_trip_cells(
+            main_group,
+            date_from,
+            date_to,
+            only_group_id,
+            viewer=viewer,
+            category=category,
+            recurring=recurring,
+            lens=lens,
+        )
+
+    reads = _reads.get()
+    if reads is None:
+        return read()
+    same = (main_group.id, viewer.id, only_group_id, category, recurring)
+    everyone = dataclasses.replace(lens, profile=None)
+    for kept_lens in (lens, everyone):
+        for f, t, cells, trips in reads.get((*same, kept_lens), []):
+            if f <= date_from and date_to <= t:
+                inside = [
+                    c
+                    for c in cells
+                    if date_from <= c.date <= date_to
+                    and (lens.profile is None or c.profile_id == lens.profile)
+                ]
+                return inside, trips
+    cells, trips = read()
+    reads.setdefault((*same, lens), []).append((date_from, date_to, cells, trips))
+    return cells, trips
+
+
+def _read_trip_cells(
     main_group: Group,
     date_from: datetime.date,
     date_to: datetime.date,

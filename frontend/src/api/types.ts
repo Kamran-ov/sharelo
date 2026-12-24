@@ -452,6 +452,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/groups/{group_id}/analytics/year/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Year in review (065) of one group whose expenses span more than 60 days. */
+        get: operations["groups_analytics_year_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/groups/{group_id}/balances/": {
         parameters: {
             query?: never;
@@ -1425,6 +1442,23 @@ export interface paths {
             cookie?: never;
         };
         get: operations["home_analytics_trip_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/home/analytics/year/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Year in review (065) of the viewer's Home. */
+        get: operations["home_analytics_year_retrieve"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2855,6 +2889,13 @@ export interface components {
          * @enum {string}
          */
         RateOutSourceEnum: "ecb" | "secondary" | "manual" | "fixed";
+        /**
+         * @description * `first_year` - first_year
+         *     * `starts_later` - starts_later
+         *     * `empty` - empty
+         * @enum {string}
+         */
+        ReasonEnum: "first_year" | "starts_later" | "empty";
         RecurringStatus: {
             /** Format: date-time */
             last_run_at: string | null;
@@ -3687,6 +3728,67 @@ export interface components {
          * @enum {string}
          */
         WhyEnum: "held_elsewhere" | "deleted_here" | "conversion";
+        YearReview: {
+            currency: string;
+            years: number[];
+            year: number;
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            running: boolean;
+            /**
+             * Format: date
+             * @description running year: the last day counted
+             */
+            until: string;
+            total_cents: number;
+            per_month_cents: number | null;
+            compare: components["schemas"]["YearReviewCompare"] | null;
+            no_compare: components["schemas"]["YearReviewNoCompare"] | null;
+            months: components["schemas"]["YearReviewMonth"][];
+            highest: components["schemas"]["YearReviewMonth"] | null;
+            lowest: components["schemas"]["YearReviewMonth"] | null;
+            categories: components["schemas"]["AnalyticsLeafRow"][];
+            grew: components["schemas"]["AnalyticsRow"][];
+            shrank: components["schemas"]["AnalyticsRow"][];
+            people: components["schemas"]["PersonFigure"][];
+            trips: components["schemas"]["AnalyticsRow"][];
+            trips_total_cents: number;
+            /** @description key of a trips row */
+            top_trip: string | null;
+            shops_by_money: components["schemas"]["AnalyticsRow"][];
+            shops_by_visits: components["schemas"]["AnalyticsRow"][];
+            fixed_cents: number;
+            flexible_cents: number;
+            subscriptions: components["schemas"]["YearReviewSubscriptions"] | null;
+            top_expenses: components["schemas"]["AnalyticsRow"][];
+        };
+        YearReviewCompare: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            total_cents: number;
+            diff_cents: number;
+        };
+        YearReviewMonth: {
+            /** @description YYYY-MM */
+            key: string;
+            cents: number;
+        };
+        YearReviewNoCompare: {
+            reason: components["schemas"]["ReasonEnum"];
+            /**
+             * Format: date
+             * @description first date with spending
+             */
+            first: string | null;
+        };
+        YearReviewSubscriptions: {
+            per_year_cents: number;
+            count: number;
+        };
     };
     responses: never;
     parameters: never;
@@ -4530,6 +4632,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PeopleReport"];
+                };
+            };
+        };
+    };
+    groups_analytics_year_retrieve: {
+        parameters: {
+            query?: {
+                /** @description one person's figures (063): a member id in a group, a profile id in Home */
+                person?: number;
+                /** @description default: the newest year with data */
+                year?: number;
+            };
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["YearReview"];
                 };
             };
         };
@@ -5934,6 +6062,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Analytics"];
+                };
+            };
+        };
+    };
+    home_analytics_year_retrieve: {
+        parameters: {
+            query?: {
+                /** @description one person's figures (063): a member id in a group, a profile id in Home */
+                person?: number;
+                /** @description default: the newest year with data */
+                year?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["YearReview"];
                 };
             };
         };

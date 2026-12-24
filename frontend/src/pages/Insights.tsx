@@ -8,6 +8,7 @@ import { ChartCard, Columns, HBars, RangeNotice } from "../components/charts";
 import { InsightsTabs } from "../components/PersonFilter";
 import { PeriodKindSwitch, PeriodStepper } from "../components/PhonePeriod";
 import Icon from "../components/Icon";
+import { YearReviewLink } from "../components/YearReviewParts";
 import { LoadFailure, QueryState, segItem, SEG_TRACK, type LoadableQuery } from "../components/ui";
 import {
   type InsightScope,
@@ -270,6 +271,7 @@ function HomeInsights({ group, state }: { group: GroupDetail; state: InsightsSta
         </div>
         <PeriodKindSwitch period={period} today={today} onChange={setPeriod} />
       </div>
+      <YearReviewLink groupId={group.id} state={state} period={period} />
       <PeriodStepper period={period} today={today} onChange={setPeriod} />
       {controls}
       {rangeNotice && <RangeNotice text={rangeNoticeText(period)} />}
@@ -306,7 +308,7 @@ function HomeInsights({ group, state }: { group: GroupDetail; state: InsightsSta
 }
 
 /** Segmented "This group | Home" (051); remembered per device. */
-function ScopeSwitch({ value, onChange }: { value: InsightScope; onChange: (v: InsightScope) => void }) {
+export function ScopeSwitch({ value, onChange }: { value: InsightScope; onChange: (v: InsightScope) => void }) {
   return (
     <div role="group" aria-label="Insights scope" className={SEG_TRACK}>
       {(["group", "home"] as const).map((v) => (

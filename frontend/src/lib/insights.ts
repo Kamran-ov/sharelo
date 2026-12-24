@@ -216,6 +216,10 @@ export function spansThirteenMonths(first: string | null | undefined, last: stri
   return months >= 13;
 }
 
+/** 065: a year in review needs a span of more than 60 days, counted as `by=day` counts them
+ *  (the server's `DAY_CARD_MAX_DAYS`; it refuses the others with `year_review_too_short`). */
+export const reviewable = (days: number | null | undefined) => (days ?? 0) > 60;
+
 /** "5 days · 3–7 Jul" for the By day card. */
 export function daySpanText(first: string, last: string, days: number): string {
   const range = first === last ? shortDate(first) : `${shortDate(first)} – ${shortDate(last)}`;

@@ -737,6 +737,68 @@ PeopleReportSerializer = type(
 )
 
 
+class YearReviewMonthSerializer(serializers.Serializer):
+    key = serializers.CharField(help_text="YYYY-MM")
+    cents = serializers.IntegerField()
+
+
+YearReviewCompareSerializer = type(
+    "YearReviewCompareSerializer",
+    (serializers.Serializer,),
+    {
+        "from": serializers.DateField(),
+        "to": serializers.DateField(),
+        "total_cents": serializers.IntegerField(),
+        "diff_cents": serializers.IntegerField(),
+    },
+)
+
+
+class YearReviewNoCompareSerializer(serializers.Serializer):
+    reason = serializers.ChoiceField(choices=["first_year", "starts_later", "empty"])
+    first = serializers.DateField(allow_null=True, help_text="first date with spending")
+
+
+class YearReviewSubscriptionsSerializer(serializers.Serializer):
+    per_year_cents = serializers.IntegerField()
+    count = serializers.IntegerField()
+
+
+YearReviewSerializer = type(
+    "YearReviewSerializer",
+    (serializers.Serializer,),
+    {
+        "currency": serializers.CharField(),
+        "years": serializers.ListField(child=serializers.IntegerField()),
+        "year": serializers.IntegerField(),
+        "from": serializers.DateField(),
+        "to": serializers.DateField(),
+        "running": serializers.BooleanField(),
+        "until": serializers.DateField(help_text="running year: the last day counted"),
+        "total_cents": serializers.IntegerField(),
+        "per_month_cents": serializers.IntegerField(allow_null=True),
+        "compare": YearReviewCompareSerializer(allow_null=True),
+        "no_compare": YearReviewNoCompareSerializer(allow_null=True),
+        "months": YearReviewMonthSerializer(many=True),
+        "highest": YearReviewMonthSerializer(allow_null=True),
+        "lowest": YearReviewMonthSerializer(allow_null=True),
+        "categories": AnalyticsLeafRowSerializer(many=True),
+        "grew": AnalyticsRowSerializer(many=True),
+        "shrank": AnalyticsRowSerializer(many=True),
+        "people": PersonFigureSerializer(many=True),
+        "trips": AnalyticsRowSerializer(many=True),
+        "trips_total_cents": serializers.IntegerField(),
+        "top_trip": serializers.CharField(allow_null=True, help_text="key of a trips row"),
+        "shops_by_money": AnalyticsRowSerializer(many=True),
+        "shops_by_visits": AnalyticsRowSerializer(many=True),
+        "fixed_cents": serializers.IntegerField(),
+        "flexible_cents": serializers.IntegerField(),
+        "subscriptions": YearReviewSubscriptionsSerializer(allow_null=True),
+        "top_expenses": AnalyticsRowSerializer(many=True),
+    },
+)
+
+
 class BudgetWriteSerializer(serializers.Serializer):
     category = StrictInt()
     amount_cents = StrictInt()

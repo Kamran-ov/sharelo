@@ -41,6 +41,8 @@ ROUTES = [
     ("groups/{g}/summary/", "GET", None, 200),
     ("groups/{g}/analytics/", "GET", None, 200),
     ("groups/{g}/analytics/people/", "GET", None, 200),
+    # 400: the world's group is shorter than 60 days, which only a member is told (065).
+    ("groups/{g}/analytics/year/", "GET", None, 400),
     ("groups/{g}/settlements/", "GET", None, 200),
     ("groups/{g}/settlements/", "POST", lambda w: {}, 400),
     ("groups/{g}/settlements/{s}/", "DELETE", None, 204),
@@ -256,6 +258,7 @@ NON_GROUP_ROUTES = [
     ("categories/{c}/merge/", "POST", 401, 401, 400),
     ("home/analytics/", "GET", 401, 401, 200),
     ("home/analytics/people/", "GET", 401, 401, 200),
+    ("home/analytics/year/", "GET", 401, 401, 200),
     ("home/expenses/", "GET", 401, 401, 200),
     ("home/analytics/trip/{g}/", "GET", 401, 401, 200),
     # Splitwise API import (046): profile only; signed in without a key header = 400.

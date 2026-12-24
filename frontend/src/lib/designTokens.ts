@@ -11,7 +11,7 @@ function declarations(block: string): Record<string, string> {
 
 /** Light values (`:root` before the dark media query) and dark values (light overridden). */
 export function parseTokens(css: string): { light: Record<string, string>; dark: Record<string, string> } {
-  const at = css.indexOf("@media (prefers-color-scheme: dark)");
+  const at = css.search(/@media (?:screen and )?\(prefers-color-scheme: dark\)/);
   const lightPart = at === -1 ? css : css.slice(0, at);
   const light = declarations(lightPart);
   const dark = at === -1 ? { ...light } : { ...light, ...declarations(css.slice(at)) };

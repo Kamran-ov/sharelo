@@ -11,6 +11,7 @@ import { BudgetBar } from "../../components/BudgetBars";
 import { ChartCard } from "../../components/charts";
 import Icon from "../../components/Icon";
 import { CompareLink, InsightsTabs, PersonFilter, UnknownPerson } from "../../components/PersonFilter";
+import { YearReviewLink } from "../../components/YearReviewParts";
 import { LoadFailure, LoadingBlock, QueryState, segItem, SEG_TRACK, INPUT } from "../../components/ui";
 import { monthParam } from "../../lib/budgets";
 import { toSearch, type Filters } from "../../lib/expenseFilters";
@@ -30,6 +31,7 @@ import {
   periodEndText,
   periodRange,
   rangeMonths,
+  reviewable,
   sharesWord,
   shiftPeriod,
   shopLink,
@@ -438,6 +440,11 @@ function Dashboard({ group, state, scope, path, mainGroupId, scopeSwitch, span }
         rawRange={{ from: params.get("from") ?? "", to: params.get("to") ?? "" }}
         rangeView={params.get("view") === "range"}
       />
+      {(home || reviewable(span?.days)) && (
+        <div className="w-[280px]">
+          <YearReviewLink groupId={group.id} state={state} period={period} />
+        </div>
+      )}
       {state.people.length > 1 && (
         <div className="flex flex-wrap items-center gap-4">
           <div className="w-[320px]">

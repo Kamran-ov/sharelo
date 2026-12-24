@@ -270,3 +270,14 @@ Rules these screens add:
 - No money or danger colour, arrow or judging word compares people: "Ann 120.00 more than Bea",
   "The same for both".
 - Every amount in Compare people links to the expense list with that total.
+
+## Year in review (065)
+
+- `desktop/screens/DesktopYearReview.tsx`: header (scope, year, Share), the year in one band, months full
+  width, then two columns. Share opens a SidePanel. The phone is one column with a Sheet.
+- Page, image (`lib/reviewImage.ts`) and print view (`components/ReviewPrint.tsx`) all draw the model of
+  `lib/yearReview.ts:reviewModel`. Hidden amounts are left out there, once. Never format an amount in the
+  components: it would escape the choice.
+- Print: `styles/print.css` applies only while `.review-print` is mounted. Paper is narrower than 1024 px, so
+  `useIsDesktop` keeps its answer meanwhile, or the layout swap would unmount the print view.
+- Dark tokens are `screen` only: paper always gets the light values.

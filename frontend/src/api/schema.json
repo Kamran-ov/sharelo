@@ -1539,6 +1539,59 @@
                 }
             }
         },
+        "/api/groups/{group_id}/analytics/year/": {
+            "get": {
+                "operationId": "groups_analytics_year_retrieve",
+                "description": "Year in review (065) of one group whose expenses span more than 60 days.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "person",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "one person's figures (063): a member id in a group, a profile id in Home"
+                    },
+                    {
+                        "in": "query",
+                        "name": "year",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "default: the newest year with data"
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/YearReview"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/groups/{group_id}/balances/": {
             "get": {
                 "operationId": "groups_balances_retrieve",
@@ -4576,6 +4629,51 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/Analytics"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/home/analytics/year/": {
+            "get": {
+                "operationId": "home_analytics_year_retrieve",
+                "description": "Year in review (065) of the viewer's Home.",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "person",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "one person's figures (063): a member id in a group, a profile id in Home"
+                    },
+                    {
+                        "in": "query",
+                        "name": "year",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "default: the newest year with data"
+                    }
+                ],
+                "tags": [
+                    "home"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/YearReview"
                                 }
                             }
                         },
@@ -9469,6 +9567,15 @@
                 "type": "string",
                 "description": "* `ecb` - ecb\n* `secondary` - secondary\n* `manual` - manual\n* `fixed` - fixed"
             },
+            "ReasonEnum": {
+                "enum": [
+                    "first_year",
+                    "starts_later",
+                    "empty"
+                ],
+                "type": "string",
+                "description": "* `first_year` - first_year\n* `starts_later` - starts_later\n* `empty` - empty"
+            },
             "RecurringStatus": {
                 "type": "object",
                 "properties": {
@@ -12310,6 +12417,257 @@
                 ],
                 "type": "string",
                 "description": "* `held_elsewhere` - held_elsewhere\n* `deleted_here` - deleted_here\n* `conversion` - conversion"
+            },
+            "YearReview": {
+                "type": "object",
+                "properties": {
+                    "currency": {
+                        "type": "string"
+                    },
+                    "years": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        }
+                    },
+                    "year": {
+                        "type": "integer"
+                    },
+                    "from": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "to": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "running": {
+                        "type": "boolean"
+                    },
+                    "until": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "running year: the last day counted"
+                    },
+                    "total_cents": {
+                        "type": "integer"
+                    },
+                    "per_month_cents": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "compare": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/YearReviewCompare"
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "no_compare": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/YearReviewNoCompare"
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "months": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/YearReviewMonth"
+                        }
+                    },
+                    "highest": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/YearReviewMonth"
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "lowest": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/YearReviewMonth"
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "categories": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/AnalyticsLeafRow"
+                        }
+                    },
+                    "grew": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/AnalyticsRow"
+                        }
+                    },
+                    "shrank": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/AnalyticsRow"
+                        }
+                    },
+                    "people": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PersonFigure"
+                        }
+                    },
+                    "trips": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/AnalyticsRow"
+                        }
+                    },
+                    "trips_total_cents": {
+                        "type": "integer"
+                    },
+                    "top_trip": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "key of a trips row"
+                    },
+                    "shops_by_money": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/AnalyticsRow"
+                        }
+                    },
+                    "shops_by_visits": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/AnalyticsRow"
+                        }
+                    },
+                    "fixed_cents": {
+                        "type": "integer"
+                    },
+                    "flexible_cents": {
+                        "type": "integer"
+                    },
+                    "subscriptions": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/YearReviewSubscriptions"
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "top_expenses": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/AnalyticsRow"
+                        }
+                    }
+                },
+                "required": [
+                    "categories",
+                    "compare",
+                    "currency",
+                    "fixed_cents",
+                    "flexible_cents",
+                    "from",
+                    "grew",
+                    "highest",
+                    "lowest",
+                    "months",
+                    "no_compare",
+                    "people",
+                    "per_month_cents",
+                    "running",
+                    "shops_by_money",
+                    "shops_by_visits",
+                    "shrank",
+                    "subscriptions",
+                    "to",
+                    "top_expenses",
+                    "top_trip",
+                    "total_cents",
+                    "trips",
+                    "trips_total_cents",
+                    "until",
+                    "year",
+                    "years"
+                ]
+            },
+            "YearReviewCompare": {
+                "type": "object",
+                "properties": {
+                    "from": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "to": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "total_cents": {
+                        "type": "integer"
+                    },
+                    "diff_cents": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "diff_cents",
+                    "from",
+                    "to",
+                    "total_cents"
+                ]
+            },
+            "YearReviewMonth": {
+                "type": "object",
+                "properties": {
+                    "key": {
+                        "type": "string",
+                        "description": "YYYY-MM"
+                    },
+                    "cents": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "cents",
+                    "key"
+                ]
+            },
+            "YearReviewNoCompare": {
+                "type": "object",
+                "properties": {
+                    "reason": {
+                        "$ref": "#/components/schemas/ReasonEnum"
+                    },
+                    "first": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true,
+                        "description": "first date with spending"
+                    }
+                },
+                "required": [
+                    "first",
+                    "reason"
+                ]
+            },
+            "YearReviewSubscriptions": {
+                "type": "object",
+                "properties": {
+                    "per_year_cents": {
+                        "type": "integer"
+                    },
+                    "count": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "count",
+                    "per_year_cents"
+                ]
             }
         },
         "securitySchemes": {

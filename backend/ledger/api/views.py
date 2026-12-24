@@ -46,6 +46,7 @@ from ledger.services import (
     recurring,
     search,
     summary,
+    year_review,
 )
 from ledger.services.analytics import KINDS, MEASURES, Lens
 from ledger.services.splits import default_split_for, split_for_preset
@@ -1052,6 +1053,51 @@ class HomePeopleView(CsrfProtectedAPIView):
             **_people_params(params),
         )
         return Response(sz.PeopleReportSerializer(report).data)
+
+
+_YEAR_PARAMS = [
+    OpenApiParameter("year", int, description="default: the newest year with data"),
+    _LENS_PARAMS[0],
+]
+
+
+def _year_params(params) -> dict:
+    now = today()
+    return {
+        "year": params_.int_param(
+            params, "year", min_value=1900, max_value=now.year, code="invalid_year"
+        ),
+        "person": params_.int_param(params, "person", min_value=0, code="invalid_member"),
+        "today": now,
+    }
+
+
+class GroupYearReviewView(GroupScopedView):
+    """Year in review (065) of one group whose expenses span more than 60 days."""
+
+    @extend_schema(parameters=_YEAR_PARAMS, responses=sz.YearReviewSerializer)
+    def get(self, request, group_id):
+        report = year_review.year_review(
+            self.group,
+            in_home=False,
+            viewer=profile_of(request),
+            **_year_params(request.query_params),
+        )
+        return Response(sz.YearReviewSerializer(report).data)
+
+
+class HomeYearReviewView(CsrfProtectedAPIView):
+    """Year in review (065) of the viewer's Home."""
+
+    @extend_schema(parameters=_YEAR_PARAMS, responses=sz.YearReviewSerializer)
+    def get(self, request):
+        report = year_review.year_review(
+            _home_group(request),
+            in_home=True,
+            viewer=require_profile(request),
+            **_year_params(request.query_params),
+        )
+        return Response(sz.YearReviewSerializer(report).data)
 
 
 class HomeExpenseListView(CsrfProtectedAPIView):

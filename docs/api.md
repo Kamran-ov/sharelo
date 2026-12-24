@@ -555,6 +555,31 @@ level-2 children. The pair is `a`/`b` or else the caller and the first other per
 spread into their categories. `color_slot` (1–8, also on `members[]` of the group detail) is computed
 for the caller: their household first, then the others in member order.
 
+### Year in review (ticket 065)
+
+`GET groups/{id}/analytics/year/` and `GET home/analytics/year/`, both with `year` and `person` (ids as
+in 063). Access as the other analytics routes. Always Spent; Home spreads trips into their categories.
+
+- `year`: 1900 … this year, else 400 `invalid_year`; default the newest of `years` (everyone's years with
+  spending). A year without data is 200 with zeros. A group whose expenses span at most 60 days → 400
+  `year_review_too_short`; Home is never refused.
+- `running` and `until`: in this year, the last day counted (today, or a later expense date).
+- `compare` `{from, to, total_cents, diff_cents}` **or** `no_compare` `{reason, first}`, never both.
+  `first_year`: no earlier year. `starts_later`: the first spending (of the person, and in Home of the
+  main group alone) falls after 31 January of the year before. `empty`: nothing spent that year. Without
+  a comparison the answer holds no figure of the year before: `grew` and `shrank` are `[]`.
+- A running year is compared with the **same days** of last year, a past one with the whole year. So
+  while the year runs, `compare` differs from `by=category&compare=prev`.
+- `months` (always 12), `highest`, `lowest` (finished months since the first expense only; both null with
+  fewer than two), `categories`, `grew`/`shrank` (three each, with `compare_cents`/`diff_cents`),
+  `people` (as Compare people; `[]` for one person alone), `trips` (Home only, groups of `kind` trip),
+  `trips_total_cents` (their sum), `top_trip` (a key), `shops_by_money`, `shops_by_visits` (five each; in
+  Home the main group's), `fixed_cents`/`flexible_cents`, `subscriptions` `{per_year_cents, count}` (running
+  year only, else null), `top_expenses` (five).
+
+Every figure is read from the service behind the matching `by=`. `home.one_read_per_trip()` reads each
+trip once per report; it lives for one request and stores nothing.
+
 ### Subscriptions and top shops (ticket 031)
 
 | by | Where | What |

@@ -10,6 +10,7 @@ from django.db import connection, transaction
 from django.utils import timezone
 
 from accounts.models import Profile
+from ledger.management import year_review_seed
 from ledger.models import Category, CategoryDefault, ExchangeRate, Expense, Group, Member
 from ledger.services import expenses, groups, merchants, recurring
 from sharelo.e2e import is_e2e_database, worker_database_name
@@ -524,6 +525,17 @@ class Command(BaseCommand):
             help="also seed Alice's 'Wise split' format and the VND/THB rates (061)",
         )
         parser.add_argument(
+            "--with-year-review",
+            action="store_true",
+            help="also seed 2023-2025, the running year, two trips and a linked flat (065)",
+        )
+        parser.add_argument(
+            "--many-expenses",
+            type=int,
+            default=0,
+            help="also seed N expenses of 2024/2025 over Home and 8 linked trips (065, speed)",
+        )
+        parser.add_argument(
             "--with-search",
             action="store_true",
             help="also seed Esselunga spellings around 2024/2025 and a café (032)",
@@ -557,6 +569,10 @@ class Command(BaseCommand):
                 seed_search(Group.objects.get(name="Home"))
             if options["with_people"]:
                 seed_people(Group.objects.get(name="Home"))
+            if options["with_year_review"]:
+                year_review_seed.seed_year_review(Group.objects.get(name="Home"))
+            if options["many_expenses"]:
+                year_review_seed.seed_many(Group.objects.get(name="Home"), options["many_expenses"])
             if options["with_solo"]:
                 seed_solo()
             if options["with_group_list"]:

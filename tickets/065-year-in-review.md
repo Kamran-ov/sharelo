@@ -1,10 +1,10 @@
 ---
 id: 065
 title: Year in review
-status: ready
+status: done
 risk: normal
 depends_on: [064]
-pr:
+pr: 101
 ---
 
 ## Goal

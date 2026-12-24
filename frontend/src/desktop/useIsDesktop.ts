@@ -15,7 +15,18 @@ function subscribe(onChange: () => void): () => void {
   return () => list.removeEventListener("change", onChange);
 }
 
-const snapshot = () => media()?.matches ?? false;
+/** The class of a print-only view (`components/ReviewPrint.tsx`, `styles/print.css`). */
+export const PRINT_VIEW = "review-print";
+
+let shown = false;
+/** Paper is narrower than 1024 px, so printing from a desktop fires this query. Following it would
+ *  swap the page for the phone's and unmount the print view, and the app itself, with every amount
+ *  the person chose to hide, would be printed instead (065). */
+function snapshot(): boolean {
+  if (document.querySelector(`.${PRINT_VIEW}`)) return shown;
+  shown = media()?.matches ?? false;
+  return shown;
+}
 
 export function useIsDesktop(): boolean {
   return useSyncExternalStore(subscribe, snapshot, () => false);
