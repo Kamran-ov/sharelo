@@ -4,7 +4,7 @@ title: Bank review and formats — keep my edits, always skip, skip by column va
 status: in-review
 risk: normal
 depends_on: [063]
-pr:
+pr: 100
 ---
 
 ## Goal
