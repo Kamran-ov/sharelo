@@ -222,6 +222,7 @@ PERSON_FKS = {
     # 060: my bank formats are mine alone; their pks stay reserved by the sequence, so ids of
     # rows already staged with them in shared groups never collide.
     ("importers.BankFormat", "owner", "CASCADE"): "my bank formats removed (060)",
+    ("importers.OwnAccountName", "owner", "CASCADE"): "my names and account numbers removed (064)",
 }
 
 

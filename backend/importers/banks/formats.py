@@ -20,6 +20,7 @@ from importers.banks.common import (
     AmountSpec,
     CsvLine,
     RawRow,
+    collapse_spaces,
     decode_as,
     decode_chain,
     fingerprint,
@@ -28,7 +29,14 @@ from importers.banks.common import (
     normalise_header,
     split_rows,
 )
-from importers.banks.sniff import SCAN_LINES, decode, find_header, guess_delimiter, header_index_for
+from importers.banks.sniff import (
+    MAX_CHIP_VALUES,
+    SCAN_LINES,
+    decode,
+    find_header,
+    guess_delimiter,
+    header_index_for,
+)
 from importers.models import BankFormat
 from ledger.errors import LedgerError
 
@@ -38,6 +46,9 @@ PREVIEW_MAX_LINES = 50
 MAX_VALUES = 50
 MAX_VALUE_LENGTH = 100
 MAX_HINTS = 10
+MAX_SKIP_RULES = 10
+# A skip column holds a small set of kinds (Revolut "Tipo"), all shown as chips: same cap as sniff.
+MAX_SKIP_VALUES = MAX_CHIP_VALUES
 FILE_TYPES = ("csv", "xlsx")
 MAPPING_KEYS = {
     "file_type",
@@ -60,6 +71,7 @@ MAPPING_KEYS = {
     "shop_amount_column",
     "shop_currency_column",
     "merge_parts",
+    "skip_rules",
 }
 OPTIONAL_COLUMNS = (
     "merchant_column",
@@ -147,6 +159,54 @@ def _clean_amount(amount: Any) -> dict:
     )
 
 
+def _clean_skip_rules(raw: Any) -> list[dict]:
+    """[{column, values}]; `known` is the server's own (`with_known`), so a sent one is dropped."""
+    if not isinstance(raw, list) or len(raw) > MAX_SKIP_RULES:
+        raise _invalid(f"skip_rules must list at most {MAX_SKIP_RULES} rules")
+    out: list[dict] = []
+    for rule in raw:
+        if not isinstance(rule, dict) or not set(rule) <= {"column", "values", "known"}:
+            raise _invalid("a skip rule is {column, values}")
+        column = _column(rule.get("column"), "skip_rules.column")
+        if any(r["column"] == column for r in out):
+            raise _invalid(f"column {column!r} has two skip rules")
+        values = _values(rule.get("values", []), "skip_rules.values", allow_empty=False)
+        out.append({"column": column, "values": values})
+    return out
+
+
+def with_known(mapping: dict, stored: dict | None, lines: list[CsvLine] | None) -> dict:
+    """Give every skip rule the values its column is known to hold (064): what the format knew
+    before, plus the sample's. A value outside them is "new" at import. Without a sample the
+    stored ones stay, and a new column has nothing to compare with."""
+    if not mapping.get("skip_rules"):
+        return mapping
+    before = {r["column"]: r["known"] for r in (stored or {}).get("skip_rules") or []}
+    rules = []
+    for rule in mapping["skip_rules"]:
+        column = rule["column"]
+        known = {mapped.fold_value(v): v for v in before.get(column, [])}
+        if lines is not None:
+            sample: dict[str, str] = {}
+            for line in lines:
+                text = collapse_spaces(line.values.get(column, ""))
+                if text:
+                    sample.setdefault(mapped.fold_value(text), text)
+            if len(sample) > MAX_SKIP_VALUES:
+                raise LedgerError(
+                    "skip_column_too_many_values",
+                    f"column {column!r} has {len(sample)} different values; rows can be skipped "
+                    f"by a column with at most {MAX_SKIP_VALUES}",
+                )
+            known = {**known, **sample}
+        elif column not in before:
+            raise LedgerError(
+                "skip_column_needs_sample", f"upload a sample file to skip by column {column!r}"
+            )
+        rules.append({**rule, "known": list(known.values())})
+    return {**mapping, "skip_rules": rules}
+
+
 def clean_mapping(raw: Any) -> dict:
     """The mapping as stored: strict shape, column names normalised. No file needed."""
     if not isinstance(raw, dict):
@@ -217,7 +277,10 @@ def clean_mapping(raw: Any) -> dict:
     for key in SHOP_COLUMNS:
         if raw.get(key) is not None:
             out[key] = _column(raw[key], key)
-    # One column, one role (060 §7): every role, hints included.
+    skip_rules = _clean_skip_rules(raw.get("skip_rules") or [])
+    if skip_rules:
+        out["skip_rules"] = skip_rules
+    # One column, one role (060 §7): every role, hints included. Skip rules are not a role.
     repeated = [c for c, n in Counter(mapped_columns(out)).items() if n > 1]
     if repeated:
         raise _invalid(f"column {repeated[0]!r} is mapped to more than one field")
@@ -250,7 +313,9 @@ def spec_for(
 ) -> mapped.MappedSpec:
     present = {normalise_header(c) for c in columns}
     shown = {normalise_header(c): c for c in columns}
-    missing = [c for c in mapped_columns(mapping) if c not in present]
+    skip_rules = mapping.get("skip_rules") or []
+    wanted = dict.fromkeys(mapped_columns(mapping) + [r["column"] for r in skip_rules])
+    missing = [c for c in wanted if c not in present]
     if missing:
         raise LedgerError(
             "mapping_column_missing",
@@ -286,6 +351,15 @@ def spec_for(
         hint_labels=tuple(shown.get(c, c) for c in hints),
         shop_amount_column=mapping.get("shop_amount_column"),
         shop_currency_column=mapping.get("shop_currency_column"),
+        skip_rules=tuple(
+            mapped.SkipRule(
+                r["column"],
+                shown.get(r["column"], r["column"]),
+                _folded(r["values"]),
+                _folded(r.get("known", [])),
+            )
+            for r in skip_rules
+        ),
     )
 
 
@@ -386,6 +460,7 @@ def preview_file(
 ) -> PreviewResult:
     mapping = clean_mapping(raw_mapping)
     file = read_with(data, mapping, header_row)
+    mapping = with_known(mapping, None, file.lines)
     spec = spec_for(mapping, file.columns, currency, format_id)
     return PreviewResult(file, mapped.preview(file.lines, spec))
 
@@ -398,10 +473,15 @@ def _clean_name(name: Any) -> str:
 
 
 def _checked(
-    data: bytes, raw_mapping: Any, header_row: int | None, format_id: int
+    data: bytes,
+    raw_mapping: Any,
+    header_row: int | None,
+    format_id: int,
+    stored: dict | None = None,
 ) -> tuple[dict, ReadFile]:
     mapping = clean_mapping(raw_mapping)
     file = read_with(data, mapping, header_row)
+    mapping = with_known(mapping, stored, file.lines)
     spec = spec_for(mapping, file.columns, None, format_id)
     result = PreviewResult(file, mapped.preview(file.lines, spec))
     if not result.clean:
@@ -442,7 +522,7 @@ def remap_format(
     clean = _clean_name(name) if name is not None else fmt.name
     with transaction.atomic():
         locked = BankFormat.objects.select_for_update().get(pk=fmt.pk)
-        mapping, file = _checked(data, raw_mapping, header_row, fmt.pk)
+        mapping, file = _checked(data, raw_mapping, header_row, fmt.pk, locked.mapping)
         locked.name = clean
         locked.file_type = mapping["file_type"]
         locked.columns = file.columns
@@ -465,6 +545,7 @@ def update_format(fmt: BankFormat, name: Any = None, raw_mapping: Any = None) ->
             if mapping["file_type"] != locked.file_type:
                 raise _invalid("the file type changes only with a new sample file")
             spec_for(mapping, locked.columns, None, locked.pk)  # every mapped column exists
+            mapping = with_known(mapping, locked.mapping, None)
             locked.mapping = mapping
             fields.append("mapping")
         locked.save(update_fields=fields)
@@ -607,4 +688,8 @@ def display_mapping(mapping: dict, columns: list[str]) -> dict:
             "column": display_column(mapping["status"]["column"], columns),
             "keep": list(mapping["status"]["keep"]),
         }
+    if mapping.get("skip_rules"):
+        out["skip_rules"] = [
+            {**r, "column": display_column(r["column"], columns)} for r in mapping["skip_rules"]
+        ]
     return out

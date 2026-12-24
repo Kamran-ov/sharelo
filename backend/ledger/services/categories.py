@@ -54,6 +54,7 @@ MERGE_POLICY = {
     "ledger.Expense.category": "moved: live rows in scope, the locked and counted ids only",
     "ledger.RecurringRule.category": "moved: live rules in scope (else generate_due files under A)",
     "importers.ShopRule.category": "moved: live rules in scope (else bank review suggests A)",
+    "importers.BankRowDraft.category": "moved: unsaved review choices in scope (064)",
     "ledger.MerchantMemory.category": "moved: live memories in scope (history suggestion)",
     "ledger.CategoryDefault.category": "moved, or deleted where the group has a default for B",
     "ledger.Budget.category": "moved with its limits when B has no live budget, else soft-deleted",
@@ -102,7 +103,9 @@ def _used_in_group(group: Group) -> set[int]:
     ids: set[int] = set()
     ids.update(Expense.objects.filter(group=group).values_list("category_id", flat=True))
     ids.update(RecurringRule.objects.filter(group=group).values_list("category_id", flat=True))
-    ids.update(ShopRule.objects.filter(group=group).values_list("category_id", flat=True))
+    # An always-skip rule has no category (064).
+    rules = ShopRule.objects.filter(group=group, category__isnull=False)
+    ids.update(rules.values_list("category_id", flat=True))
     ids.update(MerchantMemory.objects.filter(group=group).values_list("category_id", flat=True))
     ids.update(CategoryDefault.objects.filter(group=group).values_list("category_id", flat=True))
     ids.update(Budget.objects.filter(group=group).values_list("category_id", flat=True))
@@ -391,7 +394,7 @@ def merge(household: int | None, source: Category, target: Category, expected: i
     archive (own) or hide (default) `source`. Only the expense ids locked and counted here move:
     an insert committed after the lock is not in the list (READ COMMITTED does not block
     inserts) and stays on `source`, so nothing unconfirmed is re-filed."""
-    from importers.models import ShopRule
+    from importers.models import BankRowDraft, ShopRule
 
     from .budgets import delete_budget
 
@@ -416,6 +419,9 @@ def merge(household: int | None, source: Category, target: Category, expected: i
             category=target
         )
         shop_rules = ShopRule.objects.filter(group_id__in=scope, category=source).update(
+            category=target
+        )
+        BankRowDraft.objects.filter(row__group_id__in=scope, category=source).update(
             category=target
         )
         memories = MerchantMemory.objects.filter(group_id__in=scope, category=source).update(

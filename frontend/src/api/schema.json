@@ -141,6 +141,110 @@
                 }
             }
         },
+        "/api/account/own-names/": {
+            "get": {
+                "operationId": "account_own_names_list",
+                "description": "My own names and account numbers as banks write them (064); nobody else reads them.",
+                "tags": [
+                    "account"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/OwnAccountName"
+                                    }
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
+            "post": {
+                "operationId": "account_own_names_create",
+                "description": "My own names and account numbers as banks write them (064); nobody else reads them.",
+                "tags": [
+                    "account"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/OwnAccountNameWrite"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/OwnAccountNameWrite"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/OwnAccountNameWrite"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OwnAccountName"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/account/own-names/{name_id}/": {
+            "delete": {
+                "operationId": "account_own_names_destroy",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "name_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "account"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No response body"
+                    }
+                }
+            }
+        },
         "/api/account/password": {
             "post": {
                 "operationId": "account_password_create",
@@ -1926,6 +2030,63 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/PendingBankRow"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/groups/{group_id}/bank-rows/drafts": {
+            "post": {
+                "operationId": "groups_bank_rows_drafts_create",
+                "description": "My unsaved review choices (064): only the changed fields, per row.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Drafts"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Drafts"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Drafts"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DraftsResult"
                                 }
                             }
                         },
@@ -5160,14 +5321,6 @@
     },
     "components": {
         "schemas": {
-            "ActionEnum": {
-                "enum": [
-                    "set_category",
-                    "delete"
-                ],
-                "type": "string",
-                "description": "* `set_category` - set_category\n* `delete` - delete"
-            },
             "Analytics": {
                 "type": "object",
                 "properties": {
@@ -5500,9 +5653,14 @@
                             "type": "string"
                         },
                         "description": "most frequent non-blank cells, at most 30"
+                    },
+                    "distinct": {
+                        "type": "integer",
+                        "description": "how many different values; a skip rule needs at most 30 (064)"
                     }
                 },
                 "required": [
+                    "distinct",
                     "key",
                     "name",
                     "values"
@@ -5895,6 +6053,13 @@
                     "merge_parts": {
                         "type": "boolean",
                         "description": "lines sharing a Bank row id become one payment in review; absent = true"
+                    },
+                    "skip_rules": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/BankSkipRule"
+                        },
+                        "description": "skip lines by a column's value (064); absent = none"
                     }
                 },
                 "required": [
@@ -6148,6 +6313,31 @@
                 "type": "string",
                 "description": "* `pending` - Pending\n* `shared` - Shared\n* `personal` - Personal\n* `skipped` - Skipped\n* `linked` - Linked"
             },
+            "BankSkipRule": {
+                "type": "object",
+                "properties": {
+                    "column": {
+                        "type": "string"
+                    },
+                    "values": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "known": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "set by the server from the sample; any other value is kept and marked new"
+                    }
+                },
+                "required": [
+                    "column",
+                    "values"
+                ]
+            },
             "BankSniff": {
                 "type": "object",
                 "properties": {
@@ -6334,7 +6524,7 @@
                         "additionalProperties": {
                             "type": "integer"
                         },
-                        "description": "reason -> lines: \"money_in\", \"zero\", \"status:<VALUE>\", \"direction:<VALUE>\", \"identical_line\""
+                        "description": "reason -> lines: \"money_in\", \"zero\", \"status:<VALUE>\", \"direction:<VALUE>\", \"identical_line\", \"column:<Column>: <VALUE>\""
                     },
                     "before_start": {
                         "type": "integer",
@@ -6343,9 +6533,14 @@
                     "joined_earlier": {
                         "type": "integer",
                         "description": "another part of a payment staged before (061): staged as its own row"
+                    },
+                    "always_skipped": {
+                        "type": "integer",
+                        "description": "rows an always-skip rule put straight into Skipped (064); not in created"
                     }
                 },
                 "required": [
+                    "always_skipped",
                     "batch",
                     "before_start",
                     "created",
@@ -6987,6 +7182,109 @@
                 "type": "string",
                 "description": "* `out` - Out\n* `in` - In"
             },
+            "DraftItem": {
+                "type": "object",
+                "description": "Only the fields that changed; null = back to the suggestion.",
+                "properties": {
+                    "row": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": 0
+                    },
+                    "include": {
+                        "type": "boolean",
+                        "nullable": true
+                    },
+                    "category": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": 0,
+                        "nullable": true
+                    },
+                    "description": {
+                        "type": "string",
+                        "nullable": true,
+                        "maxLength": 300
+                    },
+                    "decision": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ResolveDecisionEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "remember": {
+                        "type": "boolean",
+                        "nullable": true
+                    },
+                    "seen_flag": {
+                        "type": "string",
+                        "description": "with include: the row's flag_key as the person saw it",
+                        "maxLength": 30
+                    }
+                },
+                "required": [
+                    "row"
+                ]
+            },
+            "DraftRefused": {
+                "type": "object",
+                "properties": {
+                    "row": {
+                        "type": "integer"
+                    },
+                    "code": {
+                        "type": "string"
+                    },
+                    "detail": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "code",
+                    "detail",
+                    "row"
+                ]
+            },
+            "Drafts": {
+                "type": "object",
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/DraftItem"
+                        }
+                    }
+                },
+                "required": [
+                    "items"
+                ]
+            },
+            "DraftsResult": {
+                "type": "object",
+                "properties": {
+                    "saved": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        }
+                    },
+                    "refused": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/DraftRefused"
+                        }
+                    }
+                },
+                "required": [
+                    "refused",
+                    "saved"
+                ]
+            },
             "EmailChange": {
                 "type": "object",
                 "properties": {
@@ -7048,7 +7346,7 @@
                         "minItems": 1
                     },
                     "action": {
-                        "$ref": "#/components/schemas/ActionEnum"
+                        "$ref": "#/components/schemas/ExpenseBulkActionEnum"
                     },
                     "category": {
                         "type": "integer"
@@ -7058,6 +7356,14 @@
                     "action",
                     "ids"
                 ]
+            },
+            "ExpenseBulkActionEnum": {
+                "enum": [
+                    "set_category",
+                    "delete"
+                ],
+                "type": "string",
+                "description": "* `set_category` - set_category\n* `delete` - delete"
             },
             "ExpenseBulkResult": {
                 "type": "object",
@@ -7859,9 +8165,13 @@
                     },
                     "joined_earlier": {
                         "type": "integer"
+                    },
+                    "always_skipped": {
+                        "type": "integer"
                     }
                 },
                 "required": [
+                    "always_skipped",
                     "batch",
                     "joined_earlier",
                     "label",
@@ -8364,6 +8674,35 @@
             "NullEnum": {
                 "enum": [
                     null
+                ]
+            },
+            "OwnAccountName": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "text": {
+                        "type": "string",
+                        "maxLength": 100
+                    }
+                },
+                "required": [
+                    "id",
+                    "text"
+                ]
+            },
+            "OwnAccountNameWrite": {
+                "type": "object",
+                "properties": {
+                    "text": {
+                        "type": "string",
+                        "maxLength": 300
+                    }
+                },
+                "required": [
+                    "text"
                 ]
             },
             "PasswordChange": {
@@ -9427,6 +9766,57 @@
                         ],
                         "nullable": true,
                         "readOnly": true
+                    },
+                    "new_values": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/BankHint"
+                        },
+                        "readOnly": true,
+                        "description": "skip-column values the format never saw (064)"
+                    },
+                    "skip_reason": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ReviewRowSkipReasonEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            }
+                        ]
+                    },
+                    "draft": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/RowDraft"
+                            }
+                        ],
+                        "nullable": true,
+                        "readOnly": true
+                    },
+                    "flag_key": {
+                        "type": "string",
+                        "readOnly": true,
+                        "description": "names the row's flag; send it as seen_flag when the person ticks the row"
+                    },
+                    "shop_text": {
+                        "type": "string",
+                        "readOnly": true,
+                        "description": "what Remember saves"
+                    },
+                    "shop_key": {
+                        "type": "string",
+                        "readOnly": true,
+                        "description": "what always-skip matches; \"\" = the row has no shop text"
+                    },
+                    "saved_rule": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SavedRule"
+                            }
+                        ],
+                        "nullable": true,
+                        "readOnly": true
                     }
                 },
                 "required": [
@@ -9435,14 +9825,67 @@
                     "currency",
                     "date",
                     "description",
+                    "draft",
+                    "flag_key",
                     "hints",
                     "id",
+                    "new_values",
                     "payment",
                     "possibly_recorded",
                     "possibly_reimported",
                     "result",
+                    "saved_rule",
+                    "shop_key",
+                    "shop_text",
                     "source",
                     "suggestion"
+                ]
+            },
+            "ReviewRowSkipReasonEnum": {
+                "enum": [
+                    "always_skip"
+                ],
+                "type": "string",
+                "description": "* `always_skip` - always_skip"
+            },
+            "RowDraft": {
+                "type": "object",
+                "description": "My unsaved choices on a row (064); null = as suggested.",
+                "properties": {
+                    "include": {
+                        "type": "boolean",
+                        "nullable": true
+                    },
+                    "category": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "description": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "decision": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ResolveDecisionEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "remember": {
+                        "type": "boolean",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "category",
+                    "decision",
+                    "description",
+                    "include",
+                    "remember"
                 ]
             },
             "RowResult": {
@@ -9599,6 +10042,68 @@
                     "frequency",
                     "start_date"
                 ]
+            },
+            "SavedRule": {
+                "type": "object",
+                "description": "What is saved for the row's shop now (064).",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "match_text": {
+                        "type": "string"
+                    },
+                    "action": {
+                        "$ref": "#/components/schemas/SavedRuleActionEnum"
+                    },
+                    "category": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "category_name": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "preset": {
+                        "type": "string"
+                    },
+                    "params": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    },
+                    "exact": {
+                        "type": "boolean",
+                        "description": "same text as the row's shop: Remember changes it; false: Remember adds a rule"
+                    },
+                    "same_shop": {
+                        "type": "boolean",
+                        "description": "same shop key: the other action would end it"
+                    },
+                    "outranks": {
+                        "type": "boolean",
+                        "description": "it keeps deciding this shop even after Remember (a longer description rule)"
+                    }
+                },
+                "required": [
+                    "action",
+                    "category",
+                    "category_name",
+                    "exact",
+                    "id",
+                    "match_text",
+                    "outranks",
+                    "params",
+                    "preset",
+                    "same_shop"
+                ]
+            },
+            "SavedRuleActionEnum": {
+                "enum": [
+                    "add",
+                    "skip"
+                ],
+                "type": "string",
+                "description": "* `add` - add\n* `skip` - skip"
             },
             "SearchSummary": {
                 "type": "object",
@@ -9798,15 +10303,27 @@
                         "type": "string",
                         "maxLength": 200
                     },
+                    "action": {
+                        "$ref": "#/components/schemas/ShopRuleActionEnum"
+                    },
                     "category": {
-                        "type": "integer"
+                        "type": "integer",
+                        "nullable": true
                     },
                     "category_name": {
                         "type": "string",
-                        "readOnly": true
+                        "readOnly": true,
+                        "nullable": true
                     },
                     "preset": {
-                        "$ref": "#/components/schemas/SplitTypeEnum"
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/SplitTypeEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            }
+                        ]
                     },
                     "params": {},
                     "created_by": {
@@ -9819,13 +10336,19 @@
                     }
                 },
                 "required": [
-                    "category",
                     "category_name",
                     "created_by",
                     "id",
-                    "match_text",
-                    "preset"
+                    "match_text"
                 ]
+            },
+            "ShopRuleActionEnum": {
+                "enum": [
+                    "add",
+                    "skip"
+                ],
+                "type": "string",
+                "description": "* `add` - Add\n* `skip` - Skip"
             },
             "ShopRuleWrite": {
                 "type": "object",
@@ -11539,7 +12062,20 @@
                         "type": "string"
                     },
                     "decision": {
-                        "$ref": "#/components/schemas/SuggestionDecisionEnum"
+                        "$ref": "#/components/schemas/ResolveDecisionEnum"
+                    },
+                    "skip_reason": {
+                        "description": "why Skip is suggested (064)",
+                        "nullable": true,
+                        "readOnly": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/SuggestionSkipReasonEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
                     },
                     "preset": {
                         "type": "string",
@@ -11573,16 +12109,16 @@
                     "description",
                     "params",
                     "preset",
+                    "skip_reason",
                     "times_used"
                 ]
             },
-            "SuggestionDecisionEnum": {
+            "SuggestionSkipReasonEnum": {
                 "enum": [
-                    "shared",
-                    "personal"
+                    "always_skip",
+                    "own_account"
                 ],
-                "type": "string",
-                "description": "* `shared` - shared\n* `personal` - personal"
+                "type": "string"
             },
             "SummaryExpense": {
                 "type": "object",

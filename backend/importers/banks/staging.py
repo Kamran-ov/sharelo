@@ -15,9 +15,17 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from importers.banks import formats, mapped
+from importers.banks import formats, mapped, shop_rules
 from importers.banks.common import BankRow
-from importers.models import BankFormat, BankSource, BankUpload, PendingBankRow
+from importers.models import (
+    BankFormat,
+    BankRowStatus,
+    BankSource,
+    BankUpload,
+    PendingBankRow,
+    RuleAction,
+    ShopRule,
+)
 from ledger.errors import LedgerError
 from ledger.models import Group, ImportBatch, Member
 
@@ -44,12 +52,13 @@ class Parsed:
 class StageResult:
     batch: ImportBatch
     format: BankFormat
-    created: int
+    created: int  # rows waiting in review
     duplicate: int  # rows whose id this group already holds: nothing new, said so (060)
     ignored: int
     skipped: dict[str, int] = field(default_factory=dict)
     before_start: int = 0
     joined_earlier: int = 0  # 061: another part of a payment staged before
+    always_skipped: int = 0  # 064: staged into Skipped by an always-skip rule
 
 
 @dataclass
@@ -159,6 +168,27 @@ def place_rows(group: Group, rows: list[BankRow]) -> Placed:
     return Placed(out, joined)
 
 
+def always_skipped(group: Group, rows: list[BankRow], merge_parts: bool) -> set[str]:
+    """Ids of the rows an always-skip rule answers (064). A payment shown as one row is skipped
+    only as a whole: every part must match, or all of them wait for a look."""
+    rules = list(ShopRule.objects.filter(group=group))
+    if not any(r.action == RuleAction.SKIP for r in rules):
+        return set()
+    out: set[str] = set()
+    payments: dict[str, list[tuple[str, bool]]] = {}
+    for row in rows:
+        rule = shop_rules.applicable_rule(rules, row)
+        hit = rule is not None and rule.action == RuleAction.SKIP
+        if merge_parts and row.payment_part is not None:
+            payments.setdefault(row.payment_key, []).append((row.external_id, hit))
+        elif hit:
+            out.add(row.external_id)
+    for parts in payments.values():
+        if all(hit for _, hit in parts):
+            out.update(ext for ext, _ in parts)
+    return out
+
+
 def _earlier_uploads(group: Group, parsed: Parsed) -> list[ImportBatch]:
     return list(
         ImportBatch.objects.filter(
@@ -245,6 +275,7 @@ def stage_bank_file(
             # group takes, so expenses and reference-less uploads never wait on it.
             Group.objects.select_for_update(no_key=True).filter(pk=group.pk).first()
         placed = place_rows(group, parsed.rows)
+        skip_ids = always_skipped(group, placed.rows, merge_parts)
         batch = ImportBatch.objects.create(
             group=group,
             source=BankSource.BANK,
@@ -276,6 +307,13 @@ def stage_bank_file(
                     merged=merge_parts and r.payment_part is not None,
                     shop_amount_cents=r.shop_amount_cents,
                     shop_currency=r.shop_currency,
+                    new_values=[{"column": c, "value": v} for c, v in r.new_values],
+                    status=(
+                        BankRowStatus.SKIPPED
+                        if r.external_id in skip_ids
+                        else BankRowStatus.PENDING
+                    ),
+                    skip_reason="always_skip" if r.external_id in skip_ids else "",
                 )
                 # Sorted, so two overlapping uploads lock conflicting rows in the same order and
                 # can never deadlock each other (038).
@@ -284,6 +322,7 @@ def stage_bank_file(
             ignore_conflicts=True,
         )
         created = batch.bank_rows.count()
+        skipped_now = batch.bank_rows.filter(skip_reason="always_skip").count()
         batch.rows_seen = len(parsed.rows)
         batch.rows_created = created
         batch.rows_skipped = batch.rows_seen - created
@@ -295,16 +334,18 @@ def stage_bank_file(
             format=fmt,
             skipped=parsed.skipped,
             joined_earlier=placed.joined_earlier,
+            always_skipped=skipped_now,
             uploaded_by=member,
         )
         formats.touch(fmt)
     return StageResult(
         batch,
         fmt,
-        created=created,
+        created=created - skipped_now,
         duplicate=len(parsed.rows) - created,
         ignored=parsed.ignored,
         skipped=parsed.skipped,
         before_start=parsed.before_start,
         joined_earlier=placed.joined_earlier,
+        always_skipped=skipped_now,
     )

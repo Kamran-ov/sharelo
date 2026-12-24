@@ -36,6 +36,8 @@ class BankRow:
     payment_parts: int | None = None
     shop_amount_cents: int | None = None
     shop_currency: str = ""
+    # 064: (column, value) of a skip column whose value the format's sample never had.
+    new_values: tuple[tuple[str, str], ...] = field(default=(), compare=False)
 
 
 @dataclass(frozen=True)

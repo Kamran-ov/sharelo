@@ -5,7 +5,7 @@ import pytest
 from django.urls import URLPattern, URLResolver, get_resolver
 from rest_framework.test import APIClient
 
-from importers.banks import shop_rules
+from importers.banks import own_names, shop_rules
 from ledger.models import Category, Expense, ImportBatch, RecurringRule
 from ledger.services import balances, budgets, expenses, merchants, recurring
 from tests.bank_formats_kit import make_format, stage
@@ -66,6 +66,7 @@ ROUTES = [
     ("groups/{g}/bank-rows/{w}/merge", "POST", None, 400),
     ("groups/{g}/bank-rows/resolve-suggested", "POST", lambda w: {"all": True}, 200),
     ("groups/{g}/bank-rows/resolve-chosen", "POST", lambda w: {}, 400),
+    ("groups/{g}/bank-rows/drafts", "POST", lambda w: {}, 400),
     ("groups/{g}/shop-rules/", "GET", None, 200),
     ("groups/{g}/shop-rules/", "POST", lambda w: {}, 400),
     ("groups/{g}/shop-rules/{h}/", "PATCH", lambda w: {"match_text": "Coop"}, 200),
@@ -201,6 +202,7 @@ def test_route_table_covers_every_group_url():
             .replace("<int:bid>", "{u}")
             .replace("<int:merchant_id>", "{m}")
             .replace("<int:format_id>", "{f}")
+            .replace("<int:name_id>", "{n}")
         )
         for method in ("get", "post", "put", "patch", "delete"):
             if hasattr(callback.cls, method):
@@ -230,6 +232,10 @@ NON_GROUP_ROUTES = [
     ("account/email", "POST", 401, 401, 400),
     ("account/password", "POST", 401, 401, 400),
     ("account/export", "GET", 401, 401, 200),
+    # 064: my own names and account numbers. {n} is one of A's.
+    ("account/own-names/", "GET", 401, 401, 200),
+    ("account/own-names/", "POST", 401, 401, 400),
+    ("account/own-names/{n}/", "DELETE", 401, 401, 204),
     ("account/delete", "GET", 401, 401, 200),
     ("account/delete", "POST", 401, 401, 400),
     ("me", "GET", 200, 200, 200),
@@ -276,7 +282,10 @@ PROFILE_ONLY = {(t, m) for t, m, anon, guest, _ in NON_GROUP_ROUTES if guest == 
 def _non_group_call(world, client, template, method):
     general = Category.objects.get(is_default=True, name="General").id
     fmt = make_format(world.a, "wise").id if "{f}" in template else 0
-    path = "/api/" + template.format(g=world.rome.id, t=world.rome.share_token, c=general, f=fmt)
+    name = own_names.add_name(world.a, "Ann A").id if "{n}" in template else 0
+    path = "/api/" + template.format(
+        g=world.rome.id, t=world.rome.share_token, c=general, f=fmt, n=name
+    )
     return getattr(client, method.lower())(path, {}, format="json")
 
 
@@ -327,6 +336,7 @@ def test_route_table_covers_every_non_group_url():
             .replace("<str:token>", "{t}")
             .replace("<int:cid>", "{c}")
             .replace("<int:format_id>", "{f}")
+            .replace("<int:name_id>", "{n}")
         )
         for method in ("get", "post", "put", "patch", "delete"):
             if hasattr(callback.cls, method):

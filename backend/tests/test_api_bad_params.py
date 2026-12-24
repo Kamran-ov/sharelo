@@ -17,6 +17,7 @@ from django.urls import get_resolver
 from drf_spectacular.generators import SchemaGenerator
 from rest_framework.request import Request
 
+from importers.banks import own_names
 from ledger.models import ExchangeRate
 from ledger.services import categories
 from tests.bank_formats_kit import format_for, stage_upload
@@ -86,6 +87,9 @@ PARAM_ROUTES: list[tuple[str, str, tuple[str, ...], str, dict, Body, int]] = [
     ("account/email", "POST", (), "rome", {}, lambda w: {}, 400),
     ("account/password", "POST", (), "rome", {}, lambda w: {}, 400),
     ("account/export", "GET", (), "rome", {}, None, 200),
+    ("account/own-names/", "GET", (), "rome", {}, None, 200),
+    ("account/own-names/", "POST", (), "rome", {}, lambda w: {"text": "Ann B"}, 201),
+    ("account/own-names/{n}/", "DELETE", (), "rome", {}, None, 204),
     ("account/delete", "GET", (), "rome", {}, None, 200),
     ("account/delete", "POST", (), "rome", {}, lambda w: {}, 400),
     ("me", "GET", (), "rome", {}, None, 200),
@@ -230,6 +234,7 @@ PARAM_ROUTES: list[tuple[str, str, tuple[str, ...], str, dict, Body, int]] = [
         lambda w: {"decision": "skip"},
         200,
     ),
+    ("groups/{g}/bank-rows/drafts", "POST", (), "rome", {}, lambda w: {}, 400),
     ("groups/{g}/bank-rows/{w}/undo", "POST", (), "rome", {}, None, 400),
     ("groups/{g}/bank-rows/{w}/link", "POST", (), "rome", {}, lambda w: {}, 400),
     # 061: the fixture row is not part of a payment, so both actions refuse invalid_request.
@@ -262,7 +267,7 @@ QUERY_IDS = [f"{m} {t} {p}" for t, m, p, *_ in QUERY_CASES]
 # Read by DRF itself on every request (URL_FORMAT_OVERRIDE), not by any view.
 FRAMEWORK_PARAMS = {"format"}
 
-ID_LETTERS = ("g", "e", "r", "s", "b", "w", "h", "u", "m", "f")
+ID_LETTERS = ("g", "e", "r", "s", "b", "w", "h", "u", "m", "f", "n")
 ID_CASES = [
     (t, m, letter, g, body)
     for t, m, _, g, _, body, _ in PARAM_ROUTES
@@ -316,6 +321,7 @@ def ids(world, rome_ids):  # noqa: F811
         "home": world.home.id,
         "c": pets.id,
         "f": fmt,
+        "n": own_names.add_name(world.a, "Ann A").id,
     }
 
 
@@ -441,6 +447,7 @@ def _templates() -> set[tuple[str, str]]:
             ("<int:bid>", "{u}"),
             ("<int:merchant_id>", "{m}"),
             ("<int:format_id>", "{f}"),
+            ("<int:name_id>", "{n}"),
             ("<int:cid>", "{c}"),
         ):
             template = template.replace(name, letter)
@@ -472,6 +479,7 @@ def test_param_table_lists_every_schema_query_parameter():
         "{bid}": "{u}",
         "{merchant_id}": "{m}",
         "{format_id}": "{f}",
+        "{name_id}": "{n}",
         "{cid}": "{c}",
     }
     declared = {(t, m): set(p) for t, m, p, *_ in PARAM_ROUTES}
