@@ -233,7 +233,7 @@ def test_top_expenses_rows(w):
 def test_trip_drilldown_by_category_equals_breakdown_sum(w):
     span = {"from": "2026-01-01", "to": "2026-12-31"}
     body = get(w, f"home/analytics/trip/{w.rome.id}/", **span, by="category")
-    breakdown = home.home_trip_breakdown(w.home, w.rome, *YEAR)
+    breakdown = home.home_trip_breakdown(w.home, w.rome, *YEAR, viewer=w.a)
     assert body["total_cents"] == sum(sum(v.values()) for v in breakdown.values()) == 8000
     assert {r["label"]: r["cents"] for r in body["rows"]} == {
         "Food and drink": 6000,
@@ -259,9 +259,9 @@ def test_insights_exclude_guest_and_unlinked(w):
 
 
 def test_report_figures_equal_services(w):
-    report = analytics_report.home_report(w.home, *NOV, "fixed_flexible", today=TODAY)
+    report = analytics_report.home_report(w.home, *NOV, "fixed_flexible", today=TODAY, viewer=w.a)
     assert [r["cents"] for r in report["rows"]] == list(
-        insights.fixed_flexible(Scope(w.home, home=True), *NOV)
+        insights.fixed_flexible(Scope(w.home, home=True, viewer=w.a), *NOV)
     )
 
 

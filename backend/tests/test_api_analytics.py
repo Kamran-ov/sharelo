@@ -10,6 +10,7 @@ from accounts.services.auth import register
 from ledger.models import Category, ExchangeRate, Member
 from ledger.services import analytics, groups, home
 from ledger.services.expenses import create_expense_from_preset, delete_expense
+from tests.home_viewer import viewer_of
 
 pytestmark = pytest.mark.django_db
 
@@ -152,24 +153,27 @@ def test_group_analytics_by_member_category_equals_service(w, level):
 @pytest.mark.parametrize(
     "params,service",
     [
-        ({"by": "member"}, lambda g: home.home_spending_by_member(g, FROM, TO)),
+        (
+            {"by": "member"},
+            lambda g: home.home_spending_by_member(g, FROM, TO, viewer=viewer_of(g)),
+        ),
         (
             {"by": "category", "trips": "lines", "level": 1},
-            lambda g: home.home_spending_by_category(g, FROM, TO, "lines", 1),
+            lambda g: home.home_spending_by_category(g, FROM, TO, "lines", 1, viewer=viewer_of(g)),
         ),
         (
             {"by": "category", "trips": "lines", "level": 2},
-            lambda g: home.home_spending_by_category(g, FROM, TO, "lines", 2),
+            lambda g: home.home_spending_by_category(g, FROM, TO, "lines", 2, viewer=viewer_of(g)),
         ),
         (
             {"by": "category", "trips": "spread", "level": 1},
-            lambda g: home.home_spending_by_category(g, FROM, TO, "spread", 1),
+            lambda g: home.home_spending_by_category(g, FROM, TO, "spread", 1, viewer=viewer_of(g)),
         ),
         (
             {"by": "category", "trips": "spread", "level": 2},
-            lambda g: home.home_spending_by_category(g, FROM, TO, "spread", 2),
+            lambda g: home.home_spending_by_category(g, FROM, TO, "spread", 2, viewer=viewer_of(g)),
         ),
-        ({"by": "month"}, lambda g: home.home_spending_by_month(g, FROM, TO)),
+        ({"by": "month"}, lambda g: home.home_spending_by_month(g, FROM, TO, viewer=viewer_of(g))),
     ],
 )
 def test_home_analytics_equals_home_service(w, params, service):
@@ -181,7 +185,7 @@ def test_home_analytics_equals_home_service(w, params, service):
 def test_home_trip_breakdown_equals_service(w):
     res = login(w.a).get(f"/api/home/analytics/trip/{w.rome.id}/", {**RANGE, "level": 2})
     assert res.status_code == 200, res.content
-    service = home.home_trip_breakdown(w.home, w.rome, FROM, TO, level=2)
+    service = home.home_trip_breakdown(w.home, w.rome, FROM, TO, level=2, viewer=w.a)
     assert {r["key"]: cents(r) for r in res.json()["rows"]} == {
         str(m): strkeys(inner) for m, inner in service.items()
     }

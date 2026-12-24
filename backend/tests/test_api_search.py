@@ -244,7 +244,14 @@ def test_main_group_our_share_equals_insights_category_figure(sw):
     food = sw.groceries.parent_id
     body = listing(sw, category=food, **YEAR_2025).json()
     report = analytics_report.home_report(
-        sw.home, D(2025, 1, 1), D(2025, 12, 31), "category", "lines", 1, today=D(2026, 1, 1)
+        sw.home,
+        D(2025, 1, 1),
+        D(2025, 12, 31),
+        "category",
+        "lines",
+        1,
+        today=D(2026, 1, 1),
+        viewer=sw.a,
     )
     figure = {r["key"]: r["cents"] for r in report["rows"]}[str(food)]
     assert body["summary"]["our_share_cents"] == figure
@@ -364,7 +371,7 @@ def test_home_search_our_share_equals_insights_spread_total(iw):
     for date_from, date_to in (NOV, (D(2025, 1, 1), D(2026, 12, 31))):
         body = home_listing(iw.a, **{"from": date_from, "to": date_to}).json()
         report = analytics_report.home_report(
-            iw.home, date_from, date_to, "category", "spread", 1, today=D(2026, 11, 28)
+            iw.home, date_from, date_to, "category", "spread", 1, today=D(2026, 11, 28), viewer=iw.a
         )
         assert body["summary"]["our_share_cents"] == sum(r["cents"] for r in report["rows"])
 
@@ -380,6 +387,10 @@ def test_home_amount_filter_compares_converted_amounts(iw):
         "our_share_cents": 13,
         "amount_min_cents": 6,
         "amount_max_cents": 100000,
+        # 063: the person figures, null without their filter
+        "share_of_cents": None,
+        "payer_cents": None,
+        "our_paid_cents": None,
     }
     assert home_listing(iw.a, min_amount=1040, max_amount=1040).json()["count"] == 0
 

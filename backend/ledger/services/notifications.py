@@ -191,20 +191,22 @@ def weekly_key(sunday: datetime.date) -> str:
 STATE_WORDS = (("ok", "ok"), ("warning", "almost used"), ("over", "over"))
 
 
-def weekly_message(main: Group, today: datetime.date) -> Message:
-    """Last week's Home figures: the same reads Insights uses (trips spread)."""
+def weekly_message(main: Group, today: datetime.date, viewer: Profile) -> Message:
+    """Last week's Home figures as this person's Insights show them (063; trips spread)."""
     monday, sunday = week_before(today)
-    scope = insights.Scope(main, home=True, trips="spread")
+    scope = insights.Scope(main, home=True, trips="spread", viewer=viewer)
     total = insights.total(scope, monday, sunday)
     parts = [f"Last week {format_cents(total)}"]
-    by_category = home.home_spending_by_category(main, monday, sunday, "spread", level=1)
+    by_category = home.home_spending_by_category(
+        main, monday, sunday, "spread", level=1, viewer=viewer
+    )
     positive = [(cents, key) for key, cents in by_category.items() if cents > 0]
     if positive:
         cents, key = min(positive, key=lambda t: (-t[0], t[1]))
         name = Category.objects.get(pk=key).name
         parts.append(f"most on {name} {format_cents(cents)}")
     # The month of the summarised Sunday: on Monday the 1st, last month is the one that ended.
-    states = Counter(s.state for s in budgets.budget_status(main, sunday, sunday))
+    states = Counter(s.state for s in budgets.budget_status(main, sunday, sunday, viewer=viewer))
     if states:
         parts.append("budgets: " + ", ".join(f"{states[s]} {w}" for s, w in STATE_WORDS))
     return Message(
@@ -249,8 +251,14 @@ def send_weekly_summaries(today: datetime.date, failures: Failures | None = None
             wanted = _subscribed(by_main[main.id], "weekly")
             if not wanted:
                 continue
-            message = weekly_message(main, today)
-            sent += _send_claimed(wanted, key, message)
+            # Per person (063): partners can have linked different groups. Every message is
+            # built before the first claim.
+            messages = [
+                (p.id, weekly_message(main, today, p))
+                for p in Profile.objects.filter(id__in=wanted).order_by("id")
+            ]
+            for profile_id, message in messages:
+                sent += _send_claimed([profile_id], key, message)
         except Exception as exc:  # one group's failure must not cost every later group its push
             failures.add("weekly", main, exc)
     return sent
@@ -290,18 +298,23 @@ def _budget_alerts_for(main: Group, month: datetime.date, today: datetime.date) 
     wanted = _subscribed(profile_ids, "budgets")
     if not wanted:
         return 0
-    # Compute every message first: nothing that can raise may run after a claim.
-    sends: list[tuple[str, str, Message]] = []
-    for status in budgets.budget_status(main, month, today):
-        if status.state == "ok":
-            continue
-        base = f"budget:{status.budget_id}:{month:%Y-%m}"
-        warning = f"{base}:warning"
-        message = budget_message(main, status)
-        if status.state == "over":
-            # Claims warning too: straight past 100 % is one alert, and a dip back to
-            # warning later in the month sends nothing.
-            sends.append((f"{base}:over", warning, message))
-        else:
-            sends.append((warning, "", message))
-    return sum(_send_claimed(wanted, key, message, extra=extra) for key, extra, message in sends)
+    # Compute every message first: nothing that can raise may run after a claim. Per person
+    # (063): "spent" is that person's Home, which their partner's can differ from.
+    sends: list[tuple[int, str, str, Message]] = []
+    for viewer in Profile.objects.filter(id__in=wanted).order_by("id"):
+        for status in budgets.budget_status(main, month, today, viewer=viewer):
+            if status.state == "ok":
+                continue
+            base = f"budget:{status.budget_id}:{month:%Y-%m}"
+            warning = f"{base}:warning"
+            message = budget_message(main, status)
+            if status.state == "over":
+                # Claims warning too: straight past 100 % is one alert, and a dip back to
+                # warning later in the month sends nothing.
+                sends.append((viewer.id, f"{base}:over", warning, message))
+            else:
+                sends.append((viewer.id, warning, "", message))
+    return sum(
+        _send_claimed([profile_id], key, message, extra=extra)
+        for profile_id, key, extra, message in sends
+    )

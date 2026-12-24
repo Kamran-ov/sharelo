@@ -41,7 +41,9 @@ BAD_VALUES = (
 )
 BAD_IDS = ("0", "99999999999999999999", "not-a-number", "-1", "%25")
 
-ANALYTICS = ("from", "to", "by", "level", "compare", "category", "recurring")
+LENS = ("person", "measure", "kind")
+ANALYTICS = ("from", "to", "by", "level", "compare", "category", "recurring", *LENS)
+PEOPLE = ("from", "to", "kind", "category", "a", "b")
 LIST = (
     "from",
     "to",
@@ -56,6 +58,8 @@ LIST = (
     "source",
     "split_type",
     "sort",
+    "share_of",
+    "kind",
 )
 
 Body = Any  # None, or a factory taking the World
@@ -109,8 +113,25 @@ PARAM_ROUTES: list[tuple[str, str, tuple[str, ...], str, dict, Body, int]] = [
         200,
     ),
     ("home/analytics/", "GET", (*ANALYTICS, "trips"), "rome", {"by": "month"}, None, 200),
-    ("home/expenses/", "GET", LIST, "rome", {"q": "taxi", "page": "1"}, None, 200),
-    ("home/analytics/trip/{g}/", "GET", ("from", "to", "by", "level"), "rome", {}, None, 200),
+    ("home/analytics/people/", "GET", PEOPLE, "rome", {}, None, 200),
+    (
+        "home/expenses/",
+        "GET",
+        (*LIST, "group", "our_paid"),
+        "rome",
+        {"q": "taxi", "page": "1"},
+        None,
+        200,
+    ),
+    (
+        "home/analytics/trip/{g}/",
+        "GET",
+        ("from", "to", "by", "level", *LENS),
+        "rome",
+        {},
+        None,
+        200,
+    ),
     ("groups/{g}/", "GET", (), "rome", {}, None, 200),
     ("groups/{g}/", "PATCH", (), "rome", {}, lambda w: {"kind": "trip"}, 200),
     ("groups/{g}/hide", "POST", (), "rome", {}, lambda w: {"hidden": False}, 200),
@@ -151,6 +172,7 @@ PARAM_ROUTES: list[tuple[str, str, tuple[str, ...], str, dict, Body, int]] = [
     ),
     ("groups/{g}/balances/", "GET", (), "rome", {}, None, 200),
     ("groups/{g}/summary/", "GET", (), "rome", {}, None, 200),
+    ("groups/{g}/analytics/people/", "GET", PEOPLE, "rome", {}, None, 200),
     ("groups/{g}/analytics/", "GET", ANALYTICS, "rome", {"by": "member"}, None, 200),
     ("groups/{g}/budgets/", "GET", (), "home", {}, None, 200),
     ("groups/{g}/budgets/", "POST", (), "home", {}, lambda w: {}, 400),

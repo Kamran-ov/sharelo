@@ -13,9 +13,11 @@ from typing import Literal
 
 from django.db.models import Max, Min, QuerySet
 
+from accounts.models import Profile
 from ledger.errors import LedgerError
 from ledger.models import Expense, ExpenseSplit, Group, MerchantMemory, Source
 from ledger.services import analytics, home, merchants
+from ledger.services.analytics import EVERYONE, Lens
 
 PeriodKind = Literal["month", "year", "range"]
 COMPARE = ("prev", "last_year")
@@ -23,11 +25,23 @@ COMPARE = ("prev", "last_year")
 
 @dataclass(frozen=True)
 class Scope:
-    """One group's own spending (`home=False`) or a main group's Home (`home=True`)."""
+    """One group's own spending (`home=False`) or the viewer's Home (`home=True`), through a
+    lens (063). Home without a viewer is refused: it would show groups the viewer is not in."""
 
     group: Group
     home: bool
     trips: home.Trips = "lines"
+    viewer: Profile | None = None
+    lens: Lens = EVERYONE
+
+    def __post_init__(self) -> None:
+        if self.home and self.viewer is None:
+            raise ValueError("a Home scope needs its viewer")
+
+    @property
+    def home_viewer(self) -> Profile:
+        assert self.viewer is not None  # __post_init__
+        return self.viewer
 
 
 def div_half_even(numerator: int, denominator: int) -> int:
@@ -110,10 +124,17 @@ def total(
 ) -> int:
     if scope.home:
         return home.home_total(
-            scope.group, date_from, date_to, scope.trips, category=category, recurring=recurring
+            scope.group,
+            date_from,
+            date_to,
+            scope.trips,
+            viewer=scope.home_viewer,
+            category=category,
+            recurring=recurring,
+            lens=scope.lens,
         )
     return analytics.spending_total(
-        scope.group, date_from, date_to, category=category, recurring=recurring
+        scope.group, date_from, date_to, category=category, recurring=recurring, lens=scope.lens
     )
 
 
@@ -146,10 +167,17 @@ class TripLine:
     per_day_cents: int
 
 
-def trips(main_group: Group, date_from: datetime.date, date_to: datetime.date) -> list[TripLine]:
+def trips(
+    main_group: Group,
+    date_from: datetime.date,
+    date_to: datetime.date,
+    *,
+    viewer: Profile,
+    lens: Lens = EVERYONE,
+) -> list[TripLine]:
     """Per linked trip with Home spending in the range; days counted inclusively."""
     out = []
-    for t in home.home_trip_totals(main_group, date_from, date_to):
+    for t in home.home_trip_totals(main_group, date_from, date_to, viewer=viewer, lens=lens):
         days = (t.last - t.first).days + 1
         out.append(
             TripLine(
@@ -183,17 +211,19 @@ def expense_span(group: Group) -> tuple[datetime.date, datetime.date] | None:
     return found["first"], found["last"]
 
 
-def days(group: Group) -> DaySpan:
+def days(group: Group, lens: Lens = EVERYONE) -> DaySpan:
     """The group's whole span, one row per day first..last with zero days included (so the
-    tallest days and the average are honest), when it spans at most `DAY_CARD_MAX_DAYS`."""
+    tallest days and the average are honest), when it spans at most `DAY_CARD_MAX_DAYS`.
+    The span is always the group's; a lens changes the amounts only (063)."""
     span = expense_span(group)
     if span is None:
         return DaySpan(None, None, 0, [], None)
     first, last = span
     count = (last - first).days + 1
     if count > DAY_CARD_MAX_DAYS:
-        return DaySpan(first, last, count, [], None, analytics.spending_total(group, first, last))
-    spent = analytics.spending_by_day(group, first, last)
+        total = analytics.spending_total(group, first, last, lens=lens)
+        return DaySpan(first, last, count, [], None, total)
+    spent = analytics.spending_by_day(group, first, last, lens)
     rows = [
         (day, spent.get(day, 0))
         for day in (first + datetime.timedelta(days=i) for i in range(count))
@@ -211,7 +241,7 @@ def years(
     Years without spending are left out, as months are.
     """
     if scope.home:
-        first = home.home_first_date(scope.group)
+        first = home.home_first_date(scope.group, viewer=scope.home_viewer)
     else:
         first = analytics.first_expense_date([scope.group.id])
     date_to = datetime.date(today.year, 12, 31)
@@ -219,9 +249,11 @@ def years(
     if first is None:
         return date_from, date_to, {}
     if scope.home:
-        months = home.home_spending_by_month(scope.group, date_from, date_to)
+        months = home.home_spending_by_month(
+            scope.group, date_from, date_to, viewer=scope.home_viewer, lens=scope.lens
+        )
     else:
-        months = analytics.spending_by_month(scope.group, date_from, date_to)
+        months = analytics.spending_by_month(scope.group, date_from, date_to, lens=scope.lens)
     result: dict[str, int] = {}
     for month, cents in months.items():
         result[month[:4]] = result.get(month[:4], 0) + cents
@@ -281,16 +313,26 @@ def top_merchants(
     *,
     profiles_only: bool,
     limit: int = 5,
+    lens: Lens = EVERYONE,
 ) -> list[MerchantLine]:
     """Shops ranked by the counted members' owed share, grouped by `merchant_key`.
 
     Every shop-source expense with a counted share > 0 is one visit. The label is the shop's
     live remembered description, else the newest expense's description. A blank description
     has the key "" and is left out: it names no shop and cannot be linked (`merchant=` is
-    refused). Two queries: the expenses and the memories of the found keys.
+    refused). Two queries: the expenses and the memories of the found keys. With `paid` a visit
+    still needs a counted share > 0 (what `merchant=` on the list matches); only the cents are
+    the payers' (063).
     """
     found = analytics.top_expenses(
-        group, date_from, date_to, profiles_only, sources=SHOP_SOURCES, limit=None
+        group,
+        date_from,
+        date_to,
+        profiles_only,
+        sources=SHOP_SOURCES,
+        limit=None,
+        lens=lens,
+        household_visits=profiles_only and lens.measure == "paid",
     )
     cents: dict[str, int] = {}
     count: dict[str, int] = {}

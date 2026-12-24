@@ -19,6 +19,7 @@ from ledger.services.home import (
     home_spending_by_member,
     home_spending_by_month,
 )
+from tests.home_viewer import viewer_of
 
 D = datetime.date
 WIDE = (D(2026, 1, 1), D(2026, 12, 31))
@@ -255,9 +256,9 @@ def test_placeholder_shares_never_in_home_analytics(flat):
     _, home, me = flat
     janet = groups.add_placeholder_member(home, "Janet", me)
     spend(home, me, 1000, [me.id, janet.id])
-    assert home_spending_by_member(home, *WIDE) == {me.id: 500}
-    assert sum(home_spending_by_category(home, *WIDE).values()) == 500
-    assert home_spending_by_month(home, *WIDE) == {"2026-10": 500}
+    assert home_spending_by_member(home, *WIDE, viewer=viewer_of(home)) == {me.id: 500}
+    assert sum(home_spending_by_category(home, *WIDE, viewer=viewer_of(home)).values()) == 500
+    assert home_spending_by_month(home, *WIDE, viewer=viewer_of(home)) == {"2026-10": 500}
 
 
 @pytest.mark.django_db
@@ -271,21 +272,23 @@ def test_adopted_member_shares_appear_in_her_home_only(flat):
     jo_home = groups.create_group(jo, "JoHome", "EUR", as_main=True)
     jo_home_me = Member.objects.get(group=jo_home, profile=jo)
     alice_before = (
-        home_spending_by_member(alice_home, *WIDE),
-        home_spending_by_category(alice_home, *WIDE),
-        home_spending_by_month(alice_home, *WIDE),
+        home_spending_by_member(alice_home, *WIDE, viewer=viewer_of(alice_home)),
+        home_spending_by_category(alice_home, *WIDE, viewer=viewer_of(alice_home)),
+        home_spending_by_month(alice_home, *WIDE, viewer=viewer_of(alice_home)),
     )
-    assert home_spending_by_member(jo_home, *WIDE) == {jo_home_me.id: 0}
+    assert home_spending_by_member(jo_home, *WIDE, viewer=viewer_of(jo_home)) == {jo_home_me.id: 0}
 
     result = groups.adopt_guest_members(jo, [janet.id])
 
     assert result.attached == [janet.id]
     assert GroupLink.objects.get(profile=jo, sub_group=trip).active is True
-    assert home_spending_by_member(jo_home, *WIDE) == {jo_home_me.id: 500}
+    assert home_spending_by_member(jo_home, *WIDE, viewer=viewer_of(jo_home)) == {
+        jo_home_me.id: 500
+    }
     assert (
-        home_spending_by_member(alice_home, *WIDE),
-        home_spending_by_category(alice_home, *WIDE),
-        home_spending_by_month(alice_home, *WIDE),
+        home_spending_by_member(alice_home, *WIDE, viewer=viewer_of(alice_home)),
+        home_spending_by_category(alice_home, *WIDE, viewer=viewer_of(alice_home)),
+        home_spending_by_month(alice_home, *WIDE, viewer=viewer_of(alice_home)),
     ) == alice_before
 
 
