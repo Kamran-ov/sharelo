@@ -8,9 +8,12 @@ import { amountText, dayText, stopTrackingText, type PaymentSuggestion, type Tra
 import DataTable, { type Column } from "../ui/DataTable";
 import Dialog from "../ui/Dialog";
 
-const ACTION = "min-h-8 rounded-sm border border-line bg-card px-2 text-xs font-medium hover:bg-sunken disabled:opacity-50";
+const ACTION = "min-h-8 whitespace-nowrap rounded-sm border border-line bg-card px-2 text-xs font-medium hover:bg-sunken disabled:opacity-50";
 
 type Row = PaymentSuggestion | TrackedPayment;
+
+/** Stopped: no next date and no yearly cost, as it is not in the total. */
+const stopped = (r: Row) => "stopped" in r && r.stopped;
 
 /** The columns both tables share; what differs is the last one. */
 function paymentColumns<T extends Row>(currency: string, today: string): Column<T>[] {
@@ -25,8 +28,8 @@ function paymentColumns<T extends Row>(currency: string, today: string): Column<
     },
     { id: "frequency", header: "How often", width: "7rem", cell: (r) => r.frequency, sortValue: (r) => r.frequency },
     { id: "last", header: "Last", width: "9rem", cell: (r) => (r.last_date ? dayText(r.last_date, today) : "—"), sortValue: (r) => r.last_date ?? "" },
-    { id: "next", header: "Next", width: "9rem", cell: (r) => (r.next_date ? dayText(r.next_date, today) : "—"), sortValue: (r) => r.next_date ?? "" },
-    { id: "year", header: `Per year (${currency})`, align: "end", width: "9rem", cell: (r) => formatMoney(r.per_year_cents), sortValue: (r) => r.per_year_cents },
+    { id: "next", header: "Next", width: "9rem", cell: (r) => (r.next_date && !stopped(r) ? dayText(r.next_date, today) : "—"), sortValue: (r) => r.next_date ?? "" },
+    { id: "year", header: `Per year (${currency})`, align: "end", width: "9rem", cell: (r) => (stopped(r) ? "—" : formatMoney(r.per_year_cents)), sortValue: (r) => (stopped(r) ? 0 : r.per_year_cents) },
   ];
 }
 

@@ -22,6 +22,11 @@ import { Button, ErrorText, IconTile, List, LoadFailure, SectionTitle } from "./
 const SHOWN = 3;
 const small = "min-h-11 rounded-md border border-line bg-card px-3 text-sm font-medium disabled:opacity-50";
 const first = "min-h-11 rounded-md bg-primary px-3 text-sm font-semibold text-on-primary disabled:opacity-50";
+/** The desktop table's buttons: whole class lists, since two `min-h-*` on one element do not override. */
+const COMPACT = {
+  small: "min-h-8 whitespace-nowrap rounded-sm border border-line bg-card px-2 text-xs font-medium hover:bg-sunken disabled:opacity-50",
+  first: "min-h-8 whitespace-nowrap rounded-sm bg-primary px-2 text-xs font-semibold text-on-primary hover:bg-primary-hover disabled:opacity-50",
+};
 
 export interface FoundProps {
   subs: Subscriptions;
@@ -54,15 +59,15 @@ function PaymentHead({ label, amount, children }: { label: string; amount: strin
 
 /** The suggested action comes first and is the filled button; the reason stands under them. */
 export function SuggestionActions({ row, subs, currency, onRule, compact }: FoundProps & { row: PaymentSuggestion; compact?: boolean }) {
-  const size = compact ? " min-h-8 px-2 text-xs" : "";
+  const look = compact ? COMPACT : { small, first };
   const track = (
-    <button key="track" type="button" className={(row.default_action === "track" ? first : small) + size} disabled={subs.busy} aria-label={`Only track ${row.label}`} onClick={() => void subs.answer(row.expense, "track")}>
+    <button key="track" type="button" className={row.default_action === "track" ? look.first : look.small} disabled={subs.busy} aria-label={`Only track ${row.label}`} onClick={() => void subs.answer(row.expense, "track")}>
       Only track
     </button>
   );
   const draft = row.rule_draft;
   const rule = draft && (
-    <button key="rule" type="button" className={(row.default_action === "rule" ? first : small) + size} disabled={subs.busy} aria-label={`Create recurring rule for ${row.label}`} onClick={() => onRule(draft, { from_suggestion: row.expense }, row.by_bank)}>
+    <button key="rule" type="button" className={row.default_action === "rule" ? look.first : look.small} disabled={subs.busy} aria-label={`Create recurring rule for ${row.label}`} onClick={() => onRule(draft, { from_suggestion: row.expense }, row.by_bank)}>
       Create recurring rule
     </button>
   );
@@ -71,7 +76,7 @@ export function SuggestionActions({ row, subs, currency, onRule, compact }: Foun
     <div className="space-y-1.5">
       <div className="flex flex-wrap gap-2">
         {row.default_action === "track" ? [track, rule] : [rule, track]}
-        <button type="button" className={small + size} disabled={subs.busy} aria-label={`${row.label} is not recurring`} onClick={() => void subs.answer(row.expense, "dismiss")}>
+        <button type="button" className={look.small} disabled={subs.busy} aria-label={`${row.label} is not recurring`} onClick={() => void subs.answer(row.expense, "dismiss")}>
           Not recurring
         </button>
       </div>
@@ -159,9 +164,13 @@ export function Tracked({ subs, currency, onRule, highlight }: FoundProps & { hi
           return (
             <li key={r.id} id={`sub-${r.id}`} data-testid="tracked-row" data-highlight={lit ? "true" : "false"} className={`space-y-2 px-4 py-3.5 ${lit ? "bg-highlight-soft" : ""}`}>
               <PaymentHead label={r.label} amount={r.amount_cents === null ? "—" : amountText(r.amount_cents, r.currency, currency)}>
-                {whenText(r, today)}
-                <br />
-                {formatMoney(r.per_year_cents)} a year
+                {r.stopped ? r.frequency : whenText(r, today)}
+                {!r.stopped && (
+                  <>
+                    <br />
+                    {formatMoney(r.per_year_cents)} a year
+                  </>
+                )}
               </PaymentHead>
               <TrackedNotes row={r} currency={currency} />
               <div className="flex flex-wrap gap-2">

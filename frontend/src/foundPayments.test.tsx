@@ -101,7 +101,7 @@ test("test_other_sentences", () => {
   expect(dayText("2026-11-02", TODAY)).toBe("2 November");
   expect(dayText("2025-11-02", TODAY)).toBe("2 November 2025");
   expect(whenText(tracked({ frequency: "weekly" }), TODAY)).toBe("weekly · last 5 November · next 5 December");
-  expect(whenText(tracked({ last_date: null, next_date: null }), TODAY)).toBe("monthly · No payments found");
+  expect(whenText(tracked({ last_date: null, next_date: null }), TODAY)).toBe("monthly");
   expect(stoppedText(tracked(), TODAY)).toBeNull();
   expect(stoppedText(tracked({ stopped: true, last_date: "2026-11-02" }), TODAY)).toBe("Not seen since 2 November");
   expect(stoppedText(tracked({ stopped: true, last_date: null }), TODAY)).toBe("No payments found");
@@ -293,6 +293,9 @@ describe.each(LAYOUTS)("%s", (layout) => {
     expect(await screen.findByTestId("price-change")).toHaveTextContent("11.99 → 13.99 since November 2020, +24.00 a year");
     expect(screen.getByTestId("stopped")).toHaveTextContent("Not seen since 2 November 2020. Not in the yearly total.");
     expect(screen.getByTestId("covered")).toHaveTextContent("Counted as your recurring rule Apple, 2.99");
+    const paper = document.getElementById("sub-5")!.closest(layout === "desktop" ? "tr" : "li")!;
+    expect(paper).not.toHaveTextContent("167.88"); // what a stopped payment cost is no yearly cost
+    expect(paper).not.toHaveTextContent("5 December");
     // A rule can take the place of the first only: one stopped, one already has a rule.
     expect(screen.getAllByRole("button", { name: /Create recurring rule/ }).map((b) => b.getAttribute("aria-label"))).toEqual(["Create recurring rule for Spotify"]);
     expect(document.getElementById("sub-5")).toHaveAttribute("data-highlight", "true");

@@ -878,3 +878,19 @@ No migration, nothing is stored.
    difference Insights' Year view shows until 31 December.
 4. Share with **Only percentages**, once as an image and once as a PDF: **0** amounts in either.
 5. The page is complete in under **2 s** at home.
+
+## Production checks after deploying ticket 066 (expected values)
+
+Two migrations: `ledger 0019` (one new, empty table) and `accounts 0009` (one column, on for everybody). No
+existing row changes, so **before anybody taps anything** the Subscriptions total in Insights equals its value
+from before the deploy.
+
+1. Home › Recurring › "Found in your expenses": write down how many there are and which are wrong. More than
+   **2** wrong ones means a tolerance in ADR 023 is too wide; put the names in an issue.
+2. Tap **Only track** on one that comes from the bank: "Subscriptions per year" grows by exactly amount × 12
+   (× 52 weekly, × 1 yearly), and the number of expenses does not change.
+3. After the next bank upload with that payment: **one** expense for it, a later "last" date, the same total.
+4. The total on the page − (each active rule × 12 or × 1) − (each tracked line that is neither stopped nor
+   "Counted as your recurring rule") = **0.00**. Insights › Home shows our share only, so it is lower in a group
+   with a guest.
+5. `send_notifications` prints `price pushes sent: 0` on the first morning.

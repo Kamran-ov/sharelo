@@ -38,8 +38,9 @@ export function priceChangeText(p: Pick<TrackedPayment, "price_change" | "curren
   return `${formatMoney(c.old_cents)} → ${formatMoney(c.new_cents)}${code} since ${monthText(c.since, today)}, ${sign}${formatMoney(c.per_year_cents)}${code} a year`;
 }
 
+/** For a payment that still arrives; a stopped one has `stoppedText` instead. */
 export function whenText(p: Pick<TrackedPayment, "frequency" | "last_date" | "next_date">, today: string): string {
-  if (!p.last_date || !p.next_date) return `${p.frequency} · No payments found`;
+  if (!p.last_date || !p.next_date) return p.frequency;
   return `${p.frequency} · last ${dayText(p.last_date, today)} · next ${dayText(p.next_date, today)}`;
 }
 

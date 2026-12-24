@@ -119,13 +119,13 @@ export async function checkSpeed(page: Page) {
 }
 
 export async function foundShots(page: Page, layout: Layout) {
-  const save = async (name: string) => {
+  const save = async (name: string, fullPage = true) => {
     await page.mouse.move(0, 0);
     await page.waitForLoadState("networkidle");
     if (layout === "phone") await page.addStyleTag({ content: "nav { position: static !important; }" });
     for (const mode of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme: mode });
-      await page.screenshot({ path: path.resolve(process.cwd(), `../docs/screenshots/066/${layout}-${name}-${mode}.png`), fullPage: true });
+      await page.screenshot({ path: path.resolve(process.cwd(), `../docs/screenshots/066/${layout}-${name}-${mode}.png`), fullPage });
     }
     await page.emulateMedia({ colorScheme: "light" });
   };
@@ -134,7 +134,7 @@ export async function foundShots(page: Page, layout: Layout) {
   await save("found-and-tracked");
   await page.getByRole("button", { name: "Create recurring rule for Gym" }).click();
   await expect(page.getByTestId("bank-warning")).toBeVisible();
-  await save("rule-from-payment");
+  await save("rule-from-payment", layout === "desktop"); // the phone sheet is as tall as the screen
   await page.goto(`/g/${HOME}/insights?scope=home`);
   await expect(page.getByTestId("subscription-row").first()).toBeVisible();
   await save("insights");
