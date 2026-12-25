@@ -147,9 +147,10 @@ export default function Expenses() {
   // An add that failed while another form is open waits for it to close: neither text gets lost.
   const [refused, setRefused] = useState<{ draft: FormValues; error: string }[]>([]);
   useEffect(() => {
-    if (sheet || refused.length === 0) return;
-    openAdd(refused[0]);
-    setRefused((r) => r.slice(1));
+    const [next, ...rest] = refused;
+    if (sheet || !next) return;
+    openAdd(next);
+    setRefused(rest);
   }, [sheet, refused]);
 
   /** The 10 seconds start here, when the server has given the expense its id (069 §7). */

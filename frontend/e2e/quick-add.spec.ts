@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { expect, test } from "./fixtures";
-import { ALICE, apiCall, categoryId, expectNoHorizontalScroll, HOME, loginAsFixtureUser, openExpenses, resetFixture, seedExpense, today } from "./helpers";
+import { ALICE, apiCall, categoryId, expectNoHorizontalScroll, generalCategoryId, HOME, loginAsFixtureUser, openExpenses, resetFixture, seedExpense, today } from "./helpers";
 import { BEA, countTaps, joinRome, net, rows, seedMercato, shots, slowSaves, undo } from "./quickAdd";
 
 // Ticket 069: adding an expense in seconds, on the phone. No screenshot counts pixels here; the
@@ -42,6 +42,18 @@ test("test_usual_expense_takes_at_most_3_taps", async ({ page }) => {
   const saved = (await rows(page)).find((r) => r.description === "mercato")!;
   expect(saved).toMatchObject({ amount_cents: 1250, category: await categoryId(page, "Groceries"), date: today(), payers: [{ member: ALICE, paid_cents: 1250 }] });
   expect(Object.fromEntries(saved.splits.map((s) => [s.member, s.owed_cents]))).toEqual({ [ALICE]: 875, [BEA]: 375 });
+});
+
+// The control for KEY 1: the 875/375 in Groceries there can only come from last time.
+test("test_the_same_typing_without_a_last_time_saves_the_start_values", async ({ page }) => {
+  await openExpenses(page);
+  await openForm(page);
+  await page.keyboard.type("12.50 mercato");
+  await save(page).click();
+  await expect(row(page, "mercato")).toContainText("12.50");
+  const [saved] = await rows(page);
+  expect(saved.category).toBe(await generalCategoryId(page));
+  expect(Object.fromEntries(saved.splits.map((s) => [s.member, s.owed_cents]))).toEqual({ [ALICE]: 625, [BEA]: 625 });
 });
 
 test("test_undo_removes_the_expense_and_restores_balances", async ({ page }) => {
