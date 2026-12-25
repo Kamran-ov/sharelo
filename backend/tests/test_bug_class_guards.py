@@ -224,6 +224,11 @@ ALLOWED_DATETIME_RANGES = {
         "recent = EmailRequest.objects.filter(",
     ): "067: a datetime vs a datetime window (now − 1 h), no date involved",
     (
+        "ledger/services/receipts.py",
+        "return Q(expense__isnull=True) | Q(deleted_at__lte=limit) | "
+        "Q(expense__deleted_at__lte=limit)",
+    ): "070: a datetime vs a datetime window (now − 30 days), no date involved",
+    (
         "accounts/services/account.py",
         "for s in Session.objects.filter(expire_date__gt=timezone.now()).iterator()",
     ): "a datetime vs now()",

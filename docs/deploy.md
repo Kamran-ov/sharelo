@@ -116,8 +116,10 @@ Every night at **03:30 Europe/Rome** the `cron` container writes
 disk does not survive losing the server, so copy them to R2 (free up to 10 GB):
 
 1. Cloudflare dashboard → **R2** → Create bucket `sharelo-backups`.
-2. Bucket → **Settings → Object lifecycle rules** → delete objects after 30 days (the script
-   does not delete anything remotely).
+2. Bucket → **Settings → Object lifecycle rules** → delete objects after 30 days, **only with the
+   prefix `sharelo-`** (the script never deletes old dumps there). The rule must not cover
+   `receipts/`: those files are copied once and stay in use (ticket 070). The script removes
+   erased ones from there itself.
 3. R2 → **Manage API tokens** → Create token, permission **Object Read & Write**, only this
    bucket. Note the Access Key ID, Secret Access Key and the S3 endpoint
    (`https://<account-id>.r2.cloudflarestorage.com`).
@@ -265,7 +267,18 @@ The last line is the answer:
 
 It works as the database role `sharelo`, a superuser of this Postgres, which is what lets it create a database.
 
-**Replace the live database** with a backup:
+Since ticket 070 the check also reads every receipt photo and PDF: `FAILED: 1 receipt file is missing or damaged in the backup` (or
+`in the app's folder`), with the receipt's number above it. The app's folder is the volume `receipts`; the copies are in
+`/var/backups/sharelo/receipts/`. This brings back files that the app lost, and never replaces one:
+
+```sh
+sudo $COMPOSE exec cron python manage.py receipt_files restore --folder /var/backups/sharelo/receipts \
+  --figures /var/backups/sharelo/sharelo-<day>.json          # prints: 214 receipts, 1 new
+```
+
+Copies only in R2: first `sudo $COMPOSE exec cron rclone copy r2:sharelo-backups/receipts /var/backups/sharelo/receipts`.
+
+**Replace the live database** with a backup (afterwards run the command above for the same day):
 
 ```sh
 sudo $COMPOSE stop backend cron

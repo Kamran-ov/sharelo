@@ -47,6 +47,9 @@ with the built app, and a seeded database. Never against the live address.
 
 Nothing that is left lets somebody read or change another person's data.
 
+**Ticket 070** added the first uploaded files that are kept. `tests/test_receipts_private.py` asks for a receipt's full address
+signed out, as an outsider and as every kind of former member. The limits and their reasons are in `docs/adr/028-receipt-files.md`.
+
 ## Speed
 
 Through gunicorn (2 workers) on the test machine (4 cores), median of 3 requests in ms. 40 groups, 10,000 expenses over

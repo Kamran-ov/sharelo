@@ -64,15 +64,16 @@ class Command(BaseCommand):
         self.stdout.write(
             f"rates upserted: {rates}\n"
             f"expenses created: {len(result.created)}\n"
-            f"rules failed: {len(result.failed)}\n"
-            f"{erased}"
+            f"rules failed: {len(result.failed)}"
         )
+        if erased:
+            self.stdout.write(erased)
         if result.failed:
             detail = ", ".join(f"rule {rid}: {code}" for rid, code in result.failed)
             raise CommandError(f"{len(result.failed)} rule(s) failed ({detail})")
         return (
             f"rates upserted: {rates}, expenses created: {len(result.created)}, "
-            f"rules failed: 0{rate_note}, {erased}"
+            f"rules failed: 0{rate_note}" + (f", {erased}" if erased else "")
         )
 
     def _erase_receipts(self) -> str:
@@ -85,7 +86,7 @@ class Command(BaseCommand):
             return "erasing receipts failed"
         if count is None:
             return "receipts not erased today: a backup is running"
-        return f"receipts erased: {count}"
+        return f"receipts erased: {count}" if count else ""
 
     def _refresh_secondary(self, today: datetime.date) -> list[str]:
         """049: currencies the ECB does not publish, for the last week; a failure is noted and

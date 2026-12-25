@@ -27,13 +27,14 @@ def fill() -> None:
     import django
 
     django.setup()
+    from PIL import Image
+
     from accounts.services import auth
     from ledger.models import Category, Member
     from ledger.services.balances import record_settlement
     from ledger.services.expenses import create_expense, delete_expense
     from ledger.services.groups import create_group, join_group_by_token
     from ledger.services.receipts import add_receipt
-    from PIL import Image
 
     ann, ben = (auth.register(email, PASSWORD, name) for email, name in PEOPLE)
     category = Category.objects.get(name="Groceries")
