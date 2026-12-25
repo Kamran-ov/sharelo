@@ -3,7 +3,6 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { MemoryRouter, Outlet, Route, Routes } from "react-router-dom";
 
 import type { GroupDetail } from "./api";
-import { ROUTER_FUTURE } from "./lib/router";
 import BankImport, { ALREADY_DECIDED } from "./pages/BankImport";
 
 const group = {
@@ -69,7 +68,7 @@ function renderPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter future={ROUTER_FUTURE} initialEntries={["/g/1/bank-import"]}>
+      <MemoryRouter initialEntries={["/g/1/bank-import"]}>
         <Routes>
           <Route path="/g/1" element={<Shell />}>
             <Route path="bank-import" element={<BankImport />} />

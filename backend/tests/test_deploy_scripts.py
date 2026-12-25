@@ -5,196 +5,37 @@ repositories (a bare origin and a clone as the server checkout), so fetch, rev-p
 rollback checkout are real; only `docker` and `curl` are stubs that log their argv.
 """
 
-import datetime
 import fcntl
 import json
 import os
 import re
 import shutil
 import subprocess
-import sys
-from decimal import Decimal
 from pathlib import Path
 
-import psycopg
 import pytest
 import yaml
-from django.db import connection
 
-from ledger.models import Category, Group, Member
-from ledger.services.balances import record_settlement
-from ledger.services.expenses import create_expense
-
-ROOT = Path(__file__).resolve().parents[2]
-DEPLOY = ROOT / "deploy"
-BACKEND = ROOT / "backend"
-SCRIPTS = sorted(DEPLOY.glob("*.sh"))
-
-# Every name a script reads from the process env before .env: none may leak in from the runner.
-LEAKY = {"SHARELO_HOST", "AUTODEPLOY", "DEPLOY_BRANCH", "SHARELO_DIR", "SHARELO_LOCK_HELD"}
-LEAKY |= {"BACKUP_REMOTE", "BACKUP_DIR", "BACKUP_KEEP", "STATE_DIR", "LOG_FILE", "E2E"}
-LEAKY |= {"BACKUP_PREDEPLOY", "HC_BACKUP_URL", "HC_DEPLOY_URL", "HC_DAILY_URL", "HC_MAX_TIME"}
-LEAKY |= {"REGISTRATION_OPEN", "TIME_ZONE", "TRUST_CF_HEADER", "GOOGLE_CLIENT_ID"}
-
-STUB = r"""#!/bin/sh
-# Test stub: logs its argv; fails when FAIL_<NAME> (a regex) matches the arguments, at most
-# FAIL_<NAME>_TIMES times (0 = always), with exit STUB_EXIT_<NAME> (default 1).
-# STUB_REPLIES: a file of "regex<TAB>first file<TAB>later file" lines; the first line whose
-# regex matches the arguments prints its first file on the first match, the later file after.
-name=$(basename "$0" | tr a-z- A-Z_)
-echo "$(basename "$0") $*" >>"$STUB_LOG"
-if [ -n "${STUB_REPLIES:-}" ] && [ -f "$STUB_REPLIES" ]; then
-  hit=$(printf '%s\n' "$*" | awk -F'\t' \
-    'NR==FNR {args=$0; next} args ~ $1 {print FNR "\t" $2 "\t" $3; exit}' - "$STUB_REPLIES")
-  if [ -n "$hit" ]; then
-    line=$(printf '%s' "$hit" | cut -f1)
-    first=$(printf '%s' "$hit" | cut -f2)
-    later=$(printf '%s' "$hit" | cut -f3)
-    seen="$STUB_LOG.reply.$line"
-    k=$(( $(cat "$seen" 2>/dev/null || echo 0) + 1 ))
-    echo "$k" >"$seen"
-    if [ "$k" -gt 1 ] && [ -n "$later" ]; then cat "$later"; else cat "$first"; fi
-  fi
-fi
-eval "pat=\${FAIL_${name}:-}"
-[ -n "$pat" ] || exit 0
-printf '%s\n' "$*" | grep -Eq -- "$pat" || exit 0
-count_file="$STUB_LOG.$name.count"
-n=$(( $(cat "$count_file" 2>/dev/null || echo 0) + 1 ))
-echo "$n" >"$count_file"
-eval "times=\${FAIL_${name}_TIMES:-0}"
-if [ "$times" -gt 0 ] && [ "$n" -gt "$times" ]; then exit 0; fi
-eval "code=\${STUB_EXIT_${name}:-1}"
-exit "$code"
-"""
-
-
-def clean_env(**extra: str) -> dict[str, str]:
-    env = {k: v for k, v in os.environ.items() if k not in LEAKY}
-    return {**env, **extra}
-
-
-def stub_bin(tmp_path: Path, *names: str) -> Path:
-    bin_dir = tmp_path / "bin"
-    bin_dir.mkdir(exist_ok=True)
-    for name in names:
-        path = bin_dir / name
-        path.write_text(STUB)
-        path.chmod(0o755)
-    return bin_dir
-
-
-def with_stubs(bin_dir: Path, env: dict[str, str], log: Path) -> dict[str, str]:
-    return {**env, "PATH": f"{bin_dir}:{env['PATH']}", "STUB_LOG": str(log)}
-
-
-def run_script(name: str, *args: str, env: dict[str, str]) -> subprocess.CompletedProcess:
-    return subprocess.run(
-        [str(DEPLOY / name), *args], env=env, capture_output=True, text=True, timeout=120
-    )
-
-
-def calls(log: Path) -> list[str]:
-    return log.read_text().splitlines() if log.exists() else []
-
-
-def db_url(name: str) -> str:
-    s = connection.settings_dict
-    port = s.get("PORT") or 5432
-    return f"postgres://{s['USER']}:{s['PASSWORD']}@{s['HOST'] or 'localhost'}:{port}/{name}"
-
-
-def source_url() -> str:
-    return db_url(connection.settings_dict["NAME"])
-
-
-# ---------------------------------------------------------------- backup and restore
-
-
-@pytest.fixture
-def fresh_db():
-    """An empty sibling database, dropped afterwards; the pytest database is never dropped."""
-    name = f"{connection.settings_dict['NAME']}_restore"
-    admin = db_url(connection.settings_dict["NAME"])
-    with psycopg.connect(admin, autocommit=True) as conn:
-        conn.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
-        conn.execute(f'CREATE DATABASE "{name}"')
-    yield db_url(name)
-    with psycopg.connect(admin, autocommit=True) as conn:
-        conn.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
-
-
-def seed_group() -> Group:
-    group = Group.objects.create(name="Rome", currency="EUR")
-    ann, ben, cy = (Member.objects.create(group=group, display_name=n) for n in ("A", "B", "C"))
-    cat = Category.objects.get(name="Groceries")
-    day = datetime.date(2026, 10, 1)
-    for i, (payer, amount) in enumerate([(ann, 3000), (ben, 1200), (ann, 999), (cy, 450)]):
-        third = amount // 3
-        create_expense(
-            group,
-            description=f"e{i}",
-            amount_cents=amount,
-            currency="EUR",
-            date=day,
-            category=cat,
-            payers={payer.id: amount},
-            splits={ann.id: amount - 2 * third, ben.id: third, cy.id: third},
-            split_type="equal",
-        )
-    create_expense(
-        group,
-        description="foreign",
-        amount_cents=909,
-        currency="EUR",
-        date=day,
-        category=cat,
-        payers={ben.id: 909},
-        splits={ann.id: 909},
-        split_type="full_for_other",
-        original_amount_cents=1000,
-        original_currency="USD",
-        rate_used=Decimal("0.90900000"),
-    )
-    record_settlement(group, ben, ann, 700, day)
-    return group
-
-
-FIGURES = (
-    "import django, json; django.setup()\n"
-    "from ledger.models import Expense, Group\n"
-    "from ledger.services.balances import net_balances\n"
-    "g = Group.objects.filter(id={gid}).first()\n"
-    "nets = {{str(k): v for k, v in net_balances(g).items()}} if g else {{}}\n"
-    "print(json.dumps({{'expenses': Expense.objects.count(), 'nets': nets}}))\n"
+from tests.deploy_helpers import (
+    DEPLOY,
+    ROOT,
+    SCRIPTS,
+    backup,
+    calls,
+    clean_env,
+    dumps,
+    figures,
+    git,
+    run_script,
+    seed_group,
+    source_url,
+    stub_bin,
+    today,
+    todays_pair,
+    with_stubs,
 )
 
-
-def figures(url: str, group_id: int) -> dict:
-    """Expense count and net balances as the app computes them, against any database."""
-    result = subprocess.run(
-        [sys.executable, "-c", FIGURES.format(gid=group_id)],
-        cwd=BACKEND,
-        env=clean_env(DJANGO_SETTINGS_MODULE="sharelo.settings", DATABASE_URL=url),
-        capture_output=True,
-        text=True,
-        timeout=120,
-    )
-    assert result.returncode == 0, result.stderr
-    return json.loads(result.stdout)
-
-
-def backup(tmp_path: Path, **extra: str) -> subprocess.CompletedProcess:
-    env = clean_env(DATABASE_URL=source_url(), BACKUP_DIR=str(tmp_path / "backups"), **extra)
-    return run_script("backup.sh", env=env)
-
-
-def dumps(tmp_path: Path) -> list[str]:
-    return sorted(p.name for p in (tmp_path / "backups").iterdir())
-
-
-def today() -> str:
-    return datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%d")
+# ---------------------------------------------------------------- backup and restore
 
 
 @pytest.mark.django_db(transaction=True, serialized_rollback=True)
@@ -243,7 +84,7 @@ def test_restore_refuses_an_empty_or_unreadable_file(tmp_path, content):
 def test_backup_writes_a_dated_custom_format_dump(tmp_path):
     result = backup(tmp_path)
     assert result.returncode == 0, result.stderr
-    assert dumps(tmp_path) == [f"sharelo-{today()}.dump"]
+    assert dumps(tmp_path) == todays_pair()
     listing = subprocess.run(
         ["pg_restore", "--list", str(tmp_path / "backups" / f"sharelo-{today()}.dump")],
         capture_output=True,
@@ -270,7 +111,7 @@ def test_backup_fails_when_rclone_copy_fails(tmp_path):
     result = backup(tmp_path, **stubs, BACKUP_REMOTE="r2:x")
     assert result.returncode != 0
     assert "local copy kept" in result.stderr
-    assert dumps(tmp_path) == [f"sharelo-{today()}.dump"]
+    assert dumps(tmp_path) == todays_pair()
 
 
 @pytest.mark.django_db
@@ -279,8 +120,8 @@ def test_backup_copies_to_remote_when_set(tmp_path):
     env = with_stubs(stub_bin(tmp_path, "rclone"), clean_env(), log)
     result = backup(tmp_path, PATH=env["PATH"], STUB_LOG=str(log), BACKUP_REMOTE="r2:x")
     assert result.returncode == 0, result.stderr
-    file = tmp_path / "backups" / f"sharelo-{today()}.dump"
-    assert calls(log) == [f"rclone copy {file} r2:x"]
+    folder = tmp_path / "backups"
+    assert calls(log) == [f"rclone copy {folder / name} r2:x" for name in todays_pair()]
 
 
 @pytest.mark.django_db
@@ -306,14 +147,14 @@ def test_backup_keeps_only_the_newest_14_dumps(tmp_path):
     names = old_dumps(tmp_path, 16)
     assert backup(tmp_path).returncode == 0
     # today's dump + the 13 newest old ones; unrelated files are never touched.
-    assert dumps(tmp_path) == sorted([*names[-13:], f"sharelo-{today()}.dump", "notes.txt"])
+    assert dumps(tmp_path) == sorted([*names[-13:], *todays_pair(), "notes.txt"])
 
 
 @pytest.mark.django_db
 def test_backup_keeps_all_when_fewer_than_14(tmp_path):
     names = old_dumps(tmp_path, 3)
     assert backup(tmp_path).returncode == 0
-    assert dumps(tmp_path) == sorted([*names, f"sharelo-{today()}.dump", "notes.txt"])
+    assert dumps(tmp_path) == sorted([*names, *todays_pair(), "notes.txt"])
 
 
 def test_backup_refuses_empty_database_url(tmp_path):
@@ -324,103 +165,6 @@ def test_backup_refuses_empty_database_url(tmp_path):
 
 
 # ---------------------------------------------------------------- auto-deploy
-
-
-GIT_IDENTITY = {
-    "GIT_AUTHOR_NAME": "t",
-    "GIT_AUTHOR_EMAIL": "t@example.test",
-    "GIT_COMMITTER_NAME": "t",
-    "GIT_COMMITTER_EMAIL": "t@example.test",
-}
-
-
-def git(*args: str, cwd: Path) -> str:
-    return subprocess.run(
-        ["git", *args],
-        cwd=cwd,
-        env=clean_env(**GIT_IDENTITY),
-        check=True,
-        capture_output=True,
-        text=True,
-        timeout=60,
-    ).stdout.strip()
-
-
-class Server:
-    """A bare origin, a seed clone that pushes releases, and the server's own checkout."""
-
-    def __init__(self, tmp_path: Path):
-        self.tmp = tmp_path
-        self.origin = tmp_path / "origin.git"
-        self.seed = tmp_path / "seed"
-        self.dir = tmp_path / "server"
-        self.state = tmp_path / "state"
-        self.log_file = tmp_path / "log" / "deploy.log"
-        self.calls = tmp_path / "calls.log"
-        git("init", "-q", "--bare", "-b", "main", str(self.origin), cwd=tmp_path)
-        git("clone", "-q", str(self.origin), str(self.seed), cwd=tmp_path)
-        self.push("first release")
-        git("clone", "-q", str(self.origin), str(self.dir), cwd=tmp_path)
-        self.write_env(AUTODEPLOY="1")
-        self.bin = stub_bin(tmp_path, "docker", "curl")
-
-    def push(self, message: str) -> str:
-        (self.seed / "release.txt").write_text(message)
-        git("add", "release.txt", cwd=self.seed)
-        git("commit", "-q", "-m", message, cwd=self.seed)
-        git("push", "-q", "origin", "HEAD:main", cwd=self.seed)
-        return git("rev-parse", "HEAD", cwd=self.seed)
-
-    def write_env(self, **values: str) -> None:
-        lines = ["SHARELO_HOST=sharelo.example.test", *(f"{k}={v}" for k, v in values.items())]
-        (self.dir / ".env").write_text("\n".join(lines) + "\n")
-
-    def head(self) -> str:
-        return git("rev-parse", "HEAD", cwd=self.dir)
-
-    def env(self, **extra: str) -> dict[str, str]:
-        base = clean_env(
-            SHARELO_DIR=str(self.dir),
-            STATE_DIR=str(self.state),
-            LOG_FILE=str(self.log_file),
-            STUB_EXIT_CURL="22",
-            **GIT_IDENTITY,
-            **extra,
-        )
-        return with_stubs(self.bin, base, self.calls)
-
-    def replies(self, **answers: tuple[str, ...]) -> dict[str, str]:
-        """Docker stub answers, keyed: migrations=(before, after), marker=(sha,), cron_state."""
-        patterns = {
-            "cron_state": r"ps -a --format \{\{\.State\}\} cron$",
-            "migrations": r"exec -T db psql .*django_migrations",
-            "marker": r"run --rm --no-deps cron cat /var/backups/sharelo/predeploy\.sha",
-        }
-        lines = []
-        for key, texts in answers.items():
-            files = []
-            for i, text in enumerate(texts):
-                f = self.tmp / f"reply-{key}-{i}.txt"
-                f.write_text(text)
-                files.append(str(f))
-            lines.append("\t".join([patterns[key], *files]))
-        path = self.tmp / "replies.tsv"
-        path.write_text("\n".join(lines) + "\n")
-        return {"STUB_REPLIES": str(path)}
-
-    def autodeploy(self, **extra: str) -> subprocess.CompletedProcess:
-        return run_script("autodeploy.sh", env=self.env(**extra))
-
-    def log(self) -> str:
-        return self.log_file.read_text() if self.log_file.exists() else ""
-
-    def calls_list(self) -> list[str]:
-        return calls(self.calls)
-
-
-@pytest.fixture
-def server(tmp_path):
-    return Server(tmp_path)
 
 
 # The pre-deploy backup also passes -e BACKUP_PREDEPLOY=<sha> (ticket 025).
@@ -763,7 +507,10 @@ def test_cron_image_builds_supercronic_per_arch():
         assert match and len(match.group(1)) == 64, arch
     assert "postgresql-client-17" in cron_stage
     # backup.sh sources hc.sh (025): both must be in the image, with restore.sh.
-    assert "COPY deploy/backup.sh deploy/restore.sh deploy/hc.sh /app/deploy/" in cron_stage
+    assert (
+        "COPY deploy/backup.sh deploy/restore.sh deploy/verify-backup.sh deploy/hc.sh /app/deploy/"
+        in cron_stage
+    )
 
 
 def test_cron_image_starts_supercronic_by_absolute_path():
@@ -938,7 +685,7 @@ def test_backup_predeploy_writes_predeploy_dump(tmp_path):
         ["pg_restore", "--list", str(folder / "predeploy.dump")], capture_output=True, timeout=60
     )
     assert listing.returncode == 0
-    assert dumps(tmp_path) == sorted([f"sharelo-{today()}.dump", "predeploy.dump", "predeploy.sha"])
+    assert dumps(tmp_path) == sorted([*todays_pair(), "predeploy.dump", "predeploy.sha"])
 
 
 @pytest.mark.django_db
@@ -953,7 +700,7 @@ def test_nightly_backup_leaves_predeploy_dump_alone(tmp_path):
     assert (folder / "predeploy.dump").read_bytes() == b"from the last deploy"
     assert (folder / "predeploy.sha").read_text() == "oldsha\n"
     # Retention counts only dated dumps: predeploy.* are neither counted nor removed.
-    expected = [*names[-13:], f"sharelo-{today()}.dump", "notes.txt"]
+    expected = [*names[-13:], *todays_pair(), "notes.txt"]
     assert dumps(tmp_path) == sorted([*expected, "predeploy.dump", "predeploy.sha"])
 
 
@@ -1019,7 +766,7 @@ def test_backup_succeeds_when_ping_url_unreachable(tmp_path):
 
     result = backup(tmp_path, HC_BACKUP_URL=closed_port_url())
     assert result.returncode == 0, result.stderr
-    assert dumps(tmp_path) == [f"sharelo-{today()}.dump"]
+    assert dumps(tmp_path) == todays_pair()
     assert "hc ping failed" in result.stderr
 
 
@@ -1033,7 +780,7 @@ def test_backup_ping_that_hangs_is_bounded(tmp_path):
     finally:
         silent.close()
     assert result.returncode == 0, result.stderr
-    assert dumps(tmp_path) == [f"sharelo-{today()}.dump"]
+    assert dumps(tmp_path) == todays_pair()
 
 
 @pytest.mark.django_db

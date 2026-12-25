@@ -7,6 +7,7 @@ from ledger.models import (
     ExpenseSplit,
     Frequency,
     GroupKind,
+    PaymentCadence,
     RecurringRule,
     Settlement,
     SplitType,
@@ -112,6 +113,9 @@ class ExpenseQuerySerializer(serializers.Serializer):
         required=False, min_value=0, max_value=INT_MAX
     )  # integer cents
     source = serializers.CharField(required=False)
+    # 063: the person filters of an Insights number
+    share_of = serializers.IntegerField(required=False, min_value=INT_MIN, max_value=INT_MAX)
+    group = serializers.IntegerField(required=False, min_value=INT_MIN, max_value=INT_MAX)
 
 
 class RateQuerySerializer(serializers.Serializer):
@@ -234,7 +238,20 @@ class MemberSerializer(serializers.Serializer):
     display_name = serializers.CharField()
     profile_id = serializers.IntegerField(allow_null=True)
     is_guest = serializers.BooleanField()
-    status = serializers.ChoiceField(choices=["joined", "guest", "unclaimed"])
+    status = serializers.ChoiceField(choices=["joined", "guest", "unclaimed", "ended"])
+
+
+class ShareLinkSerializer(serializers.Serializer):
+    share_token = serializers.CharField()
+
+
+class GroupMemberSerializer(MemberSerializer):
+    can_end_access = serializers.BooleanField(
+        help_text="you joined earlier and this person still sees the group (067)"
+    )
+    color_slot = serializers.IntegerField(
+        help_text="1-8: the person's chart colour for this viewer (063); computed, never stored"
+    )
 
 
 class GroupSummarySerializer(serializers.Serializer):
@@ -279,7 +296,7 @@ class GroupListRowSerializer(GroupSummarySerializer):
 
 class GroupDetailSerializer(GroupSummarySerializer):
     share_token = serializers.CharField()
-    members = MemberSerializer(many=True)
+    members = GroupMemberSerializer(many=True)
     my_member_id = serializers.IntegerField()
 
 
@@ -451,6 +468,10 @@ class SearchSummarySerializer(serializers.Serializer):
     # 057: bounds of the amount range over every filter except min/max; null = no row
     amount_min_cents = serializers.IntegerField(allow_null=True)
     amount_max_cents = serializers.IntegerField(allow_null=True)
+    # 063: set only with `share_of` / `payer` / `our_paid=1`
+    share_of_cents = serializers.IntegerField(allow_null=True)
+    payer_cents = serializers.IntegerField(allow_null=True)
+    our_paid_cents = serializers.IntegerField(allow_null=True)
 
 
 class ExpensePageSerializer(serializers.Serializer):
@@ -598,6 +619,101 @@ class RuleOutSerializer(serializers.ModelSerializer):
         ]
 
 
+class RuleCreateSerializer(RuleWriteSerializer):
+    """066: the rule may take the place of a found payment; at most one of the two."""
+
+    from_suggestion = serializers.IntegerField(
+        required=False,
+        min_value=1,
+        max_value=INT_MAX,
+        help_text="the suggestion's `expense`",
+    )
+    from_tracked = serializers.IntegerField(
+        required=False, min_value=1, max_value=INT_MAX, help_text="the tracked payment's id"
+    )
+
+    class Meta(RuleWriteSerializer.Meta):
+        fields = [*RuleWriteSerializer.Meta.fields, "from_suggestion", "from_tracked"]
+
+
+class SubscriptionAnswerWriteSerializer(serializers.Serializer):
+    expense = serializers.IntegerField(
+        min_value=1, max_value=INT_MAX, help_text="the suggestion's newest payment"
+    )
+    action = serializers.ChoiceField(choices=["track", "dismiss"])
+
+
+class DismissedPaymentSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    label = serializers.CharField()
+
+
+class RuleDraftSerializer(serializers.Serializer):
+    """The rule form's first values; every key is one of `POST recurring/`."""
+
+    description = serializers.CharField()
+    amount_cents = serializers.IntegerField()
+    payer = serializers.IntegerField()
+    split_type = serializers.ChoiceField(choices=SplitType.choices)
+    split_params = serializers.DictField()
+    category = serializers.IntegerField()
+    frequency = serializers.ChoiceField(choices=Frequency.choices)
+    day_of_month = serializers.IntegerField()
+    month = serializers.IntegerField(allow_null=True)
+    start_date = serializers.DateField()
+
+
+class FoundPaymentSerializer(serializers.Serializer):
+    label = serializers.CharField()
+    frequency = serializers.ChoiceField(choices=PaymentCadence.choices)
+    amount_cents = serializers.IntegerField(
+        allow_null=True, help_text="newest payment, in `currency` (its original currency)"
+    )
+    currency = serializers.CharField()
+    group_amount_cents = serializers.IntegerField(allow_null=True)
+    last_date = serializers.DateField(allow_null=True)
+    next_date = serializers.DateField(allow_null=True)
+    per_year_cents = serializers.IntegerField(help_text="group currency")
+    count = serializers.IntegerField()
+    by_bank = serializers.BooleanField(
+        help_text="one of the last 3 payments came from a bank import"
+    )
+    rule_draft = RuleDraftSerializer(allow_null=True, help_text="null for weekly")
+
+
+class PaymentSuggestionSerializer(FoundPaymentSerializer):
+    expense = serializers.IntegerField(help_text="newest payment; names the suggestion")
+    default_action = serializers.ChoiceField(choices=["track", "rule"])
+    reason = serializers.ChoiceField(choices=["", "bank", "weekly", "foreign"])
+
+
+class PriceChangeSerializer(serializers.Serializer):
+    old_cents = serializers.IntegerField()
+    new_cents = serializers.IntegerField()
+    since = serializers.DateField()
+    per_year_cents = serializers.IntegerField(help_text="in the payment's original currency")
+
+
+class CoveringRuleSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    description = serializers.CharField()
+    amount_cents = serializers.IntegerField()
+
+
+class TrackedPaymentSerializer(FoundPaymentSerializer):
+    id = serializers.IntegerField()
+    stopped = serializers.BooleanField()
+    price_change = PriceChangeSerializer(allow_null=True)
+    counted_by_rule = CoveringRuleSerializer(allow_null=True)
+
+
+class FoundSubscriptionsSerializer(serializers.Serializer):
+    currency = serializers.CharField()
+    suggestions = PaymentSuggestionSerializer(many=True)
+    tracked = TrackedPaymentSerializer(many=True)
+    dismissed = DismissedPaymentSerializer(many=True)
+
+
 class RecurringStatusSerializer(serializers.Serializer):
     last_run_at = serializers.DateTimeField(allow_null=True)
 
@@ -622,7 +738,10 @@ class AnalyticsRowSerializer(AnalyticsLeafRowSerializer):
     date = serializers.DateField(required=False)
     category = serializers.CharField(required=False)
     # by=subscriptions
-    rule_id = serializers.IntegerField(required=False)
+    rule_id = serializers.IntegerField(required=False, help_text="absent for a tracked payment")
+    tracked_id = serializers.IntegerField(
+        required=False, help_text="a tracked payment (066); absent for a rule"
+    )
     group_id = serializers.IntegerField(required=False)
     group_name = serializers.CharField(required=False)
     frequency = serializers.CharField(required=False)
@@ -660,6 +779,128 @@ AnalyticsSerializer = type(
         "days": serializers.IntegerField(required=False),
         "per_day_cents": serializers.IntegerField(required=False, allow_null=True),
         "tallest": serializers.ListField(child=serializers.CharField(), required=False),
+    },
+)
+
+
+class PersonCentsSerializer(serializers.Serializer):
+    person = serializers.IntegerField()
+    cents = serializers.IntegerField()
+
+
+class PersonFigureSerializer(serializers.Serializer):
+    person = serializers.IntegerField(help_text="member id (group) or profile id (Home)")
+    label = serializers.CharField()
+    color_slot = serializers.IntegerField()
+    spent_cents = serializers.IntegerField()
+    shared_cents = serializers.IntegerField()
+    personal_cents = serializers.IntegerField()
+    paid_cents = serializers.IntegerField()
+
+
+class PeopleTimeRowSerializer(serializers.Serializer):
+    key = serializers.CharField()
+    people = PersonCentsSerializer(many=True)
+
+
+class PeopleOverTimeSerializer(serializers.Serializer):
+    unit = serializers.ChoiceField(choices=["day", "month"])
+    rows = PeopleTimeRowSerializer(many=True)
+
+
+class PeopleCategorySerializer(AnalyticsLeafRowSerializer):
+    people = PersonCentsSerializer(many=True)
+    diff_cents = serializers.IntegerField(allow_null=True, help_text="pair a - pair b")
+
+
+class PeoplePairSerializer(serializers.Serializer):
+    a = serializers.IntegerField()
+    b = serializers.IntegerField()
+
+
+class PeopleDifferenceSerializer(serializers.Serializer):
+    key = serializers.CharField()
+    label = serializers.CharField()
+    a_cents = serializers.IntegerField()
+    b_cents = serializers.IntegerField()
+    diff_cents = serializers.IntegerField()
+
+
+PeopleReportSerializer = type(
+    "PeopleReportSerializer",
+    (serializers.Serializer,),
+    {
+        "currency": serializers.CharField(),
+        "from": serializers.DateField(),
+        "to": serializers.DateField(),
+        "total_cents": serializers.IntegerField(),
+        "people": PersonFigureSerializer(many=True),
+        "over_time": PeopleOverTimeSerializer(),
+        "categories": PeopleCategorySerializer(many=True),
+        "pair": PeoplePairSerializer(allow_null=True),
+        "differences": PeopleDifferenceSerializer(many=True),
+    },
+)
+
+
+class YearReviewMonthSerializer(serializers.Serializer):
+    key = serializers.CharField(help_text="YYYY-MM")
+    cents = serializers.IntegerField()
+
+
+YearReviewCompareSerializer = type(
+    "YearReviewCompareSerializer",
+    (serializers.Serializer,),
+    {
+        "from": serializers.DateField(),
+        "to": serializers.DateField(),
+        "total_cents": serializers.IntegerField(),
+        "diff_cents": serializers.IntegerField(),
+    },
+)
+
+
+class YearReviewNoCompareSerializer(serializers.Serializer):
+    reason = serializers.ChoiceField(choices=["first_year", "starts_later", "empty"])
+    first = serializers.DateField(allow_null=True, help_text="first date with spending")
+
+
+class YearReviewSubscriptionsSerializer(serializers.Serializer):
+    per_year_cents = serializers.IntegerField()
+    count = serializers.IntegerField()
+
+
+YearReviewSerializer = type(
+    "YearReviewSerializer",
+    (serializers.Serializer,),
+    {
+        "currency": serializers.CharField(),
+        "years": serializers.ListField(child=serializers.IntegerField()),
+        "year": serializers.IntegerField(),
+        "from": serializers.DateField(),
+        "to": serializers.DateField(),
+        "running": serializers.BooleanField(),
+        "until": serializers.DateField(help_text="running year: the last day counted"),
+        "total_cents": serializers.IntegerField(),
+        "per_month_cents": serializers.IntegerField(allow_null=True),
+        "compare": YearReviewCompareSerializer(allow_null=True),
+        "no_compare": YearReviewNoCompareSerializer(allow_null=True),
+        "months": YearReviewMonthSerializer(many=True),
+        "highest": YearReviewMonthSerializer(allow_null=True),
+        "lowest": YearReviewMonthSerializer(allow_null=True),
+        "categories": AnalyticsLeafRowSerializer(many=True),
+        "grew": AnalyticsRowSerializer(many=True),
+        "shrank": AnalyticsRowSerializer(many=True),
+        "people": PersonFigureSerializer(many=True),
+        "trips": AnalyticsRowSerializer(many=True),
+        "trips_total_cents": serializers.IntegerField(),
+        "top_trip": serializers.CharField(allow_null=True, help_text="key of a trips row"),
+        "shops_by_money": AnalyticsRowSerializer(many=True),
+        "shops_by_visits": AnalyticsRowSerializer(many=True),
+        "fixed_cents": serializers.IntegerField(),
+        "flexible_cents": serializers.IntegerField(),
+        "subscriptions": YearReviewSubscriptionsSerializer(allow_null=True),
+        "top_expenses": AnalyticsRowSerializer(many=True),
     },
 )
 

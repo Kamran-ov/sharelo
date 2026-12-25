@@ -33,9 +33,27 @@ export async function enableOnThisDevice(publicKey: string): Promise<EnableResul
   const sub =
     (await reg.pushManager.getSubscription()) ??
     (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(publicKey) as BufferSource }));
+  await register(sub);
+  return "enabled";
+}
+
+/** A new password ends every device's notifications on the server (067), and so may a sign-in
+ * with Google. This browser asked for them and still holds its subscription, so it registers
+ * itself again; without this the switch says "on" and nothing arrives. Never asks for
+ * permission, never fails the sign-in it follows. */
+export async function keepThisDevice(me: { push_public_key?: string | null } | undefined): Promise<void> {
+  try {
+    if (!me?.push_public_key) return;
+    const sub = await currentSubscription();
+    if (sub) await register(sub);
+  } catch {
+    // Settings → Notifications still turns it on by hand.
+  }
+}
+
+async function register(sub: PushSubscription): Promise<void> {
   const json = sub.toJSON();
   await api("POST", "/push/subscriptions", { endpoint: sub.endpoint, keys: { p256dh: json.keys?.p256dh ?? "", auth: json.keys?.auth ?? "" } });
-  return "enabled";
 }
 
 /** Stop this device: server row first (so no push is sent to it), then the browser's own. */

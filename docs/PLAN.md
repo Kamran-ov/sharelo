@@ -21,7 +21,7 @@ Replace Splitwise (about €48 a year) with our own web app that costs about €
 | Access | Profiles sign in with Google or email and password; trip guests join by link and pick a name | The app must know you are the same person in every group; Google is one tap; email and password covers people without Google. Password reset comes with the email service at release. Guests need nothing |
 | Currency | One currency per group, set at creation | Like Splitwise; debts never mix currencies |
 | Foreign expenses | Original amount kept, converted to the group currency at that day's rate | Rates stored once a day against EUR (ECB); any pair is derived through EUR |
-| Recurring amounts | Fixed per rule; users edit the rule when a price changes | The app can't know a price changed; variable bills like electricity stay manual |
+| Recurring amounts | Fixed per rule; users edit the rule when a price changes | The app can't know a price changed; variable bills like electricity stay manual. Since ticket 066 it notices a price change of a *tracked* payment, from the expenses themselves; a rule still changes only by hand |
 | Mobile | Web app that installs to the home screen (PWA), no native app | One codebase, zero app-store cost |
 | Hosting | Free tier server or free tunnel for testing; buy the domain only once it works | Target about €13 a year in total |
 

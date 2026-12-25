@@ -3,7 +3,6 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { MemoryRouter, Outlet, Route, Routes } from "react-router-dom";
 
 import type { GroupDetail } from "./api";
-import { ROUTER_FUTURE } from "./lib/router";
 import { groupTabs, TABS } from "./pages/GroupShell";
 import Insights from "./pages/Insights";
 import InsightsCategory from "./pages/InsightsCategory";
@@ -90,7 +89,7 @@ function renderAt(url: string, routes = defaultRoutes) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter future={ROUTER_FUTURE} initialEntries={[url]}>
+      <MemoryRouter initialEntries={[url]}>
         <Routes>
           <Route path="/g/7" element={<Outlet context={group} />}>
             <Route path="insights" element={<Insights />} />
@@ -256,7 +255,7 @@ test("test_top_shops_card_shows_visits_and_links_filtered_list", async () => {
   const trip = { ...group, id: 5, name: "Rome", is_main: false, link_active: true } as unknown as GroupDetail; // 051: Home scope needs an active link
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter future={ROUTER_FUTURE} initialEntries={["/g/5/insights"]}>
+      <MemoryRouter initialEntries={["/g/5/insights"]}>
         <Routes>
           <Route path="/g/5" element={<Outlet context={trip} />}>
             <Route path="insights" element={<Insights />} />
@@ -275,7 +274,7 @@ test("test_top_shops_card_shows_visits_and_links_filtered_list", async () => {
 
 test("test_cards_show_empty_text", async () => {
   renderAt("/g/7/insights", (path) => (path.includes("by=subscriptions") || path.includes("by=top_merchants") ? empty() : defaultRoutes(path)));
-  expect(await screen.findByText("No active recurring rules.")).toBeInTheDocument();
+  expect(await screen.findByText("No active recurring rules or tracked payments.")).toBeInTheDocument();
   expect(await screen.findByText("No shop expenses in November 2026.")).toBeInTheDocument();
 });
 
@@ -286,7 +285,7 @@ function renderGroup(url: string, g: object, me: object, routes = defaultRoutes)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter future={ROUTER_FUTURE} initialEntries={[url]}>
+      <MemoryRouter initialEntries={[url]}>
         <Routes>
           <Route path="/g/5" element={<Outlet context={{ ...group, id: 5, name: "Rome", is_main: false, link_active: true, is_solo: false, ...g }} />}>
             <Route path="insights" element={<Insights />} />
@@ -337,15 +336,18 @@ test("test_profile_without_main_group_is_pointed_to_the_setting", async () => {
   expect(await screen.findByTestId("insights-title")).toHaveTextContent("Rome");
 });
 
-test("test_group_scope_hides_year_over_year_under_thirteen_months_and_folds_member_split", async () => {
+test("test_group_scope_hides_year_over_year_under_thirteen_months_and_links_to_compare_people", async () => {
   window.localStorage.removeItem("sharelo.insights.scope");
-  const calls = renderGroup("/g/5/insights", {}, PROFILE, (path) => (path.includes("by=member_category") ? empty({ rows: [{ key: "1", label: "Kamran", cents: 100, rows: [{ key: "20", label: "Food and drink", cents: 100 }] }] }) : defaultRoutes(path)));
-  const members = await screen.findByRole("region", { name: "Who spent on what" });
-  expect(within(members).queryByTestId("member-split")).toBeNull();
-  fireEvent.click(within(members).getByRole("button", { name: "Who spent on what" }));
-  expect(within(members).getByTestId("member-split")).toHaveTextContent("Kamran1.00Food and drink1.00");
+  // 063: the folded "Who spent on what" list became a link to Compare people.
+  const members = [
+    { id: 1, display_name: "Kamran", profile_id: 1, color_slot: 1 },
+    { id: 2, display_name: "Cami", profile_id: 2, color_slot: 2 },
+  ];
+  const calls = renderGroup("/g/5/insights", { members } as never, PROFILE);
+  const card = await screen.findByRole("region", { name: "Who spent on what" });
+  expect(within(card).getByRole("button", { name: "Compare people" })).toBeInTheDocument();
   expect(screen.queryByRole("region", { name: "Year over year" })).toBeNull();
-  expect(calls.some((c) => c.includes("by=year"))).toBe(false);
+  expect(calls.some((c) => c.includes("by=year") || c.includes("by=member_category"))).toBe(false);
 });
 
 test("test_solo_group_scope_says_my_spending", async () => {

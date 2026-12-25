@@ -20,6 +20,7 @@ from ledger.services import subscriptions
 from ledger.services.groups import create_group, join_group_by_token, set_link_active
 from ledger.services.insights import Scope
 from ledger.services.recurring import create_rule, delete_rule, pause_rule, resume_rule
+from tests.home_viewer import viewer_of
 from tests.insights_world import D, cat, make_profile
 
 pytestmark = [pytest.mark.django_db, pytest.mark.calendar_matrix]  # 044 class 20
@@ -67,7 +68,9 @@ def w():
 
 
 def lines(scope_group, home=True, today=TODAY) -> dict[str, int]:
-    found = subscriptions.subscriptions(Scope(scope_group, home=home), today)
+    found = subscriptions.subscriptions(
+        Scope(scope_group, home=home, viewer=viewer_of(scope_group) if home else None), today
+    )
     return {line.description: line.cents for line in found}
 
 
@@ -86,7 +89,7 @@ def test_paused_rule_does_not_count_in_subscriptions(w):
 
 
 def test_subscriptions_are_sorted_by_cost(w):
-    found = subscriptions.subscriptions(Scope(w.home, home=True), TODAY)
+    found = subscriptions.subscriptions(Scope(w.home, home=True, viewer=w.a), TODAY)
     assert [line.description for line in found] == ["Rent", "Insurance", "Netflix"]
     assert found[0].frequency == "monthly" and found[1].frequency == "yearly"
     assert found[0].group_id == w.home.id and found[0].rule_id == w.rent.id
@@ -166,7 +169,7 @@ def test_trip_linked_by_both_partners_is_one_line_with_both_shares(w):
     # yearly 12012 → 6006 / 3003 / 3003 (Tim is a guest). Ours 9009 USD cents converted ONCE
     # at 2 USD/EUR → 4504.5 → 4504 (half-even). Two lines, or one conversion per partner,
     # would give 3003 + 1502 = 4505.
-    found = subscriptions.subscriptions(Scope(w.home, home=True), TODAY)
+    found = subscriptions.subscriptions(Scope(w.home, home=True, viewer=w.a), TODAY)
     hotel = [line for line in found if line.description == "Hotel"]
     assert len(hotel) == 1 and hotel[0].cents == 4504
 
@@ -240,7 +243,7 @@ def test_end_date_is_compared_with_the_rome_date(w, settings):
 
 
 def _count(w) -> int:
-    scope = Scope(w.home, home=True)
+    scope = Scope(w.home, home=True, viewer=w.a)
     with CaptureQueriesContext(connection) as ctx:
         subscriptions.subscriptions(scope, TODAY)
     return len(ctx.captured_queries)
@@ -251,7 +254,7 @@ def test_subscriptions_query_count_does_not_grow_with_rules():
     home_group = create_group(p, "Home", "EUR", as_main=True)
     payer = home_group.members.get(profile=p)
     rent_cat = cat("Home", "Rent")
-    w = type("W", (), {"home": home_group})
+    w = type("W", (), {"home": home_group, "a": p})
 
     def add(group, who, name):
         create_rule(
@@ -280,4 +283,4 @@ def test_subscriptions_query_count_does_not_grow_with_rules():
     t2 = create_group(p, "T2", "USD")
     add(t2, t2.members.get(profile=p), "t2a")
     assert _count(w) == one_trip + 1  # one rate read per foreign sub-group
-    assert one_rule == 3  # links, rules, members
+    assert one_rule == 4  # links, rules, answers (066), members

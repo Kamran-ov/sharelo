@@ -31,5 +31,8 @@ DATABASES["default"]["CONN_MAX_AGE"] = 0
 # PBKDF2 dominates the suite's runtime; the hasher is not what any test is about.
 PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
 
+# Mails are sent inline, so a test finds them in the outbox; the thread has its own tests (067).
+WORK_AFTER_ANSWER = False
+
 # The suite registers through the API everywhere; tests about the switch set it explicitly.
 REGISTRATION_OPEN = True

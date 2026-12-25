@@ -13,7 +13,13 @@ from importers.models import BankFormat, BankUpload, PendingBankRow
 from ledger.models import Member
 from tests.bank_formats_kit import mapping, read
 
-BEFORE = [("importers", "0007_splitwise_person_map"), ("ledger", "0018_household_categories")]
+# Every app whose rows the old world creates: a column added later (accounts 0009, ticket 066) is
+# NOT NULL in the database and unknown to the old models.
+BEFORE = [
+    ("importers", "0007_splitwise_person_map"),
+    ("ledger", "0018_household_categories"),
+    ("accounts", "0008_email_change"),
+]
 INTESA = "intesa_dare_avere.csv"
 
 # A pre-060 mapping as 042 stored it (normalised names, no 060 keys).

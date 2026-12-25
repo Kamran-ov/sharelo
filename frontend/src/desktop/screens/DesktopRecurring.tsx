@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { useOutletContext } from "react-router-dom";
+import { useLocation, useOutletContext } from "react-router-dom";
 
 import { api, ApiError, type CategoryNode, type GroupDetail, type RecurringStatus, type RuleOut } from "../../api";
 import { useServerZone } from "../../auth";
@@ -10,15 +10,19 @@ import { inlineAmountBlock } from "../../lib/inlineAmount";
 import { centsToInput, formatMoney } from "../../lib/money";
 import { describeRule } from "../../lib/recurrence";
 import { splitText, toRuleLike, type RuleLike } from "../../lib/ruleBody";
+import { BANK_WARNING, draftRule, type RuleDraft, type RuleSource } from "../../lib/subscriptions";
+import { YearlyTotal } from "../../components/FoundPayments";
 import { ruleFieldPatch } from "../../pages/useRuleForm";
+import { useSubscriptions } from "../../pages/useSubscriptions";
 import { labelMap } from "../../lib/categories";
 import DataTable, { type Column } from "../ui/DataTable";
 import Dialog from "../ui/Dialog";
 import { CellRefusal } from "../ui/EditableCell";
+import FoundPaymentsTables, { NotRecurring } from "./FoundPaymentsTables";
 import RulePanel from "./RulePanel";
 import { useCategories } from "../../lib/categories";
 
-type PanelState = { kind: "add" } | { kind: "edit"; rule: RuleLike } | null;
+type PanelState = { kind: "add" } | { kind: "draft"; draft: RuleLike; source: RuleSource; byBank: boolean } | { kind: "edit"; rule: RuleLike } | null;
 type Confirm = { rule: RuleLike; kind: "skip" | "delete" } | null;
 type Status = "Active" | "Paused" | "Ended";
 
@@ -39,6 +43,7 @@ export default function DesktopRecurring() {
   const group = useOutletContext<GroupDetail>();
   const qc = useQueryClient();
   const zone = useServerZone();
+  const { hash } = useLocation();
   const base = `/groups/${group.id}/recurring`;
   const [panel, setPanel] = useState<PanelState>(null);
   const [panelError, setPanelError] = useState<string | null>(null);
@@ -48,6 +53,7 @@ export default function DesktopRecurring() {
 
   const rulesQuery = useQuery({ queryKey: ["rules", group.id], queryFn: () => api<RuleOut[]>("GET", `${base}/`) });
   const treeQuery = useCategories(group.id);
+  const subs = useSubscriptions(group.id);
   const status = useQuery({ queryKey: ["recurring-status", group.id], queryFn: () => api<RecurringStatus>("GET", `${base}/status/`) });
   const rules = useMemo(() => (rulesQuery.data ?? []).map(toRuleLike), [rulesQuery.data]);
   const tree = treeQuery.data;
@@ -55,14 +61,20 @@ export default function DesktopRecurring() {
   const today = localToday();
 
   const memberName = (id: number) => group.members.find((m) => m.id === id)?.display_name ?? "?";
-  const refresh = () => qc.invalidateQueries({ queryKey: ["rules", group.id] });
+  // A rule changes the yearly total and what is still suggested (066).
+  const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: ["rules", group.id] }), subs.refresh()]);
+  const hasFound = (subs.found.data?.tracked.length ?? 0) + (subs.found.data?.suggestions.length ?? 0) > 0;
+  const openDraft = (draft: RuleDraft, source: RuleSource, byBank: boolean) => {
+    setPanelError(null);
+    setPanel({ kind: "draft", draft: draftRule(draft), source, byBank });
+  };
 
   const save = async (body: Record<string, unknown>) => {
     setBusy(true);
     setPanelError(null);
     try {
       if (panel?.kind === "edit") await api("PATCH", `${base}/${panel.rule.id}/`, body);
-      else await api("POST", `${base}/`, body);
+      else await api("POST", `${base}/`, panel?.kind === "draft" ? { ...body, ...panel.source } : body);
       await refresh();
       setPanel(null);
     } catch (e) {
@@ -196,6 +208,7 @@ export default function DesktopRecurring() {
           <p className="text-sm text-muted" data-testid="job-status">
             Recurring expenses are created by the daily job; last run: {status.isError ? "unknown" : lastRun}
           </p>
+          <YearlyTotal subs={subs} />
         </div>
         <Button
           variant="primary"
@@ -209,6 +222,9 @@ export default function DesktopRecurring() {
           Add rule
         </Button>
       </div>
+
+      <FoundPaymentsTables subs={subs} currency={group.currency} onRule={openDraft} highlight={hash} />
+      {hasFound && <h2 className="font-heading text-md font-semibold">Recurring rules</h2>}
 
       <DataTable
         label="Recurring expenses"
@@ -227,12 +243,16 @@ export default function DesktopRecurring() {
         rowLabel={(r) => r.description}
       />
 
+      <NotRecurring subs={subs} />
+
       {panel && tree && (
         <RulePanel
-          key={panel.kind === "edit" ? panel.rule.id : "add"}
+          key={panel.kind === "edit" ? panel.rule.id : panel.kind === "draft" ? `draft-${JSON.stringify(panel.source)}` : "add"}
           group={group}
           tree={tree}
           editing={panel.kind === "edit" ? panel.rule : undefined}
+          draft={panel.kind === "draft" ? panel.draft : undefined}
+          warning={panel.kind === "draft" && panel.byBank ? BANK_WARNING : undefined}
           error={panelError}
           busy={busy}
           onSubmit={save}

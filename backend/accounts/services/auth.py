@@ -1,4 +1,5 @@
 from django.contrib.auth import get_user_model
+from django.contrib.auth.hashers import make_password
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
@@ -6,6 +7,7 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from accounts.models import Profile
+from accounts.services import email_limits, push
 from ledger.errors import LedgerError
 
 User = get_user_model()
@@ -52,8 +54,16 @@ def authenticate_email(email: str, password: str):
         email = normalize_email(email)
     except LedgerError:
         raise LedgerError("invalid_credentials") from None
+    email_limits.check_login(email)
     user = User.objects.filter(username=email).first()
-    if user is None or not user.is_active or not user.check_password(password or ""):
+    if user is None:
+        # The same work as for an account, so the time taken does not tell them apart (067).
+        make_password(password or "")
+        ok = False
+    else:
+        ok = user.check_password(password or "") and user.is_active
+    if not ok:
+        email_limits.wrong_password(email)
         raise LedgerError("invalid_credentials")
     return user
 
@@ -76,9 +86,18 @@ def login_with_google(claims: dict, allow_create: bool) -> Profile:
             )
         if profile.google_sub and profile.google_sub != sub:
             raise LedgerError("google_conflict")
-        profile.google_sub = sub
-        profile.save(update_fields=["google_sub"])
-        return _mark_verified(profile, email)
+        with transaction.atomic():
+            # The instance the caller signs in with: its password decides the new session's hash.
+            user = profile.user
+            if profile.email_verified_at is None and user.has_usable_password():
+                # Nobody ever proved this address, so whoever chose the password may not be the
+                # person Google vouches for (067): their password, sessions and devices end.
+                user.set_unusable_password()
+                user.save(update_fields=["password"])
+                push.forget_devices(profile)
+            profile.google_sub = sub
+            profile.save(update_fields=["google_sub"])
+            return _mark_verified(profile, email)
     if not allow_create:
         raise LedgerError("registration_closed", "Sign-up is closed. Ask for a group link to join.")
     with transaction.atomic():

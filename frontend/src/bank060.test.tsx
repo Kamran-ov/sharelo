@@ -7,7 +7,6 @@ import { MemoryRouter, Outlet, Route, Routes } from "react-router-dom";
 
 import FilePicker from "./components/FilePicker";
 import { makeGroup, mockApi, tree } from "./desktop/testkit";
-import { ROUTER_FUTURE } from "./lib/router";
 import BankImport from "./pages/BankImport";
 
 const PROFILE = { id: 1, email: "ann@example.com", display_name: "Ann", main_group_id: 1, email_verified: true, has_password: true, google_linked: false };
@@ -49,7 +48,7 @@ function renderPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter future={ROUTER_FUTURE} initialEntries={["/g/1/bank-import"]}>
+      <MemoryRouter initialEntries={["/g/1/bank-import"]}>
         <Routes>
           <Route path="/g/1" element={<Outlet context={makeGroup()} />}>
             <Route path="bank-import" element={<BankImport />} />

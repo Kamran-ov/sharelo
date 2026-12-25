@@ -78,7 +78,7 @@ def test_register_allowed_for_a_guest_session(closed, trip):
     assert joined.status_code == 200
     # A guest session has its membership, not necessarily a fresh preview, in the session.
     session = c.session
-    session.pop("invite_group_ids", None)
+    session.pop("invite_tokens", None)
     session.save()
 
     r = register(c)

@@ -160,9 +160,16 @@ class BudgetStatus:
 
 
 def budget_status(
-    group: Group, month: datetime.date, today: datetime.date | None = None
+    group: Group,
+    month: datetime.date,
+    today: datetime.date | None = None,
+    *,
+    viewer: Profile,
 ) -> list[BudgetStatus]:
-    """Per budget live in `month`: limit, spent (our shares, Home + linked trips), state."""
+    """Per budget live in `month`: limit, spent (our shares, Home + linked trips), state.
+
+    Spent is the viewer's Home figure (063), so it equals the bar in their Insights; a partner
+    who linked a group the viewer is not in can see a higher one for the same budget."""
     today = today or timezone.localdate()
     month_from = month_start(month)
     month_to = month_end(month_from)
@@ -170,7 +177,7 @@ def budget_status(
     if not budgets:
         return []
     spent_by_category = home.home_spending_by_category(
-        group, month_from, month_to, "spread", level=2
+        group, month_from, month_to, "spread", level=2, viewer=viewer
     )
     parents = [b.budget.category_id for b in budgets if b.budget.category.parent_id is None]
     children: dict[int, list[int]] = {p: [] for p in parents}

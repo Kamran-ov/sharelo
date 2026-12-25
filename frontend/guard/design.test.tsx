@@ -50,6 +50,17 @@ describe("one token file", () => {
     expect(APP_TOKENS).toBe(DESIGN_TOKENS);
   });
 
+  test("test_the_dark_block_is_read_apart_from_the_light_one", () => {
+    // `parseTokens` finding no dark block would read the dark values as the light ones.
+    expect(light["--surface-card"]).toBe("#FFFFFF");
+    expect(dark["--surface-card"]).not.toBe(light["--surface-card"]);
+  });
+
+  test("test_paper_is_always_light", () => {
+    // 065: printed from dark mode, near-white text would land on white paper.
+    expect(DESIGN_TOKENS).toContain("@media screen and (prefers-color-scheme: dark)");
+  });
+
   test("test_generated_brand_assets_are_current", () => {
     const committed = JSON.parse(read("public/icons/brand-stamp.json"));
     const current = brandStamp(DESIGN_TOKENS, read("../docs/design/logo-mark.svg"), sha256);

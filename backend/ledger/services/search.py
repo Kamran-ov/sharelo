@@ -28,10 +28,12 @@ from django.db.models import (
 from django.db.models.expressions import BaseExpression
 from django.db.models.functions import Coalesce, TruncMonth
 
+from accounts.models import Profile
 from ledger.errors import LedgerError
 from ledger.models import Expense, ExpensePayer, ExpenseSplit, Group, Member, Source, SplitType
 from ledger.search import Fold, SearchText
-from ledger.services import home, insights, rates
+from ledger.services import analytics, home, insights, rates
+from ledger.services.analytics import Kind
 
 MAX_TOKENS = 10
 SOURCES: dict[str, tuple[str, ...]] = {
@@ -55,6 +57,11 @@ class ExpenseFilters:
     max_cents: int | None = None
     source: str | None = None
     split_types: tuple[str, ...] = ()  # 057: any of these split types
+    # 063: the filters behind an Insights number. `share_of` is a person, as `payer` is.
+    share_of: int | None = None
+    kind: Kind = "all"
+    group: int | None = None  # Home list only: one of the viewer's counted groups
+    our_paid: bool = False  # Home list only: paid (at least in part) by the household
 
     def __post_init__(self) -> None:
         for t in self.split_types:
@@ -102,6 +109,11 @@ class Summary:
     # range, in the list's currency (what the Amount column shows); None when no row matches.
     amount_min_cents: int | None = None
     amount_max_cents: int | None = None
+    # 063: what the person in `share_of` owes / the person in `payer` paid / the household paid
+    # over the filtered set; None when that filter is not set.
+    share_of_cents: int | None = None
+    payer_cents: int | None = None
+    our_paid_cents: int | None = None
 
 
 def filter_expenses(
@@ -131,7 +143,7 @@ def filter_expenses(
         qs = qs.filter(source__in=SOURCES[f.source])
     if f.split_types:
         qs = qs.filter(split_type__in=f.split_types)
-    return qs
+    return analytics.of_kind(qs, f.kind, "pk")
 
 
 def amount_filter(qs: QuerySet[Expense], f: ExpenseFilters) -> QuerySet[Expense]:
@@ -145,9 +157,23 @@ def payer_filter(qs: QuerySet[Expense], member_ids: QuerySet | list[int]) -> Que
     return qs.filter(id__in=paid.values("expense_id"))
 
 
-def check_payer(group: Group, member_id: int) -> None:
+def share_filter(qs: QuerySet[Expense], members: QuerySet[Member]) -> QuerySet[Expense]:
+    """Expenses in which one of these members has a share > 0 (063)."""
+    owed = ExpenseSplit.objects.filter(member_id__in=members.values("id"), owed_cents__gt=0)
+    return qs.filter(id__in=owed.values("expense_id"))
+
+
+def check_member(group: Group, name: str, member_id: int) -> None:
     if not Member.objects.filter(group=group, pk=member_id).exists():
-        raise LedgerError("invalid_member", f"payer={member_id}: not a member of this group")
+        raise LedgerError("invalid_member", f"{name}={member_id}: not a member of this group")
+
+
+def member_cents(qs: QuerySet[Expense], measure: analytics.Measure, member_id: int) -> int:
+    """What one member owes or paid over the filtered set of a group's list."""
+    rows = analytics.rows_of(measure).filter(
+        member_id=member_id, expense_id__in=qs.order_by().values("id")
+    )
+    return rows.aggregate(total=Sum("cents"))["total"] or 0
 
 
 def household(main_group_id: int | None, me: Member | None) -> Q:
@@ -280,6 +306,8 @@ def home_search(
     page_size: int,
     rows_of: Callable[[QuerySet[Expense]], QuerySet[Expense]],
     sort: str = "-date",
+    *,
+    viewer: Profile,
 ) -> HomeResult:
     """Main group plus every contributing linked sub-group, amounts in Home's currency.
 
@@ -287,9 +315,11 @@ def home_search(
     those per-row amounts. `our_share_cents` is the main group's profile members' owed share
     plus each trip's linked profiles' share converted per (date, member, category) cell, exactly
     as Insights (`home.cell_rows`), so it equals the `trips=spread` total to the cent.
+    With `share_of`, `payer` or `our_paid` the summary also carries that person's (the
+    household's) owed or paid cents over the same cells (063).
     Queries: constant, plus one rates read per distinct foreign currency.
     """
-    links = home._links(main_group)
+    links = home._links(main_group, viewer)
     trip_profiles: dict[int, list[int]] = {}
     currency_of: dict[int, str] = {main_group.id: main_group.currency}
     names: dict[int, str] = {main_group.id: main_group.name}
@@ -297,13 +327,25 @@ def home_search(
         trip_profiles.setdefault(group_id, []).append(profile_id)
         currency_of[group_id] = currency
         names[group_id] = name
+    if f.group is not None:
+        if f.group not in currency_of:
+            raise LedgerError("invalid_group", f"group={f.group}: not a group counted in Home")
+        currency_of = {f.group: currency_of[f.group]}
+        trip_profiles = {g: p for g, p in trip_profiles.items() if g == f.group}
     group_ids = list(currency_of)
     foreign = [g for g in group_ids if currency_of[g] != main_group.currency]
 
     qs = filter_expenses(Expense.objects.filter(group_id__in=group_ids), f, amounts=False)
+    # Whose rows count is Insights' rule: a household profile in the main group, and in a trip
+    # only the profiles that linked it. The person filters use the same members, so the list
+    # never shows a row its figure leaves out.
+    counted = _counted_members(main_group, trip_profiles)
     if f.payer is not None:
-        payers = Member.objects.filter(group_id__in=group_ids, profile_id=f.payer)
-        qs = payer_filter(qs, payers.values("id"))
+        qs = payer_filter(qs, counted.filter(profile_id=f.payer).values("id"))
+    if f.our_paid:
+        qs = payer_filter(qs, counted.values("id"))
+    if f.share_of is not None:
+        qs = share_filter(qs, counted.filter(profile_id=f.share_of))
 
     # Foreign rows: one read across every foreign group, converted in Python.
     found = list(
@@ -336,7 +378,14 @@ def home_search(
     count = agg["n"] + len(converted)
     total = (agg["total"] or 0) + sum(converted.values())
 
-    our_share = _home_our_share(main_group, qs, trip_profiles, currency_of, converters)
+    def cents_of(measure: analytics.Measure, profile: int | None = None) -> int:
+        members = counted if profile is None else counted.filter(profile_id=profile)
+        rows = analytics.rows_of(measure).filter(
+            member_id__in=members.values("id"), expense_id__in=qs.order_by().values("id")
+        )
+        return _cells_total(rows, main_group.currency, currency_of, converters)
+
+    our_share = cents_of("spent")
 
     if page > 1 and (page - 1) * page_size >= count:
         raise LedgerError("not_found", "no such page")
@@ -373,7 +422,15 @@ def home_search(
     home_cents = {r.id: converted[r.id] if r.id in converted else r.amount_cents for r in rows}
     return HomeResult(
         currency=main_group.currency,
-        summary=Summary(count, total, our_share, *bounds),
+        summary=Summary(
+            count,
+            total,
+            our_share,
+            *bounds,
+            share_of_cents=None if f.share_of is None else cents_of("spent", f.share_of),
+            payer_cents=None if f.payer is None else cents_of("paid", f.payer),
+            our_paid_cents=cents_of("paid") if f.our_paid else None,
+        ),
         rows=rows,
         home_cents=home_cents,
         group_names=names,
@@ -383,23 +440,26 @@ def home_search(
     )
 
 
-def _home_our_share(
-    main_group: Group,
-    qs: QuerySet[Expense],
-    trip_profiles: dict[int, list[int]],
+def _counted_members(main_group: Group, trip_profiles: dict[int, list[int]]) -> QuerySet[Member]:
+    """Main group: members with a profile (Insights' `profiles_only`). Each trip: only the
+    profiles that linked it."""
+    counted = Q(group_id=main_group.id, profile__isnull=False)
+    for group_id, profile_ids in trip_profiles.items():
+        counted |= Q(group_id=group_id, profile_id__in=profile_ids)
+    return Member.objects.filter(counted)
+
+
+def _cells_total(
+    rows: analytics.Rows,
+    to: str,
     currency_of: dict[int, str],
     converters: dict[str, Callable[[datetime.date, int], int]],
 ) -> int:
-    """Main group: members with a profile (Insights' `profiles_only`). Each trip: only the
-    profiles that linked it, per Insights cell, converted at the cell's date."""
-    counted = Q(expense__group_id=main_group.id, member__profile__isnull=False)
-    for group_id, profile_ids in trip_profiles.items():
-        counted |= Q(expense__group_id=group_id, member__profile_id__in=profile_ids)
-    splits = ExpenseSplit.objects.filter(counted, expense_id__in=qs.order_by().values("id"))
+    """The rows summed per Insights cell, each cell converted at its own date."""
     total = 0
-    for day, _member, _profile, _cat, _parent, cents, group_id in home.cell_rows(
-        splits, "expense__group_id"
+    for day, _member, _profile, _cat, _parent, cents, _personal, group_id in home.cell_rows(
+        rows, "expense__group_id"
     ):
         cur = currency_of[group_id]
-        total += cents if cur == main_group.currency else converters[cur](day, cents)
+        total += cents if cur == to else converters[cur](day, cents)
     return total

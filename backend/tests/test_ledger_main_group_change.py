@@ -14,6 +14,7 @@ from accounts.models import Profile
 from ledger.models import Category, Group, GroupLink, Member
 from ledger.services import analytics, groups, home
 from ledger.services.expenses import create_expense_from_preset
+from tests.home_viewer import viewer_of
 
 pytestmark = pytest.mark.django_db
 
@@ -228,8 +229,8 @@ def test_home_reads_ignore_a_link_to_a_group_that_is_no_longer_the_persons_home(
     GroupLink.objects.create(profile=w.kamran, sub_group=stray, main_group=w.h, active=True)
     spend(stray, kam, 7000)
 
-    assert stray.id not in {t.group_id for t in home.linked_trips(w.h)}
-    by_member = home.home_spending_by_member(w.h, *WIDE)
+    assert stray.id not in {t.group_id for t in home.linked_trips(w.h, viewer=viewer_of(w.h))}
+    by_member = home.home_spending_by_member(w.h, *WIDE, viewer=viewer_of(w.h))
     assert by_member[member(w.h, w.kamran).id] == 0
 
 
@@ -282,7 +283,9 @@ def test_home_analytics_follow_the_new_main_group(w):
     )
     assert res.json()["total_cents"] == expected == 700 + 500 + 1500
     # Cami's Home is unchanged: H's own part, her half of T, and no longer anything of Kamran's T.
-    assert sum(home.home_spending_by_member(w.h, *WIDE).values()) == 1000 + 1500
+    assert (
+        sum(home.home_spending_by_member(w.h, *WIDE, viewer=viewer_of(w.h)).values()) == 1000 + 1500
+    )
 
 
 def test_make_main_refuses_a_guest(world):

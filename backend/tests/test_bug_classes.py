@@ -347,8 +347,8 @@ def test_auth_throttle_is_raised_only_under_e2e(tmp_path):
     purpose (settings.py, docs/e2e.md), and nowhere else."""
     url = os.environ["DATABASE_URL"].rsplit("/", 1)[0]
     e2e = {"E2E": "1", "DATABASE_URL": f"{url}/sharelo_e2e", "E2E_MAIL_DIR": str(tmp_path)}
-    assert throttle_rates(e2e) == {"auth": "100000/min"}
-    assert throttle_rates({}) == {"auth": "10/min"}
+    assert throttle_rates(e2e) == {"auth": "100000/min", "link": "100000/min"}
+    assert throttle_rates({}) == {"auth": "10/min", "link": "30/min"}
 
 
 # ---- class 10: guest adoption isolates each member ----

@@ -6,7 +6,6 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import type { ReactElement } from "react";
 import { MemoryRouter, Outlet, Route, Routes } from "react-router-dom";
 
-import { ROUTER_FUTURE } from "../../lib/router";
 import SplitwiseApiImport from "../../pages/SplitwiseApiImport";
 import SplitwiseImport from "../../pages/SplitwiseImport";
 import { resetWidth, setWidth } from "../testing";
@@ -145,7 +144,7 @@ function renderCsv(page: ReactElement) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter future={ROUTER_FUTURE} initialEntries={["/g/7/splitwise-import"]}>
+      <MemoryRouter initialEntries={["/g/7/splitwise-import"]}>
         <Routes>
           <Route path="/g/7" element={<Outlet context={GROUP} />}>
             <Route path="splitwise-import" element={page} />
@@ -311,7 +310,7 @@ function renderApi(page: ReactElement) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter future={ROUTER_FUTURE} initialEntries={["/import/splitwise"]}>
+      <MemoryRouter initialEntries={["/import/splitwise"]}>
         <Routes>
           <Route path="/import/splitwise" element={page} />
         </Routes>

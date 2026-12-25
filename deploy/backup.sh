@@ -15,6 +15,11 @@ hc_url=${HC_BACKUP_URL:-}
 day=$(date -u +%F)
 file="$dir/sharelo-$day.dump"
 partial="$dir/.sharelo-$day.dump.partial"
+# What the database held at the dump's own snapshot; verify-backup.sh needs it (ticket 068).
+figures="$dir/sharelo-$day.json"
+figures_partial="$dir/.sharelo-$day.json.partial"
+manage="$here/../manage.py" # /app in the image; backend/ in the repository
+[ -f "$manage" ] || manage="$here/../backend/manage.py"
 summary=""
 last_error=""
 
@@ -28,7 +33,7 @@ fail() {
 # the outcome with the script's own exit code.
 on_exit() {
   rc=$?
-  rm -f "$partial" "$dir/.predeploy.dump.partial" "$dir/.predeploy.sha.partial"
+  rm -f "$partial" "$figures_partial" "$dir/.predeploy.dump.partial" "$dir/.predeploy.sha.partial"
   if [ "$rc" -eq 0 ]; then
     hc_ping "$hc_url" "" "$summary"
   else
@@ -49,12 +54,26 @@ if [ -n "$predeploy" ]; then
   rm -f "$dir/predeploy.dump" "$dir/predeploy.sha"
 fi
 
-pg_dump --format=custom --no-owner --file "$partial" "$DATABASE_URL" ||
-  fail "pg_dump failed; no backup written"
+# Dump and figures in one snapshot. Whatever goes wrong with the figures never costs the backup:
+# exit 3 = the dump is there without them, anything else = dump again without the app.
+no_figures=""
+rc=0
+python "$manage" db_figures --dump "$partial" --out "$figures_partial" || rc=$?
+if [ "$rc" != 0 ]; then
+  no_figures=", no figures"
+  rm -f "$figures_partial"
+  if [ "$rc" != 3 ]; then
+    pg_dump --format=custom --no-owner --file "$partial" "$DATABASE_URL" ||
+      fail "pg_dump failed; no backup written"
+  fi
+fi
 # Readable as an archive, not just non-empty: restore.sh relies on the same check.
 pg_restore --list "$partial" >/dev/null ||
   fail "the dump is not a readable archive; no backup written"
-# Same name for a second run on one day: the later dump replaces the earlier atomically.
+# Same name on a second run in one day: the later dump replaces the earlier atomically. The
+# figures go first; a mixed pair is caught by the SHA-256 they hold.
+rm -f "$figures"
+[ -n "$no_figures" ] || mv -f "$figures_partial" "$figures"
 mv -f "$partial" "$file"
 
 if [ -n "$predeploy" ]; then
@@ -68,11 +87,15 @@ fi
 
 # Name order is age order (YYYY-MM-DD); only files of exactly this shape are ever removed.
 find "$dir" -maxdepth 1 -type f -name 'sharelo-[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9].dump' -print0 |
-  sort -rz | tail -zn +"$((keep + 1))" | xargs -0r rm -f --
+  sort -rz | tail -zn +"$((keep + 1))" | sed -z 's/^\(.*\)\.dump$/&\x00\1.json/' | xargs -0r rm -f --
 
 if [ -n "${BACKUP_REMOTE:-}" ]; then
   rclone copy "$file" "$BACKUP_REMOTE" ||
     fail "rclone copy to $BACKUP_REMOTE failed; local copy kept at $file"
+  if [ -z "$no_figures" ]; then
+    rclone copy "$figures" "$BACKUP_REMOTE" ||
+      fail "rclone copy to $BACKUP_REMOTE failed; local copy kept at $figures"
+  fi
 fi
-summary="backup: $file ($(wc -c <"$file") bytes)${BACKUP_REMOTE:+, copied to $BACKUP_REMOTE}"
+summary="backup: $file ($(wc -c <"$file") bytes)${BACKUP_REMOTE:+, copied to $BACKUP_REMOTE}$no_figures"
 echo "$summary"

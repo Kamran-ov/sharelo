@@ -4,7 +4,6 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { MemoryRouter, Outlet, Route, Routes, useLocation } from "react-router-dom";
 
 import type { GroupDetail } from "../../api";
-import { ROUTER_FUTURE } from "../../lib/router";
 import Insights from "../../pages/Insights";
 import DesktopInsights from "../screens/DesktopInsights";
 
@@ -100,7 +99,7 @@ function renderAt(url: string, { desktop = true, group = HOME_GROUP, router = ro
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter future={ROUTER_FUTURE} initialEntries={[url]}>
+      <MemoryRouter initialEntries={[url]}>
         <Probe />
         <Routes>
           <Route path={`/g/${group.id}`} element={<Outlet context={group} />}>
@@ -172,14 +171,13 @@ test("every desktop chart has a show-as-table toggle", async () => {
   expect(within(time).getByRole("row", { name: /November 2026/ })).toHaveTextContent("1,842.30");
 });
 
-test("group charts by day and who spent on what have a show-as-table toggle", async () => {
+test("the group chart by day has a show-as-table toggle", async () => {
   window.localStorage.setItem("sharelo.insights.scope", "group");
   renderAt("/g/5/insights", { group: TRIP_GROUP });
-  for (const title of ["By day", "Who spent on what"]) {
-    const card = await screen.findByRole("region", { name: title });
-    fireEvent.click(within(card).getByRole("button", { name: "Show as table" }));
-    expect(within(card).getByRole("table")).toBeInTheDocument();
-  }
+  // "Who spent on what" moved to Compare people (063); its charts' tables: insightsPeople.test.tsx.
+  const card = await screen.findByRole("region", { name: "By day" });
+  fireEvent.click(within(card).getByRole("button", { name: "Show as table" }));
+  expect(within(card).getByRole("table")).toBeInTheDocument();
   expect(within(screen.getByRole("region", { name: "By day" })).getAllByRole("row")).toHaveLength(6);
 });
 

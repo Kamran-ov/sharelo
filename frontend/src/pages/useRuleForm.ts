@@ -10,6 +10,7 @@ import { firstLeaf, pickableLeafNamed } from "../lib/categories";
 // Ticket 053: the rule form's state, checks, preview and request body, shared by the phone
 // RuleSheet and the desktop rule panel, so both send the same body for the same input.
 
+/** `editing` is a stored rule, or a found payment's draft shaped like one (066). */
 export function initialRuleValues(group: GroupDetail, tree: CategoryNode[], editing?: RuleLike): RuleValues {
   const ids = group.members.map((m) => m.id);
   if (editing) {
@@ -52,8 +53,8 @@ export function ruleFieldPatch(group: GroupDetail, tree: CategoryNode[], rule: R
   return rulePatchBody({ ...initial, ...patch }, initial, group.members.map((m) => m.id), group.is_solo);
 }
 
-export function useRuleForm(group: GroupDetail, tree: CategoryNode[], editing?: RuleLike) {
-  const initial = useMemo(() => initialRuleValues(group, tree, editing), [group, tree, editing]);
+export function useRuleForm(group: GroupDetail, tree: CategoryNode[], editing?: RuleLike, draft?: RuleLike) {
+  const initial = useMemo(() => initialRuleValues(group, tree, editing ?? draft), [group, tree, editing, draft]);
   const [v, setV] = useState<RuleValues>(initial);
   const set = (patch: Partial<RuleValues>) => setV((cur) => ({ ...cur, ...patch }));
 
@@ -78,7 +79,7 @@ export function useRuleForm(group: GroupDetail, tree: CategoryNode[], editing?: 
   const from = !editing ? v.startDate : scheduleChanged ? (editing.next_date > localToday() ? editing.next_date : localToday()) : editing.next_date;
   const preview = dayOk && v.startDate !== "" ? nextOccurrences(sched, from, 3) : [];
 
-  const body = (): Record<string, unknown> => (editing ? rulePatchBody(v, initial, ids, solo) : ruleBody(v, ids, solo));
+  const body = (): Record<string, unknown> => (editing ? rulePatchBody(v, initial, ids, solo) : ruleBody(v, ids, solo, draft));
 
   return { v, set, initial, ids, two, solo, nameOf, categoryName, cents, dayOk, endOk, valid, preview, body };
 }

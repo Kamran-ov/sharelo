@@ -13,6 +13,7 @@ export const PREF_LABELS: [keyof Prefs, string][] = [
   ["payments", "A payment involving me"],
   ["weekly", "Weekly summary (Monday 08:00)"],
   ["budgets", "A budget reaches 80% or goes over"],
+  ["prices", "A subscription changes its price"],
 ];
 
 export const IPHONE_HINT = "On iPhone, add Sharelo to the Home Screen first (iOS 16.4 or later), then open it from there.";

@@ -10,7 +10,9 @@ import { api, type CategoryNode, type GroupDetail } from "../../api";
 import { BudgetBar } from "../../components/BudgetBars";
 import { ChartCard } from "../../components/charts";
 import Icon from "../../components/Icon";
-import { LoadingBlock, QueryState, segItem, SEG_TRACK, INPUT } from "../../components/ui";
+import { CompareLink, InsightsTabs, PersonFilter, UnknownPerson } from "../../components/PersonFilter";
+import { YearReviewLink } from "../../components/YearReviewParts";
+import { LoadFailure, LoadingBlock, QueryState, segItem, SEG_TRACK, INPUT } from "../../components/ui";
 import { monthParam } from "../../lib/budgets";
 import { toSearch, type Filters } from "../../lib/expenseFilters";
 import {
@@ -29,6 +31,7 @@ import {
   periodEndText,
   periodRange,
   rangeMonths,
+  reviewable,
   sharesWord,
   shiftPeriod,
   shopLink,
@@ -44,8 +47,11 @@ import {
   type TripsMode,
 } from "../../lib/insights";
 import { formatMoney } from "../../lib/money";
+import { lensActive, lensListLink, lensParams, lensWord } from "../../lib/people";
 import { useBudgetStatus, useHomeIsSolo } from "../../pages/budgetQueries";
-import { isTripKey, useInsightsScope, usePeriodState, usePrefs, useReport, type ReportRow } from "../../pages/useInsightsData";
+import { isTripKey, useInsightsScope, usePeriodState, usePrefs, useReport, type InsightsState, type ReportRow } from "../../pages/useInsightsData";
+import { BudgetsHidden, shopListLink } from "../../pages/InsightsControls";
+import DesktopCompare from "../insights/DesktopCompare";
 import { RankedBars, SplitBar, TimeChart, type Mark } from "../insights/charts";
 import InsightsPanel, { panelParam, parsePanel, type PanelContext, type PanelKey } from "../insights/InsightsPanel";
 import { budgetCounts, KpiStrip, type Tile } from "../insights/KpiStrip";
@@ -57,7 +63,9 @@ export default function DesktopInsights() {
   const group = useOutletContext<GroupDetail>();
   const s = useInsightsScope(group);
   // Wait for /me: choosing a scope before it is known would fetch the wrong scope's figures first.
-  if (s.me.isPending) return <LoadingBlock label="insights" />;
+  // The same for Home's people (063), so one person's page never flashes everyone's figures.
+  if (s.me.isPending || s.pending) return <LoadingBlock label="insights" />;
+  if (s.mainFailed) return <LoadFailure label="insights" error={s.mainFailed.error} retrying={s.mainFailed.isFetching} onRetry={() => void s.mainFailed?.refetch()} />;
   const scopeSwitch = s.options.length > 1 && <ScopeSwitch value={s.scope} onChange={s.change} />;
   return (
     <div data-desktop-screen="insights" className="space-y-4" data-testid="desktop-insights">
@@ -70,21 +78,21 @@ export default function DesktopInsights() {
         </section>
       )}
       {s.scope === "home" ? (
-        <Dashboard key="home" group={group} scope="home" path={HOME} mainGroupId={s.mainGroupId ?? group.id} scopeSwitch={scopeSwitch} />
+        <Dashboard key="home" group={group} state={s} scope="home" path={HOME} mainGroupId={s.mainGroupId ?? group.id} scopeSwitch={scopeSwitch} />
       ) : (
-        <GroupDashboard group={group} mainGroupId={s.mainGroupId ?? group.id} scopeSwitch={scopeSwitch} />
+        <GroupDashboard group={group} state={s} mainGroupId={s.mainGroupId ?? group.id} scopeSwitch={scopeSwitch} />
       )}
     </div>
   );
 }
 
 /** The group scope needs its span first (051: a past trip opens on its last month). */
-function GroupDashboard({ group, mainGroupId, scopeSwitch }: { group: GroupDetail; mainGroupId: number; scopeSwitch: ReactNode }) {
+function GroupDashboard({ group, state, mainGroupId, scopeSwitch }: { group: GroupDetail; state: InsightsState; mainGroupId: number; scopeSwitch: ReactNode }) {
   const path = `/groups/${group.id}/analytics/`;
-  const span = useReport(path, { by: "day" });
+  const span = useReport(path, { by: "day", ...lensParams(state.lens) });
   return (
     <QueryState query={span} label="insights">
-      {(d) => <Dashboard key="group" group={group} scope="group" path={path} mainGroupId={mainGroupId} scopeSwitch={scopeSwitch} span={d} />}
+      {(d) => <Dashboard key="group" group={group} state={state} scope="group" path={path} mainGroupId={mainGroupId} scopeSwitch={scopeSwitch} span={d} />}
     </QueryState>
   );
 }
@@ -115,8 +123,11 @@ function Card({ title, aside, className = "", children, label }: { title: string
   );
 }
 
-function Dashboard({ group, scope, path, mainGroupId, scopeSwitch, span }: { group: GroupDetail; scope: "home" | "group"; path: string; mainGroupId: number; scopeSwitch: ReactNode; span?: Span }) {
+function Dashboard({ group, state, scope, path, mainGroupId, scopeSwitch, span }: { group: GroupDetail; state: InsightsState; scope: "home" | "group"; path: string; mainGroupId: number; scopeSwitch: ReactNode; span?: Span }) {
   const home = scope === "home";
+  const { lens, compareTab } = state;
+  const who = lensParams(lens);
+  const verb = lens.measure === "paid" ? "paid" : "spent";
   const homeIsSolo = useHomeIsSolo(group);
   const [params, setParams] = useSearchParams();
   const { period, invalid, setPeriod, today } = usePeriodState(home ? undefined : (span?.to ?? null));
@@ -132,19 +143,18 @@ function Dashboard({ group, scope, path, mainGroupId, scopeSwitch, span }: { gro
 
   // The same requests as the phone (054 KEY): by=category with the period and, for a whole
   // month/year, the remembered compare; Home adds `trips`.
-  const cats = useReport(path, isRange ? { ...range, ...tripsParam } : { ...range, compare, ...tripsParam });
-  const other = useReport(path, { ...range, compare: compare === "prev" ? "last_year" : "prev", ...tripsParam }, period.kind === "month");
+  const cats = useReport(path, isRange ? { ...range, ...tripsParam, ...who } : { ...range, compare, ...tripsParam, ...who }, !compareTab);
+  const other = useReport(path, { ...range, compare: compare === "prev" ? "last_year" : "prev", ...tripsParam, ...who }, !compareTab && period.kind === "month");
   // Month view's average is its year's (the figure the phone's year view shows).
-  const yearAvg = useReport(path, { ...yearRange, compare: "prev", ...tripsParam }, period.kind === "month");
-  const fixed = useReport(path, { ...range, by: "fixed_flexible" });
+  const yearAvg = useReport(path, { ...yearRange, compare: "prev", ...tripsParam, ...who }, !compareTab && period.kind === "month");
+  const fixed = useReport(path, { ...range, by: "fixed_flexible", ...who }, !compareTab);
   const monthsSpan = period.kind === "month" ? monthSpan(period, 12) : range;
-  const months = useReport(path, { ...monthsSpan, by: "month" }, !byDay);
-  const years = useReport(path, { by: "year" }, showYears);
-  const tripRows = useReport(HOME, { ...yearRange, by: "trip" }, home);
-  const subs = useReport(HOME, { by: "subscriptions" }, home);
-  const shops = useReport(HOME, { ...range, by: "top_merchants" }, home);
-  const perMember = useReport(path, { ...range, by: "member_category" }, !home);
-  const budgetStatus = useBudgetStatus(monthParam(range.from), home && period.kind === "month");
+  const months = useReport(path, { ...monthsSpan, by: "month", ...who }, !compareTab && !byDay);
+  const years = useReport(path, { by: "year", ...who }, !compareTab && showYears);
+  const tripRows = useReport(HOME, { ...yearRange, by: "trip", ...who }, !compareTab && home);
+  const subs = useReport(HOME, { by: "subscriptions", ...who }, !compareTab && home);
+  const shops = useReport(HOME, { ...range, by: "top_merchants", ...who }, !compareTab && home);
+  const budgetStatus = useBudgetStatus(monthParam(range.from), home && !compareTab && period.kind === "month");
   const tree = useCategories(group.id, home);
 
   const panel = parsePanel(params.get("panel"));
@@ -178,7 +188,8 @@ function Dashboard({ group, scope, path, mainGroupId, scopeSwitch, span }: { gro
 
   // ---- KPI strip ----
   const expensesFilter: Filters = { ...range, ...(home ? { home: true } : {}) };
-  const totalLink = `/g/${home ? mainGroupId : group.id}/expenses?${toSearch(expensesFilter).toString()}`;
+  const listTarget = { scope, groupId: group.id, mainGroupId, range };
+  const totalLink = lensActive(lens) ? lensListLink(lens, listTarget) : `/g/${home ? mainGroupId : group.id}/expenses?${toSearch(expensesFilter).toString()}`;
   const noCompare = "Compare needs a whole month or year";
   const compareTile = (key: string, mode: Compare, title: string): Tile => {
     const data = ofCompare(mode);
@@ -187,7 +198,7 @@ function Dashboard({ group, scope, path, mainGroupId, scopeSwitch, span }: { gro
     if (c == null) return { key, label: title, value: "…" };
     return { key, label: title, value: signedMoney(total - c), sub: [changePercent(total - c, c), `${formatMoney(c)} then`].filter(Boolean).join(" · ") };
   };
-  const tiles: Tile[] = [{ key: "total", label: `Spent · ${label}`, value: formatMoney(total), sub: `${currency} · ${sharesWord(home ? homeIsSolo : group.is_solo)}`, to: totalLink }];
+  const tiles: Tile[] = [{ key: "total", label: `${lens.measure === "paid" ? "Paid" : "Spent"} · ${label}`, value: formatMoney(total), sub: `${currency} · ${lensWord(lens) ?? sharesWord(home ? homeIsSolo : group.is_solo)}`, to: totalLink }];
   if (period.kind === "year") tiles.push(compareTile("prev", "prev", `vs ${period.year - 1}`));
   else if (period.kind === "month") {
     tiles.push(compareTile("prev", "prev", `vs ${compareName(period, "prev")}`));
@@ -207,7 +218,7 @@ function Dashboard({ group, scope, path, mainGroupId, scopeSwitch, span }: { gro
   }
   const budgetRows = budgetStatus.data?.rows ?? [];
   const projection = cats.data?.projection_cents;
-  if (home && period.kind === "month" && budgetStatus.isSuccess && budgetRows.length > 0) {
+  if (home && !lensActive(lens) && period.kind === "month" && budgetStatus.isSuccess && budgetRows.length > 0) {
     const counts = budgetCounts(budgetRows);
     tiles.push({ key: "budgets", label: "Budgets", value: counts.value, sub: counts.sub, onClick: () => document.getElementById("insights-budgets")?.scrollIntoView?.({ block: "center" }) });
   } else if (projection != null && period.kind !== "range") {
@@ -302,7 +313,7 @@ function Dashboard({ group, scope, path, mainGroupId, scopeSwitch, span }: { gro
     </QueryState>
   );
   const parentOf = (id: number) => (tree.data ?? []).find((p) => p.id === id || p.children.some((c) => c.id === id));
-  const budgetsCard = home && period.kind === "month" && (
+  const budgetsCard = home && period.kind === "month" && lensActive(lens) && budgetRows.length > 0 ? <BudgetsHidden lens={lens} /> : home && period.kind === "month" && (
     <QueryState query={budgetStatus} label="budgets" empty={(d) => d.rows.length === 0}>
       {(d) => (
         <section id="insights-budgets" aria-label="Budgets" className="space-y-3 rounded-card border border-line bg-card p-4">
@@ -350,7 +361,7 @@ function Dashboard({ group, scope, path, mainGroupId, scopeSwitch, span }: { gro
           <ul>
             {d.rows.map((r) => (
               <li key={r.key} className="border-t border-line-subtle" data-testid="shop-row">
-                <Link to={shopLink(mainGroupId, r, range)} className="flex items-center justify-between gap-2 px-4 py-2 text-sm text-ink hover:bg-sunken">
+                <Link to={lensActive(lens) ? shopListLink(lens, mainGroupId, r, range) : shopLink(mainGroupId, r, range)} className="flex items-center justify-between gap-2 px-4 py-2 text-sm text-ink hover:bg-sunken">
                   <span className="min-w-0 break-words">
                     <span className="font-medium">{r.label}</span> <span className="text-xs text-muted">· {visitsText(r.count)}</span>
                   </span>
@@ -367,7 +378,7 @@ function Dashboard({ group, scope, path, mainGroupId, scopeSwitch, span }: { gro
     <QueryState query={subs} label="subscriptions">
       {(d) => (
         <Card title="Subscriptions" aside={<span className="text-xs text-muted tabular-nums">{formatMoney(d.total_cents ?? 0)} / year · {formatMoney(d.per_month_cents ?? 0)} / month</span>}>
-          {subs.isSuccess && d.rows.length === 0 && <p className="border-t border-line-subtle px-4 py-2.5 text-sm text-muted">No active recurring rules.</p>}
+          {subs.isSuccess && d.rows.length === 0 && <p className="border-t border-line-subtle px-4 py-2.5 text-sm text-muted">No active recurring rules or tracked payments.</p>}
           <ul>
             {d.rows.map((r) => (
               <li key={r.key} className="border-t border-line-subtle" data-testid="subscription-row">
@@ -411,55 +422,16 @@ function Dashboard({ group, scope, path, mainGroupId, scopeSwitch, span }: { gro
       )}
     </QueryState>
   );
-  const membersCard = !home && (
-    <QueryState query={perMember} label="who spent on what">
-      {(d) => (
-        <ChartCard title="Who spent on what" table={d.rows.map((r) => ({ key: r.key, label: r.label, cents: r.cents }))}>
-          <table className="w-full text-sm" data-testid="member-split">
-            <caption className="sr-only">Who spent on what</caption>
-            <thead>
-              <tr className="text-left text-xs text-muted">
-                <th scope="col" className="py-1 pr-2 font-medium">
-                  Person
-                </th>
-                <th scope="col" className="py-1 font-medium">
-                  Biggest categories
-                </th>
-                <th scope="col" className="py-1 text-right font-medium">
-                  Share
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {d.rows.map((m) => (
-                <tr key={m.key} className="border-t border-line-subtle align-top">
-                  <th scope="row" className="py-1.5 pr-2 text-left font-medium">
-                    {m.label}
-                  </th>
-                  <td className="py-1.5 pr-2 text-muted">
-                    {(m.rows ?? [])
-                      .slice(0, 3)
-                      .map((c) => `${c.label} ${formatMoney(c.cents)}`)
-                      .join(" · ")}
-                  </td>
-                  <td className="py-1.5 text-right font-semibold tabular-nums">{formatMoney(m.cents)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </ChartCard>
-      )}
-    </QueryState>
-  );
+  const membersCard = state.people.length > 1 && <CompareLink onOpen={() => state.setTab(true)} />;
 
-  const ctx: PanelContext = { scope, group, mainGroupId, path, range, rangeLabel: label, currency, fixedCents, dayRows };
+  const ctx: PanelContext = { scope, group, mainGroupId, path, range, rangeLabel: label, currency, fixedCents, dayRows, lens };
   const empty = cats.isSuccess && total === 0;
 
   return (
     <section aria-label="Insights" className="space-y-4">
       <Header
         title={home ? "Insights" : group.name}
-        sub={`${home ? "Home + linked trips" : "This group"} · ${sharesWord(home ? homeIsSolo : group.is_solo)} · ${currency}`}
+        sub={compareTab ? `${home ? "Trips in their categories" : "This group"} · ${group.currency}` : `${home ? "Home + linked trips" : "This group"} · ${lensWord(lens) ?? sharesWord(home ? homeIsSolo : group.is_solo)} · ${currency}`}
         scopeSwitch={scopeSwitch}
         period={period}
         setPeriod={setPeriod}
@@ -468,13 +440,32 @@ function Dashboard({ group, scope, path, mainGroupId, scopeSwitch, span }: { gro
         rawRange={{ from: params.get("from") ?? "", to: params.get("to") ?? "" }}
         rangeView={params.get("view") === "range"}
       />
+      {(home || reviewable(span?.days)) && (
+        <div className="w-[280px]">
+          <YearReviewLink groupId={group.id} state={state} period={period} />
+        </div>
+      )}
+      {state.people.length > 1 && (
+        <div className="flex flex-wrap items-center gap-4">
+          <div className="w-[320px]">
+            <InsightsTabs compare={compareTab} onChange={state.setTab} />
+          </div>
+          {!compareTab && (
+            <div className="min-w-[420px] max-w-[640px] flex-1">
+              <PersonFilter people={state.people} lens={lens} onPerson={state.setPerson} onMeasure={state.setMeasure} />
+            </div>
+          )}
+        </div>
+      )}
+      {!compareTab && state.unknown && <UnknownPerson />}
+      {compareTab ? <DesktopCompare group={group} state={state} period={period} /> : (
       <QueryState query={cats} label="insights">
         {() => (
           <>
             <KpiStrip tiles={tiles} />
             {empty ? (
               <p className="rounded-card border border-line bg-card p-6 text-md" data-testid="insights-empty">
-                Nothing spent in {label} yet.
+                {lens.person ? `Nothing for ${lens.person.label} in ${label}.` : `Nothing ${verb} in ${label} yet.`}
               </p>
             ) : (
               <>
@@ -501,7 +492,8 @@ function Dashboard({ group, scope, path, mainGroupId, scopeSwitch, span }: { gro
           </>
         )}
       </QueryState>
-      {panel && <InsightsPanel key={params.get("panel")} ctx={ctx} panel={panel} onClose={closePanel} onChange={openPanel} />}
+      )}
+      {!compareTab && panel && <InsightsPanel key={params.get("panel")} ctx={ctx} panel={panel} onClose={closePanel} onChange={openPanel} />}
     </section>
   );
 }

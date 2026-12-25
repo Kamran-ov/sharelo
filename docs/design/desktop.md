@@ -180,9 +180,10 @@ Rules these screens add:
   household figure, not a sum of the My share column).
 - **Inline amount edits follow one rule** (`lib/inlineAmount.ts:inlineAmountBlock`): exact splits,
   several payers and foreign amounts are refused in the cell with the reason, and nothing is sent.
-- **Bank review choices are page state until Import**; one request (`resolve-chosen`) sends the
-  included rows, and a row flagged as possibly added is sent with `add_anyway` only when the person
-  included it while flagged.
+- **Bank review choices are saved as they are made** (064, `pages/useRowDrafts.ts`, shared with the phone):
+  "Saving…", "Saved", or "Not saved: …" with Retry (`components/DraftStatus.tsx`). Import still sends the rows as
+  shown, in one `resolve-chosen` request. A flagged row is sent with `add_anyway` only when the person
+  included it while seeing that flag.
 - **Home scope has no selection**: bulk actions are per group.
 - Dates in tables never wrap (`whitespace-nowrap tabular-nums`).
 
@@ -256,3 +257,36 @@ Rules these screens add:
 4. Load, failure and empty states (038); the `load-states` guard scans `desktop/` too.
 5. Keyboard: Tab order, Esc, Enter; no shortcut steals a typed letter.
 6. Screenshots light and dark at 1440×900 in `docs/screenshots/<id>/`; phone e2e unchanged.
+
+## People in Insights (063)
+
+- Tabs `Overview | Compare people` sit under the page header, then the person filter
+  (`Everyone | <name> …`, a list above three people) and `Spent | Paid`. Who, which measure, the tab
+  and the scope are in the URL, because person ids mean members in a group and profiles in Home.
+- A person's colour is `--person-N` by their `color_slot`, never by rank or position, the same in every
+  chart and in both layouts. A name or legend is always shown: slots repeat above eight people, and
+  only slots 1–3 are apart for colour-blind readers in every combination
+  (`guard/person-colors.test.ts`).
+- No money or danger colour, arrow or judging word compares people: "Ann 120.00 more than Bea",
+  "The same for both".
+- Every amount in Compare people links to the expense list with that total.
+
+## Year in review (065)
+
+- `desktop/screens/DesktopYearReview.tsx`: header (scope, year, Share), the year in one band, months full
+  width, then two columns. Share opens a SidePanel. The phone is one column with a Sheet.
+- Page, image (`lib/reviewImage.ts`) and print view (`components/ReviewPrint.tsx`) all draw the model of
+  `lib/yearReview.ts:reviewModel`. Hidden amounts are left out there, once. Never format an amount in the
+  components: it would escape the choice.
+- Print: `styles/print.css` applies only while `.review-print` is mounted. Paper is narrower than 1024 px, so
+  `useIsDesktop` keeps its answer meanwhile, or the layout swap would unmount the print view.
+- Dark tokens are `screen` only: paper always gets the light values.
+
+## Found and tracked payments (066)
+
+On Recurring, two tables above the rules: "Found in your expenses" and "Tracked", each shown only when it has
+rows; without any, the page is as before. In the Actions column the suggested answer comes first and is the only
+filled button, with its reason under it. A tracked row carries its notes (price change, "Not seen since …",
+"Counted as your recurring rule …") under the name; a stopped one has "—" for Next and Per year. "Create recurring
+rule" opens the normal rule SidePanel, filled in; "Stop tracking" asks in a Dialog. "Not recurring" is a closed list
+under the rules.

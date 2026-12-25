@@ -9,6 +9,7 @@ import DesktopBankImport from "./desktop/screens/DesktopBankImport";
 import DesktopExpenses from "./desktop/screens/DesktopExpenses";
 import DesktopRecurring from "./desktop/screens/DesktopRecurring";
 import DesktopInsights from "./desktop/screens/DesktopInsights";
+import DesktopYearReview from "./desktop/screens/DesktopYearReview";
 import AuthFrame from "./desktop/AuthFrame";
 import { CategoryDrillDownRedirect, TripDrillDownRedirect } from "./desktop/insights/DrillDownRedirect";
 import DesktopGroups from "./desktop/screens/DesktopGroups";
@@ -36,6 +37,7 @@ import Recurring from "./pages/Recurring";
 import ResetPassword from "./pages/ResetPassword";
 import Settings from "./pages/Settings";
 import VerifyEmail from "./pages/VerifyEmail";
+import YearReview from "./pages/YearReview";
 
 // Ticket 052: one route tree for both layouts, so crossing 1024 px keeps the page (the URL);
 // only the frame changes. The phone markup is exactly what it was before 052. From 053 a route
@@ -75,6 +77,7 @@ export default function App() {
               <Route path="bank-import" element={desktop ? <DesktopBankImport /> : <BankImport />} />
               <Route path="balances" element={desktop ? <DesktopBalances /> : <Balances />} />
               <Route path="insights" element={desktop ? <DesktopInsights /> : <Insights />} />
+              <Route path="insights/year" element={desktop ? <DesktopYearReview /> : <YearReview />} />
               <Route path="insights/category/:cat" element={desktop ? <CategoryDrillDownRedirect /> : <InsightsCategory />} />
               <Route path="insights/trip/:trip" element={desktop ? <TripDrillDownRedirect /> : <InsightsTrip />} />
               <Route path="recurring" element={desktop ? <DesktopRecurring /> : <Recurring />} />

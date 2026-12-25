@@ -62,6 +62,13 @@ class PendingBankRow(models.Model):
     merged = models.BooleanField(default=False)
     shop_amount_cents = models.IntegerField(null=True, blank=True)
     shop_currency = models.CharField(max_length=3, blank=True, default="")
+    # 064: values of the format's skip columns that its sample never had: [{"column", "value"}].
+    # The row is kept and marked, so a new kind of line never disappears into a count.
+    new_values = models.JSONField(default=list, blank=True)
+    # Why staging skipped the row by itself (064); "" for a person's own Skip.
+    skip_reason = models.CharField(
+        max_length=20, blank=True, default="", choices=[("always_skip", "always_skip")]
+    )
     status = models.CharField(
         max_length=10, choices=BankRowStatus.choices, default=BankRowStatus.PENDING
     )
@@ -136,18 +143,52 @@ class PendingBankRow(models.Model):
         ]
 
 
+class BankRowDraft(models.Model):
+    """What the uploader changed on a pending row before Import (064). Null = as suggested, so an
+    untouched field keeps following the suggestion. Deleted in the transaction that decides the
+    row; private because its row is."""
+
+    row = models.OneToOneField(PendingBankRow, on_delete=models.CASCADE, related_name="draft")
+    include = models.BooleanField(null=True, blank=True)
+    category = models.ForeignKey(
+        "ledger.Category", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    description = models.CharField(max_length=300, null=True, blank=True)  # "" = emptied by hand
+    decision = models.CharField(
+        max_length=10,
+        null=True,
+        blank=True,
+        choices=[("shared", "shared"), ("personal", "personal"), ("skip", "skip")],
+    )
+    remember = models.BooleanField(null=True, blank=True)
+    # The flag on screen when the row was ticked (`review.Suggestion.flag_key`): Include counts
+    # as "add anyway" for that flag only, never for one that appeared later.
+    seen_flag = models.CharField(max_length=30, blank=True, default="")
+    updated_at = models.DateTimeField(auto_now=True)
+
+
 class LiveShopRuleManager(models.Manager):
     def get_queryset(self):
         return super().get_queryset().filter(deleted_at__isnull=True)
 
 
+class RuleAction(models.TextChoices):
+    ADD = "add"
+    # Always skip this shop (064): matched on the whole shop, never on a part (ADR 022).
+    SKIP = "skip"
+
+
 class ShopRule(models.Model):
-    """Merchant text → category and split, so the review list can pre-fill a bank row (021)."""
+    """Merchant text → category and split, so the review list can pre-fill a bank row (021), or
+    → always skip (064; no category, no split)."""
 
     group = models.ForeignKey("ledger.Group", on_delete=models.PROTECT, related_name="shop_rules")
     match_text = models.CharField(max_length=200)
-    category = models.ForeignKey("ledger.Category", on_delete=models.PROTECT, related_name="+")
-    preset = models.CharField(max_length=20, choices=SplitType.choices)
+    action = models.CharField(max_length=10, choices=RuleAction.choices, default=RuleAction.ADD)
+    category = models.ForeignKey(
+        "ledger.Category", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    preset = models.CharField(max_length=20, choices=SplitType.choices, blank=True)
     params = models.JSONField(default=dict, blank=True)
     created_by = models.ForeignKey("ledger.Member", on_delete=models.PROTECT, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
@@ -169,6 +210,43 @@ class ShopRule(models.Model):
                 name="uniq_shoprule_group_text",
             ),
             models.CheckConstraint(condition=~Q(match_text=""), name="shoprule_text_not_empty"),
+            models.CheckConstraint(
+                condition=(Q(action="add") & Q(category__isnull=False) & ~Q(preset=""))
+                | (Q(action="skip") & Q(category__isnull=True) & Q(preset="")),
+                name="shoprule_action_shape",
+            ),
+        ]
+
+
+class LiveOwnAccountNameManager(models.Manager):
+    def get_queryset(self):
+        return super().get_queryset().filter(deleted_at__isnull=True)
+
+
+class OwnAccountName(models.Model):
+    """One of a person's own names or account numbers as a bank writes it (064). Read only for
+    that person's own rows: a partner's payment to me is a real payment."""
+
+    owner = models.ForeignKey(
+        "accounts.Profile", on_delete=models.CASCADE, related_name="own_account_names"
+    )
+    text = models.CharField(max_length=100)
+    key = models.CharField(max_length=400)  # importers.banks.own_names.own_key(text)
+    created_at = models.DateTimeField(auto_now_add=True)
+    deleted_at = models.DateTimeField(null=True, blank=True)
+
+    objects = LiveOwnAccountNameManager()
+    all_objects = models.Manager()
+
+    class Meta:
+        base_manager_name = "all_objects"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["owner", "key"],
+                condition=Q(deleted_at__isnull=True),
+                name="uniq_ownaccountname_owner_key",
+            ),
+            models.CheckConstraint(condition=~Q(key=""), name="ownaccountname_key_not_empty"),
         ]
 
 
@@ -232,10 +310,12 @@ class BankUpload(models.Model):
         BankFormat, on_delete=models.SET_NULL, null=True, blank=True, related_name="uploads"
     )
     # reason -> lines: "money_in", "zero", "status:<VALUE>", "direction:<VALUE>",
-    # "identical_line" (061).
+    # "identical_line" (061), "column:<Column>: <VALUE>" (064).
     skipped = models.JSONField(default=dict, blank=True)
     # Lines that were another part of a payment staged before (061): staged as their own row.
     joined_earlier = models.IntegerField(default=0)
+    # Rows staged straight into Skipped by an always-skip rule (064).
+    always_skipped = models.IntegerField(default=0)
     # Who uploaded (061), so the review list can show "my last upload" after a reload. Null on
     # uploads from before 061.
     uploaded_by = models.ForeignKey(

@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
 import { api, ApiError, type BankFormat, type BankPreview, type BankSniff } from "../api";
-import { canSave, columnDiff, fileKey, mappingBody, mappingFromFormat, mappingFromSniff, missingFields, sniffNames, type MappingState } from "../lib/bankFormats";
+import { columnDiff, fileKey, mappingBody, mappingFromFormat, mappingFromSniff, missingFields, saveBlockers, sniffNames, type MappingState } from "../lib/bankFormats";
 
 export type EditorMode = { kind: "create" } | { kind: "edit"; format: BankFormat };
 
@@ -101,7 +101,19 @@ export function useBankFormatEditor({ mode, initialFile = null, onSaved }: Edito
   const set = (patch: Partial<MappingState>) => setState((s) => (s ? { ...s, ...patch } : s));
   const missing = state ? missingFields(state) : [];
   const previewCurrent = settledKey === bodyKey && !preview.isFetching;
-  const saveEnabled = !saving && (file ? canSave(name, previewCurrent ? preview.data : undefined, preview.isFetching) : name.trim() !== "" && body !== null);
+  // 064: everything that keeps Save off, with the field to fix it; Save is on when nothing does.
+  const { blockers, waiting } = saveBlockers({
+    name,
+    state,
+    editing: editing !== null,
+    file: file !== null,
+    sniff: !file ? "none" : sniff.isError ? "failed" : !sniff.data ? "loading" : effectiveHeader === null || columns.length === 0 ? "no_header" : "ready",
+    preview: previewCurrent ? preview.data : undefined,
+    previewLoading: !preview.isError && (!previewCurrent || preview.data === undefined),
+    previewFailed: preview.isError,
+  });
+  const saveEnabled = !saving && blockers.length === 0 && waiting === null; // load-state: a computed list, not a query result
+  const distinct = (column: string): number => sniff.data?.columns.find((c) => c.name === column)?.distinct ?? 0;
 
   const save = async () => {
     if (!body) return;
@@ -164,6 +176,9 @@ export function useBankFormatEditor({ mode, initialFile = null, onSaved }: Edito
     lineChoices,
     diff,
     missing,
+    blockers,
+    waiting,
+    distinct,
     saving,
     saveError,
     saveEnabled,

@@ -141,6 +141,10 @@ disk does not survive losing the server, so copy them to R2 (free up to 10 GB):
 Any other rclone backend works the same way (Google Drive, Backblaze…): name the remote in
 `rclone.conf` and point `BACKUP_REMOTE` at `<remote>:<folder>`.
 
+Next to each dump lies `sharelo-YYYY-MM-DD.json`: what the database held at that moment (rows per table, sums, balances), used
+by the restore check in section 9. It is copied and deleted together with its dump. If the backup line ends in `no figures`, the
+backup itself is fine but cannot be checked; the lines above it say why.
+
 ### Check that a backup exists
 
 Run one now instead of waiting for the night:
@@ -240,20 +244,28 @@ sudo deploy/update.sh
 
 ## 9. Restore a backup
 
-Never restore over the live database blindly. First restore into a scratch database and
-compare:
+**Does a backup restore?** This restores it into a temporary database, compares, and removes the temporary database. It never
+touches the live one. It runs by itself every Sunday at 07:30:
 
 ```sh
 cd /opt/sharelo
-ls -l /var/backups/sharelo/                # pick a file, e.g. sharelo-2026-11-27.dump
-sudo $COMPOSE exec db createdb -U sharelo sharelo_check
-sudo $COMPOSE exec -e DATABASE_URL=postgres://sharelo:sharelo@db:5432/sharelo_check cron \
-  /app/deploy/restore.sh /var/backups/sharelo/sharelo-2026-11-27.dump
-# prints: restored ...: <N> expenses
-sudo $COMPOSE exec db psql -U sharelo -tAc "SELECT count(*) FROM ledger_expense"
+sudo $COMPOSE exec cron /app/deploy/verify-backup.sh                   # the newest backup, or add a file
 ```
 
-If the restored copy is the one you want, replace the live database:
+The last line is the answer:
+
+| Line | Meaning |
+|---|---|
+| `OK: 41 tables, 5012 expenses in 40 groups, 96 balances are the same in the restored copy` | the backup is good. Lines under `changed since the backup (not an error)` are what people did after it was taken; `FEWER` marks rows that only account deletion removes |
+| `FAILED: the restored copy differs from the backup (N differences)` | the backup is wrong; the lines above name what. Take a new one and check again |
+| `FAILED: the file has N bytes …`, `… SHA-256 …`, `the backup does not restore` | the file is cut off or damaged |
+| `FAILED: … has no figures file next to it` | a backup from before ticket 068, or one that said `no figures`; take a new one |
+| `FAILED: not enough disk space: …` | the temporary copy could fill the disk of the live database, so it was not made |
+| `REFUSED: …` | wrong use, or another check is running; nothing was done |
+
+It works as the database role `sharelo`, a superuser of this Postgres, which is what lets it create a database.
+
+**Replace the live database** with a backup:
 
 ```sh
 sudo $COMPOSE stop backend cron
@@ -261,12 +273,13 @@ sudo $COMPOSE exec db dropdb -U sharelo sharelo
 sudo $COMPOSE exec db createdb -U sharelo sharelo
 sudo $COMPOSE run --rm cron /app/deploy/restore.sh /var/backups/sharelo/sharelo-2026-11-27.dump
 sudo $COMPOSE start backend cron
-sudo $COMPOSE exec db dropdb -U sharelo sharelo_check
 ```
 
 `restore.sh` refuses a database that already has tables, an empty file, or a file that is not
 a backup. It never overwrites data. A backup only in R2: first
 `sudo $COMPOSE exec cron rclone copy r2:sharelo-backups/<file> /var/backups/sharelo/`.
+
+To move everything to another server: [`docs/move-server.md`](move-server.md).
 
 ## 10. Change the hostname later
 
@@ -294,7 +307,7 @@ Run these after the first start and after any change to the server:
 | `sudo $COMPOSE exec cron rclone ls r2:sharelo-backups` | the same file name with the same size |
 | `ls /var/backups/sharelo/sharelo-*.dump \| wc -l` after 15 nights | `14` |
 | After a merge to `main`, within 10 minutes | one `deployed <old>→<new>` line in `deploy.log`; Settings shows `Version <new short commit>` |
-| Restore drill into `sharelo_check` (section 9) | prints the same expense count as the live database |
+| `sudo $COMPOSE exec cron /app/deploy/verify-backup.sh` (section 9) | last line `OK: …` |
 
 ## Notes
 

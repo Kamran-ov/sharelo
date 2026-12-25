@@ -23,6 +23,7 @@ class Profile(models.Model):
     notify_payments = models.BooleanField(default=True)
     notify_weekly = models.BooleanField(default=False)
     notify_budgets = models.BooleanField(default=True)
+    notify_prices = models.BooleanField(default=True)  # a tracked subscription's price (066)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -39,14 +40,15 @@ class EmailRequestKind(models.TextChoices):
     RESET = "reset"
     VERIFY = "verify"
     CHANGE = "change"
+    LOGIN = "login"  # a wrong password (067)
 
 
 class EmailRequest(models.Model):
-    """One accepted request to mail an inbox, kept one hour for the 5-per-hour limits.
+    """One accepted request to mail an inbox, or one wrong password, kept one hour for the limits.
     In Postgres, not the cache: the cache is per gunicorn worker and lost on deploy."""
 
     kind = models.CharField(max_length=10, choices=EmailRequestKind.choices)
-    # sha256 of the normalized email: no plain addresses of people without an account.
+    # HMAC of the normalized email: no plain addresses of people without an account.
     email_hash = models.CharField(max_length=64)
     ip = models.GenericIPAddressField(null=True, blank=True)
     created_at = models.DateTimeField(db_index=True)
@@ -79,7 +81,8 @@ class PushSubscription(models.Model):
 
 class NotificationSent(models.Model):
     """The only idempotence guard for scheduled pushes: one row per (profile, key), claimed
-    before sending. Keys: `weekly:<ISO year>-W<ww>`, `budget:<id>:<YYYY-MM>:warning|over`."""
+    before sending. Keys: `weekly:<ISO year>-W<ww>`, `budget:<id>:<YYYY-MM>:warning|over`,
+    `price:<answer id>:<old>:<new>:<YYYY-MM>` (066)."""
 
     profile = models.ForeignKey(Profile, on_delete=models.CASCADE, related_name="+")
     key = models.CharField(max_length=100)

@@ -59,6 +59,15 @@ if [ "$failed" = 0 ]; then
     sudo test -s "$file" || fail "(c) $file is missing or empty on the host"
     "${compose[@]}" exec -T cron pg_restore --list "$file" >/dev/null ||
       fail "(c) pg_restore cannot read $file"
+    # 068: that backup restores, with the image's own pg client against postgres:17.
+    if check=$("${compose[@]}" exec -T cron /app/deploy/verify-backup.sh 2>&1); then
+      echo "$check"
+      grep -q '^OK: ' <<<"$check" || fail "(d) verify-backup.sh did not say OK"
+      sudo grep -q '^OK: ' /var/log/sharelo/verify.log || fail "(d) nothing in verify.log on the host"
+    else
+      echo "$check" >&2
+      fail "(d) verify-backup.sh failed inside the cron container"
+    fi
   else
     echo "$out" >&2
     fail "(c) backup.sh failed inside the cron container"

@@ -11,6 +11,7 @@ from ledger.management.commands import e2e_reset
 from ledger.models import Category, ExchangeRate, Expense, Group, GroupLink, Member, RecurringRule
 from ledger.services.recurring import job_status
 from sharelo.e2e import check_e2e_settings
+from tests.home_viewer import viewer_of
 
 pytestmark = [pytest.mark.django_db, pytest.mark.calendar_matrix]  # 044 class 20
 
@@ -111,11 +112,13 @@ def test_e2e_reset_with_insights_seeds_the_insights_figures(e2e_on, as_e2e_datab
 
     call_command("e2e_reset", "--with-insights")
     home = Group.objects.get(name="Home")
-    scope = insights.Scope(home, home=True)
+    scope = insights.Scope(home, home=True, viewer=viewer_of(home))
     nov = (datetime.date(2026, 11, 1), datetime.date(2026, 11, 30))
     assert insights.total(scope, *nov) == 167280
     assert insights.fixed_flexible(scope, *nov) == (95000, 72280)
-    rome = insights.trips(home, datetime.date(2026, 1, 1), datetime.date(2026, 12, 31))
+    rome = insights.trips(
+        home, datetime.date(2026, 1, 1), datetime.date(2026, 12, 31), viewer=viewer_of(home)
+    )
     assert [(t.name, t.cents, t.days, t.per_day_cents) for t in rome] == [
         ("Rome trip", 162000, 5, 32400)
     ]
@@ -130,7 +133,9 @@ def test_e2e_reset_with_subscriptions_seeds_rules_and_shops(e2e_on, as_e2e_datab
     call_command("e2e_reset", "--with-subscriptions")
     home = Group.objects.get(name="Home")
     today = timezone.localdate()
-    found = subscriptions.subscriptions(insights.Scope(home, home=True), today)
+    found = subscriptions.subscriptions(
+        insights.Scope(home, home=True, viewer=viewer_of(home)), today
+    )
     assert [(s.description, s.cents) for s in found] == [
         ("Rent", 570000),
         ("Insurance", 12000),
@@ -232,3 +237,45 @@ def test_e2e_reset_with_split_payments_seeds_the_format_and_rates(e2e_on, as_e2e
     assert ExchangeRate.objects.filter(currency="VND", date=datetime.date(2026, 11, 5)).exists()
     call_command("e2e_reset", "--with-split-payments")  # twice gives the same fixture
     assert BankFormat.objects.filter(name="Wise split").count() == 1
+
+
+def test_e2e_reset_with_year_review_seeds_the_review(e2e_on, as_e2e_database):
+    import datetime
+
+    from django.utils import timezone
+
+    from ledger.models import Expense, Group
+    from ledger.services.year_review import year_review
+
+    call_command("e2e_reset", "--with-year-review", "--many-expenses", "160")
+    home = Group.objects.get(name="Home")
+    got = year_review(home, 2023, in_home=True, viewer=viewer_of(home), today=timezone.localdate())
+    assert got["no_compare"] == {"reason": "first_year", "first": datetime.date(2023, 3, 14)}
+    assert got["total_cents"] == 10 * 21000 + sum(range(3, 13)) + 14500
+    assert Expense.objects.filter(group=home, description__startswith="Shop").count() == 80
+    foreign = Expense.objects.filter(currency__in=["JPY", "SEK"])
+    assert foreign.values("group").distinct().count() == 2
+
+
+def test_e2e_reset_with_found_payments_seeds_each_case(e2e_on, as_e2e_database):
+    from django.utils import timezone
+
+    from ledger.models import Group
+    from ledger.services import tracked
+
+    call_command("e2e_reset", "--with-found-payments")
+    home, today = Group.objects.get(name="Home"), timezone.localdate()
+    got = tracked.report(home, [], today)
+    assert [(s["label"], s["frequency"], s["reason"]) for s in got["suggestions"]] == [
+        ("Cleaner", "weekly", "weekly"),
+        ("Gym", "monthly", "bank"),
+        ("Insurance", "yearly", ""),
+        ("Hosting", "monthly", "foreign"),
+        ("Netflix", "monthly", ""),
+    ]
+    assert [(t["label"], t["stopped"], t["price_change"] is None) for t in got["tracked"]] == [
+        ("Spotify", False, False),
+        ("Magazine", True, True),
+    ]
+    call_command("e2e_reset", "--tracked-payments", "10")
+    assert len(tracked.report(Group.objects.get(name="Home"), [], today)["tracked"]) == 10

@@ -155,6 +155,20 @@ It prints the file it wrote (`/var/backups/sharelo/sharelo-YYYY-MM-DD.dump`) and
 The newest 14 are kept. Restore is several careful steps on purpose:
 [`docs/deploy.md`](deploy.md) "9. Restore a backup".
 
+**Do they restore?** Every Sunday at 07:30 the newest backup is restored into a temporary database and compared (same section).
+Results: `/var/log/sharelo/verify.log`, and `https://$SHARELO_HOST/admin/health/` for superusers, with the state of all daily jobs.
+
+Every morning at 08:15 `watch_backups` looks at them. It sends superusers a push "Backup problem", once a day while it lasts, if:
+
+| The push says | Do |
+|---|---|
+| `The restore check failed: …` | the reason is in the message and in `verify.log`; `docs/deploy.md` section 9 explains each one |
+| `The restore check has never run`, or `last ran N days ago` | run it by hand: `sudo $COMPOSE exec cron /app/deploy/verify-backup.sh` |
+| `The newest backup is N hours old` (more than 36), or `There is no backup` | `sudo $COMPOSE logs --tail 100 cron`, then a backup by hand |
+
+The push needs a superuser with notifications turned on in Settings; the health page says when there is none. It cannot report that
+`cron` or the whole server is dead. healthchecks.io does that (below), so keep the backup check there.
+
 ### After a rollback that restored the database
 
 When a failed release had applied migrations, auto-deploy restored the pre-deploy backup and kept
@@ -328,7 +342,8 @@ figures. A deleted account gets nothing (its member stays as a guest; its device
 
 **Email off banner.** Settings shows "Email is off on this server…" in red when the site is served
 over https and `BREVO_API_KEY` is empty (`/api/me` `email_enabled: false`): password reset and
-verification links then go to the log only.
+verification links are then **not sent at all**, and not in the log either (067). To set a password without mail:
+`sudo $COMPOSE exec backend python manage.py changepassword <email>`.
 
 ## Time zone
 
@@ -835,3 +850,97 @@ row, id or expense is rewritten.
    ```
 3. Re-upload the same file (with an earlier "Import from"): `0 new`, every row "already
    imported".
+
+## Production checks after deploying ticket 063 (expected values)
+
+No migration. **Expected change:** Home is now per person (ADR 021). A trip only your partner is in no
+longer counts in your Home, search or budgets, and is no longer named. So the two of you can see
+different totals, and a different "spent" on the same budget. Nothing is lost: the partner still sees it.
+
+1. Life › Insights › This group › Compare people, one past month: Spent of both people adds up to the
+   month's total on the Overview (difference **0.00**), and Paid of both adds up to the same total.
+2. The same month, each person: Shared + Personal − Spent = **0.00**.
+3. Home, one past month, before and after the deploy, each partner signed in: equal, except for
+   groups only the other partner is in, and at most 0.01 per day on which one person has a personal and a
+   shared expense in the same category of a foreign trip. Any other difference is a bug.
+4. Click three category bars of one person: the list's "…'s share" − the bar = **0.00** each time.
+
+## Production checks after deploying ticket 064 (expected values)
+
+Migration `importers 0012` only adds columns and two tables; no row is rewritten.
+
+1. Right after the deploy, bank review of Life: To review, Done and Skipped show the same three counts as
+   before, and Settings › Shop rules has the same number of rules.
+2. Edit 3 waiting rows on the computer until it says "Saved", then open the review on the phone:
+   **3 of 3** rows show the edits.
+3. Skip one shop with "Always skip", then import the next month. With N lines of that shop in the file, the
+   result says "**N always skipped**" and To review grows by the new rows minus N. Skipped shows them as
+   "Always skipped".
+4. In the Revolut format, skip `Tipo` = currency exchange. The preview's count equals the lines with that value:
+   `grep -c "Cambio valuta" file.csv` (use the value your file has).
+5. Add your name exactly as one real transfer line writes it: that row shows "Transfer between my own
+   accounts" with Split = Skip, and a payment to a shop with a longer name does not.
+
+## Production checks after deploying ticket 065 (expected values)
+
+No migration, nothing is stored.
+
+1. Home › Insights › Year, one past year, Trips: spread. Note the total and the first three categories, then
+   open "Year in review" for that year: each figure − its Insights figure = **0.00**.
+2. The first year of the Splitwise history: a sentence instead of a comparison, and no "Compared with" card.
+   The year after it is compared only if the first expense was in January.
+3. This year: "so far, until <today>". The change is against the same days of last year, so it is not the
+   difference Insights' Year view shows until 31 December.
+4. Share with **Only percentages**, once as an image and once as a PDF: **0** amounts in either.
+5. The page is complete in under **2 s** at home.
+
+## Production checks after deploying ticket 066 (expected values)
+
+Two migrations: `ledger 0019` (one new, empty table) and `accounts 0009` (one column, on for everybody). No
+existing row changes, so **before anybody taps anything** the Subscriptions total in Insights equals its value
+from before the deploy.
+
+1. Home › Recurring › "Found in your expenses": write down how many there are and which are wrong. More than
+   **2** wrong ones means a tolerance in ADR 023 is too wide; put the names in an issue.
+2. Tap **Only track** on one that comes from the bank: "Subscriptions per year" grows by exactly amount × 12
+   (× 52 weekly, × 1 yearly), and the number of expenses does not change.
+3. After the next bank upload with that payment: **one** expense for it, a later "last" date, the same total.
+4. The total on the page − (each active rule × 12 or × 1) − (each tracked line that is neither stopped nor
+   "Counted as your recurring rule") = **0.00**. Insights › Home shows our share only, so it is lower in a group
+   with a guest.
+5. `send_notifications` prints `price pushes sent: 0` on the first morning.
+
+## Production checks after deploying ticket 067 (expected values)
+
+Two migrations: `accounts 0010` (choices only) and `ledger 0020` (one empty column). No existing row changes. Sessions stay;
+somebody who opened a share link before the deploy and wants to sign up opens it once more.
+
+| Check | Expected |
+|---|---|
+| Sign in with Google, on the phone and on the desktop. Then every main page and `/admin/`, with the browser console open | works; no "Content Security Policy" line. **Never tested with the real Google or behind Cloudflare**, which can add scripts of its own (its analytics beacon: turn it off, or it stays blocked) |
+| `curl -sI https://$SHARELO_HOST/` | one `content-security-policy` line, starting `default-src 'self'` |
+| `curl -s -o /dev/null -w '%{http_code}' https://$SHARELO_HOST/api/docs/` | `404` |
+| 21 wrong passwords at `/admin/login/` within an hour, for an address that is **not** yours | the 21st at the latest is 429 |
+| Replace the link of a test group and open the old one | "Link not found" |
+| In a test group, end the access of a second account that has the group open | its next tap shows "not found"; your balance is as before; the share link has changed |
+| `sudo $COMPOSE logs backend` after all this, searched for your address and for `/reset/` | your address: **0** lines; `/reset/`: only as `/reset/[hidden]` |
+| Settings → version, Insights Home, bank review | open as before |
+
+If Google sign-in fails with a policy line in the console, the line names the address to add in
+`backend/sharelo/headers.py`. Signing in with a password works meanwhile.
+
+## Production checks after deploying ticket 068 (expected values)
+
+One migration, `ledger 0021`: two new columns on the table of job results. Do the first two rows on the day of the deploy, or the next
+morning's push says that the check has never run.
+
+| Check | Expected |
+|---|---|
+| `df -h /var/lib/docker` | at least 2 GB free |
+| `sudo $COMPOSE exec cron /app/deploy/backup.sh`, then `sudo $COMPOSE exec cron /app/deploy/verify-backup.sh` | `backup: …` without `no figures`, and both `sharelo-<today>.dump` and `.json`; then a last line `OK: …`. Its number of expenses equals `sudo $COMPOSE exec db psql -U sharelo -tAc "SELECT count(*) FROM ledger_expense WHERE deleted_at IS NULL"` |
+| `sudo $COMPOSE exec db psql -U sharelo -l` | **0** databases ending in `_verify` |
+| `df -h /var/lib/docker` again | within 0.1 GB of the first time (write-ahead log may stay a little longer) |
+| `sudo $COMPOSE exec db psql -U sharelo -c '\du sharelo'` | `Superuser` |
+| `https://$SHARELO_HOST/admin/health/` as Kamran | `verify_backup` OK today; alarms go to at least 1 device |
+| `sudo $COMPOSE exec cron python manage.py watch_backups` | `0 problems; newest backup …; pushes sent: 0` |
+| The next Sunday after 07:30: `tail /var/log/sharelo/verify.log` | a new entry ending in `OK: …` |

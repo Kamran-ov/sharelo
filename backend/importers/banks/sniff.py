@@ -24,6 +24,7 @@ from importers.banks.common import (
     parse_date,
     split_rows,
 )
+from importers.banks.mapped import fold_value
 from ledger.errors import LedgerError
 
 SCAN_LINES = 50
@@ -136,6 +137,7 @@ class Sniff:
     sheet: str | None = None
     # Normalised column -> its most frequent cell values (chips for direction and status).
     values: dict[str, list[str]] = field(default_factory=dict)
+    distinct: dict[str, int] = field(default_factory=dict)
 
 
 def _reads_as_amount(text: str) -> bool:
@@ -236,6 +238,17 @@ def _guess_amount_spec(values: list[str]) -> tuple[str, str | None] | None:
         except CellError:
             continue
     return None
+
+
+def distinct_counts(rows: list[RawRow], header_index: int) -> dict[str, int]:
+    """How many different non-blank values each column holds (064: a skip column has few)."""
+    seen: dict[str, set[str]] = {}
+    for line in keyed_lines(rows, header_index):
+        for name, value in line.values.items():
+            text = fold_value(value)
+            if text:
+                seen.setdefault(name, set()).add(text)
+    return {name: len(values) for name, values in seen.items()}
 
 
 def column_values(rows: list[RawRow], header_index: int) -> dict[str, list[str]]:
@@ -382,5 +395,6 @@ def sniff(
         guess_fields(columns, rows, index),
         rows[:SAMPLE_LINES],
         values=column_values(rows, index),
+        distinct=distinct_counts(rows, index),
         **common,
     )

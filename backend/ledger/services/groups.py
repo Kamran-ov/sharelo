@@ -28,7 +28,15 @@ from django.utils import timezone
 
 from accounts.models import Profile
 from ledger.errors import LedgerError
-from ledger.models import Group, GroupKind, GroupLink, GroupPreference, Member, Settlement
+from ledger.models import (
+    Group,
+    GroupKind,
+    GroupLink,
+    GroupPreference,
+    Member,
+    Settlement,
+    new_share_token,
+)
 from ledger.services import insights
 from ledger.services.balances import net_balances, simplify_debts
 
@@ -259,8 +267,8 @@ def claim_member(
 ) -> Member:
     """Take an unclaimed member of the group behind `token`.
 
-    The view reads `guest_member_ids` from the session and writes the claimed id back for a
-    guest; the service never touches request objects.
+    The view passes the guest ids its session still holds (`access.guest_ids`)
+    and writes the claimed id back for a guest; the service never touches request objects.
     """
     group = Group.objects.filter(share_token=token).first()
     if group is None:
@@ -285,8 +293,76 @@ def claim_member(
 
 
 def release_guest(member: Member) -> None:
-    """Guest logout: the name becomes claimable again. A member with a profile is never freed."""
-    Member.objects.filter(pk=member.pk, profile__isnull=True).update(guest_claimed_at=None)
+    """Guest logout: the name becomes claimable again. A member with a profile is never freed, nor
+    one whose access was ended."""
+    Member.objects.filter(pk=member.pk, profile__isnull=True, access_ended_at__isnull=True).update(
+        guest_claimed_at=None
+    )
+
+
+def replace_share_link(group: Group) -> str:
+    """A new share token; the old link stops working at once (067). `share_token` is a secret that
+    changes, never an identity: groups are named by id."""
+    group.share_token = new_share_token()
+    Group.objects.filter(pk=group.pk).update(share_token=group.share_token)
+    return group.share_token
+
+
+def can_end_access(viewer: Member, target: Member) -> bool:
+    """Who may end whose access (ADR 025). Groups have no owner, so only a member with an account
+    who took their place EARLIER may: a newcomer can never put the household out."""
+    return (
+        viewer.profile_id is not None
+        and viewer.pk != target.pk
+        and _has_access(target)
+        and viewer.guest_claimed_at is not None
+        and target.guest_claimed_at is not None
+        and viewer.guest_claimed_at < target.guest_claimed_at
+    )
+
+
+def _has_access(member: Member) -> bool:
+    # A deleted account's name looks like a guest here: nothing in the data tells them apart.
+    return member.access_ended_at is None and (
+        member.profile_id is not None or member.guest_claimed_at is not None
+    )
+
+
+@transaction.atomic
+def end_access(group: Group, viewer: Member, member_id: int) -> Member:
+    """The person stops seeing the group at once and the name stays, as after deleting an account
+    (ADR 012, 025). No expense, payer, split, settlement or rule is written, so no balance moves.
+    The share link is replaced too, or the old one would let them straight back in."""
+    from importers.models import BankRowDraft, BankRowStatus, PendingBankRow
+
+    Group.objects.select_for_update().get(pk=group.pk)
+    members = {m.pk: m for m in Member.objects.filter(group=group).select_related("profile")}
+    target, me = members.get(member_id), members.get(viewer.pk)
+    if target is None or me is None:
+        raise LedgerError("not_found", f"member {member_id}")
+    if target.pk == me.pk:
+        raise LedgerError("own_access", "you cannot end your own access")
+    if not _has_access(target):
+        raise LedgerError("no_access_to_end", "nobody uses this name")
+    if not can_end_access(me, target):
+        raise LedgerError("joined_earlier", "only someone who joined earlier can do this")
+    if target.profile is not None:
+        locked = _locked_profile(target.profile)
+        if locked.main_group_id == group.pk:
+            locked.main_group = None
+            locked.save(update_fields=["main_group"])
+            GroupLink.objects.filter(profile=locked, main_group=group).delete()
+        GroupLink.objects.filter(profile=locked, sub_group=group).delete()
+        GroupPreference.objects.filter(profile=locked, group=group).delete()
+    # Statements are uploader-only (020): nobody could decide these rows any more.
+    pending = PendingBankRow.objects.filter(uploaded_by=target, status=BankRowStatus.PENDING)
+    BankRowDraft.objects.filter(row__in=pending).delete()
+    pending.update(status=BankRowStatus.SKIPPED)
+    target.profile = None
+    target.access_ended_at = timezone.now()
+    target.save(update_fields=["profile", "access_ended_at"])
+    replace_share_link(group)
+    return target
 
 
 @dataclass
@@ -304,9 +380,9 @@ def adopt_guest_members(profile: Profile, member_ids: list[int]) -> AdoptResult:
     member is gone or already has a profile are dropped. No main group → no link (006).
     """
     result = AdoptResult()
-    guests = Member.objects.filter(id__in=member_ids or [], profile__isnull=True).select_related(
-        "group"
-    )
+    guests = Member.objects.filter(
+        id__in=member_ids or [], profile__isnull=True, access_ended_at__isnull=True
+    ).select_related("group")
     for member in sorted(guests, key=lambda m: m.id):
         if _profile_in_group(profile, member.group):
             result.kept.append(member.id)
@@ -314,9 +390,9 @@ def adopt_guest_members(profile: Profile, member_ids: list[int]) -> AdoptResult:
             continue
         try:
             with transaction.atomic():
-                updated = Member.objects.filter(pk=member.pk, profile__isnull=True).update(
-                    profile=profile
-                )
+                updated = Member.objects.filter(
+                    pk=member.pk, profile__isnull=True, access_ended_at__isnull=True
+                ).update(profile=profile)
         except IntegrityError:
             result.kept.append(member.id)
             result.refused.append((member.id, member.group_id, "profile_already_in_group"))
@@ -503,6 +579,7 @@ def purge_order() -> tuple:
         ImportBatch,
         MerchantMemory,
         RecurringRule,
+        SubscriptionAnswer,
     )
 
     return (
@@ -512,6 +589,7 @@ def purge_order() -> tuple:
         MerchantMemory,
         Expense,  # payers and splits cascade
         Settlement,
+        SubscriptionAnswer,  # before RecurringRule: it may name one (066)
         RecurringRule,
         Budget,  # limits cascade
         ImportBatch,

@@ -15,9 +15,10 @@ from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
 from django.db.models.functions import Coalesce, Now
 from django.utils import timezone
+from django.utils.crypto import constant_time_compare, salted_hmac
 
 from accounts.models import EmailRequestKind, Profile
-from accounts.services import email_limits, emails
+from accounts.services import email_limits, emails, push
 from accounts.services.auth import USERNAME_CONSTRAINT, normalize_email
 from ledger.errors import LedgerError
 from ledger.models import Group, Member
@@ -35,12 +36,20 @@ CONFIRM_WORD = "delete"
 
 
 def _check_password(user, password: str) -> None:
+    email_limits.check_login(user.email)
     if not user.check_password(password or ""):
+        email_limits.wrong_password(user.email)
         raise LedgerError("wrong_password", "That is not your current password.")
 
 
 def _stamp(profile: Profile) -> str:
     return profile.email_changed_at.isoformat() if profile.email_changed_at else ""
+
+
+def _password_mark(user) -> str:
+    """Ties a change link to the password it was asked with (067): a reset or a change of the
+    password ends every link requested before it."""
+    return salted_hmac(CHANGE_SALT, user.password, algorithm="sha256").hexdigest()[:32]
 
 
 # ---- change email ----
@@ -63,7 +72,8 @@ def request_email_change(
         message = emails.email_taken_message(new_email, origin)
     else:
         token = signing.dumps(
-            {"p": profile.id, "o": user.email, "n": new_email, "c": _stamp(profile)},
+            {"p": profile.id, "o": user.email, "n": new_email, "c": _stamp(profile)}
+            | {"h": _password_mark(user)},
             salt=CHANGE_SALT,
         )
         message = emails.change_email_message(new_email, origin, token)
@@ -80,6 +90,7 @@ def confirm_email_change(token: str, origin: str) -> str:
     try:
         data = signing.loads(token or "", salt=CHANGE_SALT, max_age=CHANGE_MAX_AGE_SECONDS)
         profile_id, old, new, stamp = int(data["p"]), str(data["o"]), str(data["n"]), data["c"]
+        mark = str(data["h"])
     except (signing.BadSignature, KeyError, TypeError, ValueError):
         raise LedgerError("email_change_link_invalid", CHANGE_INVALID) from None
     try:
@@ -88,6 +99,8 @@ def confirm_email_change(token: str, origin: str) -> str:
                 Profile.objects.select_for_update().select_related("user").filter(id=profile_id)
             ).first()
             if profile is None or profile.user.email != old or _stamp(profile) != stamp:
+                raise LedgerError("email_change_link_invalid", CHANGE_INVALID)
+            if not constant_time_compare(mark, _password_mark(profile.user)):
                 raise LedgerError("email_change_link_invalid", CHANGE_INVALID)
             if User.objects.filter(username=new).exclude(pk=profile.user_id).exists():
                 raise LedgerError("email_taken", "That address now has its own account.")
@@ -124,8 +137,10 @@ def change_password(user, current_password: str, new_password: str) -> None:
         validate_password(new_password, user)
     except ValidationError as exc:
         raise LedgerError("weak_password", " ".join(exc.messages)) from exc
-    user.set_password(new_password)
-    user.save(update_fields=["password"])
+    with transaction.atomic():
+        user.set_password(new_password)
+        user.save(update_fields=["password"])
+        push.forget_devices(user.profile)
 
 
 # ---- delete account ----
@@ -190,7 +205,7 @@ def delete_account(profile: Profile, solo_group_ids: list[int]) -> None:
     """One transaction: purge my solo groups, turn my other members into unclaimable guests,
     end my sessions, delete the user (cascades: profile, links, devices, claims). No expense,
     payer, split or settlement of a shared group is written, so every balance stays."""
-    from importers.models import BankRowStatus, PendingBankRow
+    from importers.models import BankRowDraft, BankRowStatus, PendingBankRow
 
     profile = Profile.objects.select_for_update().get(pk=profile.pk)
     # Lock my groups in id order: a join into a solo group waits until this commits.
@@ -204,6 +219,7 @@ def delete_account(profile: Profile, solo_group_ids: list[int]) -> None:
         groups.purge_group(group)
     mine = Member.objects.filter(profile=profile)
     # Statements are uploader-only (020): nobody could ever decide these rows after today.
+    BankRowDraft.objects.filter(row__uploaded_by__in=mine).delete()
     PendingBankRow.objects.filter(uploaded_by__in=mine, status=BankRowStatus.PENDING).update(
         status=BankRowStatus.SKIPPED
     )

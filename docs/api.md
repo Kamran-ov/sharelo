@@ -9,7 +9,7 @@ All routes are under `/api/`, session-cookie authenticated. Errors are always `{
 | `POST /api/auth/login` | `{email, password}` | same |
 | `POST /api/auth/google` | `{id_token}` | same (200); 503 `google_disabled` when `GOOGLE_CLIENT_ID` is unset; 403 `registration_closed` only when it would create a new account and `can_register` is false (an existing profile or email account always signs in) |
 | Throttle | — | `auth` scope, 10/min per client address: `CF-Connecting-IP` when `TRUST_CF_HEADER=1` (server, behind the tunnel), else `REMOTE_ADDR` (`sharelo/net.py:client_ip`) |
-| `POST /api/auth/password-reset` | `{email}` | always **200 `{}`** — known, unknown, inactive or malformed address alike (never reveals an account); a known active account gets one mail with `/reset/<uid>/<token>` (Django's token, valid 1 hour, single use: it hashes the password and `last_login`, so a sign-in after the mail also voids it); a send failure is logged, still 200; 429 `throttled` on the 6th request in an hour for one address **or** one client address |
+| `POST /api/auth/password-reset` | `{email}` | always **200 `{}`** — known, unknown, inactive or malformed address alike (never reveals an account); a known active account gets one mail with `/reset/<uid>/<token>` (Django's token, valid 1 hour, single use: it hashes the password and `last_login`, so a sign-in after the mail also voids it); the mail is sent after the answer (067), a send failure is logged, still 200; finishing the reset also verifies the address and ends the account's push devices and older change-email links; 429 `throttled` on the 6th request in an hour for one address **or** one client address |
 | `POST /api/auth/password-reset/confirm` | `{uid, token, new_password}` | sets the password (normal validators, 400 `weak_password`), signs this session in and returns the `/api/me` body; every other session of the user ends on its next request (session auth hash); 400 `reset_link_invalid` for a bad uid, a used, tampered or >1 h old token |
 | `POST /api/auth/verify-email/send` | — | signed-in profile only (else 401 `not_authenticated`): mails `/verify/<token>` (signed, 3 days); 400 `already_verified`; 502 `email_send_failed`; 429 on the 6th in an hour. Register sends the same mail once (recorded, never refused, a failure does not fail the sign-up) |
 | `POST /api/auth/verify-email/confirm` | `{token}` | no sign-in needed (the link may open on another device): `{email_verified: true}`; idempotent (a second confirm keeps the first time); 400 `verify_link_invalid` when tampered, older than 3 days, or the account's email changed. Google sign-in also marks the email verified (only the address Google vouched for) |
@@ -72,14 +72,18 @@ re-apply `csrf_protect` (`accounts/api/csrf.py`); new anonymous POST views must 
 
 ## Throttle
 
-Login, register and Google share one bucket: 10 per minute per `REMOTE_ADDR`, signed in or not.
-`X-Forwarded-For` is ignored (`NUM_PROXIES = 0`); trusting a proxy header and a shared cache are
-release-step work. The counter lives in the per-process cache, so with several workers the real
-limit is 10 per worker.
+Everything that signs in or checks a password shares one bucket, `/admin/login/` included: 10 per minute per
+visitor (`sharelo/net.py:client_ip`; an IPv6 address counts as its /64), signed in or not. Looking at, joining
+and claiming through a share link share another one: 30 per minute. `X-Forwarded-For` is ignored
+(`NUM_PROXIES = 0`). These counters live in the per-process cache, so the real limit is per worker.
+
+**Per account (067):** 20 wrong passwords an hour for one address, in Postgres, wherever they come from; then 429
+`throttled` even for the right password, for an address without an account too. Google and password reset
+keep working (ADR 024).
 
 Reset and verification mails have their own limit on top (ticket 028): 5 per hour per address
 and per client address, one budget each for `reset` and `verify`, counted in Postgres
-(`accounts.EmailRequest`, rows kept one hour, the address stored as a sha256 hash) so that
+(`accounts.EmailRequest`, rows kept one hour, the address stored as an HMAC) so that
 every gunicorn worker sees the same count and a deploy does not reset it
 (`accounts/services/email_limits.py`).
 
@@ -93,10 +97,11 @@ the default does, and an env-driven value must keep `localhost`. With `changeOri
 ## Guests
 
 `request.session["guest_member_ids"]` holds the member ids a guest holds. Use
-`accounts.services.access.member_for` / `require_member` (404 for non-members) in every group endpoint.
+`accounts.services.access.member_for` / `require_member` (404 for non-members) in every group endpoint, and
+`guest_ids(request)` for the ids: a name that was released, adopted or ended opens nothing (067).
 
 Claim state of a member (017), derived from two columns: **joined** = has a profile; **guest** = no profile,
-`guest_claimed_at` set; **unclaimed** = neither (only "Add person" creates these). `guest_claimed_at` is set
+`guest_claimed_at` set; **unclaimed** = neither (only "Add person" creates these); **ended** = `access_ended_at` set (067, ADR 025). `guest_claimed_at` is set
 whenever anyone takes a member, profiles included, so a deleted profile (`SET_NULL`) leaves a guest, never a
 claimable name.
 
@@ -105,9 +110,14 @@ session holds to the profile. Where the profile already has a member in that gro
 (still in the session) and reported in `guest_refused` with code `profile_already_in_group`; the sign-in itself
 succeeds. A profile without a main group gets no `GroupLink` (006 rule) and the group does not become main.
 
+## Limits of a request (067)
+
+A body over 5 MiB is 413 `file_too_large` before it is read. A CSV or XLSX has at most 20,000 rows and 200 columns, else 400
+`file_too_large`. Every answer carries a Content-Security-Policy, and API answers `Cache-Control: no-store`.
+
 # API (ledger)
 
-Interactive docs at `/api/docs/`; the OpenAPI schema is `GET /api/schema/` and is committed as
+Interactive docs at `/api/docs/` with `DEBUG=1` only (067: they run scripts from a CDN), else 404; the OpenAPI schema is `GET /api/schema/` and is committed as
 `frontend/src/api/schema.json` (`make schema` rewrites it, `test_committed_schema_equals_generated`
 fails when it is stale). Errors are `{code, detail}`; ledger codes are 400, `not_found` is 404.
 
@@ -121,9 +131,11 @@ need the CSRF token (see above), guests included.
 | `groups/{id}/` | GET, PATCH | members (with `profile_id`, `is_guest`, `status`: `joined` \| `guest` \| `unclaimed`), `my_member_id`, `is_main`, `link_active`, `share_token`, `kind`. PATCH `{kind}` (056): profiles only (guest → 401), unknown value → 400 `invalid_kind`; answers the detail |
 | `groups/{id}/hide` | POST | `{hidden}` → `{hidden}` (056): this person's own list only; profiles only (guest → 401); the caller's main group → 400 `main_group_hidden`; hiding a group that is not settled → 400 `group_not_settled`; unhiding is always allowed |
 | `groups/{id}/members/` | POST | `{display_name}` → 201 member row (`status: unclaimed`); any member, guests included; `name_taken`, `invalid_display_name` |
+| `groups/{id}/share-link` | POST | no body → `{share_token}`: a new link, the old one is 404 at once; an account is needed (067) |
+| `groups/{id}/members/{m}/end-access` | POST | no body → group detail; the person stops seeing the group at once, name and money stay, the share link is replaced (067, ADR 025). 403 `joined_earlier`, 400 `own_access`, 409 `no_access_to_end` (a placeholder, or already ended; a deleted account's name looks like a guest and is accepted). `members[].can_end_access` says where it is allowed |
 | `groups/{id}/link` | POST | `{active}`; profiles only (guest → 401) |
 | `groups/{id}/make-main` | POST | no body → `{main_group_id}`; ticket 051, ADR 016. Profiles only (guest session → 401 `not_authenticated`), non-member → 404; a session whose only member here is a guest → 400 `member_not_in_group`. Already the main group → nothing written, same 200. Changes only the caller's `main_group` and links: no main group yet → every other group of the caller is linked to it; otherwise every link of the caller (active or not, flag kept) moves to the new main group, and the link from the new main group is turned around into an active link from the old one. Other people's Home never changes. Budgets stay with their group: after a change the caller sees the new main group's budgets |
-| `join/{token}/` | GET, POST | GET is public, sets the CSRF cookie and records the group in the session as an invite to register (`invite_group_ids`, last 20), returns `group_name, currency, member_names, unclaimed_members: [{id, display_name}]`; POST `{display_name}` ("I'm new"); a guest who joins again gets the same member |
+| `join/{token}/` | GET, POST | GET is public, sets the CSRF cookie and records the group in the session as an invite to register (`invite_tokens`, last 20; a replaced link invites nobody), returns `group_name, currency, member_names, unclaimed_members: [{id, display_name}]`; POST `{display_name}` ("I'm new"); a guest who joins again gets the same member |
 | `join/{token}/claim` | POST | `{member_id}` → `{group_id, member_id}`; takes an unclaimed member: with a profile the member gets it (and the 006 link rule), otherwise the session holds it as a guest. 400 `member_already_claimed`, `profile_already_in_group`, `already_in_group` (the session already holds a member of this group); 404 unknown token or member of another group |
 | `categories/` | GET | two-level tree |
 | `groups/{id}/category-defaults/` | GET, PUT | PUT replaces the whole set: `{"<category id>": {preset, params}}`; `half` is stored and returned as `equal`; the OpenAPI schema declares this object (it said "array" before 039) |
@@ -135,7 +147,9 @@ need the CSRF token (see above), guests included.
 | `groups/{id}/settlements/` | GET, POST | POST `{from_member, to_member, amount_cents, date, notes?}`; rows carry `twin_group_name` (group of the twin row, null without a twin) and `is_home_side` (true for the Home row of a Move to Home pair); the badge reads "<trip>: moved to Home" with the trip = `twin_group_name` on the Home side, else the group's own name |
 | `groups/{id}/settlements/{sid}/` | DELETE | soft delete (204); a row with a `twin` → 400 `twin_settlement`; another group's id → 404 |
 | `groups/{id}/move-to-home` | POST | `{to_profile, amount_cents, date}`; the main group → 400 `not_a_sub_group` |
-| `groups/{id}/recurring/` | GET, POST | rule fields use the model's `split_type` + `split_params` (service form) |
+| `groups/{id}/recurring/` | GET, POST | rule fields use the model's `split_type` + `split_params` (service form); POST takes one of `from_suggestion`, `from_tracked` (066, see "Found payments") |
+| `groups/{id}/subscriptions/` | GET, POST | payments that repeat (066, see "Found payments") |
+| `groups/{id}/subscriptions/{id}/dismiss`, `groups/{id}/subscriptions/{id}/` | POST, DELETE | stop tracking / suggest again |
 | `groups/{id}/recurring/{rid}/` | PATCH, DELETE | |
 | `groups/{id}/recurring/{rid}/pause`, `resume`, `skip` | POST | `skip` on a paused rule is refused: 400 `rule_paused` (resume it first) |
 | `groups/{id}/recurring/status/` | GET | `{last_run_at}`: when `run_daily` last ran (ISO datetime), `null` before the first run; same for every group |
@@ -183,7 +197,7 @@ Every PATCH (and the PUT and POST updates listed in `tests/test_partial_update_c
 writes only the keys given, plus the fields derived from them, and answers with the stored object
 exactly as the matching GET returns it (039).
 
-New codes: `not_a_sub_group`, `unknown_profile`, `invalid_params` (bad preset params).
+New codes: `not_a_sub_group`, `not_a_member` (any profile outside the group, 067), `invalid_params` (bad preset params).
 
 ## Bank imports (tickets 020, 041; one of my formats since 060)
 
@@ -306,13 +320,47 @@ params?, remember?}` → 200 `{row, expense, rule}`. Shared/Personal create the 
 row's, foreign rows converted at the row's date); Skip creates nothing. `remember` creates or
 updates the shop rule for the row's merchant (else description). Presets accept the sheet's
 `half` and `percent_payer`. 400 codes: `shared_needs_split` (Shared with
-`personal`), `remember_needs_category` (remember with skip), `no_rate`, `duplicate_external_id`
+`personal`), `money_in_row`, `no_shop_text` (always skip on a row without a shop name, 064), `no_rate`, `duplicate_external_id`
 (the same bank row is already an expense in another group), `invalid_params`; 409
 `row_already_resolved` (since 040).
 
 `POST groups/{id}/bank-rows/{row}/undo` → 200 row, back to `pending`; its expense is soft-deleted
 (balances revert). Deciding again revives that same expense (a deleted expense keeps its
 `(source, external_id)`). 400 `row_not_resolved` on a pending row. A remembered rule stays.
+
+### Saved choices, always skip, own names, new values (ticket 064, ADR 022)
+
+`POST groups/{id}/bank-rows/drafts` `{items: [{row, include?, category?, description?, decision?,
+remember?, seen_flag?}]}` (1–500 rows, each once) → 200 `{saved: [row], refused: [{row, code,
+detail}]}`. Only the sent fields change; `null` = back to the suggestion. Per-row refusals:
+`not_pending`, `not_found`, `money_in_row`, `solo_group_no_split`; a category that is a main type or
+another household's refuses the whole request. Send the row's `flag_key` as `seen_flag` with
+`include`. A draft is its uploader's alone and is deleted by whatever decides its row.
+
+`GET bank-rows/` rows gain:
+- `draft: null | {include, category, description, decision, remember}` (null field = as suggested);
+- `flag_key` — names the "possibly added" flag; `include: true` saved for another flag reads as null;
+- `new_values: [{column, value}]` — skip-column values the format's sample never had;
+- `skip_reason: "" | "always_skip"` — why the import itself skipped the row;
+- `shop_text`, `shop_key` ("" = nothing to remember), and `saved_rule: null | {id, match_text, action,
+  category, category_name, preset, params, exact, same_shop, outranks}` — what is saved for the shop now.
+
+`suggestion.decision` may be `skip`, with `suggestion.skip_reason` `always_skip | own_account`. Such a row,
+and a row whose draft changes anything but `include`, is never `bulk_eligible` (`suggested_skip`,
+`row_edited`).
+
+Skip with `remember: true` saves an always-skip rule. `shop-rules/` rows gain `action: add | skip`; a skip
+rule has `category: null`, is removed with DELETE and refuses PATCH (`skip_rule_not_editable`). Saving a
+rule ends the live rules of the other action for the same shop. The upload result and `last_upload` gain
+`always_skipped`; `created` does not count those rows.
+
+`GET/POST account/own-names/` (`{text}` → 201 `{id, text}`; `name_empty`, `invalid_name`) and
+`DELETE account/own-names/{id}/`: my own names and account numbers, profile only.
+
+Bank format mapping: `skip_rules: [{column, values, known}]`, at most 10, one per column, absent when unused.
+`known` is set by the server from the sample; a sent one is ignored. Codes: `skip_column_too_many_values`
+(over 30 different values), `skip_column_needs_sample` (a new column without a file). Skipped lines are
+counted as `column:<Column>: <VALUE>`. `sniff` columns gain `distinct`.
 
 ### A payment paid from several balances (ticket 061)
 
@@ -437,6 +485,7 @@ Spending is the owed share (FACTS), in cents.
 |---|---|---|
 | `groups/{id}/analytics/` | `from`, `to`, `by=member\|category\|month\|member_category`, `level=1\|2` | any member, guests included (the group's own spending, guests' shares counted); outsider 404 |
 | `home/analytics/` | `from`, `to`, `by=member\|category\|month`, `trips=lines\|spread`, `level=1\|2` | the caller's main group plus active linked sub-groups, profiles only: guest session or anonymous → 401 `not_authenticated`, a profile without a main group → 404 |
+| `groups/{id}/analytics/people/`, `home/analytics/people/` (063) | `from`, `to`, `kind`, `category`, `a`, `b` | as the two rows above: Compare people |
 | `home/analytics/trip/{group_id}/` | `from`, `to`, `level=1\|2` | same 401/404; a group not linked into the caller's Home (or missing) → 404 |
 
 Response: `{currency, from, to, rows: [{key, label, cents}]}`; `member_category` and the trip
@@ -479,11 +528,77 @@ Built in `ledger/services/insights.py` from the same `analytics`/`home` reads; a
 | `by=top_expenses` | group, Home, trip drill-down | the 3 biggest single expenses by our owed share: `key` `expense:<id>`, `label` description, `cents`, `date`, `category` (the expense's own category name). Home: trip expenses only with `trips=spread`. Each trip expense is converted once at its date, so these are not cells and need not sum to a category figure; no `total_cents` |
 | trip drill-down `by=member_category\|category\|top_expenses` | `home/analytics/trip/{id}/` | default `member_category` (the 022 nested shape); `category` sums the members per category |
 
+### People: Spent, Paid, Shared, Personal (ticket 063)
+
+**Words.** **Spent** = a person's own share of expenses (their splits). **Paid** = the money that
+left their pocket (their payer rows). Spent is **Shared** (expenses in which more than one member
+has a share > 0) plus **Personal** (exactly one member has). Personal is read from the shares, not
+from `split_type`: `full_for_other` is Personal for the one who owes it, also when someone else
+paid. Guests' shares count when deciding it. Settlements are neither and never counted.
+
+**Home belongs to the caller (ADR 021).** Every Home read — `home/analytics/…`, `home/expenses/`,
+budget status, the weekly push and the budget alerts — counts a linked group only when the CALLER is
+a member of it and has it actively linked. Within such a group a household profile counts while
+their own link is active. A group only the partner is in changes no figure and is never named; its
+id answers like one that does not exist. So two partners can see different Home totals, and a
+different "spent" on the same budget.
+
+| Param | On | What |
+|---|---|---|
+| `person` | every analytics route | one person's figures: a **member id** in `groups/…`, a **profile id** in `home/…`. Not counted there → 400 `invalid_member`, the same whether or not the id exists |
+| `measure=spent\|paid` | every analytics route | default `spent` |
+| `kind=all\|personal\|shared` | every analytics route and both expense lists | default `all` |
+
+They apply to every `by`. `by=day` keeps the group's span; `by=trip` keeps the trip's own dates (only
+`cents` follow the person); `by=top_merchants` still needs a household share for a visit;
+`by=subscriptions` with `paid` gives a rule's whole yearly amount to its payer. Budgets take none.
+
+In a group the Spent of everyone equals the Paid of everyone. In Home they can differ: a guest may
+have paid for the household, or the household for a guest.
+
+**Compare people** (`…/analytics/people/`): `{currency, from, to, total_cents, people: [{person,
+label, color_slot, spent_cents, shared_cents, personal_cents, paid_cents}], over_time: {unit, rows:
+[{key, people: [{person, cents}]}]}, categories: [{key, label, cents, people, diff_cents}], pair: {a,
+b} | null, differences: [{key, label, a_cents, b_cents, diff_cents}]}`. Everyone is listed in member
+order, 0 included; Home lists the main group's profiles under their names there. `kind` narrows every
+amount except `shared_cents`/`personal_cents`. `unit` is `day` (the group's whole span, as `by=day`)
+for a group of at most 60 days, else `month`; Home is always `month`. `category` (level 1) lists its
+level-2 children. The pair is `a`/`b` or else the caller and the first other person; unknown or equal
+→ 400 `invalid_member`. `diff_cents` is always `a − b`: positive reads "a … more than b".
+`differences` are the 5 largest `|diff_cents|` (then key), equal categories left out. Trips are always
+spread into their categories. `color_slot` (1–8, also on `members[]` of the group detail) is computed
+for the caller: their household first, then the others in member order.
+
+### Year in review (ticket 065)
+
+`GET groups/{id}/analytics/year/` and `GET home/analytics/year/`, both with `year` and `person` (ids as
+in 063). Access as the other analytics routes. Always Spent; Home spreads trips into their categories.
+
+- `year`: 1900 … this year, else 400 `invalid_year`; default the newest of `years` (everyone's years with
+  spending). A year without data is 200 with zeros. A group whose expenses span at most 60 days → 400
+  `year_review_too_short`; Home is never refused.
+- `running` and `until`: in this year, the last day counted (today, or a later expense date).
+- `compare` `{from, to, total_cents, diff_cents}` **or** `no_compare` `{reason, first}`, never both.
+  `first_year`: no earlier year. `starts_later`: the first spending (of the person, and in Home of the
+  main group alone) falls after 31 January of the year before. `empty`: nothing spent that year. Without
+  a comparison the answer holds no figure of the year before: `grew` and `shrank` are `[]`.
+- A running year is compared with the **same days** of last year, a past one with the whole year. So
+  while the year runs, `compare` differs from `by=category&compare=prev`.
+- `months` (always 12), `highest`, `lowest` (finished months since the first expense only; both null with
+  fewer than two), `categories`, `grew`/`shrank` (three each, with `compare_cents`/`diff_cents`),
+  `people` (as Compare people; `[]` for one person alone), `trips` (Home only, groups of `kind` trip),
+  `trips_total_cents` (their sum), `top_trip` (a key), `shops_by_money`, `shops_by_visits` (five each; in
+  Home the main group's), `fixed_cents`/`flexible_cents`, `subscriptions` `{per_year_cents, count}` (running
+  year only, else null), `top_expenses` (five).
+
+Every figure is read from the service behind the matching `by=`. `home.one_read_per_trip()` reads each
+trip once per report; it lives for one request and stores nothing.
+
 ### Subscriptions and top shops (ticket 031)
 
 | by | Where | What |
 |---|---|---|
-| `by=subscriptions` | group, Home | one row per active recurring rule (live, not paused, `end_date` empty or ≥ today in Rome; a future `start_date` counts): `key` `rule:<id>`, `label` the rule's description, `cents` our yearly share, `rule_id`, `group_id`, `group_name`, `frequency` (`monthly`\|`yearly`); rows with a 0 share are left out; ordered by cents desc, then rule id. `total_cents` per year, `per_month_cents` = total / 12 half-even, `projection_cents` `null`. `from`/`to` are echoed but change nothing. `compare` → 400 `invalid_compare`, `category` → 400 `invalid_category`; `trips` is ignored |
+| `by=subscriptions` | group, Home | one row per tracked payment (066: `key` `tracked:<id>`, `tracked_id` instead of `rule_id`, `frequency` may be `weekly`; a stopped one or one a rule stands for is left out) and one per active recurring rule (live, not paused, `end_date` empty or ≥ today in Rome; a future `start_date` counts): `key` `rule:<id>`, `label` the rule's description, `cents` our yearly share, `rule_id`, `group_id`, `group_name`, `frequency` (`monthly`\|`yearly`); rows with a 0 share are left out; ordered by cents desc, then rule id. `total_cents` per year, `per_month_cents` = total / 12 half-even, `projection_cents` `null`. `from`/`to` are echoed but change nothing. `compare` → 400 `invalid_compare`, `category` → 400 `invalid_category`; `trips` is ignored |
 | `by=top_merchants` | group, Home | the 5 biggest shops of the period: `key` `merchant:<merchant_key>`, `label` the shop's remembered description (030 memory) or else the newest expense's description, `cents` our share summed, `count` visits, `merchant` the key. No `total_cents`. Range limit as usual; `compare`/`category` refused as above |
 
 **What "yearly share" means.** The rule's yearly amount (`amount × 12` monthly, `× 1` yearly) is
@@ -507,6 +622,35 @@ shop sources, a share > 0 for a member with a profile, same `merchant_key` — s
 equals the Home card's visits. It does not match the group-scope `by=top_merchants` count, which
 counts every member's share. Blank → 400 `invalid_request`. Since 032 the key is the stored,
 indexed `Expense.merchant_key` (same meaning, same predicate, one subquery).
+
+### Found payments (ticket 066)
+
+`GET groups/{id}/subscriptions/`, any member: `{currency, suggestions, tracked, dismissed}`. The rules are in
+`docs/adr/023-found-subscriptions.md`.
+
+- Every suggestion and tracked row: `label` (newest payment's description), `frequency`, `amount_cents` in
+  `currency` (the original one), `group_amount_cents`, `last_date`, `next_date`, `per_year_cents` (group currency:
+  newest payment × 52, 12 or 1), `count`, `by_bank` (one of the last three payments came from, or is linked to,
+  a bank row) and `rule_draft`: a body for `POST recurring/`, null for weekly.
+- Suggestions add `expense` (the newest payment, which names the suggestion), `default_action` (`track`\|`rule`)
+  and `reason` (`bank`\|`weekly`\|`foreign`\|`""`).
+- Tracked rows add `id`, `stopped`, `price_change` `{old_cents, new_cents, since, per_year_cents}` or null (original
+  currency, for 12 months) and `counted_by_rule` `{id, description, amount_cents}` or null. With no payment left
+  the amounts and dates are null.
+- `dismissed`: `{id, label}`.
+
+`POST groups/{id}/subscriptions/` `{expense, action: "track"|"dismiss"}` → 201 `{id, label}`. Nothing here ever
+creates an expense. `POST recurring/` with `from_suggestion` (that expense id) or `from_tracked` (the id) creates the
+rule and the answer in one transaction. Refusals write nothing:
+
+| Case | Answer |
+|---|---|
+| both sources | 400 `invalid_request` |
+| the payment is weekly | 400 `weekly_rule_not_supported` |
+| not the newest payment of a current suggestion here | 409 `suggestion_gone` |
+| `from_tracked` unknown, in another group, or dismissed | 404 `not_found` |
+| `from_tracked` already became a rule | 409 `already_a_rule` |
+| DELETE on something not dismissed | 409 `not_dismissed` |
 
 ## Search and filters (ticket 032)
 
@@ -547,9 +691,17 @@ profile outside the household → 400 `invalid_member`. Rows add `group_id`, `gr
 `home_amount_cents` (the row converted to Home's currency at its own date, half-even); the page
 adds `currency`. `min_amount`/`max_amount` compare the converted amount. `summary.total_cents` is
 the sum of the converted rows; `our_share_cents` is the main group's profiles' share plus each
-trip's linked profiles' share converted per (date, member, category) cell exactly as Insights, so
+trip's linked profiles' share converted per (date, member, category, personal or shared) cell exactly as Insights, so
 it equals `home/analytics/?by=category&trips=spread` `total_cents` for the same range to the cent
 (and can differ by a cent from the row conversions). `month_totals` are in Home's currency.
+
+**The list behind a number (063).** `share_of=<person>` keeps expenses in which that person has a
+share > 0; `kind` as above; ids are member ids on the group list and profile ids on the Home list
+(others → 400 `invalid_member`). The Home list also takes `group=<id>` (one counted group; else 400
+`invalid_group`) and `our_paid=1` (paid by the household). `summary` then carries `share_of_cents`,
+`payer_cents` (with `payer`) and `our_paid_cents`, `null` otherwise: over the same converted cells as
+Insights, so each equals the number that opened the list to the cent. On the Home list `payer` and
+`share_of` follow the links: a trip that person has not linked is not listed for them.
 
 Matching: the search text is `public.sharelo_search_text(description, notes, merchant_key)`
 (lower + unaccent, NULL-safe), indexed with a trigram GIN index; the search words go through the
@@ -596,8 +748,8 @@ frontend hides the section and `POST push/subscriptions` answers 404 `push_disab
 
 | Route | Body | Answer |
 |---|---|---|
-| `GET notifications` | | `{expenses, payments, weekly, budgets}` booleans; defaults all `true` except `weekly` |
-| `PATCH notifications` | any subset, JSON `true`/`false` only | 200 with all four; 400 `invalid_request` for anything else (`"yes"`, `1`, `null`) |
+| `GET notifications` | | `{expenses, payments, weekly, budgets, prices}` booleans; defaults all `true` except `weekly` |
+| `PATCH notifications` | any subset, JSON `true`/`false` only | 200 with all five; 400 `invalid_request` for anything else (`"yes"`, `1`, `null`) |
 | `POST push/subscriptions` | `{endpoint, keys: {p256dh, auth}}` | 201 `{}`; upsert on `endpoint` (the same browser registered by someone else moves to them); 400 `invalid_request` unless `endpoint` is `https://` on the default port at `fcm.googleapis.com`, `updates.push.services.mozilla.com`, `*.push.apple.com` or `*.notify.windows.com` |
 | `DELETE push/subscriptions` | `{endpoint}` | 204; deletes only the caller's own row (unknown or someone else's: 204, nothing changes) |
 
@@ -612,6 +764,9 @@ Push payload `{title, body, url, tag}`; `url` is always a same-origin path:
 - budget alert: `"Food and drink › Groceries: 82% of 400.00 used"` / `"… is over budget by 12.30"`,
   url `/g/{main}/insights`; once per (person, budget, month, state), and going straight over
   sends only the over alert;
+- price change of a tracked payment (066): `"Netflix: 11.99 → 13.99 since November, +24.00 a year"`, url
+  `/g/{id}/recurring#sub-{s}`; people with a share in the newest payment or who paid it, once each, and only
+  when the expense was entered after tracking began and in the last 7 days;
 - weekly (Mondays): `"Last week 312.40 · most on Food and drink 120.00 · budgets: 3 ok, 1 almost
   used, 0 over"` — Insights' Home figures (trips spread) for last Monday–Sunday; budgets for the
   month of that Sunday. Once per person per ISO week.

@@ -4,7 +4,6 @@ import type { ReactNode } from "react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 import AuthForm from "./components/AuthForm";
-import { ROUTER_FUTURE } from "./lib/router";
 import ForgotPassword, { NO_EMAIL_SERVICE_TEXT, TOO_MANY_TEXT } from "./pages/ForgotPassword";
 import ResetPassword, { LINK_INVALID_TEXT, MISMATCH_TEXT } from "./pages/ResetPassword";
 import { VERIFY_BANNER_TEXT, VerifyEmailBanner, VerifyEmailGate } from "./pages/Settings";
@@ -45,7 +44,7 @@ function mockApi(replies: Reply[], me: object = ME) {
 function renderAt(path: string, routes: ReactNode) {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter future={ROUTER_FUTURE} initialEntries={[path]}>
+      <MemoryRouter initialEntries={[path]}>
         <Routes>
           {routes}
           <Route path="/groups" element={<p>groups page</p>} />

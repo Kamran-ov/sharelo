@@ -1,4 +1,4 @@
-"""Subscriptions (ticket 031): what every active recurring rule costs us per year.
+"""Subscriptions (ticket 031): what every active recurring rule and tracked payment costs a year.
 
 The figure is a commitment per year, not the sum of generated expenses: the rule's yearly
 amount (`amount × occurrences`) is split ONCE with the rule's split, so Netflix 17.99 monthly
@@ -6,9 +6,14 @@ amount (`amount × occurrences`) is split ONCE with the rule's split, so Netflix
 or 107.88. The one rounding rule (`split_for_preset`) is applied to the yearly amount; nothing
 else here rounds except the one conversion of a foreign line at today's rate (half-even).
 
+A tracked payment (066) is a line too: the shares of its newest payment × times a year, already
+split, so nothing is rounded. One that stopped, or that a rule stands for, is no line
+(`tracked.counted`), so each subscription is counted once.
+
 Who counts is the Home rule of `home`: in the main group every member with a profile; in a
 linked sub-group only the members of the profiles whose link into the main group is active.
-Guests never count. `today` is passed in by the caller (`timezone.localdate()`, Rome).
+Guests never count. A lens (063) keeps one person's part; with `paid` a rule's whole yearly
+amount belongs to its payer. `today` is passed in by the caller (`timezone.localdate()`, Rome).
 """
 
 import datetime
@@ -19,7 +24,7 @@ from decimal import Decimal
 from django.db.models import Q
 
 from ledger.models import Frequency, Member, RecurringRule, SplitType
-from ledger.services import home, rates
+from ledger.services import home, rates, tracked
 from ledger.services.insights import Scope
 from ledger.services.splits import split_for_preset
 
@@ -28,12 +33,26 @@ OCCURRENCES = {Frequency.MONTHLY: 12, Frequency.YEARLY: 1}
 
 @dataclass(frozen=True)
 class SubscriptionLine:
-    rule_id: int
+    rule_id: int | None  # exactly one of the two ids is set
+    tracked_id: int | None
     group_id: int
     group_name: str
     description: str
     frequency: str
     cents: int
+
+
+@dataclass(frozen=True)
+class _Commitment:
+    """One yearly cost before the scope and the lens."""
+
+    rule_id: int | None
+    tracked_id: int | None
+    group_id: int
+    description: str
+    frequency: str
+    shares: dict[int, int]
+    paid: dict[int, int]
 
 
 def active_rules(group_ids: Collection[int], today: datetime.date) -> list[RecurringRule]:
@@ -67,11 +86,37 @@ def _counted_members(scope: Scope) -> dict[int, set[int] | None]:
     counted: dict[int, set[int] | None] = {}
     # `_links` has one row per (sub-group, profile): grouped here so a trip linked by both
     # partners yields its rules once, with both shares.
-    for group_id, _, _, profile_id in home._links(scope.group):
+    for group_id, _, _, profile_id in home._links(scope.group, scope.home_viewer):
         profiles = counted.setdefault(group_id, set())
         assert profiles is not None
         profiles.add(profile_id)
     return counted
+
+
+def _commitments(
+    rules: list[RecurringRule],
+    followed: list[tracked.Tracked],
+    members: dict[int, list[tuple[int, int | None]]],
+) -> list[_Commitment]:
+    out = [
+        _Commitment(
+            rule.id,
+            None,
+            rule.group_id,
+            rule.description,
+            rule.frequency,
+            yearly_shares(rule, [m for m, _ in members[rule.group_id]]),
+            {rule.payer_id: rule.amount_cents * OCCURRENCES[rule.frequency]},
+        )
+        for rule in rules
+    ]
+    shares, paid = tracked.yearly_parts(followed)
+    for item in followed:
+        a = item.answer
+        out.append(
+            _Commitment(None, a.id, a.group_id, item.label, a.frequency, shares[a.id], paid[a.id])
+        )
+    return out
 
 
 def subscriptions(scope: Scope, today: datetime.date) -> list[SubscriptionLine]:
@@ -79,40 +124,56 @@ def subscriptions(scope: Scope, today: datetime.date) -> list[SubscriptionLine]:
     counted = _counted_members(scope)
     group_ids = [main.id, *counted] if scope.home else [main.id]
     rules = active_rules(group_ids, today)
-    if not rules:
+    followed = tracked.counted(group_ids, rules, today)
+    if not rules and not followed:
         return []
+    groups = {r.group_id: r.group for r in rules}
+    groups |= {t.answer.group_id: t.answer.group for t in followed}
     members: dict[int, list[tuple[int, int | None]]] = {}
-    for group_id, member_id, profile_id in Member.objects.filter(
-        group_id__in={r.group_id for r in rules}
-    ).values_list("group_id", "id", "profile_id"):
+    for group_id, member_id, profile_id in Member.objects.filter(group_id__in=groups).values_list(
+        "group_id", "id", "profile_id"
+    ):
         members.setdefault(group_id, []).append((member_id, profile_id))
 
     to_main: dict[int, Decimal] = {}
     lines = []
-    for rule in rules:
-        group_members = members[rule.group_id]
-        shares = yearly_shares(rule, [m for m, _ in group_members])
+    for item in _commitments(rules, followed, members):
+        group, shares = groups[item.group_id], item.shares
+        group_members = members[item.group_id]
         if not scope.home:
-            ours = set(shares)
-        elif rule.group_id == main.id:
+            ours = {m for m, _ in group_members}
+        elif group.id == main.id:
             ours = {m for m, profile in group_members if profile is not None}
         else:
-            linked = counted[rule.group_id] or set()
+            linked = counted[group.id] or set()
             ours = {m for m, profile in group_members if profile in linked}
+        personal = sum(c > 0 for c in shares.values()) == 1
+        if scope.lens.kind != "all" and personal != (scope.lens.kind == "personal"):
+            continue
+        if scope.lens.measure == "paid":
+            shares = item.paid
+        if scope.lens.member is not None:
+            ours &= {scope.lens.member}
+        if scope.lens.profile is not None:
+            ours &= {m for m, profile in group_members if profile == scope.lens.profile}
         cents = sum(c for m, c in shares.items() if m in ours)
-        if cents and rule.group.currency != main.currency:
-            if rule.group_id not in to_main:
-                to_main[rule.group_id] = rates.rate(today, rule.group.currency, main.currency)
-            cents = rates.convert_with_rate(cents, to_main[rule.group_id])
+        if cents and group.currency != main.currency:
+            if group.id not in to_main:
+                to_main[group.id] = rates.rate(today, group.currency, main.currency)
+            cents = rates.convert_with_rate(cents, to_main[group.id])
         if cents:
             lines.append(
                 SubscriptionLine(
-                    rule.id,
-                    rule.group_id,
-                    rule.group.name,
-                    rule.description,
-                    rule.frequency,
+                    item.rule_id,
+                    item.tracked_id,
+                    group.id,
+                    group.name,
+                    item.description,
+                    item.frequency,
                     cents,
                 )
             )
-    return sorted(lines, key=lambda line: (-line.cents, line.rule_id))
+    # Rules before tracked payments of the same cost, then by id.
+    return sorted(
+        lines, key=lambda ln: (-ln.cents, ln.rule_id is None, ln.rule_id or ln.tracked_id or 0)
+    )

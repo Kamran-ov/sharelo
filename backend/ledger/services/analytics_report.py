@@ -13,9 +13,11 @@ from typing import Any
 
 from django.utils import timezone
 
+from accounts.models import Profile
 from ledger.errors import LedgerError
 from ledger.models import Category, Group, Member
 from ledger.services import analytics, home, insights, subscriptions
+from ledger.services.analytics import EVERYONE, Lens
 from ledger.services.insights import Scope
 
 BY = (
@@ -76,6 +78,20 @@ def check_range(date_from: datetime.date, date_to: datetime.date) -> None:
 def _check_by(by: str, allowed: tuple[str, ...]) -> None:
     if by not in allowed:
         raise LedgerError("invalid_by", f"by={by!r}; one of {', '.join(allowed)}")
+
+
+def check_person(group: Group, lens: Lens) -> None:
+    """The lens names a member of this group, or (Home) a profile of this main group. Anyone
+    else gets one answer, whether or not the id exists elsewhere (063)."""
+    if lens.member is None and lens.profile is None:
+        return
+    members = Member.objects.filter(group=group)
+    if lens.member is not None:
+        members = members.filter(pk=lens.member)
+    else:
+        members = members.filter(profile_id=lens.profile)
+    if not members.exists():
+        raise LedgerError("invalid_member", "person: not someone counted here")
 
 
 def _member_names(ids: Iterable[int]) -> dict[int, str]:
@@ -229,13 +245,13 @@ def _year_report(scope: Scope, today: datetime.date) -> dict:
     return report
 
 
-def _day_report(group: Group, compare: str | None, category: int | None) -> dict:
+def _day_report(group: Group, compare: str | None, category: int | None, lens: Lens) -> dict:
     """The whole span of the group, whatever the period (like by=year); rows only when it
     spans at most `insights.DAY_CARD_MAX_DAYS` days."""
     _no_compare(compare)
     if category is not None:
         raise LedgerError("invalid_category", "by=day takes no category")
-    span = insights.days(group)
+    span = insights.days(group, lens)
     rows = [{"key": d.isoformat(), "label": d.isoformat(), "cents": c} for d, c in span.rows]
     spent = [r for r in rows if r["cents"] != 0]
     tallest = sorted(spent, key=lambda r: (-r["cents"], r["key"]))[:TALLEST]
@@ -259,15 +275,19 @@ def _subscription_report(
     today: datetime.date,
     category: int | None,
 ) -> dict:
-    """Per year from today's active rules; the period is echoed, it does not change a figure."""
+    """Per year from today's active rules and tracked payments (066); the period is echoed, it
+    does not change a figure."""
     if category is not None:
         raise LedgerError("invalid_category", "category is not offered for by=subscriptions")
     rows = [
         {
-            "key": f"rule:{line.rule_id}",
+            **(
+                {"key": f"rule:{line.rule_id}", "rule_id": line.rule_id}
+                if line.rule_id is not None
+                else {"key": f"tracked:{line.tracked_id}", "tracked_id": line.tracked_id}
+            ),
             "label": line.description,
             "cents": line.cents,
-            "rule_id": line.rule_id,
             "group_id": line.group_id,
             "group_name": line.group_name,
             "frequency": line.frequency,
@@ -280,17 +300,8 @@ def _subscription_report(
     return report
 
 
-def _merchant_report(
-    group: Group,
-    date_from: datetime.date,
-    date_to: datetime.date,
-    category: int | None,
-    *,
-    profiles_only: bool,
-) -> dict:
-    if category is not None:
-        raise LedgerError("invalid_category", "category is not offered for by=top_merchants")
-    rows = [
+def merchant_rows(lines: list[insights.MerchantLine]) -> list[Row]:
+    return [
         {
             "key": f"merchant:{line.key}",
             "label": line.label,
@@ -298,8 +309,39 @@ def _merchant_report(
             "count": line.count,
             "merchant": line.key,
         }
-        for line in insights.top_merchants(group, date_from, date_to, profiles_only=profiles_only)
+        for line in lines
     ]
+
+
+def trip_rows(lines: list[insights.TripLine]) -> list[Row]:
+    return [
+        {
+            "key": f"trip:{t.group_id}",
+            "label": t.name,
+            "cents": t.cents,
+            "first": t.first,
+            "last": t.last,
+            "days": t.days,
+            "per_day_cents": t.per_day_cents,
+        }
+        for t in lines
+    ]
+
+
+def _merchant_report(
+    group: Group,
+    date_from: datetime.date,
+    date_to: datetime.date,
+    category: int | None,
+    *,
+    profiles_only: bool,
+    lens: Lens,
+) -> dict:
+    if category is not None:
+        raise LedgerError("invalid_category", "category is not offered for by=top_merchants")
+    rows = merchant_rows(
+        insights.top_merchants(group, date_from, date_to, profiles_only=profiles_only, lens=lens)
+    )
     return _report(group, date_from, date_to, rows, totals=False)
 
 
@@ -318,14 +360,16 @@ def group_report(
     compare: str | None = None,
     category: int | None = None,
     today: datetime.date | None = None,
+    lens: Lens = EVERYONE,
 ) -> dict:
     _check_by(by, BY)
-    scope = Scope(group, home=False)
+    check_person(group, lens)
+    scope = Scope(group, home=False, lens=lens)
     if by == "year":
         _no_compare(compare)
         return _year_report(scope, today or datetime.date.today())
     if by == "day":
-        return _day_report(group, compare, category)
+        return _day_report(group, compare, category, lens)
     check_range(date_from, date_to)
     if by != "category":
         _no_compare(compare)
@@ -334,17 +378,19 @@ def group_report(
             scope, date_from, date_to, today or timezone.localdate(), category
         )
     if by == "top_merchants":
-        return _merchant_report(group, date_from, date_to, category, profiles_only=False)
+        return _merchant_report(group, date_from, date_to, category, profiles_only=False, lens=lens)
     check_category(category)
     short = category is not None
     if by == "member":
         rows = _member_rows(
-            analytics.spending_by_member(group, date_from, date_to, category=category)
+            analytics.spending_by_member(group, date_from, date_to, category=category, lens=lens)
         )
     elif by == "category":
 
         def read(f: datetime.date, t: datetime.date) -> dict:
-            return analytics.spending_by_category(group, f, t, level=level, category=category)
+            return analytics.spending_by_category(
+                group, f, t, level=level, category=category, lens=lens
+            )
 
         def label(totals: Mapping[Any, int]) -> list[Row]:
             return _category_rows(totals, level, {}, short)
@@ -364,17 +410,17 @@ def group_report(
         rows = label(read(date_from, date_to))
     elif by == "month":
         rows = _month_rows(
-            analytics.spending_by_month(group, date_from, date_to, category=category)
+            analytics.spending_by_month(group, date_from, date_to, category=category, lens=lens)
         )
     elif by == "fixed_flexible":
         fixed, flexible = insights.fixed_flexible(scope, date_from, date_to, category=category)
         rows = _fixed_flexible_rows(fixed, flexible)
     elif by == "top_expenses":
-        found = analytics.top_expenses(group, date_from, date_to, category=category)
+        found = analytics.top_expenses(group, date_from, date_to, category=category, lens=lens)
         return _report(group, date_from, date_to, _top_rows(found), totals=False)
     else:
         totals = analytics.spending_by_member_and_category(
-            group, date_from, date_to, level=level, category=category
+            group, date_from, date_to, level=level, category=category, lens=lens
         )
         rows = _nested_rows(totals, level)
     return _report(group, date_from, date_to, rows, today)
@@ -395,10 +441,13 @@ def home_report(
     compare: str | None = None,
     category: int | None = None,
     today: datetime.date | None = None,
+    viewer: Profile,
+    lens: Lens = EVERYONE,
 ) -> dict:
     _check_by(by, HOME_BY)
     home._check_trips(trips)
-    scope = Scope(main_group, home=True, trips=trips)  # type: ignore[arg-type]
+    check_person(main_group, lens)
+    scope = Scope(main_group, home=True, trips=trips, viewer=viewer, lens=lens)  # type: ignore[arg-type]
     if by == "year":
         _no_compare(compare)
         return _year_report(scope, today or datetime.date.today())
@@ -411,20 +460,28 @@ def home_report(
         )
     if by == "top_merchants":
         # Main group only: a trip is a trip line, and the tap opens the main group's list.
-        return _merchant_report(main_group, date_from, date_to, category, profiles_only=True)
+        return _merchant_report(
+            main_group, date_from, date_to, category, profiles_only=True, lens=lens
+        )
     check_category(category)
     if by == "member":
         rows = _member_rows(
-            home.home_spending_by_member(main_group, date_from, date_to, trips, category=category)
+            home.home_spending_by_member(
+                main_group, date_from, date_to, trips, category=category, viewer=viewer, lens=lens
+            )
         )
     elif by == "category":
         short = category is not None
         trip_names = (
-            {t.group_id: t.name for t in home.linked_trips(main_group)} if trips == "lines" else {}
+            {t.group_id: t.name for t in home.linked_trips(main_group, viewer=viewer)}
+            if trips == "lines"
+            else {}
         )
 
         def read(f: datetime.date, t: datetime.date) -> dict:
-            return home.home_spending_by_category(main_group, f, t, trips, level, category=category)
+            return home.home_spending_by_category(
+                main_group, f, t, trips, level, category=category, viewer=viewer, lens=lens
+            )
 
         def label(totals: Mapping[Any, int]) -> list[Row]:
             return _category_rows(totals, level, trip_names, short)
@@ -444,27 +501,20 @@ def home_report(
         rows = label(read(date_from, date_to))
     elif by == "month":
         rows = _month_rows(
-            home.home_spending_by_month(main_group, date_from, date_to, trips, category=category)
+            home.home_spending_by_month(
+                main_group, date_from, date_to, trips, category=category, viewer=viewer, lens=lens
+            )
         )
     elif by == "fixed_flexible":
         fixed, flexible = insights.fixed_flexible(scope, date_from, date_to, category=category)
         rows = _fixed_flexible_rows(fixed, flexible)
     elif by == "trip":
-        rows = [
-            {
-                "key": f"trip:{t.group_id}",
-                "label": t.name,
-                "cents": t.cents,
-                "first": t.first,
-                "last": t.last,
-                "days": t.days,
-                "per_day_cents": t.per_day_cents,
-            }
-            for t in insights.trips(main_group, date_from, date_to)
-        ]
+        rows = trip_rows(insights.trips(main_group, date_from, date_to, viewer=viewer, lens=lens))
         return _report(main_group, date_from, date_to, rows)
     else:
-        found = home.home_top_expenses(main_group, date_from, date_to, trips, category=category)
+        found = home.home_top_expenses(
+            main_group, date_from, date_to, trips, category=category, viewer=viewer, lens=lens
+        )
         return _report(main_group, date_from, date_to, _top_rows(found), totals=False)
     return _report(main_group, date_from, date_to, rows, today)
 
@@ -476,13 +526,21 @@ def trip_report(
     date_to: datetime.date,
     level: int = 1,
     by: str = "member_category",
+    *,
+    viewer: Profile,
+    lens: Lens = EVERYONE,
 ) -> dict:
     _check_by(by, TRIP_BY)
+    check_person(main_group, lens)
     check_range(date_from, date_to)
     if by == "top_expenses":
-        found = home.home_top_expenses(main_group, date_from, date_to, only_group_id=trip_group.id)
+        found = home.home_top_expenses(
+            main_group, date_from, date_to, only_group_id=trip_group.id, viewer=viewer, lens=lens
+        )
         return _report(main_group, date_from, date_to, _top_rows(found), totals=False)
-    totals = home.home_trip_breakdown(main_group, trip_group, date_from, date_to, level)
+    totals = home.home_trip_breakdown(
+        main_group, trip_group, date_from, date_to, level, viewer=viewer, lens=lens
+    )
     if by == "category":
         merged: dict[int, int] = {}
         for inner in totals.values():

@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 
 import { ApiError, type BankFormat, type BankPreview, type BankSniff } from "../api";
 import {
-  canSave,
+  addSkipRule,
   cellErrorText,
   chipValues,
   columnDiff,
@@ -13,19 +13,27 @@ import {
   mappingFromSniff,
   mismatchLines,
   missingFields,
+  newValueText,
   previewCountsLine,
+  removeSkipRule,
   roleOf,
   roleOptions,
+  saveBlockers,
   setDirection,
+  setSkipColumn,
   skippedLine,
   toggleKeep,
+  toggleSkipValue,
   withAmountMode,
   withRole,
   type ColumnRole,
+  type MappingState,
+  type SaveCheck,
 } from "./bankFormats";
 import { formatMoney } from "./money";
 
-const col = (name: string, values: string[] = []) => ({ name, key: name.toLowerCase().replace(/\s+/g, " "), values });
+const col = (name: string, values: string[] = [], distinct = values.length) => ({ name, key: name.toLowerCase().replace(/\s+/g, " "), values, distinct });
+const labels = (s: MappingState) => missingFields(s).map((b) => b.label);
 
 const guesses = (over: Partial<BankSniff["guesses"]> = {}): BankSniff["guesses"] => ({
   date_column: null,
@@ -169,14 +177,14 @@ test("choosing Skip for NEUTRAL puts it in the skip list; the body is the shown 
 
 test("a direction column with no money-out value is not ready yet", () => {
   const s = setDirection(mappingFromSniff(WISE_SNIFF), "OUT", "skip");
-  expect(missingFields(s)).toContain("which direction is money out");
+  expect(labels(s)).toContain("which direction is money out");
   expect(mappingBody(s)).toBeNull();
 });
 
 test("a status column needs at least one kept value; toggling a chip adds and removes it", () => {
   let s = toggleKeep(mappingFromSniff(WISE_SNIFF), "COMPLETED");
   expect(s.statusKeep).toEqual([]);
-  expect(missingFields(s)).toContain("which statuses to keep");
+  expect(labels(s)).toContain("which statuses to keep");
   s = toggleKeep(s, "COMPLETED");
   expect(missingFields(s)).toEqual([]);
 });
@@ -272,12 +280,61 @@ test("chips show the sample's values plus the ones the format already lists", ()
 
 // ---- texts ----
 
-test("save is enabled only with a name and a clean preview of the current mapping", () => {
-  expect(canSave("Wise", preview(), false)).toBe(true);
-  expect(canSave(" ", preview(), false)).toBe(false);
-  expect(canSave("Wise", preview({ clean: false }), false)).toBe(false);
-  expect(canSave("Wise", preview(), true)).toBe(false);
-  expect(canSave("Wise", undefined, false)).toBe(false);
+const READY: SaveCheck = { name: "Wise", state: mappingFromSniff(WISE_SNIFF), editing: false, file: true, sniff: "ready", preview: preview(), previewLoading: false, previewFailed: false };
+const reasons = (over: Partial<SaveCheck>) => {
+  const { blockers, waiting } = saveBlockers({ ...READY, ...over });
+  return [...blockers.map((b) => b.label), ...(waiting ? [waiting] : [])];
+};
+const errors = (n: number) => ({ ...preview().counts, errors: n });
+
+test("test_save_is_disabled_exactly_when_a_blocker_is_listed", () => {
+  // Ready: nothing listed, so Save is on.
+  expect(reasons({})).toEqual([]);
+  expect(reasons({ editing: true, file: false, sniff: "none", preview: undefined })).toEqual([]);
+  // Everything else names its reason.
+  expect(reasons({ name: " " })).toEqual(["name"]);
+  expect(reasons({ name: "", file: false, sniff: "none", state: null, preview: undefined })).toEqual(["name", "sample file"]);
+  expect(reasons({ sniff: "loading", state: null })).toEqual(["Reading the file…"]);
+  expect(reasons({ sniff: "failed", state: null })).toEqual(["a sample file that can be read"]);
+  expect(reasons({ sniff: "no_header" })).toEqual(["the line with the column names"]);
+  expect(reasons({ state: { ...READY.state!, dateColumn: "", decimal: "" }, preview: undefined })).toEqual(["date column", "decimal separator"]);
+  expect(reasons({ preview: undefined, previewLoading: true })).toEqual(["Checking the preview…"]);
+  expect(reasons({ preview: undefined, previewFailed: true })).toEqual(["the preview could not load"]);
+  expect(reasons({ preview: preview({ clean: false, counts: errors(3) }) })).toEqual(["3 lines cannot be read"]);
+  expect(reasons({ preview: preview({ clean: false, counts: errors(1) }) })).toEqual(["1 line cannot be read"]);
+  expect(reasons({ preview: preview({ clean: false, file_errors: [{ code: "reference_not_unique", message: "reference 'X' on lines 2, 5" }] }) })).toEqual(["reference 'X' on lines 2, 5"]);
+  // Not clean for a reason nothing above names: still never a silent disabled button.
+  expect(reasons({ preview: preview({ clean: false }) })).toEqual(["the preview has problems"]);
+});
+
+// ---- 064: skip rows by a column's value ----
+
+test("test_skip_rule_is_sent_without_known_and_only_when_used", () => {
+  const plain = mappingFromSniff(WISE_SNIFF);
+  expect(mappingBody(plain)).not.toHaveProperty("skip_rules");
+  let s = addSkipRule(plain);
+  expect(labels(s)).toEqual(["column to skip rows by"]);
+  s = setSkipColumn(s, 0, "Status");
+  expect(labels(s)).toEqual(["which “Status” values to skip"]);
+  s = toggleSkipValue(toggleSkipValue(s, 0, "REFUNDED"), 0, "CANCELLED");
+  s = toggleSkipValue(s, 0, "CANCELLED");
+  expect(mappingBody(s)!.skip_rules).toEqual([{ column: "Status", values: ["REFUNDED"] }]);
+  // Not a role: the column keeps the one it has.
+  expect(roleOf(s, "Status")).toBe("status");
+  expect(mappingBody(removeSkipRule(s, 0))).not.toHaveProperty("skip_rules");
+});
+
+test("test_saved_skip_rules_come_back_and_a_gone_column_drops_its_rule", () => {
+  const rules = [{ column: "Status", values: ["REFUNDED"], known: ["COMPLETED", "REFUNDED"] }];
+  const format = { mapping: { ...mappingBody(mappingFromSniff(WISE_SNIFF))!, skip_rules: rules }, columns: WISE_COLUMNS } as unknown as BankFormat;
+  expect(mappingFromFormat(format, WISE_COLUMNS).skipRules).toEqual(rules);
+  expect(mappingFromFormat(format, WISE_COLUMNS.filter((c) => c !== "Status")).skipRules).toEqual([]);
+});
+
+test("test_skip_reason_and_new_value_texts", () => {
+  expect(skippedLine({ "column:Tipo: Cambio valuta": 2 })).toBe("2 Tipo: Cambio valuta");
+  expect(newValueText([{ column: "Tipo", value: "Prelievo" }])).toBe("New value: Tipo = Prelievo");
+  expect(newValueText([])).toBeNull();
 });
 
 test("the preview line counts payments, money and each skip reason", () => {

@@ -4,10 +4,26 @@ import type { CategoryNode, GroupDetail } from "../api";
 import Sheet from "../components/Sheet";
 import { Button, Chip, ErrorText, INPUT } from "../components/ui";
 import { localToday } from "../lib/dates";
-import { DATE_PRESETS, presetOf, presetRange, roundedBounds, SOURCES, SPLIT_TYPE_LABELS, SPLIT_TYPES, type Filters, type SearchSummary, type Source } from "../lib/expenseFilters";
+import { DATE_PRESETS, listPeople, presetOf, presetRange, roundedBounds, SOURCES, SPLIT_TYPE_LABELS, SPLIT_TYPES, switchHome, type Filters, type SearchSummary, type Source } from "../lib/expenseFilters";
 import { DEFAULT_SORT, isSort, sortOptions, type ExpenseSort } from "../lib/expenseSort";
 import { centsToInput, formatMoney, parseAmountForSubmit } from "../lib/money";
 import { filterTree } from "../lib/categories";
+
+function PersonSelect({ label, people, value, onChange }: { label: string; people: { id: number; name: string }[]; value: number | undefined; onChange: (id: number | undefined) => void }) {
+  return (
+    <label className="flex flex-col gap-1 text-sm text-muted">
+      {label}
+      <select aria-label={label} className={INPUT} value={value ?? ""} onChange={(e) => onChange(e.target.value ? Number(e.target.value) : undefined)}>
+        <option value="">Anyone</option>
+        {people.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
 
 /** Edits a copy of the filters and the sort; Apply writes them (the filters to the URL, the
  *  sort to the URL and this device, 057). The search words stay in the field on the page. */
@@ -45,6 +61,7 @@ export default function FilterSheet({
   const [nextSort, setNextSort] = useState<ExpenseSort>(sort);
   const range = roundedBounds(bounds?.amount_min_cents, bounds?.amount_max_cents);
   const shownHome = !!f.home && canIncludeTrips;
+  const people = listPeople(group.members, shownHome);
   const set = (patch: Partial<Filters>) => setF((old) => ({ ...old, ...patch }));
   const preset = presetOf(f, today);
 
@@ -115,18 +132,21 @@ export default function FilterSheet({
           </select>
         </label>
 
-        {!f.home && !group.is_solo && (
-          <label className="flex flex-col gap-1 text-sm text-muted">
-            Paid by
-            <select aria-label="Paid by" className={INPUT} value={f.payer ?? ""} onChange={(e) => set({ payer: e.target.value ? Number(e.target.value) : undefined })}>
-              <option value="">Anyone</option>
-              {group.members.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.display_name}
-                </option>
-              ))}
-            </select>
-          </label>
+        {!group.is_solo && (
+          <>
+            <PersonSelect label="Paid by" people={people} value={f.payer} onChange={(payer) => set({ payer })} />
+            <PersonSelect label="Share of" people={people} value={f.shareOf} onChange={(shareOf) => set({ shareOf })} />
+            <fieldset>
+              <legend className="pb-2 text-sm text-muted">Shared or personal</legend>
+              <div className="flex flex-wrap gap-2">
+                {([undefined, "shared", "personal"] as const).map((k) => (
+                  <Chip key={k ?? "any"} selected={f.kind === k} onClick={() => set({ kind: k })}>
+                    {k === undefined ? "Both" : k === "shared" ? "Shared" : "Personal"}
+                  </Chip>
+                ))}
+              </div>
+            </fieldset>
+          </>
         )}
 
         <fieldset className="grid grid-cols-2 gap-2">
@@ -176,7 +196,7 @@ export default function FilterSheet({
         {canIncludeTrips && (
           <label className="flex min-h-11 items-center justify-between gap-3 text-md">
             <span>Include linked trips</span>
-            <input type="checkbox" className="size-5" checked={!!f.home} onChange={(e) => set({ home: e.target.checked || undefined, payer: undefined })} />
+            <input type="checkbox" className="size-5" checked={!!f.home} onChange={(e) => setF((old) => switchHome(old, e.target.checked, group.members))} />
           </label>
         )}
 

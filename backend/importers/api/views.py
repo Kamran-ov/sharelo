@@ -8,7 +8,7 @@ from rest_framework.response import Response
 
 from accounts.api.csrf import CsrfProtectedAPIView
 from importers.api import serializers as sz
-from importers.banks import formats, review, shop_rules, sniff, staging
+from importers.banks import drafts, formats, own_names, review, shop_rules, sniff, staging
 from importers.banks.common import normalise_header
 from importers.models import (
     BankDirection,
@@ -16,6 +16,7 @@ from importers.models import (
     BankRowStatus,
     BankSource,
     BankUpload,
+    OwnAccountName,
     PendingBankRow,
     ShopRule,
 )
@@ -66,6 +67,7 @@ class BankImportListView(GroupScopedView):
             "skipped": result.skipped,
             "before_start": result.before_start,
             "joined_earlier": result.joined_earlier,
+            "always_skipped": result.always_skipped,
         }
         return Response(sz.BankUploadResultSerializer(body).data, status=201)
 
@@ -140,6 +142,7 @@ def _last_upload(group, member) -> dict | None:
         "uploaded_at": upload.batch.started_at,
         "skipped": upload.skipped,
         "joined_earlier": upload.joined_earlier,
+        "always_skipped": upload.always_skipped,
     }
 
 
@@ -155,7 +158,7 @@ class ReviewListView(GroupScopedView):
         mine = PendingBankRow.objects.filter(group=self.group, uploaded_by=self.me)
         pending = list(mine.filter(status=BankRowStatus.PENDING).order_by("date", "id"))
         for r in pending:
-            r.group = self.group
+            r.group, r.uploaded_by = self.group, self.me
         # One suggestion pass over every pending row: the three pending chips and the bulk
         # summary all read it, so their counts cannot disagree with the lists.
         suggestions = review.suggest_many(self.group, pending)
@@ -199,7 +202,13 @@ class ReviewListView(GroupScopedView):
         return Response(
             {
                 "rows": sz.ReviewRowSerializer(
-                    rows, many=True, context={"suggestions": suggestions}
+                    rows,
+                    many=True,
+                    context={
+                        "suggestions": suggestions,
+                        "pickable": drafts.pickable_ids(self.household),
+                        "solo": groups.is_solo(self.group),
+                    },
                 ).data,
                 "counts": {
                     "to_review": len(pending),
@@ -323,6 +332,61 @@ class LinkView(ReviewRowView):
         return Response(
             sz.ResolvedSerializer({"row": done.row, "expense": done.expense.id, "rule": None}).data
         )
+
+
+class DraftsView(GroupScopedView):
+    """My unsaved review choices (064): only the changed fields, per row."""
+
+    @extend_schema(request=sz.DraftsSerializer, responses=sz.DraftsResultSerializer)
+    def post(self, request, group_id):
+        data = sz.DraftsSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        items = data.validated_data["items"]
+        categories: dict[int, Category] = {}
+        for item in items:
+            if item.get("category") is not None:
+                cid = item["category"]
+                if cid not in categories:
+                    categories[cid] = _category(cid, self.household)
+                    shop_rules.check_category(categories[cid])
+                item["category"] = categories[cid]
+        result = drafts.save_drafts(self.group, self.me, items)
+        return Response(
+            {
+                "saved": result.saved,
+                "refused": [{"row": r, "code": c, "detail": d} for r, c, d in result.refused],
+            }
+        )
+
+
+class OwnAccountNameListView(CsrfProtectedAPIView):
+    """My own names and account numbers as banks write them (064); nobody else reads them."""
+
+    @extend_schema(responses=sz.OwnAccountNameSerializer(many=True))
+    def get(self, request):
+        rows = own_names.list_names(require_profile(request))
+        return Response(sz.OwnAccountNameSerializer(rows, many=True).data)
+
+    @extend_schema(
+        request=sz.OwnAccountNameWriteSerializer, responses={201: sz.OwnAccountNameSerializer}
+    )
+    def post(self, request):
+        profile = require_profile(request)
+        data = sz.OwnAccountNameWriteSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        name = own_names.add_name(profile, data.validated_data["text"])
+        return Response(sz.OwnAccountNameSerializer(name).data, status=201)
+
+
+class OwnAccountNameDetailView(CsrfProtectedAPIView):
+    @extend_schema(responses={204: None})
+    def delete(self, request, name_id):
+        profile = require_profile(request)
+        name = OwnAccountName.objects.filter(pk=name_id, owner=profile).first()
+        if name is None:
+            raise LedgerError("not_found")
+        own_names.remove_name(name)
+        return Response(status=204)
 
 
 class ResolveSuggestedView(GroupScopedView):
@@ -904,6 +968,7 @@ class BankFormatSniffView(CsrfProtectedAPIView):
                     "name": c,
                     "key": normalise_header(c),
                     "values": found.values.get(normalise_header(c), []),
+                    "distinct": found.distinct.get(normalise_header(c), 0),
                 }
                 for c in cols
             ],

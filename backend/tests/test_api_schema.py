@@ -32,7 +32,8 @@ def test_committed_schema_equals_generated(tmp_path):
     assert COMMITTED.read_text() == out.read_text(), "run `make schema` and commit the result"
 
 
-def test_schema_and_docs_pages_are_served(client):
+def test_schema_and_docs_pages_are_served(client, settings):
     schema = client.get("/api/schema/")
     assert schema.status_code == 200
+    settings.DEBUG = True  # 067: the docs page exists in development only
     assert client.get("/api/docs/").status_code == 200

@@ -2,24 +2,31 @@
 // Name → sample → amount mode → one role per column → direction/status values → live preview →
 // Save. Nothing is imported here. Phone: one card per column; desktop: the sample as a table with
 // a role dropdown above each column (053 rule) and a sticky first column.
+import { useRef } from "react";
+
 import type { BankPreview } from "../api";
 import FilePicker from "../components/FilePicker";
 import { Button, Chip, INPUT, LoadFailure, LoadingBlock } from "../components/ui";
 import {
+  addSkipRule,
   AMOUNT_MODES,
   cellErrorText,
   chipValues,
   DATE_FORMATS,
   DELIMITERS,
   ENCODINGS,
+  MAX_SKIP_VALUES,
   previewCountsLine,
+  removeSkipRule,
   roleOf,
   roleOptions,
   SHOP_ROLES_HELP,
   setDirection,
+  setSkipColumn,
   skipReasonText,
   THOUSANDS,
   toggleKeep,
+  toggleSkipValue,
   withAmountMode,
   withRole,
   type ColumnRole,
@@ -56,7 +63,7 @@ const CHOICES: { choice: Exclude<DirectionChoice, "">; label: string }[] = [
 function DirectionValues({ state, values, onChange }: { state: MappingState; values: string[]; onChange: (next: MappingState) => void }) {
   const all = chipValues(values, Object.keys(state.directions));
   return (
-    <fieldset className="space-y-2 rounded-md bg-sunken p-3" data-testid="direction-values">
+    <fieldset className="space-y-2 rounded-md bg-sunken p-3" data-testid="direction-values" data-field="directions">
       <legend className="text-sm font-medium">What each “{state.directionColumn}” value means</legend>
       {all.length === 0 && <p className="text-sm text-muted">Upload a sample to see this column’s values.</p>}
       {all.map((v) => (
@@ -77,7 +84,7 @@ function DirectionValues({ state, values, onChange }: { state: MappingState; val
 function StatusValues({ state, values, onChange }: { state: MappingState; values: string[]; onChange: (next: MappingState) => void }) {
   const all = chipValues(values, state.statusKeep);
   return (
-    <fieldset className="space-y-2 rounded-md bg-sunken p-3" data-testid="status-values">
+    <fieldset className="space-y-2 rounded-md bg-sunken p-3" data-testid="status-values" data-field="statuses">
       <legend className="text-sm font-medium">Keep only rows whose “{state.statusColumn}” is</legend>
       <div className="flex flex-wrap gap-2">
         {all.map((v) => (
@@ -87,6 +94,56 @@ function StatusValues({ state, values, onChange }: { state: MappingState; values
         ))}
       </div>
       <p className="text-xs text-muted">Other rows are skipped and counted with their status in the import summary.</p>
+    </fieldset>
+  );
+}
+
+/** 064: skip the rows whose column holds a ticked value. The column may hold a role as well. */
+function SkipRules({ state, columns, values, distinct, sample, onChange }: { state: MappingState; columns: string[]; values: (c: string) => string[]; distinct: (c: string) => number; sample: boolean; onChange: (next: MappingState) => void }) {
+  const used = state.skipRules.map((r) => r.column);
+  return (
+    <fieldset className="space-y-3 rounded-md bg-sunken p-3" data-testid="skip-rules">
+      <legend className="text-sm font-medium">Skip rows by a column’s value</legend>
+      <p className="text-xs text-muted">For example currency exchanges. Skipped rows are counted in the import summary. A value this sample does not have is kept and marked “New value” in review.</p>
+      {state.skipRules.map((rule, i) => (
+        <div key={i} className="space-y-2" data-field={`skip-${i}`} data-testid="skip-rule">
+          <div className="flex items-end gap-2">
+            <label className={`${LABEL} flex-1`}>
+              Column
+              <select aria-label={`Skip column ${i + 1}`} className={SELECT} value={rule.column} disabled={!sample} onChange={(ev) => onChange(setSkipColumn(state, i, ev.target.value))}>
+                <option value="">Choose a column</option>
+                {columns
+                  .filter((c) => c === rule.column || !used.includes(c))
+                  .map((c) => (
+                    <option key={c} value={c} disabled={c !== rule.column && (distinct(c) === 0 || distinct(c) > MAX_SKIP_VALUES)}>
+                      {c}
+                      {distinct(c) > MAX_SKIP_VALUES ? " (too many different values)" : ""}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            <Button aria-label={`Remove skip rule ${i + 1}`} onClick={() => onChange(removeSkipRule(state, i))}>
+              Remove
+            </Button>
+          </div>
+          {rule.column && (
+            <div className="flex flex-wrap gap-2" role="group" aria-label={`Skip when ${rule.column} is`}>
+              {chipValues(sample ? values(rule.column) : rule.known, rule.values).map((v) => (
+                <Chip key={v} data-testid={`skip-${v}`} selected={rule.values.includes(v)} onClick={() => onChange(toggleSkipValue(state, i, v))}>
+                  {v}
+                </Chip>
+              ))}
+            </div>
+          )}
+        </div>
+      ))}
+      {sample ? (
+        <Button data-testid="add-skip-rule" disabled={state.skipRules.length >= 10} onClick={() => onChange(addSkipRule(state))}>
+          Add a rule
+        </Button>
+      ) : (
+        <p className="text-xs text-muted">Upload a sample file to add a rule.</p>
+      )}
     </fieldset>
   );
 }
@@ -183,20 +240,34 @@ function PreviewTable({ rows, currency }: { rows: PreviewRow[]; currency: string
 
 export default function BankFormatEditor({ desktop = false, ...props }: EditorProps & { desktop?: boolean }) {
   const e = useBankFormatEditor(props);
-  const { editing, name, setName, file, pickFile, sheet, setSheet, encoding, setEncoding, delimiter, setDelimiter, setHeaderRow, state, setState, set, sniff, preview, previewCurrent, effectiveHeader, columns, values, lineChoices, diff, missing, saving, saveError, saveEnabled, save } = e;
+  const { editing, name, setName, file, pickFile, sheet, setSheet, encoding, setEncoding, delimiter, setDelimiter, setHeaderRow, state, setState, set, sniff, preview, previewCurrent, effectiveHeader, columns, values, lineChoices, diff, missing, blockers, waiting, distinct, saving, saveError, saveEnabled, save } = e;
+  const root = useRef<HTMLElement>(null);
+  /** 064: from the list next to Save to the field that keeps it off. */
+  const jumpTo = (field: string) => {
+    const at = root.current?.querySelector<HTMLElement>(`[data-field="${field}"]`);
+    if (!at) return;
+    const folded = at.closest("details");
+    if (folded) folded.open = true;
+    // For a missing column role: the first column still on Ignore.
+    const roles = [...at.querySelectorAll<HTMLSelectElement>('[data-testid="column-role"]')];
+    const target = roles.find((s) => s.value === "ignore") ?? at.querySelector<HTMLElement>("input, select, button") ?? at;
+    const focus = field === "preview" ? at : target;
+    focus.scrollIntoView?.({ block: "center" });
+    focus.focus({ preventScroll: true });
+  };
   const pick = (column: string, role: ColumnRole) => setState((s) => (s ? withRole(s, column, role) : s));
   const groupCurrency = "the group’s currency";
   const sampleLines = (sniff.data?.lines ?? []).filter((l) => effectiveHeader === null || l.line > effectiveHeader).slice(0, 10);
   const title = editing ? `Edit ${editing.name}` : "New bank format";
 
   return (
-    <section aria-label={title} data-testid="bank-format-editor" className="space-y-4">
-      <label className={LABEL}>
+    <section ref={root} aria-label={title} data-testid="bank-format-editor" className="space-y-4">
+      <label className={LABEL} data-field="name">
         Name
         <input data-testid="format-name" className={INPUT} maxLength={60} placeholder="e.g. Wise EUR" value={name} onChange={(ev) => setName(ev.target.value)} />
       </label>
 
-      <div className="space-y-2">
+      <div className="space-y-2" data-field="sample">
         <p className="text-sm text-muted">
           {editing
             ? "Change any setting below, or upload a new sample if the bank changed its export."
@@ -227,6 +298,49 @@ export default function BankFormatEditor({ desktop = false, ...props }: EditorPr
         </div>
       )}
 
+      {file && sniff.data && (
+        <details className="rounded-md bg-sunken p-3" open={effectiveHeader === null || undefined}>
+          <summary className="min-h-11 content-center text-sm">File settings</summary>
+          <div className={`mt-2 grid gap-2 ${desktop ? "grid-cols-3" : "grid-cols-1"}`}>
+            <label className={LABEL} data-field="header">
+              Column names are on line
+              <select aria-label="Header line" className={SELECT} value={effectiveHeader ?? ""} onChange={(ev) => setHeaderRow(ev.target.value ? Number(ev.target.value) : null)}>
+                <option value="">Choose a line</option>
+                {lineChoices.map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {sniff.data.file_type === "csv" && (
+              <>
+                <label className={LABEL} data-field="separator">
+                  Separator
+                  <select aria-label="Separator" className={SELECT} value={delimiter || sniff.data.delimiter || ""} onChange={(ev) => setDelimiter(ev.target.value)}>
+                    {DELIMITERS.map((d) => (
+                      <option key={d.label} value={d.value}>
+                        {d.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className={LABEL}>
+                  Text encoding
+                  <select aria-label="Text encoding" className={SELECT} value={encoding} onChange={(ev) => setEncoding(ev.target.value)}>
+                    {ENCODINGS.map((d) => (
+                      <option key={d.label} value={d.value}>
+                        {d.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </>
+            )}
+          </div>
+        </details>
+      )}
+
       {state && (columns.length > 0 || !file) && (
         <>
           <fieldset className="space-y-2">
@@ -244,7 +358,7 @@ export default function BankFormatEditor({ desktop = false, ...props }: EditorPr
             </div>
           </fieldset>
 
-          <div className="space-y-2">
+          <div className="space-y-2" data-field="columns">
             <p className="text-sm font-medium">What each column holds</p>
             {desktop ? (
               <div className="max-h-[50vh] overflow-auto rounded-card border border-line bg-card">
@@ -307,6 +421,7 @@ export default function BankFormatEditor({ desktop = false, ...props }: EditorPr
           )}
           {state.amountMode === "direction" && state.directionColumn && <DirectionValues state={state} values={values(state.directionColumn)} onChange={setState} />}
           {state.statusColumn && <StatusValues state={state} values={values(state.statusColumn)} onChange={setState} />}
+          <SkipRules state={state} columns={columns} values={values} distinct={distinct} sample={!!file} onChange={setState} />
 
           <label className="flex min-h-11 items-center gap-3 text-sm">
             <input type="checkbox" className="size-5" data-testid="money-in" checked={state.moneyIn} onChange={(ev) => set({ moneyIn: ev.target.checked })} />
@@ -323,7 +438,7 @@ export default function BankFormatEditor({ desktop = false, ...props }: EditorPr
           </p>
 
           <div className={`grid gap-3 ${desktop ? "grid-cols-4" : "grid-cols-2"}`}>
-            <label className={LABEL}>
+            <label className={LABEL} data-field="date-format">
               Date format
               <select aria-label="Date format" data-testid="date-format" className={SELECT} value={state.dateFormat} onChange={(ev) => set({ dateFormat: ev.target.value })}>
                 <option value="">Choose a format</option>
@@ -334,7 +449,7 @@ export default function BankFormatEditor({ desktop = false, ...props }: EditorPr
                 ))}
               </select>
             </label>
-            <label className={LABEL}>
+            <label className={LABEL} data-field="decimal">
               Decimal
               <select aria-label="Decimal separator" className={SELECT} value={state.decimal} onChange={(ev) => set({ decimal: ev.target.value })}>
                 <option value="">Choose</option>
@@ -355,52 +470,8 @@ export default function BankFormatEditor({ desktop = false, ...props }: EditorPr
           </div>
           <p className="text-sm text-muted">{state.currency ? `Currency from “${state.currency}”.` : "No Currency column: every row takes the group’s currency at import."}</p>
 
-          {file && state.fileType === "csv" && sniff.data && (
-            <details className="rounded-md bg-sunken p-3">
-              <summary className="min-h-11 content-center text-sm">File settings</summary>
-              <div className={`mt-2 grid gap-2 ${desktop ? "grid-cols-3" : "grid-cols-1"}`}>
-                <label className={LABEL}>
-                  Column names are on line
-                  <select aria-label="Header line" className={SELECT} value={effectiveHeader ?? ""} onChange={(ev) => setHeaderRow(ev.target.value ? Number(ev.target.value) : null)}>
-                    <option value="">Choose a line</option>
-                    {lineChoices.map((n) => (
-                      <option key={n} value={n}>
-                        {n}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className={LABEL}>
-                  Separator
-                  <select aria-label="Separator" className={SELECT} value={delimiter || sniff.data.delimiter || ""} onChange={(ev) => setDelimiter(ev.target.value)}>
-                    {DELIMITERS.map((d) => (
-                      <option key={d.label} value={d.value}>
-                        {d.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className={LABEL}>
-                  Text encoding
-                  <select aria-label="Text encoding" className={SELECT} value={encoding} onChange={(ev) => setEncoding(ev.target.value)}>
-                    {ENCODINGS.map((d) => (
-                      <option key={d.label} value={d.value}>
-                        {d.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-            </details>
-          )}
 
-          {missing.length > 0 && (
-            <p className="text-sm text-muted" data-testid="still-needed">
-              Still needed: {missing.join(", ")}.
-            </p>
-          )}
-
-          <div className="space-y-2">
+          <div className="space-y-2 outline-none" data-field="preview" tabIndex={-1}>
             <h3 className="font-heading text-md font-semibold">Preview</h3>
             {!file && <p className="text-sm text-muted">Upload a sample file to see how its rows are read.</p>}
             {file && missing.length === 0 && (!previewCurrent || preview.isPending) && !preview.isError && <LoadingBlock label="the preview" />}
@@ -424,6 +495,17 @@ export default function BankFormatEditor({ desktop = false, ...props }: EditorPr
       )}
 
       <div className="flex flex-wrap items-center justify-end gap-3">
+        {(blockers.length > 0 || waiting) && (
+          <div data-testid="save-blockers" role="status" className="flex min-w-0 basis-full flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+            {blockers.length > 0 && <span className="text-muted">Before you can save:</span>}
+            {blockers.map((b) => (
+              <button key={`${b.field}-${b.label}`} type="button" className="min-h-8 break-words text-left text-primary underline" onClick={() => jumpTo(b.field)}>
+                {b.label}
+              </button>
+            ))}
+            {waiting && <span className="text-muted">{waiting}</span>}
+          </div>
+        )}
         {saveError && (
           <p role="alert" data-testid="save-error" className="min-w-0 flex-1 break-words text-sm text-danger">
             {saveError}

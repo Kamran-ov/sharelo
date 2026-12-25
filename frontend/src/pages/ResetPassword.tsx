@@ -6,6 +6,7 @@ import { api, ApiError, type Me } from "../api";
 import { meKey } from "../auth";
 import Logo from "../components/Logo";
 import { Button, Card, ErrorText, Field } from "../components/ui";
+import { keepThisDevice } from "../lib/push";
 
 export const LINK_INVALID_TEXT = "This link has expired or was already used.";
 export const MISMATCH_TEXT = "The two passwords are not the same.";
@@ -21,6 +22,7 @@ export default function ResetPassword() {
     mutationFn: () => api<Me>("POST", "/auth/password-reset/confirm", { uid, token, new_password: password }),
     onSuccess: (me) => {
       qc.setQueryData(meKey, me);
+      void keepThisDevice(me);
       navigate("/groups", { replace: true });
     },
   });

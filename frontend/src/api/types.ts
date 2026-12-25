@@ -52,6 +52,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/account/own-names/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description My own names and account numbers as banks write them (064); nobody else reads them. */
+        get: operations["account_own_names_list"];
+        put?: never;
+        /** @description My own names and account numbers as banks write them (064); nobody else reads them. */
+        post: operations["account_own_names_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/account/own-names/{name_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["account_own_names_destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/account/password": {
         parameters: {
             query?: never;
@@ -401,6 +435,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/groups/{group_id}/analytics/people/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Compare people (063) in one group; guests included, like its analytics. */
+        get: operations["groups_analytics_people_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{group_id}/analytics/year/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Year in review (065) of one group whose expenses span more than 60 days. */
+        get: operations["groups_analytics_year_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/groups/{group_id}/balances/": {
         parameters: {
             query?: never;
@@ -600,6 +668,23 @@ export interface paths {
          *     A missing group and a non-member get the same 404 so existence is not revealed.
          */
         post: operations["groups_bank_rows_undo_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{group_id}/bank-rows/drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description My unsaved review choices (064): only the changed fields, per row. */
+        post: operations["groups_bank_rows_drafts_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -894,6 +979,23 @@ export interface paths {
          *     A missing group and a non-member get the same 404 so existence is not revealed.
          */
         post: operations["groups_members_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{group_id}/members/{mid}/end-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description The person stops seeing the group; name, expenses and balance stay (067, ADR 025). */
+        post: operations["groups_members_end_access_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1199,6 +1301,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/groups/{group_id}/share-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Replaces the group's share link (067): the old one stops working at once. */
+        post: operations["groups_share_link_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/groups/{group_id}/shop-rules/": {
         parameters: {
             query?: never;
@@ -1299,6 +1418,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/groups/{group_id}/subscriptions/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Payments that repeat (066): suggestions, tracked ones and "Not recurring". */
+        get: operations["groups_subscriptions_retrieve"];
+        put?: never;
+        /** @description Payments that repeat (066): suggestions, tracked ones and "Not recurring". */
+        post: operations["groups_subscriptions_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{group_id}/subscriptions/{aid}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Every `groups/<group_id>/...` view derives from this; it is the only membership check.
+         *
+         *     CSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.
+         *     A missing group and a non-member get the same 404 so existence is not revealed.
+         */
+        post: operations["groups_subscriptions_dismiss_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{group_id}/subscriptions/{did}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description "Suggest again": forgets a "Not recurring" answer. */
+        delete: operations["groups_subscriptions_destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/groups/{group_id}/summary/": {
         parameters: {
             query?: never;
@@ -1332,6 +1508,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/home/analytics/people/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Compare the household in the viewer's Home (063); people are profile ids. */
+        get: operations["home_analytics_people_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/home/analytics/trip/{group_id}/": {
         parameters: {
             query?: never;
@@ -1340,6 +1533,23 @@ export interface paths {
             cookie?: never;
         };
         get: operations["home_analytics_trip_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/home/analytics/year/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Year in review (065) of the viewer's Home. */
+        get: operations["home_analytics_year_retrieve"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1533,12 +1743,6 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /**
-         * @description * `set_category` - set_category
-         *     * `delete` - delete
-         * @enum {string}
-         */
-        ActionEnum: "set_category" | "delete";
         Analytics: {
             currency: string;
             /** Format: date */
@@ -1583,7 +1787,10 @@ export interface components {
             /** Format: date */
             date?: string;
             category?: string;
+            /** @description absent for a tracked payment */
             rule_id?: number;
+            /** @description a tracked payment (066); absent for a rule */
+            tracked_id?: number;
             group_id?: number;
             group_name?: string;
             frequency?: string;
@@ -1633,6 +1840,8 @@ export interface components {
             key: string;
             /** @description most frequent non-blank cells, at most 30 */
             values: string[];
+            /** @description how many different values; a skip rule needs at most 30 (064) */
+            distinct: number;
         };
         BankColumnDiff: {
             missing: string[];
@@ -1730,6 +1939,8 @@ export interface components {
             shop_currency_column?: string;
             /** @description lines sharing a Bank row id become one payment in review; absent = true */
             merge_parts?: boolean;
+            /** @description skip lines by a column's value (064); absent = none */
+            skip_rules?: components["schemas"]["BankSkipRule"][];
         };
         BankPreview: {
             header_row: number;
@@ -1803,6 +2014,12 @@ export interface components {
          * @enum {string}
          */
         BankRowStatusEnum: "pending" | "shared" | "personal" | "skipped" | "linked";
+        BankSkipRule: {
+            column: string;
+            values: string[];
+            /** @description set by the server from the sample; any other value is kept and marked new */
+            known?: string[];
+        };
         BankSniff: {
             file_type: components["schemas"]["BankFileTypeEnum"];
             sheets: string[];
@@ -1858,7 +2075,7 @@ export interface components {
             duplicate: number;
             /** @description lines without a date and an amount */
             ignored: number;
-            /** @description reason -> lines: "money_in", "zero", "status:<VALUE>", "direction:<VALUE>", "identical_line" */
+            /** @description reason -> lines: "money_in", "zero", "status:<VALUE>", "direction:<VALUE>", "identical_line", "column:<Column>: <VALUE>" */
             skipped: {
                 [key: string]: number;
             };
@@ -1866,6 +2083,8 @@ export interface components {
             before_start: number;
             /** @description another part of a payment staged before (061): staged as its own row */
             joined_earlier: number;
+            /** @description rows an always-skip rule put straight into Skipped (064); not in created */
+            always_skipped: number;
         };
         /**
          * @description * `rule` - rule
@@ -2014,6 +2233,11 @@ export interface components {
          * @enum {string}
          */
         ColorEnum: "cat-1" | "cat-2" | "cat-3" | "cat-4" | "cat-5" | "cat-6" | "cat-7" | "cat-8";
+        CoveringRule: {
+            id: number;
+            description: string;
+            amount_cents: number;
+        };
         CurrencyTotal: {
             currency: string;
             cents: number;
@@ -2040,6 +2264,12 @@ export interface components {
          * @enum {string}
          */
         DecimalEnum: "." | ",";
+        /**
+         * @description * `track` - track
+         *     * `rule` - rule
+         * @enum {string}
+         */
+        DefaultActionEnum: "track" | "rule";
         DeleteAccount: {
             confirm: string;
             password?: string;
@@ -2064,6 +2294,33 @@ export interface components {
          * @enum {string}
          */
         DirectionEnum: "out" | "in";
+        DismissedPayment: {
+            id: number;
+            label: string;
+        };
+        /** @description Only the fields that changed; null = back to the suggestion. */
+        DraftItem: {
+            row: number;
+            include?: boolean | null;
+            category?: number | null;
+            description?: string | null;
+            decision?: (components["schemas"]["ResolveDecisionEnum"] | components["schemas"]["NullEnum"]) | null;
+            remember?: boolean | null;
+            /** @description with include: the row's flag_key as the person saw it */
+            seen_flag?: string;
+        };
+        DraftRefused: {
+            row: number;
+            code: string;
+            detail: string;
+        };
+        Drafts: {
+            items: components["schemas"]["DraftItem"][];
+        };
+        DraftsResult: {
+            saved: number[];
+            refused: components["schemas"]["DraftRefused"][];
+        };
         EmailChange: {
             new_email: string;
             password: string;
@@ -2084,9 +2341,15 @@ export interface components {
         ExpenseBulk: {
             /** @description expense ids */
             ids: number[];
-            action: components["schemas"]["ActionEnum"];
+            action: components["schemas"]["ExpenseBulkActionEnum"];
             category?: number;
         };
+        /**
+         * @description * `set_category` - set_category
+         *     * `delete` - delete
+         * @enum {string}
+         */
+        ExpenseBulkActionEnum: "set_category" | "delete";
         ExpenseBulkResult: {
             /** @description with set_category */
             updated?: number;
@@ -2167,6 +2430,12 @@ export interface components {
             header_row?: number;
             name: string;
         };
+        FoundSubscriptions: {
+            currency: string;
+            suggestions: components["schemas"]["PaymentSuggestion"][];
+            tracked: components["schemas"]["TrackedPayment"][];
+            dismissed: components["schemas"]["DismissedPayment"][];
+        };
         /**
          * @description * `monthly` - Monthly
          *     * `yearly` - Yearly
@@ -2198,7 +2467,7 @@ export interface components {
              */
             kind: components["schemas"]["GroupKindEnum"];
             share_token: string;
-            members: components["schemas"]["Member"][];
+            members: components["schemas"]["GroupMember"][];
             my_member_id: number;
         };
         /**
@@ -2260,6 +2529,17 @@ export interface components {
              *     * `hidden` - hidden
              */
             section: components["schemas"]["SectionEnum"];
+        };
+        GroupMember: {
+            id: number;
+            display_name: string;
+            profile_id: number | null;
+            is_guest: boolean;
+            status: components["schemas"]["StatusEnum"];
+            /** @description you joined earlier and this person still sees the group (067) */
+            can_end_access: boolean;
+            /** @description 1-8: the person's chart colour for this viewer (063); computed, never stored */
+            color_slot: number;
         };
         GuestRefused: {
             member_id: number;
@@ -2351,6 +2631,7 @@ export interface components {
                 [key: string]: number;
             };
             joined_earlier: number;
+            always_skipped: number;
         };
         Link: {
             active: boolean;
@@ -2490,9 +2771,17 @@ export interface components {
             payments?: boolean;
             weekly?: boolean;
             budgets?: boolean;
+            prices?: boolean;
         };
         /** @enum {unknown} */
         NullEnum: null;
+        OwnAccountName: {
+            readonly id: number;
+            text: string;
+        };
+        OwnAccountNameWrite: {
+            text: string;
+        };
         PasswordChange: {
             current_password: string;
             new_password: string;
@@ -2552,6 +2841,7 @@ export interface components {
             payments?: boolean;
             weekly?: boolean;
             budgets?: boolean;
+            prices?: boolean;
         };
         PatchedRuleWrite: {
             description?: string;
@@ -2598,6 +2888,13 @@ export interface components {
             original_amount_cents: number | null;
             original_currency: string | null;
         };
+        /**
+         * @description * `weekly` - Weekly
+         *     * `monthly` - Monthly
+         *     * `yearly` - Yearly
+         * @enum {string}
+         */
+        PaymentCadenceEnum: "weekly" | "monthly" | "yearly";
         PaymentPart: {
             id: number;
             part: number;
@@ -2607,6 +2904,37 @@ export interface components {
             shop_amount_cents: number | null;
             shop_currency: string;
         };
+        PaymentSuggestion: {
+            label: string;
+            frequency: components["schemas"]["PaymentCadenceEnum"];
+            /** @description newest payment, in `currency` (its original currency) */
+            amount_cents: number | null;
+            currency: string;
+            group_amount_cents: number | null;
+            /** Format: date */
+            last_date: string | null;
+            /** Format: date */
+            next_date: string | null;
+            /** @description group currency */
+            per_year_cents: number;
+            count: number;
+            /** @description one of the last 3 payments came from a bank import */
+            by_bank: boolean;
+            /** @description null for weekly */
+            rule_draft: components["schemas"]["RuleDraft"] | null;
+            /** @description newest payment; names the suggestion */
+            expense: number;
+            default_action: components["schemas"]["DefaultActionEnum"];
+            reason: components["schemas"]["PaymentSuggestionReasonEnum"] | components["schemas"]["BlankEnum"];
+        };
+        /**
+         * @description * `` -
+         *     * `bank` - bank
+         *     * `weekly` - weekly
+         *     * `foreign` - foreign
+         * @enum {string}
+         */
+        PaymentSuggestionReasonEnum: "bank" | "weekly" | "foreign";
         PendingBankRow: {
             readonly id: number;
             /** Format: date */
@@ -2618,6 +2946,60 @@ export interface components {
             external_id: string;
             direction?: components["schemas"]["DirectionEnum"];
             status?: components["schemas"]["BankRowStatusEnum"];
+        };
+        PeopleCategory: {
+            key: string;
+            label: string;
+            cents: number;
+            people: components["schemas"]["PersonCents"][];
+            /** @description pair a - pair b */
+            diff_cents: number | null;
+        };
+        PeopleDifference: {
+            key: string;
+            label: string;
+            a_cents: number;
+            b_cents: number;
+            diff_cents: number;
+        };
+        PeopleOverTime: {
+            unit: components["schemas"]["UnitEnum"];
+            rows: components["schemas"]["PeopleTimeRow"][];
+        };
+        PeoplePair: {
+            a: number;
+            b: number;
+        };
+        PeopleReport: {
+            currency: string;
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            total_cents: number;
+            people: components["schemas"]["PersonFigure"][];
+            over_time: components["schemas"]["PeopleOverTime"];
+            categories: components["schemas"]["PeopleCategory"][];
+            pair: components["schemas"]["PeoplePair"] | null;
+            differences: components["schemas"]["PeopleDifference"][];
+        };
+        PeopleTimeRow: {
+            key: string;
+            people: components["schemas"]["PersonCents"][];
+        };
+        PersonCents: {
+            person: number;
+            cents: number;
+        };
+        PersonFigure: {
+            /** @description member id (group) or profile id (Home) */
+            person: number;
+            label: string;
+            color_slot: number;
+            spent_cents: number;
+            shared_cents: number;
+            personal_cents: number;
+            paid_cents: number;
         };
         PossiblyRecorded: {
             expense: number;
@@ -2640,6 +3022,14 @@ export interface components {
              * @description the earlier upload's day (Rome)
              */
             readonly uploaded_on: string;
+        };
+        PriceChange: {
+            old_cents: number;
+            new_cents: number;
+            /** Format: date */
+            since: string;
+            /** @description in the payment's original currency */
+            per_year_cents: number;
         };
         PushKeys: {
             p256dh: string;
@@ -2744,6 +3134,30 @@ export interface components {
             readonly bulk_eligible: boolean;
             readonly result: components["schemas"]["RowResult"] | null;
             readonly payment: components["schemas"]["Payment"] | null;
+            /** @description skip-column values the format never saw (064) */
+            readonly new_values: components["schemas"]["BankHint"][];
+            skip_reason?: components["schemas"]["ReviewRowSkipReasonEnum"] | components["schemas"]["BlankEnum"];
+            readonly draft: components["schemas"]["RowDraft"] | null;
+            /** @description names the row's flag; send it as seen_flag when the person ticks the row */
+            readonly flag_key: string;
+            /** @description what Remember saves */
+            readonly shop_text: string;
+            /** @description what always-skip matches; "" = the row has no shop text */
+            readonly shop_key: string;
+            readonly saved_rule: components["schemas"]["SavedRule"] | null;
+        };
+        /**
+         * @description * `always_skip` - always_skip
+         * @enum {string}
+         */
+        ReviewRowSkipReasonEnum: "always_skip";
+        /** @description My unsaved choices on a row (064); null = as suggested. */
+        RowDraft: {
+            include: boolean | null;
+            category: number | null;
+            description: string | null;
+            decision: (components["schemas"]["ResolveDecisionEnum"] | components["schemas"]["NullEnum"]) | null;
+            remember: boolean | null;
         };
         RowResult: {
             expense: number | null;
@@ -2751,6 +3165,44 @@ export interface components {
             category_name: string;
             /** @description the expense was deleted since the decision */
             deleted: boolean;
+        };
+        /** @description 066: the rule may take the place of a found payment; at most one of the two. */
+        RuleCreate: {
+            description: string;
+            amount_cents: number;
+            payer?: number;
+            split_type?: components["schemas"]["SplitTypeEnum"];
+            split_params?: {
+                [key: string]: unknown;
+            };
+            category: number;
+            frequency: components["schemas"]["FrequencyEnum"];
+            day_of_month: number;
+            month?: number | null;
+            /** Format: date */
+            start_date: string;
+            /** Format: date */
+            end_date?: string | null;
+            /** @description the suggestion's `expense` */
+            from_suggestion?: number;
+            /** @description the tracked payment's id */
+            from_tracked?: number;
+        };
+        /** @description The rule form's first values; every key is one of `POST recurring/`. */
+        RuleDraft: {
+            description: string;
+            amount_cents: number;
+            payer: number;
+            split_type: components["schemas"]["SplitTypeEnum"];
+            split_params: {
+                [key: string]: unknown;
+            };
+            category: number;
+            frequency: components["schemas"]["FrequencyEnum"];
+            day_of_month: number;
+            month: number | null;
+            /** Format: date */
+            start_date: string;
         };
         RuleOut: {
             readonly id: number;
@@ -2771,29 +3223,39 @@ export interface components {
             end_date?: string | null;
             paused?: boolean;
         };
-        RuleWrite: {
-            description: string;
-            amount_cents: number;
-            payer?: number;
-            split_type?: components["schemas"]["SplitTypeEnum"];
-            split_params?: {
+        /** @description What is saved for the row's shop now (064). */
+        SavedRule: {
+            id: number;
+            match_text: string;
+            action: components["schemas"]["SavedRuleActionEnum"];
+            category: number | null;
+            category_name: string | null;
+            preset: string;
+            params: {
                 [key: string]: unknown;
             };
-            category: number;
-            frequency: components["schemas"]["FrequencyEnum"];
-            day_of_month: number;
-            month?: number | null;
-            /** Format: date */
-            start_date: string;
-            /** Format: date */
-            end_date?: string | null;
+            /** @description same text as the row's shop: Remember changes it; false: Remember adds a rule */
+            exact: boolean;
+            /** @description same shop key: the other action would end it */
+            same_shop: boolean;
+            /** @description it keeps deciding this shop even after Remember (a longer description rule) */
+            outranks: boolean;
         };
+        /**
+         * @description * `add` - add
+         *     * `skip` - skip
+         * @enum {string}
+         */
+        SavedRuleActionEnum: "add" | "skip";
         SearchSummary: {
             count: number;
             total_cents: number;
             our_share_cents: number;
             amount_min_cents: number | null;
             amount_max_cents: number | null;
+            share_of_cents: number | null;
+            payer_cents: number | null;
+            our_paid_cents: number | null;
         };
         /**
          * @description * `main` - main
@@ -2826,6 +3288,9 @@ export interface components {
             date: string;
             notes?: string;
         };
+        ShareLink: {
+            share_token: string;
+        };
         ShareSummary: {
             group: components["schemas"]["SummaryGroup"];
             currency: string;
@@ -2837,14 +3302,21 @@ export interface components {
         ShopRule: {
             readonly id: number;
             match_text: string;
-            category: number;
-            readonly category_name: string;
-            preset: components["schemas"]["SplitTypeEnum"];
+            action?: components["schemas"]["ShopRuleActionEnum"];
+            category?: number | null;
+            readonly category_name: string | null;
+            preset?: components["schemas"]["SplitTypeEnum"] | components["schemas"]["BlankEnum"];
             params?: unknown;
             created_by: number;
             /** Format: date-time */
             last_used_at?: string | null;
         };
+        /**
+         * @description * `add` - Add
+         *     * `skip` - Skip
+         * @enum {string}
+         */
+        ShopRuleActionEnum: "add" | "skip";
         ShopRuleWrite: {
             match_text: string;
             category: number;
@@ -3347,9 +3819,10 @@ export interface components {
          * @description * `joined` - joined
          *     * `guest` - guest
          *     * `unclaimed` - unclaimed
+         *     * `ended` - ended
          * @enum {string}
          */
-        StatusEnum: "joined" | "guest" | "unclaimed";
+        StatusEnum: "joined" | "guest" | "unclaimed" | "ended";
         SubCategory: {
             id: number;
             name: string;
@@ -3360,10 +3833,23 @@ export interface components {
             icon: components["schemas"]["IconEnum"] | components["schemas"]["BlankEnum"];
             color: components["schemas"]["ColorEnum"] | components["schemas"]["BlankEnum"];
         };
+        SubscriptionAnswerWrite: {
+            /** @description the suggestion's newest payment */
+            expense: number;
+            action: components["schemas"]["SubscriptionAnswerWriteActionEnum"];
+        };
+        /**
+         * @description * `track` - track
+         *     * `dismiss` - dismiss
+         * @enum {string}
+         */
+        SubscriptionAnswerWriteActionEnum: "track" | "dismiss";
         Suggestion: {
             category: number;
             category_name: string;
-            decision: components["schemas"]["SuggestionDecisionEnum"];
+            decision: components["schemas"]["ResolveDecisionEnum"];
+            /** @description why Skip is suggested (064) */
+            readonly skip_reason: (components["schemas"]["SuggestionSkipReasonEnum"] | components["schemas"]["NullEnum"]) | null;
             /** @description the split the Shared button uses; never personal */
             preset: string;
             params: {
@@ -3376,12 +3862,8 @@ export interface components {
             /** @description the shop's memory count; 0 when none */
             times_used: number;
         };
-        /**
-         * @description * `shared` - shared
-         *     * `personal` - personal
-         * @enum {string}
-         */
-        SuggestionDecisionEnum: "shared" | "personal";
+        /** @enum {string} */
+        SuggestionSkipReasonEnum: "always_skip" | "own_account";
         SummaryExpense: {
             id: number;
             /** Format: date */
@@ -3406,6 +3888,29 @@ export interface components {
             to_member: number;
             amount_cents: number;
         };
+        TrackedPayment: {
+            label: string;
+            frequency: components["schemas"]["PaymentCadenceEnum"];
+            /** @description newest payment, in `currency` (its original currency) */
+            amount_cents: number | null;
+            currency: string;
+            group_amount_cents: number | null;
+            /** Format: date */
+            last_date: string | null;
+            /** Format: date */
+            next_date: string | null;
+            /** @description group currency */
+            per_year_cents: number;
+            count: number;
+            /** @description one of the last 3 payments came from a bank import */
+            by_bank: boolean;
+            /** @description null for weekly */
+            rule_draft: components["schemas"]["RuleDraft"] | null;
+            id: number;
+            stopped: boolean;
+            price_change: components["schemas"]["PriceChange"] | null;
+            counted_by_rule: components["schemas"]["CoveringRule"] | null;
+        };
         Transfer: {
             from_member: number;
             to_member: number;
@@ -3417,6 +3922,12 @@ export interface components {
             id: number;
             display_name: string;
         };
+        /**
+         * @description * `day` - day
+         *     * `month` - month
+         * @enum {string}
+         */
+        UnitEnum: "day" | "month";
         VerifyEmailConfirm: {
             token: string;
         };
@@ -3434,6 +3945,74 @@ export interface components {
          * @enum {string}
          */
         WhyEnum: "held_elsewhere" | "deleted_here" | "conversion";
+        YearReview: {
+            currency: string;
+            years: number[];
+            year: number;
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            running: boolean;
+            /**
+             * Format: date
+             * @description running year: the last day counted
+             */
+            until: string;
+            total_cents: number;
+            per_month_cents: number | null;
+            compare: components["schemas"]["YearReviewCompare"] | null;
+            no_compare: components["schemas"]["YearReviewNoCompare"] | null;
+            months: components["schemas"]["YearReviewMonth"][];
+            highest: components["schemas"]["YearReviewMonth"] | null;
+            lowest: components["schemas"]["YearReviewMonth"] | null;
+            categories: components["schemas"]["AnalyticsLeafRow"][];
+            grew: components["schemas"]["AnalyticsRow"][];
+            shrank: components["schemas"]["AnalyticsRow"][];
+            people: components["schemas"]["PersonFigure"][];
+            trips: components["schemas"]["AnalyticsRow"][];
+            trips_total_cents: number;
+            /** @description key of a trips row */
+            top_trip: string | null;
+            shops_by_money: components["schemas"]["AnalyticsRow"][];
+            shops_by_visits: components["schemas"]["AnalyticsRow"][];
+            fixed_cents: number;
+            flexible_cents: number;
+            subscriptions: components["schemas"]["YearReviewSubscriptions"] | null;
+            top_expenses: components["schemas"]["AnalyticsRow"][];
+        };
+        YearReviewCompare: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            total_cents: number;
+            diff_cents: number;
+        };
+        YearReviewMonth: {
+            /** @description YYYY-MM */
+            key: string;
+            cents: number;
+        };
+        YearReviewNoCompare: {
+            reason: components["schemas"]["YearReviewNoCompareReasonEnum"];
+            /**
+             * Format: date
+             * @description first date with spending
+             */
+            first: string | null;
+        };
+        /**
+         * @description * `first_year` - first_year
+         *     * `starts_later` - starts_later
+         *     * `empty` - empty
+         * @enum {string}
+         */
+        YearReviewNoCompareReasonEnum: "first_year" | "starts_later" | "empty";
+        YearReviewSubscriptions: {
+            per_year_cents: number;
+            count: number;
+        };
     };
     responses: never;
     parameters: never;
@@ -3529,6 +4108,70 @@ export interface operations {
                         [key: string]: unknown;
                     };
                 };
+            };
+        };
+    };
+    account_own_names_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnAccountName"][];
+                };
+            };
+        };
+    };
+    account_own_names_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OwnAccountNameWrite"];
+                "application/x-www-form-urlencoded": components["schemas"]["OwnAccountNameWrite"];
+                "multipart/form-data": components["schemas"]["OwnAccountNameWrite"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnAccountName"];
+                };
+            };
+        };
+    };
+    account_own_names_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -4154,8 +4797,14 @@ export interface operations {
                 compare?: "last_year" | "prev";
                 /** @description default: first day of this month */
                 from?: string;
+                /** @description personal = exactly one member has a share > 0; default all (063) */
+                kind?: "all" | "personal" | "shared";
                 /** @description category level, default 1 */
                 level?: 1 | 2;
+                /** @description spent = own shares (default); paid */
+                measure?: "paid" | "spent";
+                /** @description one person's figures (063): a member id in a group, a profile id in Home */
+                person?: number;
                 /** @description default: last day of this month */
                 to?: string;
             };
@@ -4173,6 +4822,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Analytics"];
+                };
+            };
+        };
+    };
+    groups_analytics_people_retrieve: {
+        parameters: {
+            query?: {
+                /** @description first of the two people compared */
+                a?: number;
+                /** @description second of the two people compared */
+                b?: number;
+                /** @description a level-1 id: its level-2 children */
+                category?: number;
+                /** @description default: first day of this month */
+                from?: string;
+                /** @description personal = exactly one member has a share > 0; default all (063) */
+                kind?: "all" | "personal" | "shared";
+                /** @description default: last day of this month */
+                to?: string;
+            };
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PeopleReport"];
+                };
+            };
+        };
+    };
+    groups_analytics_year_retrieve: {
+        parameters: {
+            query?: {
+                /** @description one person's figures (063): a member id in a group, a profile id in Home */
+                person?: number;
+                /** @description default: the newest year with data */
+                year?: number;
+            };
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["YearReview"];
                 };
             };
         };
@@ -4408,6 +5117,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PendingBankRow"];
+                };
+            };
+        };
+    };
+    groups_bank_rows_drafts_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Drafts"];
+                "application/x-www-form-urlencoded": components["schemas"]["Drafts"];
+                "multipart/form-data": components["schemas"]["Drafts"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftsResult"];
                 };
             };
         };
@@ -4661,6 +5397,8 @@ export interface operations {
                 /** @description a level-1 id includes its children */
                 category?: number;
                 from?: string;
+                /** @description personal = exactly one member has a share > 0; default all (063) */
+                kind?: "all" | "personal" | "shared";
                 /** @description integer cents, inclusive */
                 max_amount?: number;
                 /** @description paid or owes */
@@ -4674,6 +5412,8 @@ export interface operations {
                 payer?: number;
                 /** @description every word in description, notes or shop; case/accent-free */
                 q?: string;
+                /** @description a member with a share > 0 (063) */
+                share_of?: number;
                 /** @description default -date; ties by id in the same direction (053, 057) */
                 sort?: "-amount" | "-category" | "-date" | "-description" | "-payer" | "-share" | "-source" | "-split" | "amount" | "category" | "date" | "description" | "payer" | "share" | "source" | "split";
                 source?: "bank" | "manual" | "recurring" | "splitwise";
@@ -4904,6 +5644,28 @@ export interface operations {
             };
         };
     };
+    groups_members_end_access_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+                mid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupDetail"];
+                };
+            };
+        };
+    };
     groups_merchants_list: {
         parameters: {
             query?: {
@@ -5053,9 +5815,9 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["RuleWrite"];
-                "application/x-www-form-urlencoded": components["schemas"]["RuleWrite"];
-                "multipart/form-data": components["schemas"]["RuleWrite"];
+                "application/json": components["schemas"]["RuleCreate"];
+                "application/x-www-form-urlencoded": components["schemas"]["RuleCreate"];
+                "multipart/form-data": components["schemas"]["RuleCreate"];
             };
         };
         responses: {
@@ -5274,6 +6036,27 @@ export interface operations {
             };
         };
     };
+    groups_share_link_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareLink"];
+                };
+            };
+        };
+    };
     groups_shop_rules_list: {
         parameters: {
             query?: never;
@@ -5421,6 +6204,97 @@ export interface operations {
             };
         };
     };
+    groups_subscriptions_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundSubscriptions"];
+                };
+            };
+        };
+    };
+    groups_subscriptions_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubscriptionAnswerWrite"];
+                "application/x-www-form-urlencoded": components["schemas"]["SubscriptionAnswerWrite"];
+                "multipart/form-data": components["schemas"]["SubscriptionAnswerWrite"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DismissedPayment"];
+                };
+            };
+        };
+    };
+    groups_subscriptions_dismiss_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                aid: number;
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DismissedPayment"];
+                };
+            };
+        };
+    };
+    groups_subscriptions_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                did: number;
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     groups_summary_retrieve: {
         parameters: {
             query?: never;
@@ -5453,8 +6327,14 @@ export interface operations {
                 compare?: "last_year" | "prev";
                 /** @description default: first day of this month */
                 from?: string;
+                /** @description personal = exactly one member has a share > 0; default all (063) */
+                kind?: "all" | "personal" | "shared";
                 /** @description category level, default 1 */
                 level?: 1 | 2;
+                /** @description spent = own shares (default); paid */
+                measure?: "paid" | "spent";
+                /** @description one person's figures (063): a member id in a group, a profile id in Home */
+                person?: number;
                 /** @description default: last day of this month */
                 to?: string;
                 /** @description default: lines */
@@ -5476,6 +6356,38 @@ export interface operations {
             };
         };
     };
+    home_analytics_people_retrieve: {
+        parameters: {
+            query?: {
+                /** @description first of the two people compared */
+                a?: number;
+                /** @description second of the two people compared */
+                b?: number;
+                /** @description a level-1 id: its level-2 children */
+                category?: number;
+                /** @description default: first day of this month */
+                from?: string;
+                /** @description personal = exactly one member has a share > 0; default all (063) */
+                kind?: "all" | "personal" | "shared";
+                /** @description default: last day of this month */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PeopleReport"];
+                };
+            };
+        };
+    };
     home_analytics_trip_retrieve: {
         parameters: {
             query?: {
@@ -5483,8 +6395,14 @@ export interface operations {
                 by?: "category" | "member_category" | "top_expenses";
                 /** @description default: first day of this month */
                 from?: string;
+                /** @description personal = exactly one member has a share > 0; default all (063) */
+                kind?: "all" | "personal" | "shared";
                 /** @description category level, default 1 */
                 level?: 1 | 2;
+                /** @description spent = own shares (default); paid */
+                measure?: "paid" | "spent";
+                /** @description one person's figures (063): a member id in a group, a profile id in Home */
+                person?: number;
                 /** @description default: last day of this month */
                 to?: string;
             };
@@ -5506,12 +6424,40 @@ export interface operations {
             };
         };
     };
+    home_analytics_year_retrieve: {
+        parameters: {
+            query?: {
+                /** @description one person's figures (063): a member id in a group, a profile id in Home */
+                person?: number;
+                /** @description default: the newest year with data */
+                year?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["YearReview"];
+                };
+            };
+        };
+    };
     home_expenses_retrieve: {
         parameters: {
             query?: {
                 /** @description a level-1 id includes its children */
                 category?: number;
                 from?: string;
+                /** @description one group counted in this Home (063) */
+                group?: number;
+                /** @description personal = exactly one member has a share > 0; default all (063) */
+                kind?: "all" | "personal" | "shared";
                 /** @description integer cents, inclusive */
                 max_amount?: number;
                 /** @description paid or owes */
@@ -5520,11 +6466,15 @@ export interface operations {
                 merchant?: string;
                 /** @description integer cents, inclusive */
                 min_amount?: number;
+                /** @description 1: paid by the household (063) */
+                our_paid?: 0 | 1;
                 page?: number;
                 /** @description a profile of this Home who paid */
                 payer?: number;
                 /** @description every word in description, notes or shop; case/accent-free */
                 q?: string;
+                /** @description a profile with a share > 0 (063) */
+                share_of?: number;
                 /** @description default -date; ties by id in the same direction (053, 057) */
                 sort?: "-amount" | "-category" | "-date" | "-description" | "-source" | "-split" | "amount" | "category" | "date" | "description" | "source" | "split";
                 source?: "bank" | "manual" | "recurring" | "splitwise";

@@ -1,0 +1,26 @@
+/* Ticket 065: the year in review on paper. `.review-print` exists only from the tap on "Print or
+   save as PDF" until the print dialog closes; without it nothing here applies. */
+.review-print {
+  display: none;
+}
+
+@media print {
+  body:has(> .review-print) > :not(.review-print) {
+    display: none;
+  }
+
+  .review-print {
+    display: block;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .review-print > * + * {
+    margin-top: 16px;
+  }
+
+  .review-print section,
+  .review-print li {
+    break-inside: avoid;
+  }
+}

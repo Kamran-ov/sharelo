@@ -5,6 +5,10 @@ personal expense counts fully for its owner and a 50/50 dinner counts half per p
 personal expense already carries a 100% split to its payer, so it needs no special case.
 Settlements are never queried: moving money between people is not spending.
 
+A `Lens` (063) narrows any of these figures to one person, to what was PAID instead of owed, or
+to Personal or Shared expenses. The default lens is the owed share of everyone. "Paid" is its own
+measure and is never called spending.
+
 Date ranges are inclusive on both ends. Soft-deleted expenses are excluded. Category `level=1`
 rolls a child into its parent inside the same query; `level=2` keeps the expense's own category.
 Every function is a single query.
@@ -13,15 +17,69 @@ Every function is a single query.
 import dataclasses
 import datetime
 from collections.abc import Collection
+from typing import Literal
 
-from django.db.models import F, Min, OuterRef, Q, QuerySet, Subquery, Sum
+from django.db.models import Count, F, Min, OuterRef, Q, QuerySet, Subquery, Sum
 from django.db.models.functions import Coalesce, TruncMonth
 
 from ledger.errors import LedgerError
-from ledger.models import Expense, ExpenseSplit, Group, Member
+from ledger.models import Expense, ExpensePayer, ExpenseSplit, Group, Member
+
+Measure = Literal["spent", "paid"]
+Kind = Literal["all", "personal", "shared"]
+MEASURES = ("spent", "paid")
+KINDS = ("all", "personal", "shared")
+# Split or payer rows; both carry `cents`, `expense` and `member`.
+Rows = QuerySet[ExpenseSplit] | QuerySet[ExpensePayer]
 
 
-def _splits_in_range(
+@dataclasses.dataclass(frozen=True)
+class Lens:
+    """Whose figure and which one. `member` names a person inside one group, `profile` the same
+    person across Home's groups; a caller sets at most one of them."""
+
+    member: int | None = None
+    profile: int | None = None
+    measure: Measure = "spent"
+    kind: Kind = "all"
+
+    def __post_init__(self) -> None:
+        if self.member is not None and self.profile is not None:
+            raise ValueError("a lens names a member or a profile, not both")
+        if self.measure not in MEASURES:
+            raise LedgerError("invalid_parameter", f"measure={self.measure!r}")
+        if self.kind not in KINDS:
+            raise LedgerError("invalid_parameter", f"kind={self.kind!r}")
+
+
+EVERYONE = Lens()
+
+
+def rows_of(measure: Measure) -> Rows:
+    """Every share (spent) or payer row (paid) with its amount as `cents`."""
+    if measure == "paid":
+        return ExpensePayer.objects.annotate(cents=F("paid_cents"))
+    return ExpenseSplit.objects.annotate(cents=F("owed_cents"))
+
+
+def sharers(expense: str) -> Subquery:
+    """How many members have a share > 0 in the expense: 1 = Personal, more = Shared (063).
+
+    Counted from the shares, not read from `split_type`: `full_for_other` is Personal for the
+    one who owes it. Guests' shares count too.
+    """
+    shares = ExpenseSplit.objects.filter(expense=OuterRef(expense), owed_cents__gt=0)
+    return Subquery(shares.order_by().values("expense").annotate(n=Count("id")).values("n"))
+
+
+def of_kind(qs: QuerySet, kind: Kind, expense: str) -> QuerySet:
+    if kind == "all":
+        return qs
+    qs = qs.annotate(n_sharers=sharers(expense))
+    return qs.filter(n_sharers=1) if kind == "personal" else qs.filter(n_sharers__gt=1)
+
+
+def rows_in_range(
     group: Group,
     date_from: datetime.date,
     date_to: datetime.date,
@@ -30,9 +88,10 @@ def _splits_in_range(
     *,
     category: int | None = None,
     recurring: bool | None = None,
-) -> QuerySet[ExpenseSplit]:
+    lens: Lens = EVERYONE,
+) -> Rows:
     _check_member(group, member)
-    splits = ExpenseSplit.objects.filter(
+    splits = rows_of(lens.measure).filter(
         expense__group=group,
         expense__deleted_at__isnull=True,
         expense__date__gte=date_from,
@@ -48,6 +107,11 @@ def _splits_in_range(
     if profiles_only:
         # Home analytics: guests and placeholders (no profile) are nobody's spending (FACTS).
         splits = splits.filter(member__profile__isnull=False)
+    if lens.member is not None:
+        splits = splits.filter(member_id=lens.member)
+    if lens.profile is not None:
+        splits = splits.filter(member__profile_id=lens.profile)
+    splits = of_kind(splits, lens.kind, "expense_id")
     return splits if member is None else splits.filter(member_id=member.id)
 
 
@@ -73,16 +137,24 @@ def spending_by_member(
     *,
     category: int | None = None,
     recurring: bool | None = None,
+    lens: Lens = EVERYONE,
 ) -> dict[int, int]:
     _check_member(group, member)
     # The conditions sit inside the subquery so members with no spending stay in the result as 0.
     owed = (
-        _splits_in_range(
-            group, date_from, date_to, None, profiles_only, category=category, recurring=recurring
+        rows_in_range(
+            group,
+            date_from,
+            date_to,
+            None,
+            profiles_only,
+            category=category,
+            recurring=recurring,
+            lens=lens,
         )
         .filter(member_id=OuterRef("pk"))
         .values("member_id")
-        .annotate(total=Sum("owed_cents"))
+        .annotate(total=Sum("cents"))
         .values("total")
     )
     members = Member.objects.filter(group=group)
@@ -90,6 +162,10 @@ def spending_by_member(
         members = members.filter(profile__isnull=False)
     if member is not None:
         members = members.filter(pk=member.id)
+    if lens.member is not None:
+        members = members.filter(pk=lens.member)
+    if lens.profile is not None:
+        members = members.filter(profile_id=lens.profile)
     rows = members.annotate(total=Coalesce(Subquery(owed), 0)).values_list("id", "total")
     return dict(rows)
 
@@ -104,14 +180,22 @@ def spending_by_category(
     *,
     category: int | None = None,
     recurring: bool | None = None,
+    lens: Lens = EVERYONE,
 ) -> dict[int, int]:
     rows = (
-        _splits_in_range(
-            group, date_from, date_to, member, profiles_only, category=category, recurring=recurring
+        rows_in_range(
+            group,
+            date_from,
+            date_to,
+            member,
+            profiles_only,
+            category=category,
+            recurring=recurring,
+            lens=lens,
         )
         .annotate(cat=_category_key(level))
         .values("cat")
-        .annotate(total=Sum("owed_cents"))
+        .annotate(total=Sum("cents"))
         .values_list("cat", "total")
     )
     return dict(rows)
@@ -126,29 +210,37 @@ def spending_by_month(
     *,
     category: int | None = None,
     recurring: bool | None = None,
+    lens: Lens = EVERYONE,
 ) -> dict[str, int]:
     # TruncMonth on a DateField applies no timezone shift: the group's day is the date given.
     rows = (
-        _splits_in_range(
-            group, date_from, date_to, member, profiles_only, category=category, recurring=recurring
+        rows_in_range(
+            group,
+            date_from,
+            date_to,
+            member,
+            profiles_only,
+            category=category,
+            recurring=recurring,
+            lens=lens,
         )
         .annotate(month=TruncMonth("expense__date"))
         .values("month")
-        .annotate(total=Sum("owed_cents"))
+        .annotate(total=Sum("cents"))
         .values_list("month", "total")
     )
     return {month.strftime("%Y-%m"): total for month, total in rows}
 
 
 def spending_by_day(
-    group: Group, date_from: datetime.date, date_to: datetime.date
+    group: Group, date_from: datetime.date, date_to: datetime.date, lens: Lens = EVERYONE
 ) -> dict[datetime.date, int]:
     """Owed shares per expense date (every member, like every group report); days without
     spending are left out. The By-day card (051) fills the gaps."""
     rows = (
-        _splits_in_range(group, date_from, date_to, None)
+        rows_in_range(group, date_from, date_to, None, lens=lens)
         .values("expense__date")
-        .annotate(total=Sum("owed_cents"))
+        .annotate(total=Sum("cents"))
         .values_list("expense__date", "total")
     )
     return dict(rows)
@@ -164,14 +256,22 @@ def spending_by_member_and_category(
     *,
     category: int | None = None,
     recurring: bool | None = None,
+    lens: Lens = EVERYONE,
 ) -> dict[int, dict[int, int]]:
     rows = (
-        _splits_in_range(
-            group, date_from, date_to, member, profiles_only, category=category, recurring=recurring
+        rows_in_range(
+            group,
+            date_from,
+            date_to,
+            member,
+            profiles_only,
+            category=category,
+            recurring=recurring,
+            lens=lens,
         )
         .annotate(cat=_category_key(level))
         .values("member_id", "cat")
-        .annotate(total=Sum("owed_cents"))
+        .annotate(total=Sum("cents"))
         .values_list("member_id", "cat", "total")
     )
     result: dict[int, dict[int, int]] = {}
@@ -189,11 +289,29 @@ def spending_total(
     *,
     category: int | None = None,
     recurring: bool | None = None,
+    lens: Lens = EVERYONE,
 ) -> int:
-    total = _splits_in_range(
-        group, date_from, date_to, member, profiles_only, category=category, recurring=recurring
-    ).aggregate(total=Sum("owed_cents"))["total"]
+    total = rows_in_range(
+        group,
+        date_from,
+        date_to,
+        member,
+        profiles_only,
+        category=category,
+        recurring=recurring,
+        lens=lens,
+    ).aggregate(total=Sum("cents"))["total"]
     return total or 0
+
+
+def first_spending_date(
+    group: Group, lens: Lens = EVERYONE, *, profiles_only: bool = False
+) -> datetime.date | None:
+    """The first date with a counted amount > 0 through the lens (065: is a year complete?)."""
+    rows = rows_in_range(
+        group, datetime.date.min, datetime.date.max, None, profiles_only, lens=lens
+    ).filter(cents__gt=0)
+    return rows.aggregate(first=Min("expense__date"))["first"]
 
 
 def first_expense_date(group_ids: list[int]) -> datetime.date | None:
@@ -227,21 +345,32 @@ def top_expenses(
     profile_ids: list[int] | None = None,
     sources: Collection[str] | None = None,
     limit: int | None = 3,
+    lens: Lens = EVERYONE,
+    household_visits: bool = False,
 ) -> list[TopExpense]:
     """Single expenses ranked by the counted members' owed share (one query).
 
     `profile_ids` keeps only those profiles' members (a linked trip read for Home).
     """
-    splits = _splits_in_range(group, date_from, date_to, None, profiles_only, category=category)
+    splits = rows_in_range(
+        group, date_from, date_to, None, profiles_only, category=category, lens=lens
+    )
     if profile_ids is not None:
         splits = splits.filter(member__profile_id__in=profile_ids)
     if sources is not None:
         splits = splits.filter(expense__source__in=list(sources))
+    if household_visits:
+        # Only expenses a profile has a share in, whatever the lens measures: a payment made
+        # only for guests is no shop visit (`insights.merchant_expense_ids` agrees).
+        ours = ExpenseSplit.objects.filter(
+            expense__group=group, member__profile__isnull=False, owed_cents__gt=0
+        )
+        splits = splits.filter(expense_id__in=ours.values("expense_id"))
     rows = (
         splits.values(
             "expense_id", "expense__description", "expense__date", "expense__category__name"
         )
-        .annotate(total=Sum("owed_cents"))
+        .annotate(total=Sum("cents"))
         .filter(total__gt=0)
         .order_by("-total", "-expense__date", "expense_id")
         .values_list(

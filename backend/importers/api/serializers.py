@@ -2,7 +2,8 @@ from django.utils import timezone
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
-from importers.models import BankFormat, PendingBankRow, ShopRule
+from importers.banks import drafts, shop_rules
+from importers.models import BankFormat, OwnAccountName, PendingBankRow, ShopRule
 from ledger.api.serializers import BoundedDate, StrictInt
 from ledger.models import ImportBatch, MerchantMemory
 from sharelo.params import INT_MAX
@@ -60,13 +61,16 @@ class BankUploadResultSerializer(BankImportSerializer):
     skipped = serializers.DictField(
         child=serializers.IntegerField(),
         help_text='reason -> lines: "money_in", "zero", "status:<VALUE>", "direction:<VALUE>", '
-        '"identical_line"',
+        '"identical_line", "column:<Column>: <VALUE>"',
     )
     before_start = serializers.IntegerField(
         help_text="rows dated before from_date: counted, not staged"
     )
     joined_earlier = serializers.IntegerField(
         help_text="another part of a payment staged before (061): staged as its own row"
+    )
+    always_skipped = serializers.IntegerField(
+        help_text="rows an always-skip rule put straight into Skipped (064); not in created"
     )
 
 
@@ -84,13 +88,49 @@ class BankUploadSerializer(serializers.Serializer):
 class SuggestionSerializer(serializers.Serializer):
     category = serializers.IntegerField(source="category.id")
     category_name = serializers.CharField(source="category.name")
-    decision = serializers.ChoiceField(choices=["shared", "personal"])
+    decision = serializers.ChoiceField(choices=["shared", "personal", "skip"])
+    skip_reason = serializers.SerializerMethodField(help_text="why Skip is suggested (064)")
     preset = serializers.CharField(help_text="the split the Shared button uses; never personal")
     params = serializers.DictField()
     basis = serializers.ChoiceField(choices=["rule", "history", "hint", "none"])
     rule = serializers.IntegerField(source="rule.id", allow_null=True, default=None)
     description = serializers.CharField(help_text="the remembered description, else the bank text")
     times_used = serializers.IntegerField(help_text="the shop's memory count; 0 when none")
+
+    @extend_schema_field(
+        serializers.ChoiceField(choices=["always_skip", "own_account"], allow_null=True)
+    )
+    def get_skip_reason(self, hint):
+        return hint.skip_reason or None
+
+
+class RowDraftSerializer(serializers.Serializer):
+    """My unsaved choices on a row (064); null = as suggested."""
+
+    include = serializers.BooleanField(allow_null=True)
+    category = serializers.IntegerField(allow_null=True)
+    description = serializers.CharField(allow_null=True, allow_blank=True)
+    decision = serializers.ChoiceField(choices=["shared", "personal", "skip"], allow_null=True)
+    remember = serializers.BooleanField(allow_null=True)
+
+
+class SavedRuleSerializer(serializers.Serializer):
+    """What is saved for the row's shop now (064)."""
+
+    id = serializers.IntegerField()
+    match_text = serializers.CharField()
+    action = serializers.ChoiceField(choices=["add", "skip"])
+    category = serializers.IntegerField(source="category_id", allow_null=True)
+    category_name = serializers.CharField(source="category.name", allow_null=True)
+    preset = serializers.CharField(allow_blank=True)
+    params = serializers.DictField()
+    exact = serializers.BooleanField(
+        help_text="same text as the row's shop: Remember changes it; false: Remember adds a rule"
+    )
+    same_shop = serializers.BooleanField(help_text="same shop key: the other action would end it")
+    outranks = serializers.BooleanField(
+        help_text="it keeps deciding this shop even after Remember (a longer description rule)"
+    )
 
 
 class PossiblyRecordedSerializer(serializers.Serializer):
@@ -159,10 +199,23 @@ class LastUploadSerializer(serializers.Serializer):
     uploaded_at = serializers.DateTimeField()
     skipped = serializers.DictField(child=serializers.IntegerField())
     joined_earlier = serializers.IntegerField()
+    always_skipped = serializers.IntegerField()
 
 
 class ReviewRowSerializer(serializers.ModelSerializer):
     hints = BankHintSerializer(many=True, read_only=True)
+    new_values = BankHintSerializer(
+        many=True, read_only=True, help_text="skip-column values the format never saw (064)"
+    )
+    draft = serializers.SerializerMethodField()
+    flag_key = serializers.SerializerMethodField(
+        help_text="names the row's flag; send it as seen_flag when the person ticks the row"
+    )
+    shop_text = serializers.SerializerMethodField(help_text="what Remember saves")
+    shop_key = serializers.SerializerMethodField(
+        help_text='what always-skip matches; "" = the row has no shop text'
+    )
+    saved_rule = serializers.SerializerMethodField()
     payment = serializers.SerializerMethodField()
     suggestion = serializers.SerializerMethodField()
     possibly_recorded = serializers.SerializerMethodField()
@@ -189,10 +242,50 @@ class ReviewRowSerializer(serializers.ModelSerializer):
             "bulk_eligible",
             "result",
             "payment",
+            "new_values",
+            "skip_reason",
+            "draft",
+            "flag_key",
+            "shop_text",
+            "shop_key",
+            "saved_rule",
         ]
 
     def _hint(self, row):
         return self.context["suggestions"].get(row.id)
+
+    @extend_schema_field(RowDraftSerializer(allow_null=True))
+    def get_draft(self, row):
+        hint = self._hint(row)
+        if hint is None:
+            return None
+        return drafts.shown(
+            hint.draft, hint.flag_key, self.context["pickable"], self.context["solo"]
+        )
+
+    @extend_schema_field(serializers.CharField())
+    def get_flag_key(self, row) -> str:
+        hint = self._hint(row)
+        return hint.flag_key if hint is not None else ""
+
+    @extend_schema_field(serializers.CharField())
+    def get_shop_text(self, row) -> str:
+        return shop_rules.row_text(row)
+
+    @extend_schema_field(serializers.CharField())
+    def get_shop_key(self, row) -> str:
+        return shop_rules.shop_key(row)
+
+    @extend_schema_field(SavedRuleSerializer(allow_null=True))
+    def get_saved_rule(self, row):
+        hint = self._hint(row)
+        rule = hint.saved_rule if hint is not None else None
+        if rule is None:
+            return None
+        rule.exact = shop_rules.is_exact(rule, row)
+        rule.outranks = shop_rules.outranks_remember(rule, row)
+        rule.same_shop = shop_rules.merchant_key(rule.match_text) == shop_rules.shop_key(row)
+        return SavedRuleSerializer(rule).data
 
     @extend_schema_field(SuggestionSerializer(allow_null=True))
     def get_suggestion(self, row):
@@ -298,6 +391,60 @@ class ResolveSerializer(serializers.Serializer):
     description = serializers.CharField(required=False, max_length=300)
 
 
+class DraftItemSerializer(serializers.Serializer):
+    """Only the fields that changed; null = back to the suggestion."""
+
+    row = StrictInt(min_value=0)
+    include = serializers.BooleanField(required=False, allow_null=True)
+    category = serializers.IntegerField(
+        required=False, allow_null=True, min_value=0, max_value=INT_MAX
+    )
+    description = serializers.CharField(
+        required=False, allow_null=True, allow_blank=True, max_length=300
+    )
+    decision = serializers.ChoiceField(
+        choices=["shared", "personal", "skip"], required=False, allow_null=True
+    )
+    remember = serializers.BooleanField(required=False, allow_null=True)
+    seen_flag = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        max_length=30,
+        help_text="with include: the row's flag_key as the person saw it",
+    )
+
+
+class DraftsSerializer(serializers.Serializer):
+    items = DraftItemSerializer(many=True, min_length=1, max_length=500)
+
+    def validate_items(self, items):
+        rows = [i["row"] for i in items]
+        if len(set(rows)) != len(rows):
+            raise serializers.ValidationError("a row appears twice")
+        return items
+
+
+class DraftRefusedSerializer(serializers.Serializer):
+    row = serializers.IntegerField()
+    code = serializers.CharField()
+    detail = serializers.CharField(allow_blank=True)
+
+
+class DraftsResultSerializer(serializers.Serializer):
+    saved = serializers.ListField(child=serializers.IntegerField())
+    refused = DraftRefusedSerializer(many=True)
+
+
+class OwnAccountNameSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = OwnAccountName
+        fields = ["id", "text"]
+
+
+class OwnAccountNameWriteSerializer(serializers.Serializer):
+    text = serializers.CharField(max_length=300, allow_blank=True)
+
+
 class ResolvedSerializer(serializers.Serializer):
     row = PendingBankRowSerializer()
     expense = serializers.IntegerField(allow_null=True)
@@ -370,13 +517,14 @@ class ChosenResultSerializer(BulkResultSerializer):
 
 
 class ShopRuleSerializer(serializers.ModelSerializer):
-    category_name = serializers.CharField(source="category.name", read_only=True)
+    category_name = serializers.CharField(source="category.name", read_only=True, allow_null=True)
 
     class Meta:
         model = ShopRule
         fields = [
             "id",
             "match_text",
+            "action",
             "category",
             "category_name",
             "preset",
@@ -713,6 +861,16 @@ DATE_FORMAT_CHOICES = [
 ]
 
 
+class BankSkipRuleSerializer(serializers.Serializer):
+    column = serializers.CharField()
+    values = serializers.ListField(child=serializers.CharField())
+    known = serializers.ListField(
+        child=serializers.CharField(),
+        required=False,
+        help_text="set by the server from the sample; any other value is kept and marked new",
+    )
+
+
 class BankMappingSerializer(serializers.Serializer):
     """Shape only, for the schema: `formats.clean_mapping` is the one validator."""
 
@@ -744,6 +902,9 @@ class BankMappingSerializer(serializers.Serializer):
     merge_parts = serializers.BooleanField(
         required=False,
         help_text="lines sharing a Bank row id become one payment in review; absent = true",
+    )
+    skip_rules = BankSkipRuleSerializer(
+        many=True, required=False, help_text="skip lines by a column's value (064); absent = none"
     )
 
 
@@ -782,6 +943,9 @@ class BankColumnSerializer(serializers.Serializer):
     key = serializers.CharField(help_text="normalised: compare columns by this, never by name")
     values = serializers.ListField(
         child=serializers.CharField(), help_text="most frequent non-blank cells, at most 30"
+    )
+    distinct = serializers.IntegerField(
+        help_text="how many different values; a skip rule needs at most 30 (064)"
     )
 
 

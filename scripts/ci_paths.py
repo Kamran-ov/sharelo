@@ -29,6 +29,9 @@ IMAGE_FILES = {
     "frontend/vite.config.ts",
     # Ticket 047: editing the cron smoke test runs it (job `cron-smoke` follows `images`).
     "scripts/cron-smoke.sh",
+    # Ticket 068: the same for the rehearsal of a server move.
+    "scripts/move-rehearsal.sh",
+    "scripts/move_rehearsal_app.py",
 }
 
 SELFTEST_PREFIXES = ("scripts/", ".github/workflows/")

@@ -34,6 +34,16 @@ export const AMOUNT_MODES: { mode: AmountMode; label: string; hint: string }[] =
 /** What one direction value means. "" = not decided yet (the preview then shows the line as an error). */
 export type DirectionChoice = "out" | "in" | "skip" | "";
 
+export interface SkipRuleState {
+  column: string; // "" = not picked yet
+  values: string[];
+  /** The values the saved format knows; the chips when no sample is loaded. */
+  known: string[];
+}
+
+/** A skip column holds a small set of kinds; the server refuses more. */
+export const MAX_SKIP_VALUES = 30;
+
 export interface MappingState {
   fileType: "csv" | "xlsx";
   sheet: string;
@@ -64,6 +74,8 @@ export interface MappingState {
   statusKeep: string[];
   hints: string[];
   moneyIn: boolean;
+  /** 064: skip the rows whose column holds one of these values. */
+  skipRules: SkipRuleState[];
   encoding: string; // "" = automatic (the decode chain)
   delimiter: string;
 }
@@ -111,6 +123,7 @@ export function mappingFromSniff(sniff: BankSniff): MappingState {
     statusKeep: [...g.status_keep],
     hints: g.hint_columns.filter((h) => cols.includes(h)),
     moneyIn: false,
+    skipRules: [],
     encoding: "",
     delimiter: sniff.delimiter ?? "",
   };
@@ -150,27 +163,78 @@ export function mappingFromFormat(format: BankFormat, columns: string[], fileTyp
     statusKeep: [...(m.status?.keep ?? [])],
     hints: m.hint_columns.filter((h) => columns.includes(h)),
     moneyIn: m.money_in,
+    skipRules: (m.skip_rules ?? []).filter((r) => columns.includes(r.column)).map((r) => ({ column: r.column, values: [...r.values], known: [...(r.known ?? [])] })),
     encoding: m.encoding ?? "",
     // A new sample's own delimiter: the format's may be the very thing that changed.
     delimiter: delimiter ?? m.delimiter ?? "",
   };
 }
 
+/** One reason Save is off, and the `data-field` of the place to fix it (064). */
+export interface SaveBlocker {
+  field: string;
+  label: string;
+}
+
 /** What the editor still needs before it can ask for a preview; [] when complete. */
-export function missingFields(s: MappingState): string[] {
-  const out: string[] = [];
-  if (!s.dateColumn) out.push("date column");
-  if (!s.dateFormat) out.push("date format");
-  if (s.amountMode !== "debit_credit" && !s.amountColumn) out.push("amount column");
-  if (s.amountMode === "direction" && !s.directionColumn) out.push("direction column");
-  if (s.amountMode === "direction" && s.directionColumn && !Object.values(s.directions).includes("out")) out.push("which direction is money out");
-  if (s.amountMode === "debit_credit" && !s.debitColumn) out.push("money out column");
-  if (s.amountMode === "debit_credit" && !s.creditColumn) out.push("money in column");
-  if (!s.decimal) out.push("decimal separator");
-  if (!s.descriptions.some(Boolean)) out.push("description column");
-  if (s.statusColumn && s.statusKeep.length === 0) out.push("which statuses to keep");
-  if (s.fileType === "csv" && !s.delimiter) out.push("separator");
+export function missingFields(s: MappingState): SaveBlocker[] {
+  const out: SaveBlocker[] = [];
+  const need = (missing: boolean, field: string, label: string) => {
+    if (missing) out.push({ field, label });
+  };
+  need(!s.dateColumn, "columns", "date column");
+  need(!s.dateFormat, "date-format", "date format");
+  need(s.amountMode !== "debit_credit" && !s.amountColumn, "columns", "amount column");
+  need(s.amountMode === "direction" && !s.directionColumn, "columns", "direction column");
+  need(s.amountMode === "direction" && !!s.directionColumn && !Object.values(s.directions).includes("out"), "directions", "which direction is money out");
+  need(s.amountMode === "debit_credit" && !s.debitColumn, "columns", "money out column");
+  need(s.amountMode === "debit_credit" && !s.creditColumn, "columns", "money in column");
+  need(!s.decimal, "decimal", "decimal separator");
+  need(!s.descriptions.some(Boolean), "columns", "description column");
+  need(!!s.statusColumn && s.statusKeep.length === 0, "statuses", "which statuses to keep");
+  need(s.fileType === "csv" && !s.delimiter, "separator", "separator");
+  s.skipRules.forEach((r, i) => {
+    need(!r.column, `skip-${i}`, "column to skip rows by");
+    need(!!r.column && r.values.length === 0, `skip-${i}`, `which “${r.column}” values to skip`);
+  });
   return out;
+}
+
+export interface SaveCheck {
+  name: string;
+  state: MappingState | null;
+  editing: boolean;
+  file: boolean;
+  /** The sample's reading: still running, failed, or its column names not found. */
+  sniff: "none" | "loading" | "failed" | "no_header" | "ready";
+  preview: BankPreview | undefined;
+  previewLoading: boolean;
+  previewFailed: boolean;
+}
+
+/**
+ * Everything that keeps Save off, each with the place to fix it, plus what is still being checked.
+ * Save is on exactly when both are empty, so a disabled Save always says why (064).
+ */
+export function saveBlockers(c: SaveCheck): { blockers: SaveBlocker[]; waiting: string | null } {
+  const blockers: SaveBlocker[] = [];
+  if (!c.name.trim()) blockers.push({ field: "name", label: "name" });
+  if (!c.file && !c.editing) blockers.push({ field: "sample", label: "sample file" });
+  if (c.file && c.sniff === "loading") return { blockers, waiting: "Reading the file…" };
+  if (c.file && c.sniff === "failed") return { blockers: [...blockers, { field: "sample", label: "a sample file that can be read" }], waiting: null };
+  if (c.file && c.sniff === "no_header") return { blockers: [...blockers, { field: "header", label: "the line with the column names" }], waiting: null };
+  if (!c.state) return { blockers, waiting: null };
+  const missing = missingFields(c.state);
+  blockers.push(...missing);
+  if (!c.file || missing.length) return { blockers, waiting: null };
+  if (c.previewLoading) return { blockers, waiting: "Checking the preview…" };
+  if (c.previewFailed || !c.preview) return { blockers: [...blockers, { field: "preview", label: "the preview could not load" }], waiting: null };
+  const errors = c.preview.counts.errors;
+  if (errors > 0) blockers.push({ field: "preview", label: `${errors} line${errors === 1 ? "" : "s"} cannot be read` });
+  for (const f of c.preview.file_errors) blockers.push({ field: "preview", label: f.message });
+  // Never a silent "off": the server says not clean for a reason this list does not know.
+  if (!c.preview.clean && !blockers.some((b) => b.field === "preview")) blockers.push({ field: "preview", label: "the preview has problems" });
+  return { blockers, waiting: null };
 }
 
 const listed = (s: MappingState, choice: DirectionChoice) =>
@@ -210,15 +274,9 @@ export function mappingBody(s: MappingState): BankMapping | null {
     ...(s.shopAmount ? { shop_amount_column: s.shopAmount } : {}),
     ...(s.shopCurrency ? { shop_currency_column: s.shopCurrency } : {}),
     ...(s.mergeParts ? {} : { merge_parts: false }),
+    // 064: `known` is the server's own and never sent.
+    ...(s.skipRules.length ? { skip_rules: s.skipRules.map((r) => ({ column: r.column, values: [...r.values] })) } : {}),
   };
-}
-
-/**
- * Save is enabled only for a named format whose preview of the CURRENT mapping is loaded and
- * clean. The server checks again on save (`mapping_preview_errors`); this is the convenience.
- */
-export function canSave(name: string, preview: BankPreview | undefined, fetching: boolean): boolean {
-  return name.trim() !== "" && preview !== undefined && !fetching && preview.clean;
 }
 
 const CELL_TEXT: Record<string, string> = {
@@ -244,6 +302,8 @@ export function skipReasonText(reason: string): string {
   if (reason.startsWith("direction:")) return reason.slice("direction:".length);
   // 061: a line repeating an earlier one with the same bank row id, every mapped cell equal.
   if (reason === "identical_line") return "identical line";
+  // 064: "column:Tipo: Cambio valuta".
+  if (reason.startsWith("column:")) return reason.slice("column:".length);
   return reason;
 }
 
@@ -485,4 +545,23 @@ export const setDirection = (s: MappingState, value: string, choice: DirectionCh
 /** "Category: Groceries · Note: Refund" for a review row's read-only hints. */
 export function hintsText(hints: { column: string; value: string }[] | undefined): string {
   return (hints ?? []).map((h) => `${h.column}: ${h.value}`).join(" · ");
+}
+
+// ---- 064: skip rows by a column's value ----
+
+export const addSkipRule = (s: MappingState): MappingState => ({ ...s, skipRules: [...s.skipRules, { column: "", values: [], known: [] }] });
+
+export const removeSkipRule = (s: MappingState, index: number): MappingState => ({ ...s, skipRules: s.skipRules.filter((_, i) => i !== index) });
+
+const editSkipRule = (s: MappingState, index: number, edit: (r: SkipRuleState) => SkipRuleState): MappingState => ({ ...s, skipRules: s.skipRules.map((r, i) => (i === index ? edit(r) : r)) });
+
+/** Another column has other values, so the ticked ones go. */
+export const setSkipColumn = (s: MappingState, index: number, column: string): MappingState => editSkipRule(s, index, () => ({ column, values: [], known: [] }));
+
+export const toggleSkipValue = (s: MappingState, index: number, value: string): MappingState =>
+  editSkipRule(s, index, (r) => ({ ...r, values: r.values.includes(value) ? r.values.filter((v) => v !== value) : [...r.values, value] }));
+
+/** "New value: Tipo = Prelievo" for a row whose skip column holds a value the sample never had. */
+export function newValueText(values: { column: string; value: string }[] | undefined): string | null {
+  return values?.length ? `New value: ${values.map((v) => `${v.column} = ${v.value}`).join(", ")}` : null;
 }

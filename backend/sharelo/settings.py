@@ -53,6 +53,9 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     # First: /api/health answers before host validation and the SSL redirect (044 class 25).
     "sharelo.health.HealthMiddleware",
+    # Before everything that can answer, static files included (067).
+    "sharelo.headers.HeadersMiddleware",
+    "sharelo.headers.BodyLimitMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
@@ -105,7 +108,7 @@ WHITENOISE_ROOT = FRONTEND_DIST
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework.authentication.SessionAuthentication"],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.AllowAny"],
-    "DEFAULT_THROTTLE_RATES": {"auth": "10/min"},
+    "DEFAULT_THROTTLE_RATES": {"auth": "10/min", "link": "30/min"},
     # 0 = ignore X-Forwarded-For, so a client cannot mint a fresh throttle bucket per request.
     "NUM_PROXIES": 0,
     "EXCEPTION_HANDLER": "accounts.api.errors.handler",
@@ -119,7 +122,7 @@ SPECTACULAR_SETTINGS = {
     # Without this, a second `status` enum renames the existing `StatusEnum` (member claim
     # state) that the frontend already reads.
     "ENUM_NAME_OVERRIDES": {
-        "StatusEnum": ["joined", "guest", "unclaimed"],
+        "StatusEnum": ["joined", "guest", "unclaimed", "ended"],
         "BankRowStatusEnum": "importers.models.BankRowStatus",
         # ShopRule.preset shares the choice set with Expense.split_type: keep one name.
         "SplitTypeEnum": "ledger.models.SplitType",
@@ -135,6 +138,9 @@ SPECTACULAR_SETTINGS = {
         "GroupKindEnum": ["home", "trip", "other"],
         # 060: a bank format's file type (model, mapping and sniff share it).
         "BankFileTypeEnum": ["csv", "xlsx"],
+        # 066: rules are monthly or yearly, a found payment may also be weekly.
+        "FrequencyEnum": "ledger.models.Frequency",
+        "PaymentCadenceEnum": "ledger.models.PaymentCadence",
     },
 }
 
@@ -184,7 +190,7 @@ if E2E:
     SECURE_SSL_REDIRECT = False
     SECURE_HSTS_SECONDS = 0
     SECURE_PROXY_SSL_HEADER = None
-    REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"] = {"auth": "100000/min"}
+    REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"] = {"auth": "100000/min", "link": "100000/min"}
 
 # Closed unless Kamran opens it; a session that opened a share link may still register
 # (accounts/services/access.py:can_register).
@@ -216,9 +222,28 @@ else:
 if HTTPS and not BREVO_API_KEY:
     import logging
 
+    # 067: a mail holds an address and a working link, neither of which belongs in a server log.
+    EMAIL_BACKEND = "accounts.email.backend.NotSentBackend"
     logging.getLogger("sharelo").warning(
-        "BREVO_API_KEY is empty: password reset and verification emails go to the log only"
+        "BREVO_API_KEY is empty: password reset and verification emails are not sent"
     )
+
+# 067: Django's default drops every 500 when DEBUG=0. One handler to stderr (docker logs), behind
+# one formatter that removes addresses, tokens and keys, also from tracebacks.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {"redacted": {"()": "sharelo.logs.RedactingFormatter"}},
+    "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "redacted"}},
+    "root": {"handlers": ["console"], "level": "WARNING"},
+    "loggers": {
+        "django": {"handlers": [], "level": "WARNING", "propagate": True},
+        # 4xx answers are normal traffic, not log lines.
+        "django.request": {"level": "ERROR"},
+        # runserver's own line per request (development only; gunicorn never writes to it).
+        "django.server": {"handlers": ["console"], "level": "INFO", "propagate": False},
+    },
+}
 # Web Push (ticket 033). Optional by design: none set = feature hidden. One set means all three
 # are required, so a half-configured server refuses to boot instead of failing every push.
 VAPID_PUBLIC_KEY = os.environ.get("VAPID_PUBLIC_KEY", "")
@@ -250,6 +275,9 @@ def check_vapid(public: str, private: str, subject: str) -> bool:
 
 
 PUSH_ENABLED = check_vapid(VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT)
+
+# 067: the reset mail is sent in a thread after the answer (sharelo/background.py).
+WORK_AFTER_ANSWER = True
 
 # Password reset links: 1 hour; single use comes from the token hashing the password.
 PASSWORD_RESET_TIMEOUT = 3600

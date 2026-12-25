@@ -3,11 +3,16 @@ import { useState } from "react";
 
 import { api, ApiError, type CategoryNode, type GroupDetail, type MerchantMemory, type ShopRule } from "../api";
 import { useServerZone } from "../auth";
+import AlwaysSkipped from "../components/AlwaysSkipped";
 import { INPUT, LoadFailure, LoadingBlock } from "../components/ui";
 import { dateInZone } from "../lib/dates";
 import { splitLabel, type Params } from "../lib/bankImport";
 import { storedPercent } from "../lib/presets";
 import { useCategories, pickerTree } from "../lib/categories";
+
+/** A rule that adds rows; an always-skip rule (064) has no category or split. */
+export type AddRule = ShopRule & { category: number; preset: string };
+export const addRules = (rules: ShopRule[]): AddRule[] => rules.filter((r): r is AddRule => r.action !== "skip");
 
 export type Who = "half" | "personal" | "all_other" | "custom" | "kept";
 
@@ -20,7 +25,7 @@ export function whoOf(rule: ShopRule): Who {
 }
 
 /** Same choices as the default-split selector; `kept` leaves a split the form cannot express unchanged. */
-export function presetBody(who: Who, percent: number, rule: ShopRule): { preset: string; params: Params } {
+export function presetBody(who: Who, percent: number, rule: AddRule): { preset: string; params: Params } {
   if (who === "half") return { preset: "equal", params: {} };
   if (who === "personal") return { preset: "personal", params: {} };
   if (who === "all_other") return { preset: "full_for_other", params: {} };
@@ -28,7 +33,7 @@ export function presetBody(who: Who, percent: number, rule: ShopRule): { preset:
   return { preset: rule.preset, params: rule.params as Params };
 }
 
-function RuleEditor({ group, rule, tree, onClose }: { group: GroupDetail; rule: ShopRule; tree: CategoryNode[]; onClose: () => void }) {
+function RuleEditor({ group, rule, tree, onClose }: { group: GroupDetail; rule: AddRule; tree: CategoryNode[]; onClose: () => void }) {
   const qc = useQueryClient();
   const me = group.my_member_id ?? 0;
   const two = group.members.length === 2;
@@ -125,6 +130,7 @@ export default function ShopRules({ group }: { group: GroupDetail }) {
   }
   if (!rules.data || !tree.data) return <LoadingBlock label="shop rules" />;
   const memberIds = group.members.map((m) => m.id);
+  const adding = addRules(rules.data);
   const remove = async (id: number) => {
     setRemoving(true);
     setRemoveError(null);
@@ -141,9 +147,9 @@ export default function ShopRules({ group }: { group: GroupDetail }) {
   return (
     <div className="space-y-2">
       <h2 className="font-heading text-lg font-semibold">Shop rules</h2>
-      {rules.isSuccess && rules.data.length === 0 && <p className="text-sm text-muted">None yet. Tick "Remember for this shop" when you review a bank file.</p>}
+      {rules.isSuccess && adding.length === 0 && <p className="text-sm text-muted">None yet. Tick "Remember for this shop" when you review a bank file.</p>}
       <ul className="space-y-2">
-        {rules.data.map((r) => (
+        {adding.map((r) => (
           <li key={r.id} data-testid="shop-rule" className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">
               <span className="min-w-0 flex-1 break-words">
@@ -179,6 +185,7 @@ export default function ShopRules({ group }: { group: GroupDetail }) {
           </li>
         ))}
       </ul>
+      <AlwaysSkipped group={group} rules={rules.data} />
       <LearnedShops group={group} />
     </div>
   );

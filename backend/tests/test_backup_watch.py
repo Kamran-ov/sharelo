@@ -1,0 +1,265 @@
+"""Ticket 068: the daily watch over backups, its alarm, and the operator page."""
+
+import datetime
+import json
+import os
+import re
+from io import StringIO
+from pathlib import Path
+
+import pytest
+from django.core.management import call_command
+from django.core.management.base import CommandError
+from django.test import Client
+from django.utils import timezone
+
+from accounts.models import NotificationSent
+from accounts.services import auth
+from ledger.models import Group, JobRun, Member
+from ledger.services import backup_watch, db_figures
+from ledger.services.recurring import record_job_run
+from tests.push_stub import device
+
+pytestmark = pytest.mark.django_db
+ROOT = Path(__file__).resolve().parents[2]
+H = datetime.timedelta(hours=1)
+D = datetime.timedelta(days=1)
+MINUTE = datetime.timedelta(minutes=1)
+PASSWORD = "correct-horse-battery-staple"
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    now = datetime.datetime(2026, 12, 27, 7, 15, tzinfo=datetime.UTC)
+    monkeypatch.setattr(timezone, "now", lambda: now)
+    return now
+
+
+@pytest.fixture
+def boss():
+    profile = auth.register("boss@example.com", PASSWORD, "Boss")
+    profile.user.is_staff = profile.user.is_superuser = True
+    profile.user.save()
+    return profile
+
+
+@pytest.fixture
+def folder(tmp_path, monkeypatch) -> Path:
+    monkeypatch.setenv("BACKUP_DIR", str(tmp_path))
+    return tmp_path
+
+
+def put_backup(folder: Path, taken: datetime.datetime, figures: bool = True) -> None:
+    dump = folder / f"sharelo-{taken:%Y-%m-%d}.dump"
+    dump.write_text("x")
+    os.utime(dump, (taken.timestamp(), taken.timestamp()))
+    if figures:
+        dump.with_suffix(".json").write_text(json.dumps({"taken_at": taken.isoformat()}))
+
+
+def watch() -> str:
+    """The command's output, whether or not it ends in an error."""
+    out = StringIO()
+    try:
+        call_command("watch_backups", stdout=out)
+    except CommandError:
+        assert not out.getvalue().startswith("0 problems")
+    else:
+        assert out.getvalue().startswith("0 problems")
+    return out.getvalue()
+
+
+def all_well(folder, now):
+    put_backup(folder, now - 4 * H)
+    record_job_run("verify_backup", now - H, ok=True, summary="OK: 41 tables")
+
+
+@pytest.mark.parametrize("figures", [True, False])
+def test_watch_is_silent_when_all_is_well(clock, folder, boss, push, figures):
+    """At the limits exactly: 36 hours and 8 days are still fine."""
+    device(boss)
+    put_backup(folder, clock - 36 * H, figures=figures)
+    record_job_run("verify_backup", clock - 8 * D, ok=True, summary="OK: 41 tables")
+    assert watch().startswith("0 problems")
+    assert push.calls == []
+    assert JobRun.objects.get(name="watch_backups").ok is True
+
+
+def failed(folder, now):
+    record_job_run("verify_backup", now - H, ok=False, summary="the backup does not restore")
+
+
+def unfinished(folder, now):
+    record_job_run("verify_backup", now - H, ok=False, summary="started, not finished")
+
+
+def missing(folder, now):
+    record_job_run("verify_backup", now - 8 * D - MINUTE, ok=True, summary="OK")
+
+
+def never_run(folder, now):
+    JobRun.objects.all().delete()
+
+
+def old_backup(folder, now):
+    next(folder.glob("*.dump")).unlink()
+    next(folder.glob("*.json")).unlink()
+    put_backup(folder, now - 36 * H - MINUTE)
+
+
+def no_backup(folder, now):
+    next(folder.glob("*.dump")).unlink()
+
+
+@pytest.mark.parametrize(
+    ("break_it", "words"),
+    [
+        (failed, "The restore check failed: the backup does not restore"),
+        (unfinished, "The restore check failed: started, not finished"),
+        (missing, "The restore check last ran 8 days ago"),
+        (never_run, "The restore check has never run"),
+        (old_backup, "The newest backup is 36 hours old"),
+        (no_backup, "There is no backup"),
+    ],
+)
+def test_watch_pushes_when(clock, folder, boss, push, break_it, words):
+    device(boss)
+    all_well(folder, clock)
+    break_it(folder, clock)
+    assert "1 problems" in watch()
+    assert push.payloads() == [
+        {"title": "Backup problem", "body": words, "url": "/admin/health/", "tag": "backup"}
+    ]
+    run = JobRun.objects.get(name="watch_backups")
+    assert run.ok is False and words in run.summary
+
+
+def test_two_problems_are_one_push(clock, folder, boss, push):
+    device(boss)
+    watch()
+    assert push.bodies() == ["There is no backup · The restore check has never run"]
+
+
+def test_alarm_goes_to_superusers_only(clock, folder, boss, push):
+    device(boss, "boss")
+    device(auth.register("ann@example.com", PASSWORD, "Ann"), "ann")
+    retired = auth.register("old@example.com", PASSWORD, "Old")
+    retired.user.is_superuser, retired.user.is_active = True, False
+    retired.user.save()
+    device(retired, "old")
+    watch()
+    assert [c["endpoint"].rsplit("/", 1)[1] for c in push.calls] == ["boss"]
+
+
+def test_alarm_text_has_no_amounts_or_names(clock, folder, boss, push):
+    """The comparison lists amounts for the log; what is stored and pushed is its last line."""
+    device(boss)
+    put_backup(folder, clock - 4 * H)
+    group = Group.objects.create(name="Secret trip", currency="EUR")
+    Member.objects.create(group=group, display_name="Zoe")
+    taken = {**db_figures.collect(), "taken_at": clock.isoformat()}
+    restored = {**taken, "expenses": [[group.id, "EUR", 3, 765432]]}
+    (folder / "taken.json").write_text(json.dumps(taken))
+    (folder / "restored.json").write_text(json.dumps(restored))
+    out = StringIO()
+    with pytest.raises(SystemExit):
+        call_command(
+            "compare_figures",
+            taken=str(folder / "taken.json"),
+            restored=str(folder / "restored.json"),
+            stdout=out,
+        )
+    lines = out.getvalue().strip().splitlines()
+    assert "765432" in out.getvalue()  # the log does have it
+    call_command("record_job", "verify_backup", "failed", lines[-1].removeprefix("FAILED: "))
+
+    watch()
+
+    (body,) = push.bodies()
+    assert body == (
+        "The restore check failed: the restored copy differs from the backup (1 differences)"
+    )
+    for private in ("765432", "7654.32", "Secret trip", "Zoe"):
+        assert private not in body + JobRun.objects.get(name="watch_backups").summary
+
+
+def test_alarm_once_a_day(clock, folder, boss, push, monkeypatch):
+    device(boss)
+    watch()
+    watch()
+    assert len(push.calls) == 1
+    monkeypatch.setattr(timezone, "now", lambda: clock + D)
+    watch()
+    assert len(push.calls) == 2
+
+
+def test_an_alarm_no_device_took_is_tried_again(clock, folder, boss, push):
+    device(boss)
+    push.status = 500
+    watch()
+    assert not NotificationSent.objects.exists()
+    push.status = 201
+    watch()
+    assert len(push.calls) == 2 and NotificationSent.objects.count() == 1
+
+
+def test_an_unreadable_figures_file_falls_back_to_the_file_time(folder, clock):
+    put_backup(folder, clock - 5 * H)
+    next(folder.glob("*.json")).write_text("{")
+    assert backup_watch.newest_backup(folder).taken_at == clock - 5 * H
+
+
+# ---- the page ----
+
+
+def page(profile=None):
+    client = Client()
+    if profile is not None:
+        client.force_login(profile.user)
+    return client.get("/admin/health/")
+
+
+def test_page_is_for_superusers_only(boss):
+    signed_out = page()
+    assert signed_out.status_code == 302 and signed_out["Location"].startswith("/admin/login/")
+    ann = auth.register("ann@example.com", PASSWORD, "Ann")
+    assert page(ann).status_code == 403
+    ann.user.is_staff = True
+    ann.user.save()
+    assert page(ann).status_code == 403
+    response = page(boss)
+    assert response.status_code == 200 and "no-store" in response["Cache-Control"]
+
+
+def states(response) -> dict[str, str]:
+    rows = re.findall(r"<td>(\w+)</td>\s*<td[^>]*>(.*?)</td>", response.content.decode(), re.S)
+    return {name: state.replace("⚠", "").strip() for name, state in rows}
+
+
+def test_page_shows_overdue_without_cron(boss):
+    """Nothing but the page itself notices that no job runs any more."""
+    now = timezone.now()
+    record_job_run("run_daily", now - H)
+    record_job_run("watch_backups", now - 37 * H, ok=True)
+    record_job_run("verify_backup", now - 2 * D, ok=True, summary="OK: 41 tables")
+    response = page(boss)
+    assert states(response) == {
+        "run_daily": "ran",
+        "send_notifications": "never ran",
+        "watch_backups": "overdue",
+        "verify_backup": "OK",
+    }
+    assert "OK: 41 tables" in response.content.decode()
+
+
+def test_page_says_when_no_device_gets_the_alarm(boss):
+    assert "reaches nobody" in page(boss).content.decode()
+    device(boss)
+    text = page(boss).content.decode()
+    assert "reaches nobody" not in text and "go to 1 device." in text
+
+
+def test_crontab_runs_check_and_watch():
+    lines = (ROOT / "deploy" / "crontab").read_text().splitlines()
+    assert "30 7 * * 0 /app/deploy/verify-backup.sh" in lines
+    assert "15 8 * * * python manage.py watch_backups" in lines

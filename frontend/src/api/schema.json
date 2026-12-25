@@ -141,6 +141,110 @@
                 }
             }
         },
+        "/api/account/own-names/": {
+            "get": {
+                "operationId": "account_own_names_list",
+                "description": "My own names and account numbers as banks write them (064); nobody else reads them.",
+                "tags": [
+                    "account"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/OwnAccountName"
+                                    }
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
+            "post": {
+                "operationId": "account_own_names_create",
+                "description": "My own names and account numbers as banks write them (064); nobody else reads them.",
+                "tags": [
+                    "account"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/OwnAccountNameWrite"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/OwnAccountNameWrite"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/OwnAccountNameWrite"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OwnAccountName"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/account/own-names/{name_id}/": {
+            "delete": {
+                "operationId": "account_own_names_destroy",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "name_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "account"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No response body"
+                    }
+                }
+            }
+        },
         "/api/account/password": {
             "post": {
                 "operationId": "account_password_create",
@@ -1267,6 +1371,19 @@
                     },
                     {
                         "in": "query",
+                        "name": "kind",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "all",
+                                "personal",
+                                "shared"
+                            ]
+                        },
+                        "description": "personal = exactly one member has a share > 0; default all (063)"
+                    },
+                    {
+                        "in": "query",
                         "name": "level",
                         "schema": {
                             "type": "integer",
@@ -1276,6 +1393,26 @@
                             ]
                         },
                         "description": "category level, default 1"
+                    },
+                    {
+                        "in": "query",
+                        "name": "measure",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "paid",
+                                "spent"
+                            ]
+                        },
+                        "description": "spent = own shares (default); paid"
+                    },
+                    {
+                        "in": "query",
+                        "name": "person",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "one person's figures (063): a member id in a group, a profile id in Home"
                     },
                     {
                         "in": "query",
@@ -1302,6 +1439,151 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/Analytics"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/groups/{group_id}/analytics/people/": {
+            "get": {
+                "operationId": "groups_analytics_people_retrieve",
+                "description": "Compare people (063) in one group; guests included, like its analytics.",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "a",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "first of the two people compared"
+                    },
+                    {
+                        "in": "query",
+                        "name": "b",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "second of the two people compared"
+                    },
+                    {
+                        "in": "query",
+                        "name": "category",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "a level-1 id: its level-2 children"
+                    },
+                    {
+                        "in": "query",
+                        "name": "from",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "default: first day of this month"
+                    },
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "kind",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "all",
+                                "personal",
+                                "shared"
+                            ]
+                        },
+                        "description": "personal = exactly one member has a share > 0; default all (063)"
+                    },
+                    {
+                        "in": "query",
+                        "name": "to",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "default: last day of this month"
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PeopleReport"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/groups/{group_id}/analytics/year/": {
+            "get": {
+                "operationId": "groups_analytics_year_retrieve",
+                "description": "Year in review (065) of one group whose expenses span more than 60 days.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "person",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "one person's figures (063): a member id in a group, a profile id in Home"
+                    },
+                    {
+                        "in": "query",
+                        "name": "year",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "default: the newest year with data"
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/YearReview"
                                 }
                             }
                         },
@@ -1801,6 +2083,63 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/PendingBankRow"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/groups/{group_id}/bank-rows/drafts": {
+            "post": {
+                "operationId": "groups_bank_rows_drafts_create",
+                "description": "My unsaved review choices (064): only the changed fields, per row.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Drafts"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Drafts"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Drafts"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DraftsResult"
                                 }
                             }
                         },
@@ -2319,6 +2658,19 @@
                     },
                     {
                         "in": "query",
+                        "name": "kind",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "all",
+                                "personal",
+                                "shared"
+                            ]
+                        },
+                        "description": "personal = exactly one member has a share > 0; default all (063)"
+                    },
+                    {
+                        "in": "query",
                         "name": "max_amount",
                         "schema": {
                             "type": "integer"
@@ -2371,6 +2723,14 @@
                             "type": "string"
                         },
                         "description": "every word in description, notes or shop; case/accent-free"
+                    },
+                    {
+                        "in": "query",
+                        "name": "share_of",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "a member with a share > 0 (063)"
                     },
                     {
                         "in": "query",
@@ -2871,6 +3231,51 @@
                 }
             }
         },
+        "/api/groups/{group_id}/members/{mid}/end-access": {
+            "post": {
+                "operationId": "groups_members_end_access_create",
+                "description": "The person stops seeing the group; name, expenses and balance stay (067, ADR 025).",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "mid",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/GroupDetail"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/groups/{group_id}/merchants/": {
             "get": {
                 "operationId": "groups_merchants_list",
@@ -3172,17 +3577,17 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/RuleWrite"
+                                "$ref": "#/components/schemas/RuleCreate"
                             }
                         },
                         "application/x-www-form-urlencoded": {
                             "schema": {
-                                "$ref": "#/components/schemas/RuleWrite"
+                                "$ref": "#/components/schemas/RuleCreate"
                             }
                         },
                         "multipart/form-data": {
                             "schema": {
-                                "$ref": "#/components/schemas/RuleWrite"
+                                "$ref": "#/components/schemas/RuleCreate"
                             }
                         }
                     },
@@ -3613,6 +4018,43 @@
                 }
             }
         },
+        "/api/groups/{group_id}/share-link": {
+            "post": {
+                "operationId": "groups_share_link_create",
+                "description": "Replaces the group's share link (067): the old one stops working at once.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ShareLink"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/groups/{group_id}/shop-rules/": {
             "get": {
                 "operationId": "groups_shop_rules_list",
@@ -3902,6 +4344,181 @@
                 }
             }
         },
+        "/api/groups/{group_id}/subscriptions/": {
+            "get": {
+                "operationId": "groups_subscriptions_retrieve",
+                "description": "Payments that repeat (066): suggestions, tracked ones and \"Not recurring\".",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/FoundSubscriptions"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
+            "post": {
+                "operationId": "groups_subscriptions_create",
+                "description": "Payments that repeat (066): suggestions, tracked ones and \"Not recurring\".",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SubscriptionAnswerWrite"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SubscriptionAnswerWrite"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SubscriptionAnswerWrite"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DismissedPayment"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/groups/{group_id}/subscriptions/{aid}/dismiss": {
+            "post": {
+                "operationId": "groups_subscriptions_dismiss_create",
+                "description": "Every `groups/<group_id>/...` view derives from this; it is the only membership check.\n\nCSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.\nA missing group and a non-member get the same 404 so existence is not revealed.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "aid",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DismissedPayment"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/groups/{group_id}/subscriptions/{did}/": {
+            "delete": {
+                "operationId": "groups_subscriptions_destroy",
+                "description": "\"Suggest again\": forgets a \"Not recurring\" answer.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "did",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No response body"
+                    }
+                }
+            }
+        },
         "/api/groups/{group_id}/summary/": {
             "get": {
                 "operationId": "groups_summary_retrieve",
@@ -3993,6 +4610,19 @@
                     },
                     {
                         "in": "query",
+                        "name": "kind",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "all",
+                                "personal",
+                                "shared"
+                            ]
+                        },
+                        "description": "personal = exactly one member has a share > 0; default all (063)"
+                    },
+                    {
+                        "in": "query",
                         "name": "level",
                         "schema": {
                             "type": "integer",
@@ -4002,6 +4632,26 @@
                             ]
                         },
                         "description": "category level, default 1"
+                    },
+                    {
+                        "in": "query",
+                        "name": "measure",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "paid",
+                                "spent"
+                            ]
+                        },
+                        "description": "spent = own shares (default); paid"
+                    },
+                    {
+                        "in": "query",
+                        "name": "person",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "one person's figures (063): a member id in a group, a profile id in Home"
                     },
                     {
                         "in": "query",
@@ -4048,6 +4698,90 @@
                 }
             }
         },
+        "/api/home/analytics/people/": {
+            "get": {
+                "operationId": "home_analytics_people_retrieve",
+                "description": "Compare the household in the viewer's Home (063); people are profile ids.",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "a",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "first of the two people compared"
+                    },
+                    {
+                        "in": "query",
+                        "name": "b",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "second of the two people compared"
+                    },
+                    {
+                        "in": "query",
+                        "name": "category",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "a level-1 id: its level-2 children"
+                    },
+                    {
+                        "in": "query",
+                        "name": "from",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "default: first day of this month"
+                    },
+                    {
+                        "in": "query",
+                        "name": "kind",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "all",
+                                "personal",
+                                "shared"
+                            ]
+                        },
+                        "description": "personal = exactly one member has a share > 0; default all (063)"
+                    },
+                    {
+                        "in": "query",
+                        "name": "to",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "default: last day of this month"
+                    }
+                ],
+                "tags": [
+                    "home"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PeopleReport"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/home/analytics/trip/{group_id}/": {
             "get": {
                 "operationId": "home_analytics_trip_retrieve",
@@ -4084,6 +4818,19 @@
                     },
                     {
                         "in": "query",
+                        "name": "kind",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "all",
+                                "personal",
+                                "shared"
+                            ]
+                        },
+                        "description": "personal = exactly one member has a share > 0; default all (063)"
+                    },
+                    {
+                        "in": "query",
                         "name": "level",
                         "schema": {
                             "type": "integer",
@@ -4093,6 +4840,26 @@
                             ]
                         },
                         "description": "category level, default 1"
+                    },
+                    {
+                        "in": "query",
+                        "name": "measure",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "paid",
+                                "spent"
+                            ]
+                        },
+                        "description": "spent = own shares (default); paid"
+                    },
+                    {
+                        "in": "query",
+                        "name": "person",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "one person's figures (063): a member id in a group, a profile id in Home"
                     },
                     {
                         "in": "query",
@@ -4127,6 +4894,51 @@
                 }
             }
         },
+        "/api/home/analytics/year/": {
+            "get": {
+                "operationId": "home_analytics_year_retrieve",
+                "description": "Year in review (065) of the viewer's Home.",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "person",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "one person's figures (063): a member id in a group, a profile id in Home"
+                    },
+                    {
+                        "in": "query",
+                        "name": "year",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "default: the newest year with data"
+                    }
+                ],
+                "tags": [
+                    "home"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/YearReview"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/home/expenses/": {
             "get": {
                 "operationId": "home_expenses_retrieve",
@@ -4147,6 +4959,27 @@
                             "type": "string",
                             "format": "date"
                         }
+                    },
+                    {
+                        "in": "query",
+                        "name": "group",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "one group counted in this Home (063)"
+                    },
+                    {
+                        "in": "query",
+                        "name": "kind",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "all",
+                                "personal",
+                                "shared"
+                            ]
+                        },
+                        "description": "personal = exactly one member has a share > 0; default all (063)"
                     },
                     {
                         "in": "query",
@@ -4182,6 +5015,18 @@
                     },
                     {
                         "in": "query",
+                        "name": "our_paid",
+                        "schema": {
+                            "type": "integer",
+                            "enum": [
+                                0,
+                                1
+                            ]
+                        },
+                        "description": "1: paid by the household (063)"
+                    },
+                    {
+                        "in": "query",
                         "name": "page",
                         "schema": {
                             "type": "integer"
@@ -4202,6 +5047,14 @@
                             "type": "string"
                         },
                         "description": "every word in description, notes or shop; case/accent-free"
+                    },
+                    {
+                        "in": "query",
+                        "name": "share_of",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "a profile with a share > 0 (063)"
                     },
                     {
                         "in": "query",
@@ -4823,14 +5676,6 @@
     },
     "components": {
         "schemas": {
-            "ActionEnum": {
-                "enum": [
-                    "set_category",
-                    "delete"
-                ],
-                "type": "string",
-                "description": "* `set_category` - set_category\n* `delete` - delete"
-            },
             "Analytics": {
                 "type": "object",
                 "properties": {
@@ -4980,7 +5825,12 @@
                         "type": "string"
                     },
                     "rule_id": {
-                        "type": "integer"
+                        "type": "integer",
+                        "description": "absent for a tracked payment"
+                    },
+                    "tracked_id": {
+                        "type": "integer",
+                        "description": "a tracked payment (066); absent for a rule"
                     },
                     "group_id": {
                         "type": "integer"
@@ -5163,9 +6013,14 @@
                             "type": "string"
                         },
                         "description": "most frequent non-blank cells, at most 30"
+                    },
+                    "distinct": {
+                        "type": "integer",
+                        "description": "how many different values; a skip rule needs at most 30 (064)"
                     }
                 },
                 "required": [
+                    "distinct",
                     "key",
                     "name",
                     "values"
@@ -5558,6 +6413,13 @@
                     "merge_parts": {
                         "type": "boolean",
                         "description": "lines sharing a Bank row id become one payment in review; absent = true"
+                    },
+                    "skip_rules": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/BankSkipRule"
+                        },
+                        "description": "skip lines by a column's value (064); absent = none"
                     }
                 },
                 "required": [
@@ -5811,6 +6673,31 @@
                 "type": "string",
                 "description": "* `pending` - Pending\n* `shared` - Shared\n* `personal` - Personal\n* `skipped` - Skipped\n* `linked` - Linked"
             },
+            "BankSkipRule": {
+                "type": "object",
+                "properties": {
+                    "column": {
+                        "type": "string"
+                    },
+                    "values": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "known": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "set by the server from the sample; any other value is kept and marked new"
+                    }
+                },
+                "required": [
+                    "column",
+                    "values"
+                ]
+            },
             "BankSniff": {
                 "type": "object",
                 "properties": {
@@ -5997,7 +6884,7 @@
                         "additionalProperties": {
                             "type": "integer"
                         },
-                        "description": "reason -> lines: \"money_in\", \"zero\", \"status:<VALUE>\", \"direction:<VALUE>\", \"identical_line\""
+                        "description": "reason -> lines: \"money_in\", \"zero\", \"status:<VALUE>\", \"direction:<VALUE>\", \"identical_line\", \"column:<Column>: <VALUE>\""
                     },
                     "before_start": {
                         "type": "integer",
@@ -6006,9 +6893,14 @@
                     "joined_earlier": {
                         "type": "integer",
                         "description": "another part of a payment staged before (061): staged as its own row"
+                    },
+                    "always_skipped": {
+                        "type": "integer",
+                        "description": "rows an always-skip rule put straight into Skipped (064); not in created"
                     }
                 },
                 "required": [
+                    "always_skipped",
                     "batch",
                     "before_start",
                     "created",
@@ -6546,6 +7438,25 @@
                 "type": "string",
                 "description": "* `` - \n* `cat-1` - cat-1\n* `cat-2` - cat-2\n* `cat-3` - cat-3\n* `cat-4` - cat-4\n* `cat-5` - cat-5\n* `cat-6` - cat-6\n* `cat-7` - cat-7\n* `cat-8` - cat-8"
             },
+            "CoveringRule": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "description": {
+                        "type": "string"
+                    },
+                    "amount_cents": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "amount_cents",
+                    "description",
+                    "id"
+                ]
+            },
             "CurrencyTotal": {
                 "type": "object",
                 "properties": {
@@ -6588,6 +7499,14 @@
                 ],
                 "type": "string",
                 "description": "* `.` - .\n* `,` - ,"
+            },
+            "DefaultActionEnum": {
+                "enum": [
+                    "track",
+                    "rule"
+                ],
+                "type": "string",
+                "description": "* `track` - track\n* `rule` - rule"
             },
             "DeleteAccount": {
                 "type": "object",
@@ -6650,6 +7569,124 @@
                 "type": "string",
                 "description": "* `out` - Out\n* `in` - In"
             },
+            "DismissedPayment": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "label": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "id",
+                    "label"
+                ]
+            },
+            "DraftItem": {
+                "type": "object",
+                "description": "Only the fields that changed; null = back to the suggestion.",
+                "properties": {
+                    "row": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": 0
+                    },
+                    "include": {
+                        "type": "boolean",
+                        "nullable": true
+                    },
+                    "category": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": 0,
+                        "nullable": true
+                    },
+                    "description": {
+                        "type": "string",
+                        "nullable": true,
+                        "maxLength": 300
+                    },
+                    "decision": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ResolveDecisionEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "remember": {
+                        "type": "boolean",
+                        "nullable": true
+                    },
+                    "seen_flag": {
+                        "type": "string",
+                        "description": "with include: the row's flag_key as the person saw it",
+                        "maxLength": 30
+                    }
+                },
+                "required": [
+                    "row"
+                ]
+            },
+            "DraftRefused": {
+                "type": "object",
+                "properties": {
+                    "row": {
+                        "type": "integer"
+                    },
+                    "code": {
+                        "type": "string"
+                    },
+                    "detail": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "code",
+                    "detail",
+                    "row"
+                ]
+            },
+            "Drafts": {
+                "type": "object",
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/DraftItem"
+                        }
+                    }
+                },
+                "required": [
+                    "items"
+                ]
+            },
+            "DraftsResult": {
+                "type": "object",
+                "properties": {
+                    "saved": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        }
+                    },
+                    "refused": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/DraftRefused"
+                        }
+                    }
+                },
+                "required": [
+                    "refused",
+                    "saved"
+                ]
+            },
             "EmailChange": {
                 "type": "object",
                 "properties": {
@@ -6711,7 +7748,7 @@
                         "minItems": 1
                     },
                     "action": {
-                        "$ref": "#/components/schemas/ActionEnum"
+                        "$ref": "#/components/schemas/ExpenseBulkActionEnum"
                     },
                     "category": {
                         "type": "integer"
@@ -6721,6 +7758,14 @@
                     "action",
                     "ids"
                 ]
+            },
+            "ExpenseBulkActionEnum": {
+                "enum": [
+                    "set_category",
+                    "delete"
+                ],
+                "type": "string",
+                "description": "* `set_category` - set_category\n* `delete` - delete"
             },
             "ExpenseBulkResult": {
                 "type": "object",
@@ -6996,6 +8041,38 @@
                     "name"
                 ]
             },
+            "FoundSubscriptions": {
+                "type": "object",
+                "properties": {
+                    "currency": {
+                        "type": "string"
+                    },
+                    "suggestions": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PaymentSuggestion"
+                        }
+                    },
+                    "tracked": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TrackedPayment"
+                        }
+                    },
+                    "dismissed": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/DismissedPayment"
+                        }
+                    }
+                },
+                "required": [
+                    "currency",
+                    "dismissed",
+                    "suggestions",
+                    "tracked"
+                ]
+            },
             "FrequencyEnum": {
                 "enum": [
                     "monthly",
@@ -7072,7 +8149,7 @@
                     "members": {
                         "type": "array",
                         "items": {
-                            "$ref": "#/components/schemas/Member"
+                            "$ref": "#/components/schemas/GroupMember"
                         }
                     },
                     "my_member_id": {
@@ -7204,6 +8281,44 @@
                     "section",
                     "settled",
                     "years"
+                ]
+            },
+            "GroupMember": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "display_name": {
+                        "type": "string"
+                    },
+                    "profile_id": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "is_guest": {
+                        "type": "boolean"
+                    },
+                    "status": {
+                        "$ref": "#/components/schemas/StatusEnum"
+                    },
+                    "can_end_access": {
+                        "type": "boolean",
+                        "description": "you joined earlier and this person still sees the group (067)"
+                    },
+                    "color_slot": {
+                        "type": "integer",
+                        "description": "1-8: the person's chart colour for this viewer (063); computed, never stored"
+                    }
+                },
+                "required": [
+                    "can_end_access",
+                    "color_slot",
+                    "display_name",
+                    "id",
+                    "is_guest",
+                    "profile_id",
+                    "status"
                 ]
             },
             "GuestRefused": {
@@ -7489,9 +8604,13 @@
                     },
                     "joined_earlier": {
                         "type": "integer"
+                    },
+                    "always_skipped": {
+                        "type": "integer"
                     }
                 },
                 "required": [
+                    "always_skipped",
                     "batch",
                     "joined_earlier",
                     "label",
@@ -7988,12 +9107,44 @@
                     },
                     "budgets": {
                         "type": "boolean"
+                    },
+                    "prices": {
+                        "type": "boolean"
                     }
                 }
             },
             "NullEnum": {
                 "enum": [
                     null
+                ]
+            },
+            "OwnAccountName": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "text": {
+                        "type": "string",
+                        "maxLength": 100
+                    }
+                },
+                "required": [
+                    "id",
+                    "text"
+                ]
+            },
+            "OwnAccountNameWrite": {
+                "type": "object",
+                "properties": {
+                    "text": {
+                        "type": "string",
+                        "maxLength": 300
+                    }
+                },
+                "required": [
+                    "text"
                 ]
             },
             "PasswordChange": {
@@ -8189,6 +9340,9 @@
                     },
                     "budgets": {
                         "type": "boolean"
+                    },
+                    "prices": {
+                        "type": "boolean"
                     }
                 }
             },
@@ -8333,6 +9487,15 @@
                     "parts"
                 ]
             },
+            "PaymentCadenceEnum": {
+                "enum": [
+                    "weekly",
+                    "monthly",
+                    "yearly"
+                ],
+                "type": "string",
+                "description": "* `weekly` - Weekly\n* `monthly` - Monthly\n* `yearly` - Yearly"
+            },
             "PaymentPart": {
                 "type": "object",
                 "properties": {
@@ -8365,6 +9528,101 @@
                     "shop_amount_cents",
                     "shop_currency"
                 ]
+            },
+            "PaymentSuggestion": {
+                "type": "object",
+                "properties": {
+                    "label": {
+                        "type": "string"
+                    },
+                    "frequency": {
+                        "$ref": "#/components/schemas/PaymentCadenceEnum"
+                    },
+                    "amount_cents": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "newest payment, in `currency` (its original currency)"
+                    },
+                    "currency": {
+                        "type": "string"
+                    },
+                    "group_amount_cents": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "last_date": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "next_date": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "per_year_cents": {
+                        "type": "integer",
+                        "description": "group currency"
+                    },
+                    "count": {
+                        "type": "integer"
+                    },
+                    "by_bank": {
+                        "type": "boolean",
+                        "description": "one of the last 3 payments came from a bank import"
+                    },
+                    "rule_draft": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/RuleDraft"
+                            }
+                        ],
+                        "nullable": true,
+                        "description": "null for weekly"
+                    },
+                    "expense": {
+                        "type": "integer",
+                        "description": "newest payment; names the suggestion"
+                    },
+                    "default_action": {
+                        "$ref": "#/components/schemas/DefaultActionEnum"
+                    },
+                    "reason": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/PaymentSuggestionReasonEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            }
+                        ]
+                    }
+                },
+                "required": [
+                    "amount_cents",
+                    "by_bank",
+                    "count",
+                    "currency",
+                    "default_action",
+                    "expense",
+                    "frequency",
+                    "group_amount_cents",
+                    "label",
+                    "last_date",
+                    "next_date",
+                    "per_year_cents",
+                    "reason",
+                    "rule_draft"
+                ]
+            },
+            "PaymentSuggestionReasonEnum": {
+                "enum": [
+                    "bank",
+                    "weekly",
+                    "foreign"
+                ],
+                "type": "string",
+                "description": "* `` - \n* `bank` - bank\n* `weekly` - weekly\n* `foreign` - foreign"
             },
             "PendingBankRow": {
                 "type": "object",
@@ -8410,6 +9668,226 @@
                     "description",
                     "external_id",
                     "id"
+                ]
+            },
+            "PeopleCategory": {
+                "type": "object",
+                "properties": {
+                    "key": {
+                        "type": "string"
+                    },
+                    "label": {
+                        "type": "string"
+                    },
+                    "cents": {
+                        "type": "integer"
+                    },
+                    "people": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PersonCents"
+                        }
+                    },
+                    "diff_cents": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "pair a - pair b"
+                    }
+                },
+                "required": [
+                    "cents",
+                    "diff_cents",
+                    "key",
+                    "label",
+                    "people"
+                ]
+            },
+            "PeopleDifference": {
+                "type": "object",
+                "properties": {
+                    "key": {
+                        "type": "string"
+                    },
+                    "label": {
+                        "type": "string"
+                    },
+                    "a_cents": {
+                        "type": "integer"
+                    },
+                    "b_cents": {
+                        "type": "integer"
+                    },
+                    "diff_cents": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "a_cents",
+                    "b_cents",
+                    "diff_cents",
+                    "key",
+                    "label"
+                ]
+            },
+            "PeopleOverTime": {
+                "type": "object",
+                "properties": {
+                    "unit": {
+                        "$ref": "#/components/schemas/UnitEnum"
+                    },
+                    "rows": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PeopleTimeRow"
+                        }
+                    }
+                },
+                "required": [
+                    "rows",
+                    "unit"
+                ]
+            },
+            "PeoplePair": {
+                "type": "object",
+                "properties": {
+                    "a": {
+                        "type": "integer"
+                    },
+                    "b": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "a",
+                    "b"
+                ]
+            },
+            "PeopleReport": {
+                "type": "object",
+                "properties": {
+                    "currency": {
+                        "type": "string"
+                    },
+                    "from": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "to": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "total_cents": {
+                        "type": "integer"
+                    },
+                    "people": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PersonFigure"
+                        }
+                    },
+                    "over_time": {
+                        "$ref": "#/components/schemas/PeopleOverTime"
+                    },
+                    "categories": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PeopleCategory"
+                        }
+                    },
+                    "pair": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/PeoplePair"
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "differences": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PeopleDifference"
+                        }
+                    }
+                },
+                "required": [
+                    "categories",
+                    "currency",
+                    "differences",
+                    "from",
+                    "over_time",
+                    "pair",
+                    "people",
+                    "to",
+                    "total_cents"
+                ]
+            },
+            "PeopleTimeRow": {
+                "type": "object",
+                "properties": {
+                    "key": {
+                        "type": "string"
+                    },
+                    "people": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PersonCents"
+                        }
+                    }
+                },
+                "required": [
+                    "key",
+                    "people"
+                ]
+            },
+            "PersonCents": {
+                "type": "object",
+                "properties": {
+                    "person": {
+                        "type": "integer"
+                    },
+                    "cents": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "cents",
+                    "person"
+                ]
+            },
+            "PersonFigure": {
+                "type": "object",
+                "properties": {
+                    "person": {
+                        "type": "integer",
+                        "description": "member id (group) or profile id (Home)"
+                    },
+                    "label": {
+                        "type": "string"
+                    },
+                    "color_slot": {
+                        "type": "integer"
+                    },
+                    "spent_cents": {
+                        "type": "integer"
+                    },
+                    "shared_cents": {
+                        "type": "integer"
+                    },
+                    "personal_cents": {
+                        "type": "integer"
+                    },
+                    "paid_cents": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "color_slot",
+                    "label",
+                    "paid_cents",
+                    "person",
+                    "personal_cents",
+                    "shared_cents",
+                    "spent_cents"
                 ]
             },
             "PossiblyRecorded": {
@@ -8471,6 +9949,31 @@
                     "row",
                     "status",
                     "uploaded_on"
+                ]
+            },
+            "PriceChange": {
+                "type": "object",
+                "properties": {
+                    "old_cents": {
+                        "type": "integer"
+                    },
+                    "new_cents": {
+                        "type": "integer"
+                    },
+                    "since": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "per_year_cents": {
+                        "type": "integer",
+                        "description": "in the payment's original currency"
+                    }
+                },
+                "required": [
+                    "new_cents",
+                    "old_cents",
+                    "per_year_cents",
+                    "since"
                 ]
             },
             "PushKeys": {
@@ -8837,6 +10340,57 @@
                         ],
                         "nullable": true,
                         "readOnly": true
+                    },
+                    "new_values": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/BankHint"
+                        },
+                        "readOnly": true,
+                        "description": "skip-column values the format never saw (064)"
+                    },
+                    "skip_reason": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ReviewRowSkipReasonEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            }
+                        ]
+                    },
+                    "draft": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/RowDraft"
+                            }
+                        ],
+                        "nullable": true,
+                        "readOnly": true
+                    },
+                    "flag_key": {
+                        "type": "string",
+                        "readOnly": true,
+                        "description": "names the row's flag; send it as seen_flag when the person ticks the row"
+                    },
+                    "shop_text": {
+                        "type": "string",
+                        "readOnly": true,
+                        "description": "what Remember saves"
+                    },
+                    "shop_key": {
+                        "type": "string",
+                        "readOnly": true,
+                        "description": "what always-skip matches; \"\" = the row has no shop text"
+                    },
+                    "saved_rule": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SavedRule"
+                            }
+                        ],
+                        "nullable": true,
+                        "readOnly": true
                     }
                 },
                 "required": [
@@ -8845,14 +10399,67 @@
                     "currency",
                     "date",
                     "description",
+                    "draft",
+                    "flag_key",
                     "hints",
                     "id",
+                    "new_values",
                     "payment",
                     "possibly_recorded",
                     "possibly_reimported",
                     "result",
+                    "saved_rule",
+                    "shop_key",
+                    "shop_text",
                     "source",
                     "suggestion"
+                ]
+            },
+            "ReviewRowSkipReasonEnum": {
+                "enum": [
+                    "always_skip"
+                ],
+                "type": "string",
+                "description": "* `always_skip` - always_skip"
+            },
+            "RowDraft": {
+                "type": "object",
+                "description": "My unsaved choices on a row (064); null = as suggested.",
+                "properties": {
+                    "include": {
+                        "type": "boolean",
+                        "nullable": true
+                    },
+                    "category": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "description": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "decision": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ResolveDecisionEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "remember": {
+                        "type": "boolean",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "category",
+                    "decision",
+                    "description",
+                    "include",
+                    "remember"
                 ]
             },
             "RowResult": {
@@ -8878,6 +10485,130 @@
                     "deleted",
                     "description",
                     "expense"
+                ]
+            },
+            "RuleCreate": {
+                "type": "object",
+                "description": "066: the rule may take the place of a found payment; at most one of the two.",
+                "properties": {
+                    "description": {
+                        "type": "string",
+                        "maxLength": 300
+                    },
+                    "amount_cents": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": -2147483648
+                    },
+                    "payer": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": -2147483648
+                    },
+                    "split_type": {
+                        "$ref": "#/components/schemas/SplitTypeEnum"
+                    },
+                    "split_params": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    },
+                    "category": {
+                        "type": "integer"
+                    },
+                    "frequency": {
+                        "$ref": "#/components/schemas/FrequencyEnum"
+                    },
+                    "day_of_month": {
+                        "type": "integer",
+                        "maximum": 32767,
+                        "minimum": -32768
+                    },
+                    "month": {
+                        "type": "integer",
+                        "maximum": 32767,
+                        "minimum": -32768,
+                        "nullable": true
+                    },
+                    "start_date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "end_date": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "from_suggestion": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": 1,
+                        "description": "the suggestion's `expense`"
+                    },
+                    "from_tracked": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": 1,
+                        "description": "the tracked payment's id"
+                    }
+                },
+                "required": [
+                    "amount_cents",
+                    "category",
+                    "day_of_month",
+                    "description",
+                    "frequency",
+                    "start_date"
+                ]
+            },
+            "RuleDraft": {
+                "type": "object",
+                "description": "The rule form's first values; every key is one of `POST recurring/`.",
+                "properties": {
+                    "description": {
+                        "type": "string"
+                    },
+                    "amount_cents": {
+                        "type": "integer"
+                    },
+                    "payer": {
+                        "type": "integer"
+                    },
+                    "split_type": {
+                        "$ref": "#/components/schemas/SplitTypeEnum"
+                    },
+                    "split_params": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    },
+                    "category": {
+                        "type": "integer"
+                    },
+                    "frequency": {
+                        "$ref": "#/components/schemas/FrequencyEnum"
+                    },
+                    "day_of_month": {
+                        "type": "integer"
+                    },
+                    "month": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "start_date": {
+                        "type": "string",
+                        "format": "date"
+                    }
+                },
+                "required": [
+                    "amount_cents",
+                    "category",
+                    "day_of_month",
+                    "description",
+                    "frequency",
+                    "month",
+                    "payer",
+                    "split_params",
+                    "split_type",
+                    "start_date"
                 ]
             },
             "RuleOut": {
@@ -8950,65 +10681,67 @@
                     "start_date"
                 ]
             },
-            "RuleWrite": {
+            "SavedRule": {
                 "type": "object",
+                "description": "What is saved for the row's shop now (064).",
                 "properties": {
-                    "description": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "match_text": {
+                        "type": "string"
+                    },
+                    "action": {
+                        "$ref": "#/components/schemas/SavedRuleActionEnum"
+                    },
+                    "category": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "category_name": {
                         "type": "string",
-                        "maxLength": 300
+                        "nullable": true
                     },
-                    "amount_cents": {
-                        "type": "integer",
-                        "maximum": 2147483647,
-                        "minimum": -2147483648
+                    "preset": {
+                        "type": "string"
                     },
-                    "payer": {
-                        "type": "integer",
-                        "maximum": 2147483647,
-                        "minimum": -2147483648
-                    },
-                    "split_type": {
-                        "$ref": "#/components/schemas/SplitTypeEnum"
-                    },
-                    "split_params": {
+                    "params": {
                         "type": "object",
                         "additionalProperties": {}
                     },
-                    "category": {
-                        "type": "integer"
+                    "exact": {
+                        "type": "boolean",
+                        "description": "same text as the row's shop: Remember changes it; false: Remember adds a rule"
                     },
-                    "frequency": {
-                        "$ref": "#/components/schemas/FrequencyEnum"
+                    "same_shop": {
+                        "type": "boolean",
+                        "description": "same shop key: the other action would end it"
                     },
-                    "day_of_month": {
-                        "type": "integer",
-                        "maximum": 32767,
-                        "minimum": -32768
-                    },
-                    "month": {
-                        "type": "integer",
-                        "maximum": 32767,
-                        "minimum": -32768,
-                        "nullable": true
-                    },
-                    "start_date": {
-                        "type": "string",
-                        "format": "date"
-                    },
-                    "end_date": {
-                        "type": "string",
-                        "format": "date",
-                        "nullable": true
+                    "outranks": {
+                        "type": "boolean",
+                        "description": "it keeps deciding this shop even after Remember (a longer description rule)"
                     }
                 },
                 "required": [
-                    "amount_cents",
+                    "action",
                     "category",
-                    "day_of_month",
-                    "description",
-                    "frequency",
-                    "start_date"
+                    "category_name",
+                    "exact",
+                    "id",
+                    "match_text",
+                    "outranks",
+                    "params",
+                    "preset",
+                    "same_shop"
                 ]
+            },
+            "SavedRuleActionEnum": {
+                "enum": [
+                    "add",
+                    "skip"
+                ],
+                "type": "string",
+                "description": "* `add` - add\n* `skip` - skip"
             },
             "SearchSummary": {
                 "type": "object",
@@ -9029,13 +10762,28 @@
                     "amount_max_cents": {
                         "type": "integer",
                         "nullable": true
+                    },
+                    "share_of_cents": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "payer_cents": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "our_paid_cents": {
+                        "type": "integer",
+                        "nullable": true
                     }
                 },
                 "required": [
                     "amount_max_cents",
                     "amount_min_cents",
                     "count",
+                    "our_paid_cents",
                     "our_share_cents",
+                    "payer_cents",
+                    "share_of_cents",
                     "total_cents"
                 ]
             },
@@ -9142,6 +10890,17 @@
                     "to_member"
                 ]
             },
+            "ShareLink": {
+                "type": "object",
+                "properties": {
+                    "share_token": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "share_token"
+                ]
+            },
             "ShareSummary": {
                 "type": "object",
                 "properties": {
@@ -9193,15 +10952,27 @@
                         "type": "string",
                         "maxLength": 200
                     },
+                    "action": {
+                        "$ref": "#/components/schemas/ShopRuleActionEnum"
+                    },
                     "category": {
-                        "type": "integer"
+                        "type": "integer",
+                        "nullable": true
                     },
                     "category_name": {
                         "type": "string",
-                        "readOnly": true
+                        "readOnly": true,
+                        "nullable": true
                     },
                     "preset": {
-                        "$ref": "#/components/schemas/SplitTypeEnum"
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/SplitTypeEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            }
+                        ]
                     },
                     "params": {},
                     "created_by": {
@@ -9214,13 +10985,19 @@
                     }
                 },
                 "required": [
-                    "category",
                     "category_name",
                     "created_by",
                     "id",
-                    "match_text",
-                    "preset"
+                    "match_text"
                 ]
+            },
+            "ShopRuleActionEnum": {
+                "enum": [
+                    "add",
+                    "skip"
+                ],
+                "type": "string",
+                "description": "* `add` - Add\n* `skip` - Skip"
             },
             "ShopRuleWrite": {
                 "type": "object",
@@ -10866,10 +12643,11 @@
                 "enum": [
                     "joined",
                     "guest",
-                    "unclaimed"
+                    "unclaimed",
+                    "ended"
                 ],
                 "type": "string",
-                "description": "* `joined` - joined\n* `guest` - guest\n* `unclaimed` - unclaimed"
+                "description": "* `joined` - joined\n* `guest` - guest\n* `unclaimed` - unclaimed\n* `ended` - ended"
             },
             "SubCategory": {
                 "type": "object",
@@ -10924,6 +12702,32 @@
                     "own"
                 ]
             },
+            "SubscriptionAnswerWrite": {
+                "type": "object",
+                "properties": {
+                    "expense": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": 1,
+                        "description": "the suggestion's newest payment"
+                    },
+                    "action": {
+                        "$ref": "#/components/schemas/SubscriptionAnswerWriteActionEnum"
+                    }
+                },
+                "required": [
+                    "action",
+                    "expense"
+                ]
+            },
+            "SubscriptionAnswerWriteActionEnum": {
+                "enum": [
+                    "track",
+                    "dismiss"
+                ],
+                "type": "string",
+                "description": "* `track` - track\n* `dismiss` - dismiss"
+            },
             "Suggestion": {
                 "type": "object",
                 "properties": {
@@ -10934,7 +12738,20 @@
                         "type": "string"
                     },
                     "decision": {
-                        "$ref": "#/components/schemas/SuggestionDecisionEnum"
+                        "$ref": "#/components/schemas/ResolveDecisionEnum"
+                    },
+                    "skip_reason": {
+                        "description": "why Skip is suggested (064)",
+                        "nullable": true,
+                        "readOnly": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/SuggestionSkipReasonEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
                     },
                     "preset": {
                         "type": "string",
@@ -10968,16 +12785,16 @@
                     "description",
                     "params",
                     "preset",
+                    "skip_reason",
                     "times_used"
                 ]
             },
-            "SuggestionDecisionEnum": {
+            "SuggestionSkipReasonEnum": {
                 "enum": [
-                    "shared",
-                    "personal"
+                    "always_skip",
+                    "own_account"
                 ],
-                "type": "string",
-                "description": "* `shared` - shared\n* `personal` - personal"
+                "type": "string"
             },
             "SummaryExpense": {
                 "type": "object",
@@ -11071,6 +12888,98 @@
                     "to_member"
                 ]
             },
+            "TrackedPayment": {
+                "type": "object",
+                "properties": {
+                    "label": {
+                        "type": "string"
+                    },
+                    "frequency": {
+                        "$ref": "#/components/schemas/PaymentCadenceEnum"
+                    },
+                    "amount_cents": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "newest payment, in `currency` (its original currency)"
+                    },
+                    "currency": {
+                        "type": "string"
+                    },
+                    "group_amount_cents": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "last_date": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "next_date": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "per_year_cents": {
+                        "type": "integer",
+                        "description": "group currency"
+                    },
+                    "count": {
+                        "type": "integer"
+                    },
+                    "by_bank": {
+                        "type": "boolean",
+                        "description": "one of the last 3 payments came from a bank import"
+                    },
+                    "rule_draft": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/RuleDraft"
+                            }
+                        ],
+                        "nullable": true,
+                        "description": "null for weekly"
+                    },
+                    "id": {
+                        "type": "integer"
+                    },
+                    "stopped": {
+                        "type": "boolean"
+                    },
+                    "price_change": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/PriceChange"
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "counted_by_rule": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/CoveringRule"
+                            }
+                        ],
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "amount_cents",
+                    "by_bank",
+                    "count",
+                    "counted_by_rule",
+                    "currency",
+                    "frequency",
+                    "group_amount_cents",
+                    "id",
+                    "label",
+                    "last_date",
+                    "next_date",
+                    "per_year_cents",
+                    "price_change",
+                    "rule_draft",
+                    "stopped"
+                ]
+            },
             "Transfer": {
                 "type": "object",
                 "properties": {
@@ -11113,6 +13022,14 @@
                     "display_name",
                     "id"
                 ]
+            },
+            "UnitEnum": {
+                "enum": [
+                    "day",
+                    "month"
+                ],
+                "type": "string",
+                "description": "* `day` - day\n* `month` - month"
             },
             "VerifyEmailConfirm": {
                 "type": "object",
@@ -11161,6 +13078,266 @@
                 ],
                 "type": "string",
                 "description": "* `held_elsewhere` - held_elsewhere\n* `deleted_here` - deleted_here\n* `conversion` - conversion"
+            },
+            "YearReview": {
+                "type": "object",
+                "properties": {
+                    "currency": {
+                        "type": "string"
+                    },
+                    "years": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        }
+                    },
+                    "year": {
+                        "type": "integer"
+                    },
+                    "from": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "to": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "running": {
+                        "type": "boolean"
+                    },
+                    "until": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "running year: the last day counted"
+                    },
+                    "total_cents": {
+                        "type": "integer"
+                    },
+                    "per_month_cents": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "compare": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/YearReviewCompare"
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "no_compare": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/YearReviewNoCompare"
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "months": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/YearReviewMonth"
+                        }
+                    },
+                    "highest": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/YearReviewMonth"
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "lowest": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/YearReviewMonth"
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "categories": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/AnalyticsLeafRow"
+                        }
+                    },
+                    "grew": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/AnalyticsRow"
+                        }
+                    },
+                    "shrank": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/AnalyticsRow"
+                        }
+                    },
+                    "people": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PersonFigure"
+                        }
+                    },
+                    "trips": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/AnalyticsRow"
+                        }
+                    },
+                    "trips_total_cents": {
+                        "type": "integer"
+                    },
+                    "top_trip": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "key of a trips row"
+                    },
+                    "shops_by_money": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/AnalyticsRow"
+                        }
+                    },
+                    "shops_by_visits": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/AnalyticsRow"
+                        }
+                    },
+                    "fixed_cents": {
+                        "type": "integer"
+                    },
+                    "flexible_cents": {
+                        "type": "integer"
+                    },
+                    "subscriptions": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/YearReviewSubscriptions"
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "top_expenses": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/AnalyticsRow"
+                        }
+                    }
+                },
+                "required": [
+                    "categories",
+                    "compare",
+                    "currency",
+                    "fixed_cents",
+                    "flexible_cents",
+                    "from",
+                    "grew",
+                    "highest",
+                    "lowest",
+                    "months",
+                    "no_compare",
+                    "people",
+                    "per_month_cents",
+                    "running",
+                    "shops_by_money",
+                    "shops_by_visits",
+                    "shrank",
+                    "subscriptions",
+                    "to",
+                    "top_expenses",
+                    "top_trip",
+                    "total_cents",
+                    "trips",
+                    "trips_total_cents",
+                    "until",
+                    "year",
+                    "years"
+                ]
+            },
+            "YearReviewCompare": {
+                "type": "object",
+                "properties": {
+                    "from": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "to": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "total_cents": {
+                        "type": "integer"
+                    },
+                    "diff_cents": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "diff_cents",
+                    "from",
+                    "to",
+                    "total_cents"
+                ]
+            },
+            "YearReviewMonth": {
+                "type": "object",
+                "properties": {
+                    "key": {
+                        "type": "string",
+                        "description": "YYYY-MM"
+                    },
+                    "cents": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "cents",
+                    "key"
+                ]
+            },
+            "YearReviewNoCompare": {
+                "type": "object",
+                "properties": {
+                    "reason": {
+                        "$ref": "#/components/schemas/YearReviewNoCompareReasonEnum"
+                    },
+                    "first": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true,
+                        "description": "first date with spending"
+                    }
+                },
+                "required": [
+                    "first",
+                    "reason"
+                ]
+            },
+            "YearReviewNoCompareReasonEnum": {
+                "enum": [
+                    "first_year",
+                    "starts_later",
+                    "empty"
+                ],
+                "type": "string",
+                "description": "* `first_year` - first_year\n* `starts_later` - starts_later\n* `empty` - empty"
+            },
+            "YearReviewSubscriptions": {
+                "type": "object",
+                "properties": {
+                    "per_year_cents": {
+                        "type": "integer"
+                    },
+                    "count": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "count",
+                    "per_year_cents"
+                ]
             }
         },
         "securitySchemes": {

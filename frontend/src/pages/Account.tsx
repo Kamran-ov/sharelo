@@ -7,11 +7,12 @@ import { meKey, useMe } from "../auth";
 import GoogleButton from "../components/GoogleButton";
 import Dialog from "../desktop/ui/Dialog";
 import Icon from "../components/Icon";
+import OwnNames from "../components/OwnNames";
 import Sheet from "../components/Sheet";
 import { Button, Card, ErrorText, Field, LoadingBlock, QueryState } from "../components/ui";
 import { mainGroupSentence } from "../lib/mainPrompt";
 import { confirmWordTyped, deleteSummary, errorText, passwordMismatch, setLoginNotice, type DeletePreview } from "../lib/account";
-import { currentSubscription } from "../lib/push";
+import { currentSubscription, keepThisDevice } from "../lib/push";
 
 type Profile = NonNullable<Me["profile"]>;
 
@@ -64,6 +65,10 @@ export default function Account() {
             .
           </p>
         )}
+      </Card>
+      <Card className="space-y-2 p-4">
+        <h2 className="font-heading text-lg font-semibold">My own names and accounts</h2>
+        <OwnNames />
       </Card>
       <Card className="space-y-2 p-4">
         <h2 className="font-heading text-lg font-semibold">Your data</h2>
@@ -131,8 +136,10 @@ export function ChangePasswordForm({ onClose }: { onClose: () => void }) {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [again, setAgain] = useState("");
+  const { data: me } = useMe();
   const change = useMutation({
     mutationFn: () => api("POST", "/account/password", { current_password: current, new_password: next }),
+    onSuccess: () => void keepThisDevice(me),
   });
   const mismatch = passwordMismatch(next, again);
   const submit = (e: FormEvent) => {

@@ -77,15 +77,19 @@ export function splitText(rule: Pick<RuleLike, "split_type" | "split_params" | "
   }
 }
 
-/** `solo` (036): the server fixes payer and split in a one-member group and refuses either. */
-export function ruleBody(v: RuleValues, ids: number[], solo = false): Record<string, unknown> {
+/**
+ * `solo` (036): the server fixes payer and split in a one-member group and refuses either.
+ * `draft` (066): a new rule from a found payment; a split the form cannot show is sent as it came.
+ */
+export function ruleBody(v: RuleValues, ids: number[], solo = false, draft?: Pick<RuleLike, "split_type" | "split_params">): Record<string, unknown> {
   const sched = scheduleOf(v);
+  const split = v.who !== null ? ruleSplit(v.who, v.payerId, ids, v.percent) : draft ? { split_type: draft.split_type, split_params: draft.split_params } : {};
   return {
     description: v.description.trim(),
     amount_cents: parseAmount(v.amountText) ?? 0,
     ...(solo ? {} : { payer: v.payerId }),
     category: v.category,
-    ...(solo || v.who === null ? {} : ruleSplit(v.who, v.payerId, ids, v.percent)),
+    ...(solo ? {} : split),
     frequency: sched.frequency,
     day_of_month: sched.day_of_month,
     month: sched.month,

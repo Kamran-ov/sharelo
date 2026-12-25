@@ -87,13 +87,13 @@ export function barWidth(value: number, max: number): string {
   return `${Math.max(1, Math.round((value * 1000) / max) / 10)}%`;
 }
 
-export function heroSubtitle(p: Period, today: string, compare: { name: string; diff: number } | null, perMonth: number | null | undefined): string {
+export function heroSubtitle(p: Period, today: string, compare: { name: string; diff: number } | null, perMonth: number | null | undefined, verb = "spent"): string {
   const current = isCurrent(p, today);
   if (p.kind === "year") {
-    const head = current ? `spent so far in ${p.year}` : `spent in ${p.year}`;
+    const head = current ? `${verb} so far in ${p.year}` : `${verb} in ${p.year}`;
     return perMonth != null ? `${head} · about ${formatMoney(perMonth)} a month` : head;
   }
-  const head = `spent in ${monthName(p.month)}`;
+  const head = `${verb} in ${monthName(p.month)}`;
   if (!compare) return head;
   if (compare.diff === 0) return `${head} · same as ${compare.name}`;
   const word = compare.diff > 0 ? "more" : "less";
@@ -160,11 +160,12 @@ export function writePref(key: string, value: string): void {
 export const PREF_COMPARE = "sharelo.insights.compare";
 export const PREF_TRIPS = "sharelo.insights.trips";
 
-/** Subscriptions card (031): "monthly" / "yearly" as the rule's frequency. */
-export const frequencyText = (frequency: string | undefined) => (frequency === "yearly" ? "yearly" : "monthly");
+/** Subscriptions card (031): "monthly" / "yearly" as the rule's frequency; a tracked payment may be weekly (066). */
+export const frequencyText = (frequency: string | undefined) => (frequency === "yearly" || frequency === "weekly" ? frequency : "monthly");
 
-/** The rule on its group's Recurring page (Recurring scrolls to `#rule-<id>`). */
-export const subscriptionLink = (row: { group_id?: number; rule_id?: number }) => `/g/${row.group_id}/recurring#rule-${row.rule_id}`;
+/** The rule or tracked payment on its group's Recurring page, which scrolls to `#rule-<id>` / `#sub-<id>`. */
+export const subscriptionLink = (row: { group_id?: number; rule_id?: number; tracked_id?: number }) =>
+  `/g/${row.group_id}/recurring#${row.rule_id === undefined ? `sub-${row.tracked_id}` : `rule-${row.rule_id}`}`;
 
 /** Top shops (031): the MAIN group's expense list filtered to the shop over the card's period. */
 export function shopLink(mainGroupId: number, row: { merchant?: string; label: string }, range: { from: string; to: string }): string {
@@ -215,6 +216,10 @@ export function spansThirteenMonths(first: string | null | undefined, last: stri
   const months = (Number(last.slice(0, 4)) - Number(first.slice(0, 4))) * 12 + (Number(last.slice(5, 7)) - Number(first.slice(5, 7))) + 1;
   return months >= 13;
 }
+
+/** 065: a year in review needs a span of more than 60 days, counted as `by=day` counts them
+ *  (the server's `DAY_CARD_MAX_DAYS`; it refuses the others with `year_review_too_short`). */
+export const reviewable = (days: number | null | undefined) => (days ?? 0) > 60;
 
 /** "5 days · 3–7 Jul" for the By day card. */
 export function daySpanText(first: string, last: string, days: number): string {

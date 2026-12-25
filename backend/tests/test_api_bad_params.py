@@ -17,6 +17,7 @@ from django.urls import get_resolver
 from drf_spectacular.generators import SchemaGenerator
 from rest_framework.request import Request
 
+from importers.banks import own_names
 from ledger.models import ExchangeRate
 from ledger.services import categories
 from tests.bank_formats_kit import format_for, stage_upload
@@ -41,7 +42,9 @@ BAD_VALUES = (
 )
 BAD_IDS = ("0", "99999999999999999999", "not-a-number", "-1", "%25")
 
-ANALYTICS = ("from", "to", "by", "level", "compare", "category", "recurring")
+LENS = ("person", "measure", "kind")
+ANALYTICS = ("from", "to", "by", "level", "compare", "category", "recurring", *LENS)
+PEOPLE = ("from", "to", "kind", "category", "a", "b")
 LIST = (
     "from",
     "to",
@@ -56,6 +59,8 @@ LIST = (
     "source",
     "split_type",
     "sort",
+    "share_of",
+    "kind",
 )
 
 Body = Any  # None, or a factory taking the World
@@ -69,7 +74,7 @@ def _rule_body(w):
 # {g} is the group named in column 4 ("rome" or "home"); other letters as in test_api_access.
 PARAM_ROUTES: list[tuple[str, str, tuple[str, ...], str, dict, Body, int]] = [
     ("schema/", "GET", ("format", "lang"), "rome", {}, None, 200),
-    ("docs/", "GET", (), "rome", {}, None, 200),
+    ("docs/", "GET", (), "rome", {}, None, 404),
     ("auth/register", "POST", (), "rome", {}, lambda w: {}, 400),
     ("auth/login", "POST", (), "rome", {}, lambda w: {}, 400),
     ("auth/logout", "POST", (), "rome", {}, None, 200),
@@ -82,6 +87,9 @@ PARAM_ROUTES: list[tuple[str, str, tuple[str, ...], str, dict, Body, int]] = [
     ("account/email", "POST", (), "rome", {}, lambda w: {}, 400),
     ("account/password", "POST", (), "rome", {}, lambda w: {}, 400),
     ("account/export", "GET", (), "rome", {}, None, 200),
+    ("account/own-names/", "GET", (), "rome", {}, None, 200),
+    ("account/own-names/", "POST", (), "rome", {}, lambda w: {"text": "Ann B"}, 201),
+    ("account/own-names/{n}/", "DELETE", (), "rome", {}, None, 204),
     ("account/delete", "GET", (), "rome", {}, None, 200),
     ("account/delete", "POST", (), "rome", {}, lambda w: {}, 400),
     ("me", "GET", (), "rome", {}, None, 200),
@@ -109,13 +117,33 @@ PARAM_ROUTES: list[tuple[str, str, tuple[str, ...], str, dict, Body, int]] = [
         200,
     ),
     ("home/analytics/", "GET", (*ANALYTICS, "trips"), "rome", {"by": "month"}, None, 200),
-    ("home/expenses/", "GET", LIST, "rome", {"q": "taxi", "page": "1"}, None, 200),
-    ("home/analytics/trip/{g}/", "GET", ("from", "to", "by", "level"), "rome", {}, None, 200),
+    ("home/analytics/people/", "GET", PEOPLE, "rome", {}, None, 200),
+    ("home/analytics/year/", "GET", ("year", "person"), "rome", {}, None, 200),
+    (
+        "home/expenses/",
+        "GET",
+        (*LIST, "group", "our_paid"),
+        "rome",
+        {"q": "taxi", "page": "1"},
+        None,
+        200,
+    ),
+    (
+        "home/analytics/trip/{g}/",
+        "GET",
+        ("from", "to", "by", "level", *LENS),
+        "rome",
+        {},
+        None,
+        200,
+    ),
     ("groups/{g}/", "GET", (), "rome", {}, None, 200),
     ("groups/{g}/", "PATCH", (), "rome", {}, lambda w: {"kind": "trip"}, 200),
     ("groups/{g}/hide", "POST", (), "rome", {}, lambda w: {"hidden": False}, 200),
     ("groups/{g}/link", "POST", (), "rome", {}, lambda w: {"active": False}, 200),
     ("groups/{g}/make-main", "POST", (), "rome", {}, None, 200),
+    ("groups/{g}/share-link", "POST", (), "rome", {}, None, 200),
+    ("groups/{g}/members/{p}/end-access", "POST", (), "rome", {}, None, 200),
     ("groups/{g}/members/", "POST", (), "rome", {}, lambda w: {"display_name": "Janet"}, 201),
     ("groups/{g}/category-defaults/", "GET", (), "rome", {}, None, 200),
     ("groups/{g}/category-defaults/", "PUT", (), "rome", {}, lambda w: {}, 200),
@@ -151,6 +179,9 @@ PARAM_ROUTES: list[tuple[str, str, tuple[str, ...], str, dict, Body, int]] = [
     ),
     ("groups/{g}/balances/", "GET", (), "rome", {}, None, 200),
     ("groups/{g}/summary/", "GET", (), "rome", {}, None, 200),
+    ("groups/{g}/analytics/people/", "GET", PEOPLE, "rome", {}, None, 200),
+    # 400 year_review_too_short: this world's groups span a few days.
+    ("groups/{g}/analytics/year/", "GET", ("year", "person"), "rome", {}, None, 400),
     ("groups/{g}/analytics/", "GET", ANALYTICS, "rome", {"by": "member"}, None, 200),
     ("groups/{g}/budgets/", "GET", (), "home", {}, None, 200),
     ("groups/{g}/budgets/", "POST", (), "home", {}, lambda w: {}, 400),
@@ -164,6 +195,10 @@ PARAM_ROUTES: list[tuple[str, str, tuple[str, ...], str, dict, Body, int]] = [
     ("groups/{g}/recurring/", "GET", (), "rome", {}, None, 200),
     ("groups/{g}/recurring/", "POST", (), "rome", {}, lambda w: {}, 400),
     ("groups/{g}/recurring/status/", "GET", (), "rome", {}, None, 200),
+    ("groups/{g}/subscriptions/", "GET", (), "rome", {}, None, 200),
+    ("groups/{g}/subscriptions/", "POST", (), "rome", {}, lambda w: {}, 400),
+    ("groups/{g}/subscriptions/{d}/", "DELETE", (), "rome", {}, None, 204),
+    ("groups/{g}/subscriptions/{a}/dismiss", "POST", (), "rome", {}, None, 200),
     ("groups/{g}/recurring/{r}/", "PATCH", (), "rome", {}, _rule_body, 200),
     ("groups/{g}/recurring/{r}/", "DELETE", (), "rome", {}, None, 204),
     ("groups/{g}/recurring/{r}/pause", "POST", (), "rome", {}, None, 200),
@@ -208,6 +243,7 @@ PARAM_ROUTES: list[tuple[str, str, tuple[str, ...], str, dict, Body, int]] = [
         lambda w: {"decision": "skip"},
         200,
     ),
+    ("groups/{g}/bank-rows/drafts", "POST", (), "rome", {}, lambda w: {}, 400),
     ("groups/{g}/bank-rows/{w}/undo", "POST", (), "rome", {}, None, 400),
     ("groups/{g}/bank-rows/{w}/link", "POST", (), "rome", {}, lambda w: {}, 400),
     # 061: the fixture row is not part of a payment, so both actions refuse invalid_request.
@@ -240,7 +276,7 @@ QUERY_IDS = [f"{m} {t} {p}" for t, m, p, *_ in QUERY_CASES]
 # Read by DRF itself on every request (URL_FORMAT_OVERRIDE), not by any view.
 FRAMEWORK_PARAMS = {"format"}
 
-ID_LETTERS = ("g", "e", "r", "s", "b", "w", "h", "u", "m", "f")
+ID_LETTERS = ("g", "e", "r", "s", "b", "w", "h", "u", "m", "f", "n", "p")
 ID_CASES = [
     (t, m, letter, g, body)
     for t, m, _, g, _, body, _ in PARAM_ROUTES
@@ -294,6 +330,7 @@ def ids(world, rome_ids):  # noqa: F811
         "home": world.home.id,
         "c": pets.id,
         "f": fmt,
+        "n": own_names.add_name(world.a, "Ann A").id,
     }
 
 
@@ -412,6 +449,8 @@ def _templates() -> set[tuple[str, str]]:
             ("<str:token>", "{t}"),
             ("<int:eid>", "{e}"),
             ("<int:rid>", "{r}"),
+            ("<int:aid>", "{a}"),
+            ("<int:did>", "{d}"),
             ("<int:sid>", "{s}"),
             ("<int:batch_id>", "{b}"),
             ("<int:row_id>", "{w}"),
@@ -419,7 +458,9 @@ def _templates() -> set[tuple[str, str]]:
             ("<int:bid>", "{u}"),
             ("<int:merchant_id>", "{m}"),
             ("<int:format_id>", "{f}"),
+            ("<int:name_id>", "{n}"),
             ("<int:cid>", "{c}"),
+            ("<int:mid>", "{p}"),
         ):
             template = template.replace(name, letter)
         for method in ("get", "post", "put", "patch", "delete"):
@@ -450,7 +491,9 @@ def test_param_table_lists_every_schema_query_parameter():
         "{bid}": "{u}",
         "{merchant_id}": "{m}",
         "{format_id}": "{f}",
+        "{name_id}": "{n}",
         "{cid}": "{c}",
+        "{mid}": "{p}",
     }
     declared = {(t, m): set(p) for t, m, p, *_ in PARAM_ROUTES}
     missing = {}

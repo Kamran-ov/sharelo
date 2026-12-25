@@ -4,6 +4,7 @@ import { Link, useOutletContext } from "react-router-dom";
 
 import { api, ApiError, type GroupDetail, type Me, type RecurringStatus } from "../api";
 import { useMe, useServerZone } from "../auth";
+import { GroupAccessSheet, useGroupAccess } from "../components/groupAccess";
 import { GroupTypeCard } from "../components/groupList";
 import Icon from "../components/Icon";
 import { Button, Card, ErrorText, INPUT, LoadFailure } from "../components/ui";
@@ -20,6 +21,7 @@ const STATUS_LABEL: Record<GroupDetail["members"][number]["status"], string> = {
   joined: "joined",
   guest: "guest",
   unclaimed: "not joined yet",
+  ended: "access ended",
 };
 
 export const SOLO_ADD_NOTE = "The group becomes shared. Past expenses stay yours.";
@@ -86,7 +88,7 @@ export function VerifyEmailGate({ me }: { me: Me | undefined }) {
 
 export const EMAIL_OFF_TEXT = "Email is off on this server: password reset and email verification links are not sent.";
 
-/** 044 class 11: a server without an email key would otherwise "send" every link to its log.
+/** 044 class 11: a server without an email key sends no mail at all (067).
  * Shown over https only, so a laptop or dev run (http) stays quiet. */
 export function EmailOffBanner({ me, protocol = window.location.protocol }: { me: Me | undefined; protocol?: string }) {
   if (!me || me.email_enabled || protocol !== "https:") return null;
@@ -107,6 +109,7 @@ export default function Settings() {
   const zone = useServerZone();
   const [copied, setCopied] = useState(false);
   const [copyFailed, setCopyFailed] = useState(false);
+  const access = useGroupAccess(group);
   const shareUrl = `${window.location.origin}/join/${group.share_token}`;
   const toggle = useMutation({
     mutationFn: (active: boolean) => api("POST", `/groups/${group.id}/link`, { active }),
@@ -139,20 +142,37 @@ export default function Settings() {
         <button className="min-h-11 w-full rounded-md border border-line bg-card font-medium" onClick={copy}>
           {copyFailed ? "Could not copy" : copied ? "Copied" : "Copy link"}
         </button>
+        {me?.profile && (
+          <button className="min-h-11 w-full rounded-md border border-line bg-card font-medium" onClick={() => access.ask({ kind: "link" })}>
+            Replace link
+          </button>
+        )}
       </div>
       <div className="space-y-2 rounded-card border border-line bg-card p-4">
         <h2 className="font-heading text-lg font-semibold">Members</h2>
         <ul className="space-y-1">
           {group.members.map((m) => (
-            <li key={m.id} className="break-words" data-testid={`member-${m.id}`}>
-              {m.display_name}
-              {m.id === group.my_member_id && <span className="text-muted"> (you)</span>}
-              <span className="text-muted"> · {STATUS_LABEL[m.status]}</span>
+            <li key={m.id} className="flex items-center justify-between gap-2" data-testid={`member-${m.id}`}>
+              <span className="min-w-0 break-words">
+                {m.display_name}
+                {m.id === group.my_member_id && <span className="text-muted"> (you)</span>}
+                <span className="text-muted"> · {STATUS_LABEL[m.status]}</span>
+              </span>
+              {m.can_end_access && (
+                <button
+                  className="min-h-11 shrink-0 px-2 text-sm font-medium text-danger"
+                  aria-label={`End access of ${m.display_name}`}
+                  onClick={() => access.ask({ kind: "end", member: m })}
+                >
+                  End access
+                </button>
+              )}
             </li>
           ))}
         </ul>
         <AddPerson groupId={group.id} solo={group.is_solo} />
       </div>
+      <GroupAccessSheet access={access} />
       {me?.profile && (
         <Link to="/settings" data-testid="app-settings-link" className="flex min-h-11 items-center justify-between gap-2 rounded-card border border-line bg-card px-4 font-medium">
           App settings: account, categories, bank formats, import, notifications

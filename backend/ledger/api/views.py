@@ -1,3 +1,4 @@
+import dataclasses
 import datetime
 from typing import Any
 
@@ -12,7 +13,8 @@ from rest_framework import exceptions
 from rest_framework.response import Response
 
 from accounts.api.csrf import CsrfProtectedAPIView
-from accounts.services.access import GUEST_KEY, add_guest_member, member_for, remember_invite
+from accounts.api.throttles import LinkThrottle
+from accounts.services.access import add_guest_member, guest_ids, member_for, remember_invite
 from ledger.api import serializers as sz
 from ledger.api.access import GroupScopedView, profile_of, require_profile
 from ledger.api.presets import to_service_preset
@@ -40,11 +42,16 @@ from ledger.services import (
     group_list,
     groups,
     notifications,
+    people,
     rates,
     recurring,
     search,
+    subscriptions,
     summary,
+    tracked,
+    year_review,
 )
+from ledger.services.analytics import KINDS, MEASURES, Lens
 from ledger.services.splits import default_split_for, split_for_preset
 from sharelo import params as params_
 
@@ -63,10 +70,18 @@ def _group_detail(request, group: Group, me: Member | None) -> dict:
         if profile is not None
         else None
     )
+    slots = people.color_slots(group, profile)
     return {
         **_group_summary(profile, group, link.active if link is not None else None),
         "share_token": group.share_token,
-        "members": [_member_row(m) for m in group.members.order_by("id")],
+        "members": [
+            {
+                **_member_row(m),
+                "color_slot": slots[m.id],
+                "can_end_access": me is not None and groups.can_end_access(me, m),
+            }
+            for m in group.members.order_by("id")
+        ],
         "my_member_id": me.id if me else None,
     }
 
@@ -106,7 +121,7 @@ def _group_summary(profile, group: Group, link_active: bool | None) -> dict:
 class GroupListView(CsrfProtectedAPIView):
     def get(self, request):
         profile = profile_of(request)
-        rows = group_list.list_rows(profile, request.session.get(GUEST_KEY) or [], today())
+        rows = group_list.list_rows(profile, guest_ids(request), today())
         return Response(
             [
                 {
@@ -188,6 +203,26 @@ class MakeMainView(GroupScopedView):
         return Response({"main_group_id": updated.main_group_id})
 
 
+@extend_schema(request=None, responses=sz.ShareLinkSerializer)
+class ShareLinkView(GroupScopedView):
+    """Replaces the group's share link (067): the old one stops working at once."""
+
+    def post(self, request, group_id):
+        require_profile(request)
+        return Response({"share_token": groups.replace_share_link(self.group)})
+
+
+@extend_schema(request=None, responses=sz.GroupDetailSerializer)
+class EndAccessView(GroupScopedView):
+    """The person stops seeing the group; name, expenses and balance stay (067, ADR 025)."""
+
+    def post(self, request, group_id, mid):
+        require_profile(request)
+        groups.end_access(self.group, self.me, mid)
+        self.group.refresh_from_db()
+        return Response(_group_detail(request, self.group, self.me))
+
+
 def _group_by_token(token: str) -> Group:
     group = Group.objects.filter(share_token=token).first()
     if group is None:
@@ -197,6 +232,8 @@ def _group_by_token(token: str) -> Group:
 
 @method_decorator(ensure_csrf_cookie, name="get")
 class JoinView(CsrfProtectedAPIView):
+    throttle_classes = [LinkThrottle]
+
     @extend_schema(responses=sz.JoinPreviewSerializer)
     def get(self, request, token):
         group = _group_by_token(token)
@@ -235,6 +272,8 @@ class JoinView(CsrfProtectedAPIView):
 
 @extend_schema(request=sz.ClaimSerializer, responses=sz.JoinResultSerializer)
 class ClaimView(CsrfProtectedAPIView):
+    throttle_classes = [LinkThrottle]
+
     def post(self, request, token):
         data = sz.ClaimSerializer(data=request.data)
         data.is_valid(raise_exception=True)
@@ -242,7 +281,7 @@ class ClaimView(CsrfProtectedAPIView):
         member = groups.claim_member(
             token,
             data.validated_data["member_id"],
-            list(request.session.get(GUEST_KEY) or []),
+            guest_ids(request),
             profile,
         )
         if profile is None:
@@ -314,6 +353,20 @@ class CategoryDefaultsView(GroupScopedView):
         return self.get(request, group_id)
 
 
+_KIND_PARAM = OpenApiParameter(
+    "kind",
+    str,
+    enum=list(KINDS),
+    description="personal = exactly one member has a share > 0; default all (063)",
+)
+
+
+def _kind(raw) -> str:
+    kind = params_.choice_param(raw, "kind", KINDS, default="all")
+    assert kind is not None
+    return kind
+
+
 _FILTER_PARAMS = (
     ("date_from", "from"),
     ("date_to", "to"),
@@ -326,18 +379,22 @@ _FILTER_PARAMS = (
     ("min_amount", "min_amount"),
     ("max_amount", "max_amount"),
     ("source", "source"),
+    ("share_of", "share_of"),
+    ("group", "group"),
 )
 
 
 def _filters(
-    request, sorts: tuple[str, ...] = search.SORTS
+    request, sorts: tuple[str, ...] = search.SORTS, *, home: bool = False
 ) -> tuple[search.ExpenseFilters, int, str]:
     """The query string as `ExpenseFilters`, the page and the sort; all filter rules live in the
     service."""
     raw = request.query_params
     sort = params_.choice_param(raw, "sort", sorts, default="-date")
     assert sort is not None
-    q = sz.ExpenseQuerySerializer(data={k: raw[src] for k, src in _FILTER_PARAMS if src in raw})
+    q = sz.ExpenseQuerySerializer(
+        data={k: raw[src] for k, src in _FILTER_PARAMS if (home or k != "group") and src in raw}
+    )
     q.is_valid(raise_exception=True)
     d = q.validated_data
     filters = search.ExpenseFilters(
@@ -352,6 +409,10 @@ def _filters(
         max_cents=d.get("max_amount"),
         source=d.get("source"),
         split_types=search.split_types_param(raw.get("split_type")),
+        share_of=d.get("share_of"),
+        kind=_kind(raw),
+        group=d.get("group"),
+        our_paid=home and params_.choice_param(raw, "our_paid", ("0", "1"), default="0") == "1",
     )
     return filters, d.get("page", 1), sort
 
@@ -377,6 +438,7 @@ _LIST_PARAMS = [
         str,
         description="comma-separated split types (equal,personal,…); any of them (057)",
     ),
+    _KIND_PARAM,
     OpenApiParameter("page", int),
 ]
 
@@ -407,6 +469,7 @@ class ExpenseListView(GroupScopedView):
             *_LIST_PARAMS,
             _sort_param(search.SORTS),
             OpenApiParameter("payer", int, description="a member of this group who paid"),
+            OpenApiParameter("share_of", int, description="a member with a share > 0 (063)"),
         ],
         responses=sz.ExpensePageSerializer,
     )
@@ -416,8 +479,11 @@ class ExpenseListView(GroupScopedView):
             Expense.objects.filter(group=self.group), filters, amounts=False
         )
         if filters.payer is not None:
-            search.check_payer(self.group, filters.payer)
+            search.check_member(self.group, "payer", filters.payer)
             unbounded = search.payer_filter(unbounded, [filters.payer])
+        if filters.share_of is not None:
+            search.check_member(self.group, "share_of", filters.share_of)
+            unbounded = search.share_filter(unbounded, Member.objects.filter(pk=filters.share_of))
         qs = search.amount_filter(unbounded, filters)
         profile = profile_of(request)
         found = search.summary(
@@ -426,6 +492,12 @@ class ExpenseListView(GroupScopedView):
             unbounded,
             search.amount_q(filters),
         )
+        if filters.share_of is not None:
+            owed = search.member_cents(qs, "spent", filters.share_of)
+            found = dataclasses.replace(found, share_of_cents=owed)
+        if filters.payer is not None:
+            paid = search.member_cents(qs, "paid", filters.payer)
+            found = dataclasses.replace(found, payer_cents=paid)
         if page > 1 and (page - 1) * PAGE_SIZE >= found.count:
             raise exceptions.NotFound("no such page")
         rows = list(
@@ -618,8 +690,8 @@ class BalancesView(GroupScopedView):
                 "nets": {str(m): c for m, c in nets.items()},
                 "transfers": transfers,
                 "members": [
-                    {"member_id": m.id, **balances.member_summary(self.group, m)}
-                    for m in self.group.members.order_by("id")
+                    {"member_id": mid, **row}
+                    for mid, row in sorted(balances.member_summaries(self.group).items())
                 ],
             }
         )
@@ -685,8 +757,9 @@ class MoveToHomeView(GroupScopedView):
         data.is_valid(raise_exception=True)
         d = data.validated_data
         target = type(profile).objects.filter(pk=d["to_profile"]).first()
-        if target is None:
-            raise LedgerError("unknown_profile", f"profile {d['to_profile']}")
+        if target is None or not self.group.members.filter(profile=target).exists():
+            # One answer for every account outside the group, real or not (067).
+            raise LedgerError("not_a_member", "that person is not in this group")
         try:
             pair = groups.move_debt_to_home(
                 self.group, profile, target, d["amount_cents"], d["date"]
@@ -726,16 +799,65 @@ class RuleListView(RecurringScopedView):
         rules = RecurringRule.objects.filter(group=self.group).order_by("id")
         return Response(sz.RuleOutSerializer(rules, many=True).data)
 
-    @extend_schema(request=sz.RuleWriteSerializer, responses={201: sz.RuleOutSerializer})
+    @extend_schema(request=sz.RuleCreateSerializer, responses={201: sz.RuleOutSerializer})
     def post(self, request, group_id):
         solo = groups.check_solo_body(self.group, _keys(request), groups.SOLO_RULE_SPLIT_KEYS)
-        data = sz.RuleWriteSerializer(data=request.data, context={"solo": solo is not None})
+        data = sz.RuleCreateSerializer(data=request.data, context={"solo": solo is not None})
         data.is_valid(raise_exception=True)
         fields = _rule_fields(self.group, data.validated_data, self.household)
+        suggestion = fields.pop("from_suggestion", None)
+        tracked_id = fields.pop("from_tracked", None)
         if solo is not None:
             fields.update(payer=solo, split_type=SplitType.PERSONAL, split_params={})
-        rule = recurring.create_rule(self.group, **fields)
+        if suggestion is None and tracked_id is None:
+            rule = recurring.create_rule(self.group, **fields)
+        else:
+            rule = tracked.create_rule_from(
+                self.group,
+                fields,
+                subscriptions.active_rules([self.group.id], today()),
+                today(),
+                suggestion=suggestion,
+                tracked_id=tracked_id,
+            )
         return Response(sz.RuleOutSerializer(rule).data, status=201)
+
+
+class FoundSubscriptionsView(GroupScopedView):
+    """Payments that repeat (066): suggestions, tracked ones and "Not recurring"."""
+
+    @extend_schema(responses=sz.FoundSubscriptionsSerializer)
+    def get(self, request, group_id):
+        rules = subscriptions.active_rules([self.group.id], today())
+        found = tracked.report(self.group, rules, today())
+        return Response(sz.FoundSubscriptionsSerializer(found).data)
+
+    @extend_schema(
+        request=sz.SubscriptionAnswerWriteSerializer,
+        responses={201: sz.DismissedPaymentSerializer},
+    )
+    def post(self, request, group_id):
+        data = sz.SubscriptionAnswerWriteSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        d = data.validated_data
+        rules = subscriptions.active_rules([self.group.id], today())
+        made = tracked.answer(self.group, d["expense"], d["action"], rules, today())
+        return Response(sz.DismissedPaymentSerializer(made).data, status=201)
+
+
+class SubscriptionAnswerView(GroupScopedView):
+    @extend_schema(responses={204: None})
+    def delete(self, request, group_id, did):
+        """ "Suggest again": forgets a "Not recurring" answer."""
+        tracked.suggest_again(self.group, did)
+        return Response(status=204)
+
+
+class StopTrackingView(GroupScopedView):
+    @extend_schema(request=None, responses=sz.DismissedPaymentSerializer)
+    def post(self, request, group_id, aid):
+        made = tracked.stop_tracking(self.group, aid)
+        return Response(sz.DismissedPaymentSerializer(made).data)
 
 
 class RuleDetailView(RecurringScopedView):
@@ -821,6 +943,26 @@ _INSIGHT_PARAMS = [
 ]
 
 
+_LENS_PARAMS = [
+    OpenApiParameter(
+        "person",
+        int,
+        description="one person's figures (063): a member id in a group, a profile id in Home",
+    ),
+    OpenApiParameter(
+        "measure", str, enum=list(MEASURES), description="spent = own shares (default); paid"
+    ),
+    _KIND_PARAM,
+]
+
+
+def _lens(params, *, home: bool) -> Lens:
+    person = params_.int_param(params, "person", min_value=0, code="invalid_member")
+    measure = params_.choice_param(params, "measure", MEASURES, default="spent")
+    who = {"profile": person} if home else {"member": person}
+    return Lens(**who, measure=measure, kind=_kind(params))  # type: ignore[arg-type]
+
+
 def _analytics_level(params) -> int:
     level = params_.choice_param(params, "level", ("1", "2"), default="1", code="invalid_level")
     return int(level)
@@ -839,6 +981,7 @@ class GroupAnalyticsView(GroupScopedView):
         parameters=[
             *_ANALYTICS_PARAMS,
             *_INSIGHT_PARAMS,
+            *_LENS_PARAMS,
             OpenApiParameter(
                 "by",
                 str,
@@ -860,6 +1003,7 @@ class GroupAnalyticsView(GroupScopedView):
             compare=params.get("compare"),
             category=_analytics_category(params),
             today=today(),
+            lens=_lens(params, home=False),
         )
         return Response(sz.AnalyticsSerializer(report).data)
 
@@ -873,6 +1017,7 @@ class HomeAnalyticsView(CsrfProtectedAPIView):
             ),
             OpenApiParameter("trips", str, enum=["lines", "spread"], description="default: lines"),
             *_INSIGHT_PARAMS,
+            *_LENS_PARAMS,
         ],
         responses=sz.AnalyticsSerializer,
     )
@@ -890,6 +1035,8 @@ class HomeAnalyticsView(CsrfProtectedAPIView):
             compare=params.get("compare"),
             category=_analytics_category(params),
             today=today(),
+            viewer=require_profile(request),
+            lens=_lens(params, home=True),
         )
         return Response(sz.AnalyticsSerializer(report).data)
 
@@ -898,6 +1045,7 @@ class HomeTripAnalyticsView(CsrfProtectedAPIView):
     @extend_schema(
         parameters=[
             *_ANALYTICS_PARAMS,
+            *_LENS_PARAMS,
             OpenApiParameter(
                 "by",
                 str,
@@ -917,13 +1065,121 @@ class HomeTripAnalyticsView(CsrfProtectedAPIView):
         if trip is None:
             raise LedgerError("not_found")
         try:
-            report = analytics_report.trip_report(main_group, trip, date_from, date_to, level, by)
+            report = analytics_report.trip_report(
+                main_group,
+                trip,
+                date_from,
+                date_to,
+                level,
+                by,
+                viewer=require_profile(request),
+                lens=_lens(params, home=True),
+            )
         except LedgerError as exc:
             if exc.code == "trip_not_linked":
                 # Same 404 as a missing group: the route must not reveal other groups.
                 raise LedgerError("not_found") from exc
             raise
         return Response(sz.AnalyticsSerializer(report).data)
+
+
+_PEOPLE_PARAMS = [
+    *_ANALYTICS_PARAMS[:2],
+    _KIND_PARAM,
+    OpenApiParameter("category", int, description="a level-1 id: its level-2 children"),
+    OpenApiParameter("a", int, description="first of the two people compared"),
+    OpenApiParameter("b", int, description="second of the two people compared"),
+]
+
+
+def _people_params(params) -> dict:
+    return {
+        "kind": _kind(params),
+        "category": _analytics_category(params),
+        "a": params_.int_param(params, "a", min_value=0, code="invalid_member"),
+        "b": params_.int_param(params, "b", min_value=0, code="invalid_member"),
+    }
+
+
+class GroupPeopleView(GroupScopedView):
+    """Compare people (063) in one group; guests included, like its analytics."""
+
+    @extend_schema(parameters=_PEOPLE_PARAMS, responses=sz.PeopleReportSerializer)
+    def get(self, request, group_id):
+        params = request.query_params
+        report = people.people_report(
+            self.group,
+            *_analytics_dates(params),
+            viewer=profile_of(request),
+            me=self.me.id,
+            in_home=False,
+            **_people_params(params),
+        )
+        return Response(sz.PeopleReportSerializer(report).data)
+
+
+class HomePeopleView(CsrfProtectedAPIView):
+    """Compare the household in the viewer's Home (063); people are profile ids."""
+
+    @extend_schema(parameters=_PEOPLE_PARAMS, responses=sz.PeopleReportSerializer)
+    def get(self, request):
+        main_group = _home_group(request)
+        profile = require_profile(request)
+        params = request.query_params
+        report = people.people_report(
+            main_group,
+            *_analytics_dates(params),
+            viewer=profile,
+            me=profile.id,
+            in_home=True,
+            **_people_params(params),
+        )
+        return Response(sz.PeopleReportSerializer(report).data)
+
+
+_YEAR_PARAMS = [
+    OpenApiParameter("year", int, description="default: the newest year with data"),
+    _LENS_PARAMS[0],
+]
+
+
+def _year_params(params) -> dict:
+    now = today()
+    return {
+        "year": params_.int_param(
+            params, "year", min_value=1900, max_value=now.year, code="invalid_year"
+        ),
+        "person": params_.int_param(params, "person", min_value=0, code="invalid_member"),
+        "today": now,
+    }
+
+
+class GroupYearReviewView(GroupScopedView):
+    """Year in review (065) of one group whose expenses span more than 60 days."""
+
+    @extend_schema(parameters=_YEAR_PARAMS, responses=sz.YearReviewSerializer)
+    def get(self, request, group_id):
+        report = year_review.year_review(
+            self.group,
+            in_home=False,
+            viewer=profile_of(request),
+            **_year_params(request.query_params),
+        )
+        return Response(sz.YearReviewSerializer(report).data)
+
+
+class HomeYearReviewView(CsrfProtectedAPIView):
+    """Year in review (065) of the viewer's Home."""
+
+    @extend_schema(parameters=_YEAR_PARAMS, responses=sz.YearReviewSerializer)
+    def get(self, request):
+        report = year_review.year_review(
+            _home_group(request),
+            in_home=True,
+            viewer=require_profile(request),
+            **_year_params(request.query_params),
+        )
+        return Response(sz.YearReviewSerializer(report).data)
 
 
 class HomeExpenseListView(CsrfProtectedAPIView):
@@ -934,20 +1190,27 @@ class HomeExpenseListView(CsrfProtectedAPIView):
             *_LIST_PARAMS,
             _sort_param(search.HOME_SORTS),
             OpenApiParameter("payer", int, description="a profile of this Home who paid"),
+            OpenApiParameter("share_of", int, description="a profile with a share > 0 (063)"),
+            OpenApiParameter("group", int, description="one group counted in this Home (063)"),
+            OpenApiParameter(
+                "our_paid", int, enum=[0, 1], description="1: paid by the household (063)"
+            ),
         ],
         responses=sz.HomeExpensePageSerializer,
     )
     def get(self, request):
         main_group = _home_group(request)
-        filters, page, sort = _filters(request, search.HOME_SORTS)
-        if (
-            filters.payer is not None
-            and not Member.objects.filter(group=main_group, profile_id=filters.payer).exists()
-        ):
-            raise LedgerError(
-                "invalid_member", f"payer={filters.payer}: not a profile of this Home"
-            )
-        found = search.home_search(main_group, filters, page, PAGE_SIZE, _with_rows, sort)
+        filters, page, sort = _filters(request, search.HOME_SORTS, home=True)
+        for name in ("payer", "share_of"):
+            who = getattr(filters, name)
+            if (
+                who is not None
+                and not Member.objects.filter(group=main_group, profile_id=who).exists()
+            ):
+                raise LedgerError("invalid_member", f"{name}={who}: not a profile of this Home")
+        found = search.home_search(
+            main_group, filters, page, PAGE_SIZE, _with_rows, sort, viewer=require_profile(request)
+        )
         context = {"group_names": found.group_names, "home_cents": found.home_cents}
         return Response(
             {
@@ -1038,7 +1301,7 @@ class BudgetStatusView(BudgetScopedView):
     )
     def get(self, request, group_id):
         month = params_.month_param(request.query_params, default=today().replace(day=1))
-        rows = budgets.budget_status(self.group, month, today())
+        rows = budgets.budget_status(self.group, month, today(), viewer=self.profile)
         body = {
             "currency": self.group.currency,
             "month": f"{month.year:04d}-{month.month:02d}",

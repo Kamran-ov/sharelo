@@ -349,8 +349,8 @@ def test_linked_solo_group_counts_in_home_and_unlinking_removes_exactly_it(world
     )
     api_a.post(g_url(solo, "expenses/"), four_fields(world, amount_cents=1999), format="json")
     api_a.post(g_url(solo, "expenses/"), four_fields(world, amount_cents=501), format="json")
-    linked = home.home_total(world.home, *month)
+    linked = home.home_total(world.home, *month, viewer=world.a)
     groups.set_link_active(world.a, solo, False)
-    unlinked = home.home_total(world.home, *month)
+    unlinked = home.home_total(world.home, *month, viewer=world.a)
     assert linked - unlinked == 1999 + 501
     assert unlinked == 4000

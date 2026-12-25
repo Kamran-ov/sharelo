@@ -5,13 +5,15 @@ import { useMe } from "../auth";
 import BudgetBars from "../components/BudgetBars";
 import { ChartCard, Columns, HBars } from "../components/charts";
 import Icon from "../components/Icon";
-import { QueryState } from "../components/ui";
+import { UnknownPerson } from "../components/PersonFilter";
+import { LoadFailure, QueryState } from "../components/ui";
 import { compareName, monthColumns, monthSpan, percentOf, periodLabel, periodRange, readPref, PREF_COMPARE, sharesWord, shortDate, type Compare, type Period } from "../lib/insights";
 import { formatMoney } from "../lib/money";
+import { lensActive, lensListLink, lensParams, lensWord, lineGroup } from "../lib/people";
 import { monthParam } from "../lib/budgets";
 import { categoryListLink } from "../lib/expenseFilters";
 import { useBudgetStatus, useHomeIsSolo } from "./budgetQueries";
-import { periodQuery, usePeriod, useReport, type ReportRow } from "./Insights";
+import { backQuery, useInsightsScope, usePeriod, useReport, type ReportRow } from "./useInsightsData";
 
 const HOME = "/home/analytics/";
 
@@ -60,28 +62,33 @@ export default function InsightsCategory() {
   const { cat = "" } = useParams();
   const [params] = useSearchParams();
   const [period, , today] = usePeriod();
+  const state = useInsightsScope(group, params.get("scope") === "group" ? "group" : "home");
+  const { lens } = state;
+  const who = lensParams(lens);
   // 051: opened from a group's own Insights (`scope=group`) the figures are that group's.
   const inGroup = params.get("scope") === "group";
   const path = inGroup ? `/groups/${group.id}/analytics/` : HOME;
   const trips = !inGroup && params.get("trips") === "spread" ? "spread" : "lines";
-  const extra: Record<string, string> = inGroup ? {} : { trips };
+  const extra: Record<string, string> = { ...(inGroup ? {} : { trips }), ...who };
   const compare: Compare = period.kind === "year" ? "prev" : readPref(PREF_COMPARE, ["prev", "last_year"] as const, "prev");
   const range = periodRange(period);
   const span = monthSpan(period);
 
-  const level1 = useReport(path, { ...range, compare, ...extra });
-  const subs = useReport(path, { ...range, ...extra, level: "2", category: cat });
-  const months = useReport(path, { ...span, by: "month", ...extra, category: cat });
-  const top = useReport(path, { ...range, by: "top_expenses", ...extra, category: cat });
+  const level1 = useReport(path, { ...range, compare, ...extra }, !state.pending);
+  const subs = useReport(path, { ...range, ...extra, level: "2", category: cat }, !state.pending);
+  const months = useReport(path, { ...span, by: "month", ...extra, category: cat }, !state.pending);
+  const top = useReport(path, { ...range, by: "top_expenses", ...extra, category: cat }, !state.pending);
   const budgetStatus = useBudgetStatus(monthParam(range.from), !inGroup && period.kind === "month");
-  const budget = !inGroup && period.kind === "month" ? budgetStatus.data?.rows.filter((r) => String(r.category_id) === cat) : undefined;
+  const budget = !inGroup && !lensActive(lens) && period.kind === "month" ? budgetStatus.data?.rows.filter((r) => String(r.category_id) === cat) : undefined;
 
   const me = useMe();
   const mainGroupId = inGroup ? group.id : (me.data?.profile?.main_group_id ?? group.id);
-  const listLink = (category: string) => categoryListLink(mainGroupId, category, range, trips);
+  const scope = inGroup ? "group" : "home";
+  const listLink = (category: string) =>
+    lensActive(lens) ? lensListLink(lens, { scope, groupId: group.id, mainGroupId, range, category, group: lineGroup(scope, trips, mainGroupId) }) : categoryListLink(mainGroupId, category, range, trips);
   const row = level1.data?.rows.find((r) => r.key === cat);
   const total = row?.cents ?? 0;
-  const back = `/g/${group.id}/insights?${periodQuery(period)}`;
+  const back = `/g/${group.id}/insights?${backQuery(period, params)}`;
   const name = row?.label ?? "Category";
   const diff = row?.diff_cents ?? 0;
   const diffText = diff === 0 ? `same as ${compareName(period, compare)}` : `${formatMoney(Math.abs(diff))} ${diff > 0 ? "more" : "less"} than ${compareName(period, compare)}`;
@@ -103,9 +110,13 @@ export default function InsightsCategory() {
     </div>
   );
 
+  // Who the link names is known only with the scope's people: never fetch everyone's first.
+  if (state.pending) return <p className="px-5 text-muted">Loading…</p>;
+  if (state.mainFailed) return <LoadFailure className="mx-5" label="insights" error={state.mainFailed.error} retrying={state.mainFailed.isFetching} onRetry={() => void state.mainFailed?.refetch()} />;
   return (
     <section className="space-y-3.5 px-5 pb-6" aria-label={name}>
-      <DrillHeader title={name} sub={`${periodLabel(period)} · ${sharesWord(inGroup ? group.is_solo : homeIsSolo)} · ${level1.data?.currency ?? group.currency}`} back={back} />
+      <DrillHeader title={name} sub={`${periodLabel(period)} · ${lensWord(lens) ?? sharesWord(inGroup ? group.is_solo : homeIsSolo)} · ${level1.data?.currency ?? group.currency}`} back={back} />
+      {state.unknown && <UnknownPerson />}
       <QueryState
         query={level1}
         retryAlso={[subs, months, top]}

@@ -77,13 +77,14 @@ def test_crontab_runs_run_daily_0600_notifications_0800_and_backup_0330():
         if line.strip() and not line.lstrip().startswith("#")
     ]
     daily = [line for line in lines if "run_daily" in line]
-    backups = [line for line in lines if "backup.sh" in line]
+    backups = [line for line in lines if "/backup.sh" in line]
     assert len(daily) == 1 and re.fullmatch(r"0 6 \* \* \* .*manage\.py run_daily", daily[0])
     assert backups == ["30 3 * * * /app/deploy/backup.sh"]
     # 033: the weekly summary's Monday 08:00 Rome, budget alerts the same hour every day.
     notify = [line for line in lines if "send_notifications" in line]
     assert notify == ["0 8 * * * python manage.py send_notifications"]
-    assert len(lines) == 3
+    # 068: test_crontab_runs_check_and_watch (test_backup_watch.py) pins the other two.
+    assert len(lines) == 5
 
 
 def test_compose_prod_declares_expected_services():
