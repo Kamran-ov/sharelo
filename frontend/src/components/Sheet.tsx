@@ -13,7 +13,8 @@ export default function Sheet({ title, onClose, children }: { title: string; onC
     closeRef.current = onClose;
   }, [onClose]);
   useEffect(() => {
-    ref.current?.focus();
+    // 069: a field with autoFocus already has the cursor; taking it away costs a tap.
+    if (!ref.current?.contains(document.activeElement)) ref.current?.focus();
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && closeRef.current();
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);

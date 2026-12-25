@@ -1,91 +1,146 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
-import { api, ApiError, type CategoryDefaults, type CategoryNode, type ExpenseRow, type GroupDetail, type MerchantMemory, type RateOut } from "../api";
+import { api, ApiError, type CategoryDefaults, type CategoryNode, type Described, type ExpenseRow, type GroupDetail, type RateOut } from "../api";
+import { isPickableLeaf } from "../lib/categories";
 import { buildCreateBody, buildPatchBody, exactSum, parseRate, type FormValues } from "../lib/expenseBody";
 import { localToday } from "../lib/dates";
+import { fold, plainSplit, resolveLayers, sameText, touch, type Copied, type Layers } from "../lib/formLayers";
 import { centsToInput, convertWithRate, parseAmount } from "../lib/money";
-import { descriptionSuggestions, detectPreset, otherOf, whoFromDefault } from "../lib/presets";
-import { firstLeaf, isPickableLeaf, pickableLeafNamed } from "../lib/categories";
+import { detectPreset, otherOf, whoFromDefault } from "../lib/presets";
+import { parseQuickLine } from "../lib/quickLine";
+import { CURRENCIES } from "./Groups";
 
 // Ticket 052: the expense form's state and rules, shared by the phone sheet (ExpenseSheet) and the
-// desktop side panel (desktop/ExpensePanel). Only markup differs between the two.
+// desktop side panel (desktop/ExpensePanel). Only markup differs between the two. Since 069 the add
+// form's values are layers (`lib/formLayers.ts`): hand, line, copy, last time, default.
 
 export interface SheetSubmit {
   values: FormValues;
   body: Record<string, unknown>;
   /** Only for add: what the pending row shows before the server answers. */
   foreignPreview: number | null;
+  /** "Save and add another": keep the form open. */
+  another: boolean;
 }
 
-function countsOf(rows: ExpenseRow[]) {
-  const counts = new Map<number, number>();
-  for (const r of rows) counts.set(r.category, (counts.get(r.category) ?? 0) + 1);
-  return counts;
-}
+/** Resolves to false when the server refused, so the form can be sent again. */
+export type OnSubmit = (s: SheetSubmit) => void | Promise<boolean | void>;
 
-export function initialValues(
-  group: GroupDetail,
-  recent: ExpenseRow[],
-  tree: CategoryNode[],
-  defaults: CategoryDefaults,
-  editing?: ExpenseRow,
-): FormValues {
+/** The form's reading of a stored expense, for editing it. */
+export function editValues(group: GroupDetail, row: ExpenseRow): FormValues {
   const ids = group.members.map((m) => m.id);
-  const blank = { exactTexts: {}, sharesTexts: {}, subset: ids, mode: "none" as const };
-  if (editing) {
-    const payerId = editing.payers[0]?.member ?? group.my_member_id ?? ids[0];
-    const foreign = editing.original_currency != null && editing.original_currency !== group.currency && editing.original_amount_cents != null;
-    const detected = detectPreset(editing.amount_cents, payerId, ids, editing.splits);
-    const exactTexts = Object.fromEntries(
-      ids.map((id) => [id, centsToInput(editing.splits.find((s) => s.member === id)?.owed_cents ?? 0)]), // money-input: exact-split fields
-    );
-    return {
-      ...blank,
-      amountText: centsToInput(foreign ? (editing.original_amount_cents as number) : editing.amount_cents),
-      currency: foreign ? (editing.original_currency as string) : group.currency,
-      manualRate: "",
-      description: editing.description,
-      category: editing.category,
-      date: editing.date,
-      payerId,
-      who: detected?.who ?? null,
-      percent: detected?.percent ?? 50,
-      mode: detected ? "none" : "exact",
-      exactTexts,
-    };
-  }
-  const general = pickableLeafNamed(tree, "General");
-  const last = recent[0]?.category;
-  const category = (isPickableLeaf(tree, last) ? last : undefined) ?? general ?? firstLeaf(tree) ?? 0;
-  const { who, percent } = whoFromDefault(defaults[String(category)], ids.length, group.my_member_id ?? ids[0]);
+  const payerId = row.payers[0]?.member ?? group.my_member_id ?? ids[0];
+  const foreign = row.original_currency != null && row.original_currency !== group.currency && row.original_amount_cents != null;
+  const detected = detectPreset(row.amount_cents, payerId, ids, row.splits);
+  const exactTexts = Object.fromEntries(
+    ids.map((id) => [id, centsToInput(row.splits.find((s) => s.member === id)?.owed_cents ?? 0)]), // money-input: exact-split fields
+  );
   return {
-    ...blank,
-    amountText: "",
-    currency: group.currency,
+    ...plainSplit(ids),
+    amountText: centsToInput(foreign ? (row.original_amount_cents as number) : row.amount_cents),
+    currency: foreign ? (row.original_currency as string) : group.currency,
     manualRate: "",
-    description: "",
-    category,
-    date: localToday(),
-    payerId: group.my_member_id ?? ids[0],
-    who,
-    percent,
+    description: row.description,
+    category: row.category,
+    date: row.date,
+    payerId,
+    who: detected?.who ?? null,
+    percent: detected?.percent ?? 50,
+    mode: detected ? "none" : "exact",
+    exactTexts,
+  };
+}
+
+/** "Add again" (069 §5). A foreign expense's exact cents belong to its old rate, so they stay behind. */
+function copyOfRow(group: GroupDetail, row: ExpenseRow, tree: CategoryNode[]): Copied {
+  const v = editValues(group, row);
+  const { who, percent, mode, exactTexts, sharesTexts, subset } = v;
+  return {
+    amountText: v.amountText,
+    currency: v.currency,
+    description: v.description,
+    payerId: v.payerId,
+    category: isPickableLeaf(tree, v.category) ? v.category : null,
+    split: mode === "exact" && v.currency !== group.currency ? null : { who, percent, mode, exactTexts, sharesTexts, subset },
   };
 }
 
 export interface ExpenseFormInput {
   group: GroupDetail;
-  recent: ExpenseRow[];
   tree: CategoryNode[];
   defaults: CategoryDefaults;
   editing?: ExpenseRow;
+  /** Values typed in a form that was refused: all of them count as set by hand. */
   draft?: FormValues;
+  copyOf?: ExpenseRow;
+  onSubmit: OnSubmit;
 }
 
-export function useExpenseForm({ group, recent, tree, defaults, editing, draft }: ExpenseFormInput) {
-  const initial = useMemo(() => initialValues(group, recent, tree, defaults, editing), [group, recent, tree, defaults, editing]);
-  const [v, setV] = useState<FormValues>(draft ?? initial);
-  const set = (patch: Partial<FormValues>) => setV((cur) => ({ ...cur, ...patch }));
+const NO_ROWS: Described[] = [];
+const CHIPS = 6;
+
+export function useExpenseForm({ group, tree, defaults, editing, draft, copyOf, onSubmit }: ExpenseFormInput) {
+  const today = localToday();
+  const [hand, setHand] = useState<Partial<FormValues>>(draft ?? {});
+  const [line, setLineText] = useState("");
+  const [choice, setChoice] = useState<number | null>(null);
+  const [copied, setCopied] = useState(() => (copyOf ? copyOfRow(group, copyOf, tree) : null));
+  const [start, setStart] = useState<Layers["start"]>({ date: today, payerId: group.my_member_id ?? group.members[0]?.id ?? 0 });
+  const lineRef = useRef<HTMLInputElement>(null);
+
+  // What was used before, newest first (069 §4). Matched here, so a known text needs no network.
+  const known = useQuery({
+    queryKey: ["descriptions", group.id],
+    queryFn: () => api<Described[]>("GET", `/groups/${group.id}/descriptions/`),
+    enabled: !editing,
+    retry: false,
+  });
+  const rows = known.data ?? NO_ROWS;
+
+  const codes = useMemo(() => [...new Set([group.currency, ...CURRENCIES])], [group.currency]);
+  const read = parseQuickLine(line, { codes, today }, choice);
+  const setLine = (text: string) => {
+    setLineText(text);
+    setChoice(null);
+  };
+  const lineLayer: Layers["line"] = {
+    ...(read.cents !== null ? { amountText: centsToInput(read.cents) } : {}), // money-input: the amount field
+    ...(read.currency ? { currency: read.currency } : {}),
+    ...(read.description ? { description: read.description } : {}),
+    ...(read.date ? { date: read.date } : {}),
+  };
+  const description = hand.description ?? lineLayer.description ?? copied?.description ?? "";
+  const listed = rows.find((r) => sameText(r.description, description));
+
+  // A text the list does not hold (older, or written another way) asks the server.
+  const [typed, setTyped] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => setTyped(description.trim()), 400);
+    return () => clearTimeout(t);
+  }, [description]);
+  const asks = !editing && hand.category === undefined && !listed && typed.length >= 3 && sameText(typed, description);
+  const byText = useQuery({
+    queryKey: ["descriptions", group.id, "text", fold(typed)],
+    queryFn: () => api<Described[]>("GET", `/groups/${group.id}/descriptions/?text=${encodeURIComponent(typed)}`),
+    enabled: asks && !known.isPending,
+    retry: false,
+  });
+
+  const initial = useMemo(() => (editing ? editValues(group, editing) : null), [group, editing]);
+  const resolved = resolveLayers(
+    { hand, line: lineLayer, copied, start },
+    {
+      currency: group.currency,
+      memberIds: group.members.map((m) => m.id),
+      tree,
+      defaults,
+      lastCategory: rows[0]?.category ?? null,
+      suggestion: listed ?? (asks ? byText.data?.[0] : undefined),
+    },
+  );
+  const v: FormValues = initial ? { ...initial, ...hand } : resolved.v;
+  const set = (patch: Partial<FormValues>) => setHand((cur) => touch(cur, v, patch));
 
   const ids = group.members.map((m) => m.id);
   const two = ids.length === 2;
@@ -93,15 +148,19 @@ export function useExpenseForm({ group, recent, tree, defaults, editing, draft }
   const solo = group.is_solo;
   const nameOf = (id: number) => (id === group.my_member_id ? "Me" : (group.members.find((m) => m.id === id)?.display_name ?? "?"));
   const otherName = nameOf(otherOf(v.payerId, ids));
-  const counts = useMemo(() => countsOf(recent), [recent]);
-  const suggestions = useMemo(() => descriptionSuggestions(recent), [recent]);
+  const counts = useMemo(() => {
+    const out = new Map<number, number>();
+    for (const r of rows) if (r.category !== null) out.set(r.category, (out.get(r.category) ?? 0) + 1);
+    return out;
+  }, [rows]);
+  const chips = editing ? [] : rows.filter((r) => fold(r.description).includes(fold(description)) && !sameText(r.description, description)).slice(0, CHIPS);
   const categoryName = tree.flatMap((p) => p.children.map((k) => ({ ...k, parent: p.name }))).find((k) => k.id === v.category);
 
   const foreign = v.currency !== group.currency;
   const cents = parseAmount(v.amountText);
   // 039: an edit keeps the stored rate while currency and date are unchanged (the service does
   // the same), so the preview uses it; a changed date converts at that day's rate.
-  const storedRate = editing && foreign && v.date === initial.date && v.currency === initial.currency ? (editing.rate_used ?? null) : null;
+  const storedRate = editing && initial && foreign && v.date === initial.date && v.currency === initial.currency ? (editing.rate_used ?? null) : null;
   const lookup = foreign && storedRate === null;
   const rateQuery = useQuery({
     queryKey: ["rate", group.id, v.currency, v.date],
@@ -114,37 +173,11 @@ export function useExpenseForm({ group, recent, tree, defaults, editing, draft }
   const rate = storedRate ?? (lookup && rateQuery.data ? rateQuery.data.rate : noRate && !editing ? manual : null);
   const preview = foreign && cents !== null && rate ? convertWithRate(cents, rate) : null;
 
-  const applyCategory = (category: number) => {
+  const pickCategory = (category: number) => {
+    if (!editing) return set({ category });
     const next = whoFromDefault(defaults[String(category)], ids.length, v.payerId);
     set({ category, who: next.who, percent: next.percent, mode: "none" });
   };
-  const pickCategory = (category: number) => {
-    applyCategory(category);
-    setHandPicked(true);
-    setFromHistory(false);
-  };
-
-  // A known shop (030) pre-selects its category; the key rule lives on the server, so the sheet
-  // only asks. A category picked by hand in this sheet always wins.
-  const [handPicked, setHandPicked] = useState(false);
-  const [fromHistory, setFromHistory] = useState(false);
-  const [typed, setTyped] = useState("");
-  useEffect(() => {
-    const t = setTimeout(() => setTyped(v.description.trim()), 400);
-    return () => clearTimeout(t);
-  }, [v.description]);
-  const known = useQuery({
-    queryKey: ["merchants", group.id, "lookup", typed],
-    queryFn: () => api<MerchantMemory[]>("GET", `/groups/${group.id}/merchants/?text=${encodeURIComponent(typed)}`),
-    enabled: !editing && !handPicked && typed.length >= 3,
-    retry: false,
-  });
-  const hit = !editing && !handPicked && typed.length >= 3 ? known.data?.[0] : undefined;
-  useEffect(() => {
-    if (!hit) return;
-    if (hit.category !== v.category) applyCategory(hit.category);
-    setFromHistory(true);
-  }, [hit?.id, hit?.category]);
 
   const exactOk = v.mode !== "exact" || (cents !== null && exactSum(v, group) === cents);
   const subsetOk = v.mode !== "subset" || v.subset.length > 0;
@@ -154,23 +187,44 @@ export function useExpenseForm({ group, recent, tree, defaults, editing, draft }
 
   /** The request this form sends now, or null while it is not valid (the one body builder for
    *  the phone sheet and the desktop panel, 052). */
-  const toSubmit = (): SheetSubmit | null => {
+  const toSubmit = (another: boolean): SheetSubmit | null => {
     if (!valid) return null;
-    const body = editing ? buildPatchBody(v, initial, group) : buildCreateBody(v, group, noRate ? manual : null);
-    return { values: v, body, foreignPreview: preview };
+    const body = initial ? buildPatchBody(v, initial, group) : buildCreateBody(v, group, noRate ? manual : null);
+    return { values: v, body, foreignPreview: preview, another };
+  };
+
+  // One request per form at a time (069 §7). A ref, not state: a second tap can arrive before React
+  // has rendered the disabled button. Refused → open again; saved → the form is gone or emptied.
+  const locked = useRef(false);
+  const submit = async (another = false) => {
+    const next = locked.current ? null : toSubmit(another);
+    if (!next) return;
+    locked.current = true;
+    try {
+      const saved = await onSubmit(next);
+      if (another && saved !== false) {
+        setHand({});
+        setLine("");
+        setCopied(null);
+        setStart({ date: v.date, payerId: v.payerId });
+        lineRef.current?.focus();
+      }
+    } finally {
+      locked.current = false;
+    }
   };
 
   return {
     v,
     set,
-    initial,
     ids,
     two,
     solo,
     nameOf,
     otherName,
     counts,
-    suggestions,
+    chips,
+    codes,
     categoryName,
     foreign,
     cents,
@@ -179,11 +233,12 @@ export function useExpenseForm({ group, recent, tree, defaults, editing, draft }
     noRate,
     preview,
     pickCategory,
-    handPicked,
-    setHandPicked,
-    fromHistory,
+    /** 069: the one-line field, how it was read, and what came from last time. */
+    line: { text: line, setText: setLine, read, choose: setChoice, ref: lineRef },
+    fromLastTime: editing ? null : resolved.fromLastTime,
+    splitLost: !editing && resolved.splitLost,
     valid,
     multiPayer,
-    toSubmit,
+    submit,
   };
 }

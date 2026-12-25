@@ -41,6 +41,7 @@ ROUTES = [
     ("groups/{g}/expenses/{e}/", "DELETE", None, 204, 204),
     # 053: an empty body is refused by the serializer, past the membership check.
     ("groups/{g}/expenses/bulk/", "POST", lambda w: {}, 400, 400),
+    ("groups/{g}/descriptions/", "GET", None, 200, 200),
     ("groups/{g}/rate/", "GET", None, 400, 400),
     ("groups/{g}/balances/", "GET", None, 200, 200),
     ("groups/{g}/summary/", "GET", None, 200, 200),

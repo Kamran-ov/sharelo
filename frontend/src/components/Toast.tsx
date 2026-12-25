@@ -1,19 +1,23 @@
 import { useEffect } from "react";
 
-export const UNDO_MS = 5000;
+/** 069: every notice with Undo stays 10 seconds; one without only says something. */
+export const UNDO_MS = 10_000;
+export const NOTICE_MS = 5000;
 
-/** Without `onUndo` it is a plain notice that goes away on the same timer. */
-export default function Toast({ message, onUndo, onDone }: { message: string; onUndo?: () => void; onDone: () => void }) {
+/**
+ * Without `onUndo` it is a plain notice. `until` (ms since epoch) keeps the time running when the
+ * notice moves into an open form (`inline`), where it must not cover Save, and back.
+ */
+export default function Toast({ message, onUndo, onDone, until, inline }: { message: string; onUndo?: () => void; onDone: () => void; until?: number; inline?: boolean }) {
+  const undoable = onUndo !== undefined;
   useEffect(() => {
-    const timer = setTimeout(onDone, UNDO_MS);
+    const timer = setTimeout(onDone, until !== undefined ? Math.max(0, until - Date.now()) : undoable ? UNDO_MS : NOTICE_MS);
     return () => clearTimeout(timer);
-  }, [onDone]);
+  }, [onDone, until, undoable]);
+  const place = inline ? "mb-4 w-full" : "fixed bottom-20 left-1/2 z-30 w-[calc(100%-2rem)] max-w-[448px] -translate-x-1/2";
   return (
-    <div
-      role="status"
-      className="fixed bottom-20 left-1/2 z-30 flex w-[calc(100%-2rem)] max-w-[448px] -translate-x-1/2 items-center justify-between rounded-md bg-ink px-4 text-ground"
-    >
-      <span className="min-h-11 py-3">{message}</span>
+    <div role="status" className={`${place} flex items-center justify-between rounded-md bg-ink px-4 text-ground`}>
+      <span className="min-h-11 min-w-0 break-words py-3">{message}</span>
       {onUndo && (
         <button type="button" className="min-h-11 px-2 font-semibold text-ground underline" onClick={onUndo}>
           Undo

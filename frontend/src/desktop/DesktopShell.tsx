@@ -4,8 +4,10 @@ import { Outlet, useMatch, useNavigate } from "react-router-dom";
 
 import { api, type ExpenseRow, type GroupDetail, type GroupSummary } from "../api";
 import { useMe } from "../auth";
-import Toast from "../components/Toast";
+import Toast, { UNDO_MS } from "../components/Toast";
+import { useAddRequest } from "../pages/AddShortcut";
 import { useExpenseActions } from "../pages/useExpenseActions";
+import { AddAgainProvider } from "./addAgain";
 import AddExpensePanel from "./AddExpensePanel";
 import ShortcutList from "./ShortcutList";
 import { useShortcuts, type Action } from "./shortcuts";
@@ -29,14 +31,21 @@ export function goTarget(action: Action, currentId: number | null, mainGroupId: 
   return `/g/${id}/${section}`;
 }
 
-function SavedToast({ row, group, onDone }: { row: ExpenseRow; group: GroupDetail; onDone: () => void }) {
+interface Saved {
+  row: ExpenseRow;
+  group: GroupDetail;
+  until: number;
+}
+
+function SavedToast({ saved: { row, group, until }, inline, onDone }: { saved: Saved; inline: boolean; onDone: () => void }) {
   const actions = useExpenseActions(group, undefined);
-  const [message, setMessage] = useState("Saved");
+  const [failedAt, setFailedAt] = useState<number | null>(null);
   const [undone, setUndone] = useState(false);
   return (
     <Toast
-      key={message}
-      message={message}
+      message={failedAt === null ? `Saved ${row.description}` : "Could not undo"}
+      until={failedAt === null ? until : failedAt + UNDO_MS}
+      inline={inline}
       onDone={onDone}
       onUndo={
         undone
@@ -49,7 +58,7 @@ function SavedToast({ row, group, onDone }: { row: ExpenseRow; group: GroupDetai
                 onDone();
               } catch {
                 setUndone(false);
-                setMessage("Could not undo");
+                setFailedAt(Date.now());
               }
             }
       }
@@ -90,20 +99,20 @@ export default function DesktopShell() {
     setStoredWidth(w);
     if (commit) writeWidth(w);
   }, []);
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState<{ groupId: number | null; copyOf?: ExpenseRow } | null>(null);
   const [help, setHelp] = useState(false);
-  const [saved, setSaved] = useState<{ row: ExpenseRow; group: GroupDetail } | null>(null);
+  const [saved, setSaved] = useState<Saved | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const opener = useRef<HTMLElement | null>(null);
 
-  const openAdd = () => {
+  const openAdd = (groupId: number | null = currentId, copyOf?: ExpenseRow) => {
     if (adding) return;
     opener.current = document.activeElement as HTMLElement | null;
-    setSaved(null);
-    setAdding(true);
+    setAdding({ groupId, copyOf });
   };
+  useAddRequest(() => openAdd());
   const closeAdd = () => {
-    setAdding(false);
+    setAdding(null);
     const back = opener.current;
     opener.current = null;
     if (back && document.contains(back)) setTimeout(() => back.focus(), 0);
@@ -120,6 +129,7 @@ export default function DesktopShell() {
   }, !help);
 
   const clearSaved = useCallback(() => setSaved(null), []);
+  const toast = (inline: boolean) => saved && <SavedToast key={saved.row.id} saved={saved} inline={inline} onDone={clearSaved} />;
 
   const toggle = () => {
     setCollapsed((c) => {
@@ -149,23 +159,27 @@ export default function DesktopShell() {
         onResize={resize}
       />
       <div className="flex min-w-0 flex-1 flex-col">
-        <TopBar groups={groups.data ?? []} currentId={currentId} section={section} mainGroupId={mainGroupId} searchRef={searchRef} onAdd={openAdd} />
+        <TopBar groups={groups.data ?? []} currentId={currentId} section={section} mainGroupId={mainGroupId} searchRef={searchRef} onAdd={() => openAdd()} />
         <main className="mx-auto w-full max-w-(--content-max) flex-1 px-6 pb-10 [html[data-panel-open]_&]:pr-[calc(var(--panel-width)+var(--space-6))]">
-          <Outlet />
+          <AddAgainProvider value={openAdd}>
+            <Outlet />
+          </AddAgainProvider>
         </main>
       </div>
       {adding && (
         <AddExpensePanel
-          groupId={currentId}
+          groupId={adding.groupId}
+          copyOf={adding.copyOf}
+          notice={toast(true)}
           onClose={closeAdd}
-          onSaved={(row, group) => {
-            closeAdd();
-            setSaved({ row, group });
+          onSaved={(row, group, another) => {
+            if (!another) closeAdd();
+            setSaved({ row, group, until: Date.now() + UNDO_MS });
           }}
         />
       )}
       {help && <ShortcutList onClose={() => setHelp(false)} />}
-      {saved && <SavedToast key={saved.row.id} row={saved.row} group={saved.group} onDone={clearSaved} />}
+      {!adding && toast(false)}
     </div>
   );
 }

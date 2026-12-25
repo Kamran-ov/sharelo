@@ -506,6 +506,19 @@ class HomeExpensePageSerializer(serializers.Serializer):
     results = HomeExpenseOutSerializer(many=True)
 
 
+class DescribedSplitSerializer(serializers.Serializer):
+    preset = serializers.ChoiceField(choices=SplitType.choices)
+    params = serializers.DictField()
+
+
+class DescribedSerializer(serializers.Serializer):
+    description = serializers.CharField()
+    category = serializers.IntegerField(allow_null=True, help_text="null: not offered to you")
+    split = DescribedSplitSerializer(allow_null=True, help_text="null: only exact cents repeat it")
+    payer = serializers.IntegerField(allow_null=True)
+    last_date = serializers.DateField(allow_null=True)
+
+
 class RateOutSerializer(serializers.Serializer):
     currency = serializers.CharField()
     date = serializers.DateField()

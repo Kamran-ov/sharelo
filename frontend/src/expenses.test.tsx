@@ -76,6 +76,8 @@ function baseRoutes(rows: ExpenseRow[] = [], extra: Parameters<typeof mockApi>[0
     "GET /me": () => ({ json: {} }),
     "GET /categories/": () => ({ json: tree }),
     "GET /groups/1/category-defaults/": () => ({ json: {} }),
+    // 069: what the server says each description was last filed as.
+    "GET /groups/1/descriptions/": () => ({ json: rows.map((r) => ({ description: r.description, category: r.category, split: { preset: "equal", params: {} }, payer: 1, last_date: r.date })) }),
     "GET /groups/1/expenses/": () => ({ json: { count: rows.length, page: 1, month_totals: { "2026-10": 4210 }, results: rows } }),
     ...extra,
   };
@@ -123,7 +125,7 @@ test("test_amount_sent_to_api_is_an_integer_from_the_sheet", async () => {
   expect(Number.isInteger(post.body!.amount_cents)).toBe(true);
 });
 
-test("test_undo_sends_delete_within_five_seconds", async () => {
+test("test_undo_sends_delete_within_ten_seconds", async () => {
   const calls = mockApi(
     baseRoutes([], {
       "POST /groups/1/expenses/": () => ({ status: 201, json: row({ id: 77 }) }),
@@ -164,16 +166,23 @@ test("test_pending_row_is_not_tappable_and_toast_waits_for_server_id", async () 
   expect(calls.filter((c) => c.method === "POST")).toHaveLength(1);
 });
 
-test("test_toast_goes_away_after_five_seconds_without_delete", () => {
+test("test_notice_with_undo_stays_ten_seconds_and_a_plain_one_five", () => {
   vi.useFakeTimers();
   const onUndo = vi.fn();
   const onDone = vi.fn();
   render(<Toast message="Saved" onUndo={onUndo} onDone={onDone} />);
-  act(() => void vi.advanceTimersByTime(4999));
+  act(() => void vi.advanceTimersByTime(9900));
   expect(onDone).not.toHaveBeenCalled();
-  act(() => void vi.advanceTimersByTime(2));
+  act(() => void vi.advanceTimersByTime(200));
   expect(onDone).toHaveBeenCalledTimes(1);
   expect(onUndo).not.toHaveBeenCalled();
+
+  const plainDone = vi.fn();
+  render(<Toast message="Copied" onDone={plainDone} />);
+  act(() => void vi.advanceTimersByTime(4900));
+  expect(plainDone).not.toHaveBeenCalled();
+  act(() => void vi.advanceTimersByTime(200));
+  expect(plainDone).toHaveBeenCalledTimes(1);
 });
 
 test("test_save_disabled_without_rate_until_manual_rate_typed", async () => {
@@ -186,7 +195,7 @@ test("test_save_disabled_without_rate_until_manual_rate_typed", async () => {
   await openAdd();
   fireEvent.change(screen.getByLabelText(/Amount/), { target: { value: "10" } });
   fireEvent.change(screen.getByLabelText("Description"), { target: { value: "Tea" } });
-  fireEvent.click(screen.getByText("Advanced"));
+  fireEvent.click(screen.getByText("More"));
   fireEvent.change(screen.getByLabelText("Currency"), { target: { value: "GBP" } });
   expect(await screen.findByRole("alert")).toHaveTextContent("No rate for GBP");
   expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
@@ -201,7 +210,7 @@ test("test_save_enabled_with_rate_shows_converted_preview", async () => {
   await openAdd();
   fireEvent.change(screen.getByLabelText(/Amount/), { target: { value: "100" } });
   fireEvent.change(screen.getByLabelText("Description"), { target: { value: "Tea" } });
-  fireEvent.click(screen.getByText("Advanced"));
+  fireEvent.click(screen.getByText("More"));
   fireEvent.change(screen.getByLabelText("Currency"), { target: { value: "USD" } });
   expect(await screen.findByText("≈ 90.91 EUR")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
@@ -229,16 +238,16 @@ test("test_single_payer_row_edit_sends_the_patch", async () => {
   expect(calls.find((c) => c.method === "PATCH")!.body).toEqual({ description: "Rent!", date: "2026-10-01", category: 12 });
 });
 
-test("test_description_suggestion_fills_its_category_and_default_split", async () => {
+test("test_description_chip_fills_its_category_and_last_split", async () => {
   mockApi(
     baseRoutes([row({ description: "Weekly shop", category: 12 })], {
-      "GET /groups/1/category-defaults/": () => ({ json: { "12": { preset: "personal", params: {} } } }),
+      "GET /groups/1/descriptions/": () => ({ json: [{ description: "Weekly shop", category: 12, split: { preset: "personal", params: {} }, payer: 1, last_date: "2026-10-01" }] }),
     }),
   );
   renderPage();
   await screen.findByText("Weekly shop");
   const dialog = within(await openAdd());
-  fireEvent.click(dialog.getByRole("button", { name: "Weekly shop" }));
+  fireEvent.click(await dialog.findByRole("button", { name: "Weekly shop" }));
   expect(dialog.getByLabelText("Description")).toHaveValue("Weekly shop");
   expect(dialog.getByRole("button", { name: /Food and drink › Groceries/ })).toBeInTheDocument();
   expect(dialog.getByRole("button", { name: "Only me" })).toHaveAttribute("aria-pressed", "true");
@@ -319,7 +328,7 @@ test("test_custom_split_row_amount_change_keeps_save_disabled_until_advanced_sum
   renderPage();
   fireEvent.click(await screen.findByText("Rent"));
   const dialog = within(await screen.findByRole("dialog", { name: "Edit expense" }));
-  expect(dialog.getByText("Custom split — edit in Advanced")).toBeInTheDocument();
+  expect(dialog.getByText("Custom split — edit it below")).toBeInTheDocument();
   fireEvent.change(dialog.getByLabelText(/Amount/), { target: { value: "40" } });
   expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled();
   fireEvent.change(dialog.getByLabelText("Exact Bea"), { target: { value: "20" } });
@@ -368,7 +377,7 @@ test("test_settings_in_three_member_group_keeps_percentage_default_as_other_and_
   expect(within(select).getByRole("option", { name: "Other (kept)" })).toBeInTheDocument();
 });
 
-test("test_toast_is_dismissed_when_a_sheet_opens", async () => {
+test("test_notice_moves_into_the_sheet_that_opens", async () => {
   mockApi(baseRoutes([row()], { "POST /groups/1/expenses/": () => ({ status: 201, json: row({ id: 77 }) }) }));
   renderPage();
   const dialog = within(await openAdd());
@@ -377,8 +386,11 @@ test("test_toast_is_dismissed_when_a_sheet_opens", async () => {
   fireEvent.click(dialog.getByRole("button", { name: "Save" }));
   await screen.findByRole("button", { name: "Undo" });
   fireEvent.click(await screen.findByText("Rent"));
-  await screen.findByRole("dialog", { name: "Edit expense" });
-  expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+  // Never on top of the sheet's Save button, and not lost either (069 §7).
+  const sheet = await screen.findByRole("dialog", { name: "Edit expense" });
+  expect(screen.getAllByRole("button", { name: "Undo" })).toHaveLength(1);
+  const notice = within(sheet).getByRole("button", { name: "Undo" }).closest("[role=status]")!;
+  expect(notice.className).not.toMatch(/fixed/);
 });
 
 test("test_repeat_icon_only_for_rule_expenses", async () => {

@@ -45,7 +45,7 @@ test("test_just_me_group_tracks_spending_until_a_person_is_added", async ({ page
   await sheet.getByLabel(/Amount/).fill("12,50");
   await sheet.getByLabel("Description").fill("Book");
   await snap(page, "02-add-expense-four-fields");
-  await sheet.getByRole("button", { name: "Save" }).click();
+  await sheet.getByRole("button", { name: "Save", exact: true }).click();
   const row = page.getByTestId("expense-row").filter({ hasText: "Book" });
   await expect(row).toContainText("12.50");
   await expect(row).not.toContainText(/you lent|you owe|personal|you paid/);

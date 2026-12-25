@@ -253,6 +253,7 @@ PARAM_ROUTES: list[tuple[str, str, tuple[str, ...], str, dict, Body, int]] = [
     ("groups/{g}/shop-rules/", "POST", (), "rome", {}, lambda w: {}, 400),
     ("groups/{g}/shop-rules/{h}/", "PATCH", (), "rome", {}, lambda w: {"match_text": "Coop"}, 200),
     ("groups/{g}/shop-rules/{h}/", "DELETE", (), "rome", {}, None, 204),
+    ("groups/{g}/descriptions/", "GET", ("text",), "rome", {"text": "Coop 4417"}, None, 200),
     ("groups/{g}/merchants/", "GET", ("text",), "rome", {"text": "Coop 4417"}, None, 200),
     ("groups/{g}/merchants/{m}/", "DELETE", (), "rome", {}, None, 204),
     ("groups/{g}/merchants/{m}/make-rule", "POST", (), "rome", {}, None, 201),

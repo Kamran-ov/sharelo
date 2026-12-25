@@ -2627,6 +2627,54 @@
                 }
             }
         },
+        "/api/groups/{group_id}/descriptions/": {
+            "get": {
+                "operationId": "groups_descriptions_list",
+                "description": "What each description was last filed as (069): the add form's chips and suggestions.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "text",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "only this text's shop key"
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/Described"
+                                    }
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/groups/{group_id}/expenses/": {
             "get": {
                 "operationId": "groups_expenses_retrieve",
@@ -7560,6 +7608,60 @@
                 ],
                 "type": "string",
                 "description": "* `,` - ,\n* `;` - ;\n* `\t` - \t\n* `|` - |"
+            },
+            "Described": {
+                "type": "object",
+                "properties": {
+                    "description": {
+                        "type": "string"
+                    },
+                    "category": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "null: not offered to you"
+                    },
+                    "split": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/DescribedSplit"
+                            }
+                        ],
+                        "nullable": true,
+                        "description": "null: only exact cents repeat it"
+                    },
+                    "payer": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "last_date": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "category",
+                    "description",
+                    "last_date",
+                    "payer",
+                    "split"
+                ]
+            },
+            "DescribedSplit": {
+                "type": "object",
+                "properties": {
+                    "preset": {
+                        "$ref": "#/components/schemas/SplitTypeEnum"
+                    },
+                    "params": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                },
+                "required": [
+                    "params",
+                    "preset"
+                ]
             },
             "DirectionEnum": {
                 "enum": [

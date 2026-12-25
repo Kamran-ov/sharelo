@@ -4,13 +4,14 @@ import { ApiError, type Me } from "../api";
 import { useMe } from "../auth";
 import { LoadFailure } from "../components/ui";
 import { shouldPromptMain } from "../lib/mainPrompt";
-import { GuestBanner, MainGroupPrompt, useGroup } from "../pages/GroupShell";
+import { GuestBanner, MainGroupPrompt, useGroup, useRememberGroup } from "../pages/GroupShell";
 
 /** The group route inside the desktop shell (052): the same read, banners and outlet context as
  *  the phone GroupShell, without its header and bottom nav (the sidebar and top bar replace them). */
 export default function DesktopGroupFrame() {
   const { id } = useParams();
   const group = useGroup(id);
+  useRememberGroup(group.data?.id);
   const { data: me } = useMe();
   if (group.isPending) return <p className="p-6 text-muted">Loading…</p>;
   if (group.isError) {

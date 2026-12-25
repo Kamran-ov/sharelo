@@ -5,6 +5,7 @@ import { useNavigate } from "react-router-dom";
 import { api, type GroupDetail, type GroupSummary } from "../api";
 import Sheet from "../components/Sheet";
 import { ErrorText, LoadFailure } from "../components/ui";
+import { forgetGroup } from "../lib/lastGroup";
 
 /** A guest's session is their only key; say so before throwing it away. */
 export default function GuestSignOutSheet({ onClose }: { onClose: () => void }) {
@@ -31,6 +32,7 @@ export function GuestSignOutBody({ onClose }: { onClose: () => void }) {
   const logout = useMutation({
     mutationFn: () => api("POST", "/auth/logout"),
     onSuccess: () => {
+      forgetGroup();
       qc.clear();
       navigate("/login", { replace: true });
     },

@@ -834,6 +834,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/groups/{group_id}/descriptions/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description What each description was last filed as (069): the add form's chips and suggestions. */
+        get: operations["groups_descriptions_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/groups/{group_id}/expenses/": {
         parameters: {
             query?: never;
@@ -2288,6 +2305,22 @@ export interface components {
          * @enum {string}
          */
         DelimiterEnum: "," | ";" | "\t" | "|";
+        Described: {
+            description: string;
+            /** @description null: not offered to you */
+            category: number | null;
+            /** @description null: only exact cents repeat it */
+            split: components["schemas"]["DescribedSplit"] | null;
+            payer: number | null;
+            /** Format: date */
+            last_date: string | null;
+        };
+        DescribedSplit: {
+            preset: components["schemas"]["SplitTypeEnum"];
+            params: {
+                [key: string]: unknown;
+            };
+        };
         /**
          * @description * `out` - Out
          *     * `in` - In
@@ -5387,6 +5420,30 @@ export interface operations {
                             };
                         };
                     };
+                };
+            };
+        };
+    };
+    groups_descriptions_list: {
+        parameters: {
+            query?: {
+                /** @description only this text's shop key */
+                text?: string;
+            };
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Described"][];
                 };
             };
         };

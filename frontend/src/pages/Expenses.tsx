@@ -4,7 +4,7 @@ import { Link, useLocation, useOutletContext } from "react-router-dom";
 
 import { api, type Balances, type Schemas, type CategoryDefaults, type ExpenseRow, type GroupDetail, type ReviewList } from "../api";
 import Icon from "../components/Icon";
-import Toast from "../components/Toast";
+import Toast, { UNDO_MS } from "../components/Toast";
 import { Amount, Button, Card, Fab, List, ListRow, LoadFailure, type Tone } from "../components/ui";
 import { topCardParts } from "../lib/balances";
 import { localToday, monthKey, monthLabel } from "../lib/dates";
@@ -18,6 +18,7 @@ import { columnOf } from "../lib/expenseSort";
 import FilterSheet from "./FilterSheet";
 import ExpensePanel from "../desktop/ExpensePanel";
 import { useIsDesktop } from "../desktop/useIsDesktop";
+import { useAddRequest } from "./AddShortcut";
 import { errorText, useExpenseActions } from "./useExpenseActions";
 import { useExpenseList, type AnyRow } from "./useExpenseList";
 import { importPath } from "../lib/importRoute";
@@ -33,7 +34,7 @@ interface Pending {
   preview: number | null;
 }
 
-type SheetState = { kind: "add"; draft?: FormValues; error?: string | null } | { kind: "edit"; row: ExpenseRow } | null;
+type SheetState = { kind: "add"; n: number; draft?: FormValues; copyOf?: ExpenseRow; error?: string | null } | { kind: "edit"; row: ExpenseRow } | null;
 
 export { shareText };
 
@@ -97,13 +98,13 @@ export default function Expenses() {
   const group = useOutletContext<GroupDetail>();
   const [sheet, setSheet] = useState<SheetState>(null);
   const [pending, setPending] = useState<Pending[]>([]);
-  const [toast, setToast] = useState<{ id: number; message: string } | null>(null);
+  const [toast, setToast] = useState<{ id: number; message: string; until: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
   const counter = useRef(0);
   const base = `/groups/${group.id}`;
   // 032: the URL is the filter state (search field, Filters sheet, chips, Insights links).
-  const { me, canIncludeTrips, search, filters, filtered, setFilters, sort, applyFiltersAndSort, home, currency, list, tree, categoryName, parentName, memberName, personName, rows, firstPage, totals, summary } = useExpenseList(group);
+  const { me, canIncludeTrips, search, filters, filtered, setFilters, sort, applyFiltersAndSort, home, currency, list, tree, categoryName, parentName, memberName, personName, rows, totals, summary } = useExpenseList(group);
   const [filterSheet, setFilterSheet] = useState(false);
   const [text, setText] = useState(filters.q ?? "");
   const urlQ = filters.q ?? "";
@@ -141,7 +142,35 @@ export default function Expenses() {
   const actions = useExpenseActions(group, defaults.data);
   const { refresh } = actions;
 
+  const openAdd = (state: { draft?: FormValues; copyOf?: ExpenseRow; error?: string | null } = {}) => setSheet({ kind: "add", n: ++counter.current, ...state });
+  useAddRequest(() => openAdd());
+
+  /** The 10 seconds start here, when the server has given the expense its id (069 §7). */
+  const saved = (row: ExpenseRow) => {
+    setToast({ id: row.id, message: `Saved ${row.description}`, until: Date.now() + UNDO_MS });
+    return refresh();
+  };
+
+  /** "Save and add another": the form waits for the answer and stays, emptied or as it was. */
+  const addAnother = async (s: SheetSubmit): Promise<boolean> => {
+    setBusy(true);
+    try {
+      const row = await actions.create(s.body);
+      setSheet((cur) => (cur?.kind === "add" ? { ...cur, error: null } : cur));
+      void saved(row);
+      return true;
+    } catch (e) {
+      const next = await actions.reopenAfter(s.values, e);
+      if (next.draft === s.values) setSheet((cur) => (cur?.kind === "add" ? { ...cur, error: next.error } : cur));
+      else openAdd(next); // the group changed under the form (036)
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const add = async (s: SheetSubmit) => {
+    if (s.another) return addAnother(s);
     const tempId = -++counter.current;
     const { values } = s;
     setPending((p) => [
@@ -151,10 +180,9 @@ export default function Expenses() {
     setSheet(null);
     try {
       const row = await actions.create(s.body);
-      setToast({ id: row.id, message: "Saved" });
-      await refresh();
+      await saved(row);
     } catch (e) {
-      setSheet({ kind: "add", ...(await actions.reopenAfter(values, e)) });
+      openAdd(await actions.reopenAfter(values, e));
     } finally {
       setPending((p) => p.filter((x) => x.tempId !== tempId));
     }
@@ -191,16 +219,19 @@ export default function Expenses() {
     if (!toast) return;
     const { id } = toast;
     setToast(null);
+    setSheet((cur) => (cur?.kind === "edit" && cur.row.id === id ? null : cur));
     try {
       await actions.destroy(id);
     } catch {
       // The expense still stands: say so and offer Undo again.
-      setToast({ id, message: "Could not undo" });
+      setToast({ id, message: "Could not undo", until: Date.now() + UNDO_MS });
       return;
     }
     await refresh();
   };
   const closeToast = useCallback(() => setToast(null), []);
+  // Inside an open form the notice sits above the fields, so it never covers Save.
+  const notice = (inline: boolean) => toast && <Toast key={toast.id} message={toast.message} until={toast.until} inline={inline} onUndo={() => void undo()} onDone={closeToast} />;
 
   type Item = { pending: Pending } | { row: AnyRow };
   // 057: month headers only under a date sort; any other sort keeps the server's order in one
@@ -216,7 +247,6 @@ export default function Expenses() {
 
   const open = (row: ExpenseRow) => {
     setEditError(null);
-    setToast(null); // the toast would sit on top of the sheet's Save button
     setSheet({ kind: "edit", row });
   };
 
@@ -396,23 +426,22 @@ export default function Expenses() {
           <Fab
             label="Add expense"
             disabled={!tree.data || !defaults.data}
-            onClick={() => {
-              setToast(null);
-              setSheet({ kind: "add" });
-            }}
+            onClick={() => openAdd()}
           />
         </div>
       )}
 
       {sheet && tree.data && defaults.data && (
         <Form
-          key={sheet.kind === "edit" ? sheet.row.id : "add"}
+          key={sheet.kind === "edit" ? sheet.row.id : `add-${sheet.n}`}
           group={group}
-          recent={firstPage ?? []}
           tree={tree.data}
           defaults={defaults.data}
           editing={sheet.kind === "edit" ? sheet.row : undefined}
           draft={sheet.kind === "add" ? sheet.draft : undefined}
+          copyOf={sheet.kind === "add" ? sheet.copyOf : undefined}
+          notice={notice(true)}
+          onAddAgain={sheet.kind === "edit" ? () => openAdd({ copyOf: sheet.row }) : undefined}
           error={sheet.kind === "add" ? sheet.error : editError}
           busy={busy}
           onSubmit={(s) => (sheet.kind === "edit" ? edit(sheet.row, s) : add(s))}
@@ -437,7 +466,7 @@ export default function Expenses() {
           onClose={() => setFilterSheet(false)}
         />
       )}
-      {toast && <Toast message={toast.message} onUndo={undo} onDone={closeToast} />}
+      {!sheet && notice(false)}
     </section>
   );
 }

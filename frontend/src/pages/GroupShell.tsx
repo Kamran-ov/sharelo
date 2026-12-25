@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useParams } from "react-router-dom";
 
 import { api, ApiError, type GroupDetail, type Me } from "../api";
@@ -7,11 +7,19 @@ import { useMe } from "../auth";
 import Icon from "../components/Icon";
 import Logo from "../components/Logo";
 import { Button, Card, LoadFailure } from "../components/ui";
+import { rememberGroup } from "../lib/lastGroup";
 import { dismissPrompt, shouldPromptMain } from "../lib/mainPrompt";
 import AccountSheet from "./AccountSheet";
 import GuestSignOutSheet from "./GuestSignOutSheet";
 
 export const groupKey = (id: string | undefined) => ["group", id] as const;
+
+/** An opened group is the one the home-screen shortcut adds to (069). */
+export function useRememberGroup(id: number | undefined) {
+  useEffect(() => {
+    if (id !== undefined) rememberGroup(id);
+  }, [id]);
+}
 
 export function useGroup(id: string | undefined) {
   return useQuery({
@@ -111,6 +119,7 @@ export function MainGroupPrompt({ group, me }: { group: GroupDetail; me: Me }) {
 export default function GroupShell() {
   const { id } = useParams();
   const group = useGroup(id);
+  useRememberGroup(group.data?.id);
   const { data: me } = useMe();
   if (group.isPending) return <p className="p-5 text-muted">Loading…</p>;
   if (group.isError) {

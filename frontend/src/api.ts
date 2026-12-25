@@ -44,6 +44,7 @@ export type Resolved = Schemas["Resolved"];
 export type BulkResult = Schemas["BulkResult"];
 export type ShopRule = Schemas["ShopRule"];
 export type MerchantMemory = Schemas["MerchantMemory"];
+export type Described = Schemas["Described"];
 export type BankUploadResult = Schemas["BankUploadResult"];
 export type BankFormat = Schemas["BankFormat"];
 export type BankMapping = Schemas["BankMapping"];

@@ -53,7 +53,7 @@ test("test_row_click_on_desktop_opens_the_edit_panel_not_the_sheet", async () =>
   expect(dialog).toHaveAttribute("aria-modal", "false");
   expect(dialog).toHaveAttribute("data-testid", "side-panel");
   expect(within(dialog).getByRole("group", { name: "Split type" })).toBeInTheDocument();
-  expect(screen.queryByText("Advanced")).toBeNull();
+  expect(screen.queryByText("More")).toBeNull();
 });
 
 test("test_row_click_on_phone_opens_the_sheet_not_the_panel", async () => {
@@ -61,7 +61,7 @@ test("test_row_click_on_phone_opens_the_sheet_not_the_panel", async () => {
   const dialog = await openRow();
   expect(dialog).toHaveAttribute("aria-modal", "true");
   expect(screen.queryByTestId("side-panel")).toBeNull();
-  expect(screen.getByText("Advanced")).toBeInTheDocument();
+  expect(screen.getByText("More")).toBeInTheDocument();
 });
 
 test("test_edit_panel_sends_the_patch_body_of_the_phone_sheet", async () => {
@@ -72,7 +72,7 @@ test("test_edit_panel_sends_the_patch_body_of_the_phone_sheet", async () => {
     fireEvent.change(within(dialog).getByLabelText(/^Amount/), { target: { value: "50.00" } });
     fireEvent.change(within(dialog).getByLabelText("Description"), { target: { value: "Rent December" } });
     const presets = within(dialog).getByRole("group", { name: width === 390 ? "Who it's for" : "Split type" });
-    fireEvent.click(within(presets).getByRole("button", { name: "Only me" }));
+    fireEvent.click(within(presets).getByRole("button", { name: "Payer only" }));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(calls.some((c) => c.method === "PATCH")).toBe(true));
     const patch = calls.find((c) => c.method === "PATCH")!;

@@ -58,12 +58,10 @@ test("test_add_expense_with_the_keyboard_only", async ({ page }) => {
   await expectDesktopShell(page);
   await page.keyboard.press("n");
   const panel = page.getByRole("dialog", { name: "Add expense" });
-  await expect(panel.getByLabel(/^Amount/)).toBeFocused();
-  await page.keyboard.type("24.90");
-  await page.keyboard.press("Tab"); // Currency
-  await page.keyboard.press("Tab"); // Description
-  await expect(panel.getByLabel("Description")).toBeFocused();
-  await page.keyboard.type("Desk lamp");
+  await expect(panel.getByLabel("In one line")).toBeFocused(); // 069: one line instead of two fields
+  await page.keyboard.type("24.90 Desk lamp");
+  await expect(panel.getByLabel(/^Amount/)).toHaveValue("24.90");
+  await expect(panel.getByLabel("Description")).toHaveValue("Desk lamp");
   await page.keyboard.press("Control+Enter");
   await expect(panel).toHaveCount(0);
   await expect(page.getByRole("status")).toContainText("Saved");
