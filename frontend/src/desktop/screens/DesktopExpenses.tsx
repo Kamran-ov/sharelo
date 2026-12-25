@@ -14,10 +14,11 @@ import { allowedSort, type ExpenseSort } from "../../lib/expenseSort";
 import { inlineBlock, splitChoices, whoOfRow, type InlineField, type PanelField } from "../../lib/inlineEdit";
 import { otherOf, type Who } from "../../lib/presets";
 import { centsToInput, formatMoney } from "../../lib/money";
-import { initialValues, type SheetSubmit } from "../../pages/expenseForm";
+import { editValues, type SheetSubmit } from "../../pages/expenseForm";
 import { useGroup } from "../../pages/GroupShell";
 import { errorText, useExpenseActions } from "../../pages/useExpenseActions";
 import { useExpenseList, type AnyRow } from "../../pages/useExpenseList";
+import { useAddAgain } from "../addAgain";
 import ExpensePanel from "../ExpensePanel";
 import CategoryCombo from "../ui/CategoryCombo";
 import { categoryStyle, labelMap } from "../../lib/categories";
@@ -93,7 +94,7 @@ export default function DesktopExpenses() {
 
   /** One inline change through the phone's PATCH body: the form's values with one field changed. */
   const saveField = async (r: AnyRow, change: Partial<FormValues>) => {
-    const initial = initialValues(group, [], tree.data ?? [], defaults.data ?? {}, r);
+    const initial = editValues(group, r);
     await actions.patch(r.id, buildPatchBody({ ...initial, ...change }, initial, group));
     await actions.refresh();
   };
@@ -103,7 +104,7 @@ export default function DesktopExpenses() {
   const memberIds = group.members.map((m) => m.id);
 
   /** 057: the form's reading of a row, and what an inline edit of `field` may do with it. */
-  const formOf = (r: AnyRow) => initialValues(group, [], tree.data ?? [], defaults.data ?? {}, r);
+  const formOf = (r: AnyRow) => editValues(group, r);
   const verdict = (r: AnyRow, field: InlineField) =>
     inlineBlock(field, { split_type: r.split_type, payerCount: r.payers.length, foreign: foreignOf(r), who: formOf(r).who }, group);
   /** A cell that cannot edit in place opens the panel at its field instead. */
@@ -350,7 +351,7 @@ export default function DesktopExpenses() {
       {opened &&
         tree.data &&
         (ownRow(opened.row) ? (
-          <EditPanel key={`${opened.row.id}:${opened.focus ?? ""}`} group={group} row={opened.row} focus={opened.focus} tree={tree.data} recent={rows} onClose={() => setOpened(null)} onChanged={actions.refresh} />
+          <EditPanel key={`${opened.row.id}:${opened.focus ?? ""}`} group={group} row={opened.row} focus={opened.focus} tree={tree.data} onClose={() => setOpened(null)} onChanged={actions.refresh} />
         ) : (
           <OtherGroupPanel key={opened.row.id} groupId={opened.row.group_id as number} row={opened.row} tree={tree.data} onClose={() => setOpened(null)} onChanged={actions.refresh} />
         ))}
@@ -455,7 +456,6 @@ function EditPanel({
   row,
   focus,
   tree,
-  recent,
   onClose,
   onChanged,
 }: {
@@ -463,12 +463,12 @@ function EditPanel({
   row: AnyRow;
   focus?: PanelField;
   tree: CategoryNode[];
-  recent: ExpenseRow[];
   onClose: () => void;
   onChanged: () => Promise<unknown>;
 }) {
   const defaults = useQuery({ queryKey: ["defaults", group.id], queryFn: () => api<CategoryDefaults>("GET", `/groups/${group.id}/category-defaults/`) });
   const actions = useExpenseActions(group, defaults.data);
+  const addAgain = useAddAgain();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const write = async (send: () => Promise<unknown>) => {
@@ -493,13 +493,20 @@ function EditPanel({
   return (
     <ExpensePanel
       group={group}
-      recent={recent}
       tree={tree}
       defaults={defaults.data}
       editing={row}
       error={error}
       busy={busy}
-      onSubmit={(s: SheetSubmit) => void write(() => actions.patch(row.id, s.body))}
+      onSubmit={(s: SheetSubmit) => write(() => actions.patch(row.id, s.body))}
+      onAddAgain={
+        addAgain
+          ? () => {
+              onClose();
+              addAgain(group.id, row);
+            }
+          : undefined
+      }
       onDelete={() => void write(() => actions.destroy(row.id))}
       onClose={onClose}
       after={<Details row={row} groupId={group.id} />}
@@ -517,5 +524,5 @@ function OtherGroupPanel({ groupId, row, tree, onClose, onChanged }: { groupId: 
         {other.isError ? <LoadFailure label="this expense's group" error={other.error} retrying={other.isFetching} onRetry={() => void other.refetch()} /> : <LoadingBlock label="this expense's group" />}
       </SidePanel>
     );
-  return <EditPanel group={other.data} row={row} tree={tree} recent={[]} onClose={onClose} onChanged={onChanged} />;
+  return <EditPanel group={other.data} row={row} tree={tree} onClose={onClose} onChanged={onChanged} />;
 }

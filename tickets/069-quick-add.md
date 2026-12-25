@@ -1,10 +1,10 @@
 ---
 id: 069
 title: Add an expense in seconds
-status: ready
+status: done
 risk: normal
 depends_on: [068]
-pr:
+pr: 107
 ---
 
 ## Goal

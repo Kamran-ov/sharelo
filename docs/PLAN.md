@@ -43,11 +43,12 @@ Every input becomes the same kind of expense record, so balances and analytics n
 
 **Adding an expense (two taps)**
 
-- Amount, description, category, date.
-- "Who paid" is one tap: Me or the other person.
-- "Who it's for" is one tap: 50/50, Only payer (personal), All the other, or Custom % with one slider.
-- More people or exact amounts sit under an "Advanced" option.
-- Each category remembers its default split, so Groceries is always 50/50 unless changed.
+- One line is enough: `12.50 mercato`, also with a currency (`20 gbp taxi`) and `today` or `yesterday`. The fields below show how it was read. When two numbers could be the amount, the app asks.
+- A description used before brings back its category and split.
+- "Who and how" is one tap: Split equally, Only me, Only Bea, I paid all for Bea, or "Bea paid, split". With three or more people: the first two.
+- "More" holds who paid, Custom %, exact amounts, shares, equal among some, and the currency.
+- "Save and add another" keeps the date and payer; "Add again" on an expense copies it with today's date; Undo stays for 10 seconds.
+- Each category remembers its default split, used when the description is new.
 - Personal expenses don't affect balances but still count in that person's analytics.
 
 **Categories (two levels)**

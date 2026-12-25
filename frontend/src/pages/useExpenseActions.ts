@@ -27,6 +27,7 @@ export function useExpenseActions(group: GroupDetail, defaults: CategoryDefaults
       qc.invalidateQueries({ queryKey: ["expenses", group.id] }),
       qc.invalidateQueries({ queryKey: ["balances", group.id] }),
       qc.invalidateQueries({ queryKey: ["spent", group.id] }),
+      qc.invalidateQueries({ queryKey: ["descriptions", group.id] }),
     ]);
 
   const create = (body: Record<string, unknown>) => api<ExpenseRow>("POST", `${base}/expenses/`, body);
@@ -48,7 +49,7 @@ export function useExpenseActions(group: GroupDetail, defaults: CategoryDefaults
     return { draft: { ...values, payerId, who, percent, mode: "none", subset: ids }, error: SOLO_JOINED };
   };
 
-  /** The reopen state after a failed add; a failed group re-read still reopens with the first error. */
+  /** The reopen state after a failed add (`draft` is `values` itself unless the group changed); a failed group re-read still reopens with the first error. */
   const reopenAfter = async (values: FormValues, e: unknown): Promise<Reopen> => {
     try {
       return await afterSoloRefusal(values, e);

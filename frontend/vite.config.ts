@@ -37,6 +37,8 @@ export default defineConfig({
         display: "standalone",
         theme_color: THEME_COLOR,
         background_color: BACKGROUND_COLOR,
+        // 069: long-press on the installed icon (Android, desktop); iOS ignores it.
+        shortcuts: [{ name: "Add expense", url: "/add", icons: [{ src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" }] }],
         icons: [
           { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
           { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },

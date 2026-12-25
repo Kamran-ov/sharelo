@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { api, type CategoryDefaults, type CategoryNode, type ExpensePage, type ExpenseRow, type GroupDetail, type GroupSummary } from "../api";
+import { api, type CategoryDefaults, type CategoryNode, type ExpenseRow, type GroupDetail, type GroupSummary } from "../api";
 import { LoadFailure, LoadingBlock } from "../components/ui";
 import type { FormValues } from "../lib/expenseBody";
 import { groupKey } from "../pages/GroupShell";
@@ -9,6 +9,8 @@ import { useExpenseActions } from "../pages/useExpenseActions";
 import ExpensePanel from "./ExpensePanel";
 import SidePanel from "./ui/SidePanel";
 import { useCategories } from "../lib/categories";
+
+export type OnSaved = (row: ExpenseRow, group: GroupDetail, another: boolean) => void;
 
 /** Main group first, then by name: the order of the sidebar and of every group choice (052). */
 export function orderGroups<T extends { name: string; is_main: boolean }>(groups: T[]): T[] {
@@ -33,31 +35,35 @@ function GroupChoice({ groups, value, onChange }: { groups: GroupSummary[]; valu
 function Loaded({
   group,
   choice,
+  copyOf,
+  notice,
   onClose,
   onSaved,
 }: {
   group: GroupDetail;
   choice?: React.ReactNode;
+  copyOf?: ExpenseRow;
+  notice?: React.ReactNode;
   onClose: () => void;
-  onSaved: (row: ExpenseRow, group: GroupDetail) => void;
+  onSaved: OnSaved;
 }) {
   const tree = useCategories(group.id);
   const defaults = useQuery({ queryKey: ["defaults", group.id], queryFn: () => api<CategoryDefaults>("GET", `/groups/${group.id}/category-defaults/`) });
-  const recent = useQuery({ queryKey: ["expenses", group.id, "recent"], queryFn: () => api<ExpensePage>("GET", `/groups/${group.id}/expenses/?page=1`) });
   const actions = useExpenseActions(group, defaults.data);
   const [busy, setBusy] = useState(false);
-  const [reopen, setReopen] = useState<{ draft: FormValues; error: string; n: number } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [reopen, setReopen] = useState<{ draft: FormValues; n: number } | null>(null);
 
-  const failed = [tree, defaults, recent].find((q) => q.isError);
+  const failed = [tree, defaults].find((q) => q.isError);
   if (failed) {
     return (
       <SidePanel title="Add expense" onClose={onClose}>
         {choice}
-        <LoadFailure label="the expense form" error={failed.error} retrying={failed.isFetching} onRetry={() => [tree, defaults, recent].forEach((q) => q.isError && void q.refetch())} />
+        <LoadFailure label="the expense form" error={failed.error} retrying={failed.isFetching} onRetry={() => [tree, defaults].forEach((q) => q.isError && void q.refetch())} />
       </SidePanel>
     );
   }
-  if (!tree.data || !defaults.data || !recent.data) {
+  if (!tree.data || !defaults.data) {
     return (
       <SidePanel title="Add expense" onClose={onClose}>
         {choice}
@@ -69,11 +75,12 @@ function Loaded({
     <ExpensePanel
       key={`${group.id}-${reopen?.n ?? 0}`}
       group={group}
-      recent={recent.data.results}
       tree={tree.data}
       defaults={defaults.data}
       draft={reopen?.draft}
-      error={reopen?.error}
+      copyOf={copyOf}
+      notice={notice}
+      error={error}
       busy={busy}
       before={choice}
       onClose={onClose}
@@ -81,11 +88,18 @@ function Loaded({
         setBusy(true);
         try {
           const row = await actions.create(s.body);
-          await actions.refresh();
-          onSaved(row, group);
+          setError(null);
+          // First the notice (its 10 seconds start now, 069 §7), then the lists.
+          onSaved(row, group, s.another);
+          void actions.refresh();
+          return true;
         } catch (e) {
           const next = await actions.reopenAfter(s.values, e);
-          setReopen((r) => ({ ...next, n: (r?.n ?? 0) + 1 }));
+          setError(next.error);
+          // Only a group that changed under the form (036) needs a new one; else it stays as typed.
+          if (next.draft !== s.values) setReopen((r) => ({ draft: next.draft, n: (r?.n ?? 0) + 1 }));
+          return false;
+        } finally {
           setBusy(false);
         }
       }}
@@ -99,12 +113,18 @@ function Loaded({
  */
 export default function AddExpensePanel({
   groupId,
+  copyOf,
+  notice,
   onClose,
   onSaved,
 }: {
   groupId: number | null;
+  /** 069 "Add again". */
+  copyOf?: ExpenseRow;
+  /** The "Saved" notice while the panel is open. */
+  notice?: React.ReactNode;
   onClose: () => void;
-  onSaved: (row: ExpenseRow, group: GroupDetail) => void;
+  onSaved: OnSaved;
 }) {
   const groups = useQuery({ queryKey: ["groups"], queryFn: () => api<GroupSummary[]>("GET", "/groups/"), enabled: groupId === null });
   const ordered = orderGroups(groups.data ?? []);
@@ -147,5 +167,5 @@ export default function AddExpensePanel({
       </SidePanel>
     );
   }
-  return <Loaded group={group.data} choice={choice} onClose={onClose} onSaved={onSaved} />;
+  return <Loaded group={group.data} choice={choice} copyOf={copyOf} notice={notice} onClose={onClose} onSaved={onSaved} />;
 }

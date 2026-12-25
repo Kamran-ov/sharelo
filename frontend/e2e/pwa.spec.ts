@@ -30,6 +30,9 @@ test("test_manifest_served_with_name_and_icons", async ({ page, request }, testI
   const manifest = await response.json();
   expect(manifest.name).toBe("Sharelo");
   expect(manifest.icons.length).toBeGreaterThanOrEqual(2);
+  // 069: long-press on the installed icon opens the add form.
+  expect(manifest.shortcuts).toMatchObject([{ name: "Add expense", url: "/add" }]);
+  expect((await request.get(manifest.shortcuts[0].icons[0].src)).status()).toBe(200);
   for (const icon of manifest.icons) {
     const res = await request.get(icon.src);
     expect(res.status()).toBe(200);

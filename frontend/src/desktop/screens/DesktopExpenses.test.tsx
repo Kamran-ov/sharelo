@@ -400,7 +400,7 @@ test("Split select sends the same body as the panel", async () => {
   await waitFor(() => expect(patches(calls)).toHaveLength(1));
   const cell = patches(calls)[0].body;
   expect(cell).toEqual({ description: "Dinner", date: "2026-10-01", category: 12, preset: "personal" });
-  const panel = await panelBody(calls, "Dinner", () => fireEvent.click(within(screen.getByRole("group", { name: "Split type" })).getByRole("button", { name: "Only me" })));
+  const panel = await panelBody(calls, "Dinner", () => fireEvent.click(within(screen.getByRole("group", { name: "Split type" })).getByRole("button", { name: "Payer only" })));
   expect(cell).toEqual(panel);
 });
 

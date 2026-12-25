@@ -1,4 +1,5 @@
 import { api } from "../api";
+import { forgetGroup } from "./lastGroup";
 
 /** Web Push on this device (ticket 033). The server never sees anything but the subscription. */
 
@@ -80,4 +81,5 @@ export async function signOut(): Promise<void> {
     }
   }
   await api("POST", "/auth/logout");
+  forgetGroup();
 }

@@ -140,6 +140,7 @@ need the CSRF token (see above), guests included.
 | `categories/` | GET | two-level tree |
 | `groups/{id}/category-defaults/` | GET, PUT | PUT replaces the whole set: `{"<category id>": {preset, params}}`; `half` is stored and returned as `equal`; the OpenAPI schema declares this object (it said "array" before 039) |
 | `groups/{id}/expenses/` | GET, POST | list: `from`, `to`, `category` (id or parent id), `member`, `merchant` (031, see Analytics › Subscriptions and top shops), `page`; 50 per page, newest first; a page past the end is 404; the page carries `month_totals` (`"YYYY-MM"` → cents, `amount_cents` summed over the whole filtered set for the months on the page, `personal` rows included, computed by `services.expenses.month_totals`); every expense row carries `recurring_rule` (the rule id for an expense a recurring rule created, else `null`) |
+| `groups/{id}/descriptions/` | GET | what each description was last filed as (069, ADR 027): `[{description, category, split: {preset, params} or null, payer, last_date}]`, newest use first, one row per shop key, at most 200, read from the group's live expenses. `?text=` → the 0 or 1 row of that text's key, however old; without an expense the bank memory (030) answers, with `payer` and `last_date` null. `category` null: this person's pickers do not offer it. `split` null: only exact cents would repeat it. Presets are in service form (`equal`, `personal`, `full_for_other` always with `other_id`, `percentage` with `basis_points`, `shares`). Blank or over 300 characters → 400 `invalid_parameter` |
 | `groups/{id}/rate/` | GET | `?currency=USD&date=YYYY-MM-DD` → `{currency, date, rate, source}` (group units per 1 foreign unit, string; `source` of the expense currency's rate: `ecb`, `secondary`, `manual` or `fixed`, 049); 400 `no_rate` when there is none within 7 days; 400 `invalid_request` for the group's own currency; preview only, the POST stays the authority |
 | `groups/{id}/expenses/{eid}/` | PATCH, DELETE | DELETE is soft and idempotent (204) |
 | `groups/{id}/balances/` | GET | `nets`, `transfers` (`from_member` pays `to_member`; each carries `to_profile`, the creditor's profile id or null for a guest, and `can_move_to_home`, a display hint that is true only for the debtor's own session when the group is not their main group, both members have profiles, both profiles share that main group and the currencies match; `move-to-home` stays the authority), per-member `paid/owed_share/net` |
@@ -470,7 +471,7 @@ Uncategorized › General. `resolve` accepts `description` (≤ 300; blank → 4
 
 `GET groups/{id}/merchants/[?text=…]` → live memories `{id, merchant_key, description, category,
 category_name, preset, params, times_used, last_used_at}` by most used; with `text`, the one for
-that text's key (0 or 1 rows; the new-expense sheet uses it to pre-select a category).
+that text's key (0 or 1 rows; since 069 the add form reads `descriptions/` instead).
 `DELETE groups/{id}/merchants/{m}/` → 204 (Forget, soft). `POST groups/{id}/merchants/{m}/make-rule`
 → 201 shop rule with `match_text` = the key; errors as shop rules (`invalid_params` when the
 stored split no longer fits the members). Any member of the group.

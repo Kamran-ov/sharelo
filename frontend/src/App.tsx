@@ -16,6 +16,7 @@ import DesktopGroups from "./desktop/screens/DesktopGroups";
 import DesktopSettings, { DesktopAccount } from "./desktop/screens/DesktopSettings";
 import { useIsDesktop } from "./desktop/useIsDesktop";
 import Account from "./pages/Account";
+import AddShortcut from "./pages/AddShortcut";
 import AppSettings from "./pages/AppSettings";
 import BankFormatEditPage from "./pages/BankFormatEditPage";
 import BankFormatsSettings from "./pages/BankFormatsSettings";
@@ -61,6 +62,7 @@ export default function App() {
           <Route path="/confirm-email/:token" element={<ConfirmEmail />} />
         </Route>
         <Route element={<RequireAccess />}>
+          <Route path="/add" element={<AddShortcut />} />
           <Route element={desktop ? <DesktopShell /> : <Outlet />}>
             <Route path="/groups" element={desktop ? <DesktopGroups /> : <Groups />} />
             <Route path="/account" element={desktop ? <Navigate to="/settings?section=account" replace /> : <Account />} />

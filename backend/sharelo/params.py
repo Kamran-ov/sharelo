@@ -123,3 +123,15 @@ def choice_param(
     if raw not in choices:
         raise _refuse(code, name, raw, f"one of {', '.join(choices)}")
     return raw
+
+
+def text_param(
+    params: Mapping[str, str], name: str, *, max_length: int, code: str = "invalid_parameter"
+) -> str | None:
+    """Free text: not blank, and without NUL, which Postgres text cannot hold."""
+    if name not in params:
+        return None
+    raw = params[name]
+    if not raw.strip() or len(raw) > max_length or "\x00" in raw:
+        raise _refuse(code, name, raw[:40], f"expected 1 to {max_length} characters")
+    return raw

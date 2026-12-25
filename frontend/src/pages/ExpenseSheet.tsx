@@ -1,37 +1,41 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import type { CategoryDefaults, CategoryNode, ExpenseRow, GroupDetail } from "../api";
 import CategoryPicker from "../components/CategoryPicker";
+import { LastTimeNote, QuickLineField, WhoHowPicker } from "../components/QuickAdd";
 import Sheet from "../components/Sheet";
-import { Button, Chip, ErrorText, INPUT, LoadFailure, SEG_TRACK, SEG_TRACK_WRAP, segItem } from "../components/ui";
+import { Button, ErrorText, INPUT, LoadFailure, SEG_TRACK, SEG_TRACK_WRAP, segItem } from "../components/ui";
 import { exactSum, type FormValues } from "../lib/expenseBody";
 import { formatMoney } from "../lib/money";
-import { otherOf, whoFromDefault, type Who } from "../lib/presets";
-import { useExpenseForm, type SheetSubmit } from "./expenseForm";
-import { CURRENCIES } from "./Groups";
+import { otherOf, type Who } from "../lib/presets";
+import { useExpenseForm, type OnSubmit } from "./expenseForm";
 
 const input = INPUT;
 const seg = segItem;
 
 interface Props {
   group: GroupDetail;
-  recent: ExpenseRow[];
   tree: CategoryNode[];
   defaults: CategoryDefaults;
   editing?: ExpenseRow;
   draft?: FormValues;
+  /** 069 "Add again": the expense whose values the new one starts with. */
+  copyOf?: ExpenseRow;
   error?: string | null;
   busy?: boolean;
-  onSubmit: (s: SheetSubmit) => void;
+  onSubmit: OnSubmit;
   onDelete?: () => void;
+  onAddAgain?: () => void;
+  /** The "Saved" notice with Undo, inside the form so that it never covers Save. */
+  notice?: ReactNode;
   onClose: () => void;
 }
 
-export { initialValues, type SheetSubmit } from "./expenseForm";
+export type { SheetSubmit } from "./expenseForm";
 
-export default function ExpenseSheet({ group, recent, tree, defaults, editing, draft, error, busy, onSubmit, onDelete, onClose }: Props) {
-  const form = useExpenseForm({ group, recent, tree, defaults, editing, draft });
-  const { v, set, ids, two, solo, nameOf, otherName, counts, suggestions, categoryName, foreign, cents, lookup, rateQuery, noRate, preview, setHandPicked, fromHistory, handPicked, valid, multiPayer } = form;
+export default function ExpenseSheet({ group, tree, defaults, editing, draft, copyOf, error, busy, onSubmit, onDelete, onAddAgain, notice, onClose }: Props) {
+  const form = useExpenseForm({ group, tree, defaults, editing, draft, copyOf, onSubmit });
+  const { v, set, ids, two, solo, nameOf, otherName, counts, codes, categoryName, foreign, cents, lookup, rateQuery, noRate, preview, valid, multiPayer } = form;
   const [picking, setPicking] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const pickCategory = (category: number) => {
@@ -41,14 +45,13 @@ export default function ExpenseSheet({ group, recent, tree, defaults, editing, d
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (busy) return;
-    const next = form.toSubmit();
-    if (next) onSubmit(next);
+    if (!busy) void form.submit();
   };
 
   if (multiPayer && editing) {
     return (
       <Sheet title="Edit expense" onClose={onClose}>
+        {notice}
         <p className="mb-4">{editing.description}</p>
         <p role="note" className="mb-4 rounded-md bg-sunken p-3 text-sm">
           multiple payers — edit not supported yet
@@ -60,13 +63,16 @@ export default function ExpenseSheet({ group, recent, tree, defaults, editing, d
 
   return (
     <Sheet title={editing ? "Edit expense" : "New expense"} onClose={onClose}>
+      {notice}
       <form onSubmit={submit} className="space-y-4">
+        {!editing && <QuickLineField form={form} className={input} />}
+        <WhoHowPicker group={group} v={v} set={set} />
+        <LastTimeNote form={form} />
         <label className="flex flex-col items-center gap-1 py-2">
           <span className="text-sm text-muted">Amount ({v.currency})</span>
           <input
             className="w-full min-w-0 border-none bg-transparent p-0 text-center font-heading text-amount font-semibold leading-none tracking-[-1.5px] text-ink"
             inputMode="decimal"
-            autoFocus
             value={v.amountText}
             onChange={(e) => set({ amountText: e.target.value })}
             aria-invalid={v.amountText !== "" && cents === null}
@@ -91,33 +97,11 @@ export default function ExpenseSheet({ group, recent, tree, defaults, editing, d
           <span className="text-sm text-muted">Description</span>
           <input className={input} value={v.description} onChange={(e) => set({ description: e.target.value })} />
         </label>
-        {suggestions.length > 0 && !editing && v.description === "" && (
-          <div className="flex flex-wrap gap-2" aria-label="Suggestions">
-            {suggestions.slice(0, 6).map((s) => (
-              <Chip
-                key={s.description}
-                onClick={() => {
-                  const next = whoFromDefault(defaults[String(s.category)], ids.length, v.payerId);
-                  set({ description: s.description, category: s.category, who: next.who, percent: next.percent, mode: "none" });
-                  setHandPicked(true);
-                }}
-              >
-                {s.description}
-              </Chip>
-            ))}
-          </div>
-        )}
-
         <div>
           <span className="text-sm text-muted">Category</span>
           <button type="button" className={`${input} mt-1.5 flex items-center gap-2 text-left`} onClick={() => setPicking((p) => !p)} aria-expanded={picking}>
             {categoryName ? `${categoryName.parent} › ${categoryName.name}` : "Choose…"}
           </button>
-          {fromHistory && !handPicked && (
-            <p data-testid="category-from-history" className="mt-1 text-sm text-muted">
-              Category from history
-            </p>
-          )}
           {picking && <CategoryPicker tree={tree} counts={counts} current={v.category} onPick={pickCategory} />}
         </div>
 
@@ -126,61 +110,60 @@ export default function ExpenseSheet({ group, recent, tree, defaults, editing, d
           <input type="date" className={input} value={v.date} onChange={(e) => set({ date: e.target.value })} />
         </label>
 
-        {!solo && (
-        <div>
-          <span className="text-sm text-muted">Who paid</span>
-          {two ? (
-            <div className={SEG_TRACK} role="group" aria-label="Who paid">
-              {ids.map((id) => (
-                <button key={id} type="button" aria-pressed={v.payerId === id} className={seg(v.payerId === id)} onClick={() => set({ payerId: id })}>
-                  {nameOf(id)}
-                </button>
-              ))}
-            </div>
-          ) : (
-            <select className={input} value={v.payerId} onChange={(e) => set({ payerId: Number(e.target.value) })} aria-label="Who paid">
-              {ids.map((id) => (
-                <option key={id} value={id}>
-                  {nameOf(id)}
-                </option>
-              ))}
-            </select>
-          )}
-        </div>
-        )}
-
-        {!solo && (
-        <div>
-          <span className="text-sm text-muted">Who it&apos;s for</span>
-          <div className={SEG_TRACK} role="group" aria-label="Who it's for">
-            {(two
-              ? ([["half", "50/50"], ["personal", "Only me"], ["all_other", `All ${otherName}`], ["custom", "Custom %"]] as [Who, string][])
-              : ([["equal", "Equal among everyone"], ["personal", "Only me"]] as [Who, string][])
-            ).map(([who, label]) => (
-              <button key={who} type="button" aria-pressed={v.who === who && v.mode === "none"} className={seg(v.who === who && v.mode === "none")} onClick={() => set({ who, mode: "none" })}>
-                {label}
-              </button>
-            ))}
-          </div>
-          {v.who === null && v.mode === "exact" && <p className="mt-1 text-sm text-muted">Custom split — edit in Advanced</p>}
-          {two && v.who === "custom" && v.mode === "none" && (
-            <label className="mt-2 block">
-              <span className="text-sm text-muted">
-                {nameOf(v.payerId)} {v.percent}% · {nameOf(otherOf(v.payerId, ids))} {100 - v.percent}%
-              </span>
-              <input type="range" className="w-full" min={0} max={100} step={5} value={v.percent} onChange={(e) => set({ percent: Number(e.target.value) })} aria-label="Payer's percent" />
-            </label>
-          )}
-        </div>
-        )}
-
         <details open={v.mode !== "none"} className="rounded-card border border-line bg-card px-4 py-1">
-          <summary className="min-h-11 cursor-pointer font-medium leading-[2.75rem]">Advanced</summary>
-          <div className="space-y-3">
+          <summary className="min-h-11 cursor-pointer font-medium leading-[2.75rem]">More</summary>
+          <div className="space-y-3 pb-3">
+            {!solo && (
+            <div>
+              <span className="text-sm text-muted">Who paid</span>
+              {two ? (
+                <div className={SEG_TRACK} role="group" aria-label="Who paid">
+                  {ids.map((id) => (
+                    <button key={id} type="button" aria-pressed={v.payerId === id} className={seg(v.payerId === id)} onClick={() => set({ payerId: id })}>
+                      {nameOf(id)}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <select className={input} value={v.payerId} onChange={(e) => set({ payerId: Number(e.target.value) })} aria-label="Who paid">
+                  {ids.map((id) => (
+                    <option key={id} value={id}>
+                      {nameOf(id)}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+            )}
+
+            {!solo && (
+            <div>
+              <span className="text-sm text-muted">Who it&apos;s for</span>
+              <div className={SEG_TRACK} role="group" aria-label="Who it's for">
+                {(two
+                  ? ([["half", "50/50"], ["personal", "Payer only"], ["all_other", `All ${otherName}`], ["custom", "Custom %"]] as [Who, string][])
+                  : ([["equal", "Equal among everyone"], ["personal", "Payer only"]] as [Who, string][])
+                ).map(([who, label]) => (
+                  <button key={who} type="button" aria-pressed={v.who === who && v.mode === "none"} className={seg(v.who === who && v.mode === "none")} onClick={() => set({ who, mode: "none" })}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {v.who === null && v.mode === "exact" && <p className="mt-1 text-sm text-muted">Custom split — edit it below</p>}
+              {two && v.who === "custom" && v.mode === "none" && (
+                <label className="mt-2 block">
+                  <span className="text-sm text-muted">
+                    {nameOf(v.payerId)} {v.percent}% · {nameOf(otherOf(v.payerId, ids))} {100 - v.percent}%
+                  </span>
+                  <input type="range" className="w-full" min={0} max={100} step={5} value={v.percent} onChange={(e) => set({ percent: Number(e.target.value) })} aria-label="Payer's percent" />
+                </label>
+              )}
+            </div>
+            )}
             <label className="block">
               <span className="text-sm text-muted">Currency</span>
               <select className={input} value={v.currency} disabled={!!editing} onChange={(e) => set({ currency: e.target.value, mode: v.mode === "exact" ? "none" : v.mode })}>
-                {[group.currency, ...CURRENCIES.filter((c) => c !== group.currency)].map((c) => (
+                {codes.map((c) => (
                   <option key={c}>{c}</option>
                 ))}
               </select>
@@ -221,10 +204,24 @@ export default function ExpenseSheet({ group, recent, tree, defaults, editing, d
           </div>
         </details>
 
-        {error && <ErrorText>{error}</ErrorText>}
-        <Button type="submit" variant="primary" disabled={!valid || busy} className="w-full">
-          Save
-        </Button>
+        <div className="sticky -bottom-7 z-10 -mx-5 space-y-2 border-t border-line bg-ground px-5 py-3">
+          {error && <ErrorText>{error}</ErrorText>}
+          <div className="flex gap-2">
+            {!editing && (
+              <Button className="min-w-0 flex-1 text-sm" disabled={!valid || busy} onClick={() => void form.submit(true)}>
+                Save and add another
+              </Button>
+            )}
+            <Button type="submit" variant="primary" disabled={!valid || busy} className="min-w-0 flex-1">
+              Save
+            </Button>
+          </div>
+        </div>
+        {editing && onAddAgain && (
+          <Button className="w-full" onClick={onAddAgain}>
+            Add again
+          </Button>
+        )}
         {editing && <DeleteBlock confirm={confirmDelete} setConfirm={setConfirmDelete} onDelete={onDelete} />}
       </form>
     </Sheet>

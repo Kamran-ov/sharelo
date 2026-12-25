@@ -136,7 +136,7 @@ test("test_typing_known_merchant_preselects_category", async ({ page }, testInfo
   await page.getByRole("button", { name: /›/ }).click();
   await page.getByRole("tab", { name: "Food and drink" }).click();
   await page.getByRole("option", { name: "Dining out" }).click();
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByTestId("expense-row").filter({ hasText: "Pizza" })).toContainText("Dining out");
 
   await page.getByLabel("Add expense").click();
@@ -144,10 +144,10 @@ test("test_typing_known_merchant_preselects_category", async ({ page }, testInfo
   await expect(category).toHaveText("Food and drink › Dining out");
   await page.getByLabel(/Amount/).fill("12");
   await page.getByLabel("Description").fill("Esselunga S.p.A.");
-  await expect(page.getByTestId("category-from-history")).toHaveText("Category from history");
+  await expect(page.getByTestId("from-last-time")).toContainText("Category and split from last time.");
   await expect(category).toHaveText("Food and drink › Groceries");
   await snap030(page, testInfo);
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByTestId("expense-row").filter({ hasText: "Esselunga S.p.A." })).toContainText("Groceries");
 });
 

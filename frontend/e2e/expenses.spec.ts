@@ -61,7 +61,7 @@ test("test_only_me_shows_personal_and_leaves_balances_unchanged", async ({ page 
   await page.getByLabel(/Amount/).fill("30");
   await page.getByLabel("Description").fill("Haircut");
   await page.getByRole("button", { name: "Only me" }).click();
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(rowOf(page, "Haircut")).toContainText("personal");
   expect((await balances(page)).transfers).toEqual([]);
   await snap(page, testInfo);
@@ -72,8 +72,8 @@ test("test_all_other_makes_b_owe_the_full_amount", async ({ page }, testInfo) =>
   await page.getByLabel("Add expense").click();
   await page.getByLabel(/Amount/).fill("20");
   await page.getByLabel("Description").fill("Bea's ticket");
-  await page.getByRole("button", { name: "All Bea" }).click();
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "I paid all for Bea" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(rowOf(page, "Bea's ticket")).toContainText("you lent 20.00");
   expect((await balances(page)).transfers).toEqual([{ from_member: 2, to_member: 1, amount_cents: 2000 }]);
   await snap(page, testInfo);
@@ -84,12 +84,15 @@ test("test_custom_70_percent_shows_70_30_in_edit_sheet", async ({ page }, testIn
   await page.getByLabel("Add expense").click();
   await page.getByLabel(/Amount/).fill("100");
   await page.getByLabel("Description").fill("Groceries run");
+  await page.getByText("More", { exact: true }).click();
   await page.getByRole("button", { name: "Custom %" }).click();
   await page.getByLabel("Payer's percent").fill("70");
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(rowOf(page, "Groceries run")).toContainText("you lent 30.00");
   await rowOf(page, "Groceries run").click();
   const sheet = page.getByRole("dialog", { name: "Edit expense" });
+  await expect(sheet.getByTestId("who-how")).toHaveText("You paid · Me 70%, Bea 30%");
+  await sheet.getByText("More", { exact: true }).click();
   await expect(sheet.getByLabel("Payer's percent")).toHaveValue("70");
   await expect(sheet).toContainText("Me 70% · Bea 30%");
   await snap(page, testInfo);
@@ -103,7 +106,7 @@ test("test_edit_amount_updates_month_total", async ({ page }, testInfo) => {
   await expect(page.getByTestId(`month-total-${month}`)).toContainText("42.10");
   await rowOf(page, "Pizza").click();
   await page.getByLabel(/Amount/).fill("50");
-  await page.getByRole("dialog", { name: "Edit expense" }).getByRole("button", { name: "Save" }).click();
+  await page.getByRole("dialog", { name: "Edit expense" }).getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByTestId(`month-total-${month}`)).toContainText("50.00");
   await expect(rowOf(page, "Pizza")).toContainText("50.00");
   await snap(page, testInfo);
@@ -136,10 +139,10 @@ test("test_foreign_usd_shows_converted_eur_in_row", async ({ page }, testInfo) =
   await page.getByLabel("Add expense").click();
   await page.getByLabel(/Amount/).fill("100");
   await page.getByLabel("Description").fill("Hotel");
-  await page.getByText("Advanced").click();
+  await page.getByText("More", { exact: true }).click();
   await page.getByLabel("Currency").selectOption("USD");
   await expect(page.getByTestId("converted")).toContainText("≈ 90.91 EUR");
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   const row = rowOf(page, "Hotel");
   await expect(row).toContainText("90.91");
   await expect(row).toContainText("100.00 USD");
@@ -151,14 +154,14 @@ test("test_gbp_without_rate_disables_save_until_manual_rate", async ({ page }, t
   await page.getByLabel("Add expense").click();
   await page.getByLabel(/Amount/).fill("10");
   await page.getByLabel("Description").fill("Tea");
-  await page.getByText("Advanced").click();
+  await page.getByText("More", { exact: true }).click();
   await page.getByLabel("Currency").selectOption("GBP");
   await expect(page.getByRole("alert")).toContainText("No rate for GBP");
-  await expect(page.getByRole("button", { name: "Save" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
   await snap(page, testInfo);
   await page.getByLabel("Manual rate").fill("1.17");
-  await expect(page.getByRole("button", { name: "Save" })).toBeEnabled();
-  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("button", { name: "Save", exact: true })).toBeEnabled();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(rowOf(page, "Tea")).toContainText("11.70");
 });
 
@@ -173,7 +176,7 @@ test("test_no_horizontal_scroll_in_list_and_sheet_at_390", async ({ page }, test
   await expectNoHorizontalScroll(page);
   // Playwright cannot raise the soft keyboard; a short viewport stands in for it.
   await page.setViewportSize({ width: 390, height: 500 });
-  await page.getByText("Advanced").click();
+  await page.getByText("More", { exact: true }).click();
   await expectNoHorizontalScroll(page);
   await snap(page, testInfo);
 });

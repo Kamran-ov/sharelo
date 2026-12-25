@@ -38,6 +38,7 @@ from ledger.services import (
     balances,
     budgets,
     categories,
+    descriptions,
     expenses,
     group_list,
     groups,
@@ -539,6 +540,19 @@ class ExpenseBulkView(GroupScopedView):
             categories.require_usable(self.household, d["category"])
         n = expenses.bulk_update(self.group, d["ids"], d["action"], d.get("category"))
         return Response({"updated": n} if d["action"] == "set_category" else {"deleted": n})
+
+
+class DescriptionListView(GroupScopedView):
+    """What each description was last filed as (069): the add form's chips and suggestions."""
+
+    @extend_schema(
+        parameters=[OpenApiParameter("text", str, description="only this text's shop key")],
+        responses=sz.DescribedSerializer(many=True),
+    )
+    def get(self, request, group_id):
+        text = params_.text_param(request.query_params, "text", max_length=300)
+        rows = descriptions.last_used(self.group, self.household, text=text)
+        return Response(sz.DescribedSerializer(rows, many=True).data)
 
 
 class RateView(GroupScopedView):

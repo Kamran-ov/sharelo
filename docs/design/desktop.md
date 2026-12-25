@@ -135,7 +135,7 @@ the URL with `fromSearch`/`toSearch`.
 
 | Key | Does |
 |---|---|
-| `N` | Add expense (any route) |
+| `N` | Add expense (any route), with the cursor in the one-line field |
 | `/` | Focus search |
 | `G` then `E` / `B` / `I` / `R` (within 1.5 s) | Expenses / Balances / Insights / Recurring of the open group, else the main group; `G B` in a solo group does nothing |
 | `?` | Shortcut list |
@@ -290,3 +290,11 @@ filled button, with its reason under it. A tracked row carries its notes (price 
 "Counted as your recurring rule …") under the name; a stopped one has "—" for Next and Per year. "Create recurring
 rule" opens the normal rule SidePanel, filled in; "Stop tracking" asks in a Dialog. "Not recurring" is a closed list
 under the rules.
+
+## Adding an expense (069)
+
+- The panel starts with the one-line field, how it was read, the chips and the "who and how" buttons
+  (`components/QuickAdd.tsx`, the same parts as the phone sheet). Every other field stays visible below, filled in from the line.
+- The "Saved … Undo" notice is inside the panel while it is open, at the bottom of the window otherwise. Its 10 seconds run on
+  when it moves.
+- "Add again" in an expense's panel asks the shell to open its add panel (`desktop/addAgain.ts`), in the expense's own group.

@@ -28,8 +28,8 @@ async function flatWithPlaceholders(page: Page, screenshot?: () => Promise<void>
     await choose.click();
     await page.getByRole("button", { name: /Uncategorized › General/ }).click();
   }
-  await page.getByRole("button", { name: "Equal among everyone" }).click();
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Split equally" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Groceries").first()).toBeVisible();
   const groups = (await apiCall(page, "GET", "/groups/")) as { id: number; name: string }[];
   const flat = groups.find((g) => g.name === "Flat")!;

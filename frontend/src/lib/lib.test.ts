@@ -1,7 +1,7 @@
 import { buildPatchBody, buildCreateBody, type FormValues } from "./expenseBody";
 import { dateInZone, localToday, monthKey } from "./dates";
 import { centsToInput, convertWithRate, formatMoney, parseAmount } from "./money";
-import { descriptionSuggestions, detectPreset, orderByUse, shareFor, toApiPreset, whoFromDefault, type Who } from "./presets";
+import { detectPreset, orderByUse, shareFor, toApiPreset, whoFromDefault, type Who } from "./presets";
 
 test("test_parse_amount_accepts_comma_dot_and_integer", () => {
   expect(parseAmount("12,50")).toBe(1250);
@@ -164,19 +164,6 @@ test("test_month_header_groups_on_date_string", () => {
   }
 });
 
-test("test_description_suggestions_are_distinct_latest_with_their_category", () => {
-  const rows = [
-    { description: "Pizza", category: 11 },
-    { description: "pizza", category: 12 },
-    { description: "Rent", category: 30 },
-  ];
-  expect(descriptionSuggestions(rows)).toEqual([
-    { description: "Pizza", category: 11 },
-    { description: "Rent", category: 30 },
-  ]);
-  const many = Array.from({ length: 30 }, (_, i) => ({ description: `d${i}`, category: 1 }));
-  expect(descriptionSuggestions(many)).toHaveLength(20);
-});
 
 test("test_order_by_use_then_seed_order", () => {
   const kids = [{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }];

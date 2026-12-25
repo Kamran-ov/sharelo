@@ -187,6 +187,7 @@ def test_the_markers_are_there_for_a_member(world, marked):
         "groups/{g}/subscriptions/",
         "groups/{g}/shop-rules/",
         "groups/{g}/merchants/",
+        "groups/{g}/descriptions/",
         "home/expenses/",
         "home/analytics/people/",
         "categories/",

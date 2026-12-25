@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { Navigate, useNavigate } from "react-router-dom";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
 
 import { hasAccess, meKey, useMe } from "../auth";
 import AuthForm from "../components/AuthForm";
@@ -14,9 +14,12 @@ export default function Login() {
   const me = meQuery.data;
   const qc = useQueryClient();
   const navigate = useNavigate();
+  // 069: the home-screen shortcut goes on after signing in; every other page still leads to Groups.
+  const from = (useLocation().state as { from?: string } | null)?.from;
+  const next = from === "/add" ? "/add" : "/groups";
   const [notice] = useState(peekLoginNotice);
   useEffect(clearLoginNotice, []);
-  if (me && hasAccess(me)) return <Navigate to="/groups" replace />;
+  if (me && hasAccess(me)) return <Navigate to={next} replace />;
   return (
     <main className="space-y-8 px-5 pb-8 pt-10">
       <div className="flex justify-center">
@@ -32,10 +35,10 @@ export default function Login() {
         <AuthForm
           googleEnabled={me?.google_enabled ?? false}
           canRegister={me?.can_register ?? false}
-          onSignedIn={(next) => {
-            qc.setQueryData(meKey, next);
-            void keepThisDevice(next);
-            navigate("/groups", { replace: true });
+          onSignedIn={(signedIn) => {
+            qc.setQueryData(meKey, signedIn);
+            void keepThisDevice(signedIn);
+            navigate(next, { replace: true });
           }}
         />
       </Card>
