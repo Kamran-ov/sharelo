@@ -1,4 +1,4 @@
-# 069 — raw listing of every pytest and vitest file this ticket touched (Playwright is in the PR report)
+# 069 — raw listing of the pytest and vitest files this ticket touched (Playwright is in the PR report)
 
 ## pytest: tests/test_api_descriptions.py
 41 passed in 8.41s
@@ -90,84 +90,121 @@ PASSED tests/test_api_descriptions.py::test_unreadable_text_is_refused_by_name[x
  ✓ src/lib/lib.test.ts > convertWithRate(100000000, 0.1234567850001) equals convert_with_rate = 12345679
  ✓ src/lib/lib.test.ts > convertWithRate refuses a malformed rate instead of guessing
  ✓ src/lib/lib.test.ts > test_timestamp_date_is_the_server_zone_wherever_the_phone_is
- ✓ src/quickAdd.test.tsx > test_cursor_is_in_the_line_when_the_form_opens
  ✓ src/desktop/screens/DesktopExpenses.test.tsx > test_columns_and_one_row_per_expense
- ✓ src/expenses.test.tsx > test_amount_sent_to_api_is_an_integer_from_the_sheet
  ✓ src/desktop/screens/DesktopExpenses.test.tsx > test_totals_row_equals_the_sum_of_the_filtered_rows
- ✓ src/quickAdd.test.tsx > test_the_line_fills_the_fields_and_says_how_it_was_read
  ✓ src/desktop/screens/DesktopExpenses.test.tsx > test_footer_our_share_is_the_household_figure_not_the_my_share_column
- ✓ src/expenses.test.tsx > test_undo_sends_delete_within_ten_seconds
+ ✓ src/expenses.test.tsx > test_amount_sent_to_api_is_an_integer_from_the_sheet
  ✓ src/desktop/screens/DesktopExpenses.test.tsx > test_home_footer_uses_home_currency_and_home_amounts
- ✓ src/quickAdd.test.tsx > test_two_possible_amounts_keep_save_off_until_one_is_tapped
+ ✓ src/expenses.test.tsx > test_undo_sends_delete_within_ten_seconds
+ ✓ src/desktop/screens/DesktopExpenses.test.tsx > test_home_scope_has_no_selection_and_no_bulk_bar
  ✓ src/expenses.test.tsx > test_pending_row_is_not_tappable_and_toast_waits_for_server_id
  ✓ src/expenses.test.tsx > test_notice_with_undo_stays_ten_seconds_and_a_plain_one_five
- ✓ src/desktop/screens/DesktopExpenses.test.tsx > test_home_scope_has_no_selection_and_no_bulk_bar
  ✓ src/expenses.test.tsx > test_save_disabled_without_rate_until_manual_rate_typed
  ✓ src/expenses.test.tsx > test_save_enabled_with_rate_shows_converted_preview
- ✓ src/expenses.test.tsx > test_row_with_two_payers_opens_read_only_and_sends_no_patch
  ✓ src/desktop/screens/DesktopExpenses.test.tsx > test_group_scope_has_selection_and_bulk_bar
+ ✓ src/expenses.test.tsx > test_row_with_two_payers_opens_read_only_and_sends_no_patch
  ✓ src/expenses.test.tsx > test_single_payer_row_edit_sends_the_patch
  ✓ src/expenses.test.tsx > test_description_chip_fills_its_category_and_last_split
  ✓ src/expenses.test.tsx > test_category_picker_orders_children_by_use_then_seed_order
  ✓ src/expenses.test.tsx > test_settings_percent_default_roundtrips_percent_payer
- ✓ src/quickAdd.test.tsx > test_a_category_set_by_hand_stays_when_a_suggestion_arrives_later
+ ✓ src/desktop/screens/DesktopExpenses.test.tsx > test_totals_row_says_all_filtered_when_more_pages_exist
  ✓ src/expenses.test.tsx > test_settings_unmapped_default_is_preserved_in_put
  ✓ src/expenses.test.tsx > test_month_total_comes_from_the_api_not_the_loaded_rows
  ✓ src/expenses.test.tsx > test_default_chip_is_general_in_a_group_without_expenses
  ✓ src/expenses.test.tsx > test_same_currency_row_has_no_original_amount_text_but_foreign_row_has
- ✓ src/desktop/screens/DesktopExpenses.test.tsx > test_totals_row_says_all_filtered_when_more_pages_exist
- ✓ src/expenses.test.tsx > test_custom_split_row_amount_change_keeps_save_disabled_until_advanced_sums
- ✓ src/expenses.test.tsx > test_three_member_group_falls_back_to_equal_for_percentage_default
  ✓ src/desktop/screens/DesktopExpenses.test.tsx > test_amount_header_sorts_on_the_server
+ ✓ src/expenses.test.tsx > test_custom_split_row_amount_change_keeps_save_disabled_until_advanced_sums
+ ✓ src/desktop/screens/DesktopExpenses.test.tsx > test_inline_category_edit_sends_the_patch_body
+ ✓ src/expenses.test.tsx > test_three_member_group_falls_back_to_equal_for_percentage_default
  ✓ src/expenses.test.tsx > test_three_member_group_falls_back_to_equal_for_full_for_other_default
  ✓ src/expenses.test.tsx > test_settings_in_three_member_group_keeps_percentage_default_as_other_and_offers_no_custom
- ✓ src/desktop/screens/DesktopExpenses.test.tsx > test_inline_category_edit_sends_the_patch_body
- ✓ src/quickAdd.test.tsx > test_the_same_late_suggestion_fills_an_untouched_form
+ ✓ src/desktop/screens/DesktopExpenses.test.tsx > test_inline_amount_refused_in_the_cell_for_exact_multi_payer_and_foreign
  ✓ src/expenses.test.tsx > test_notice_moves_into_the_sheet_that_opens
+ ✓ src/desktop/screens/DesktopExpenses.test.tsx > test_inline_amount_on_an_equal_split_sends_the_patch
  ✓ src/expenses.test.tsx > test_repeat_icon_only_for_rule_expenses
  ✓ src/expenses.test.tsx > test_settings_shows_last_run_date_or_never
  ✓ src/expenses.test.tsx > test_settings_says_never_before_the_first_run
- ✓ src/desktop/screens/DesktopExpenses.test.tsx > test_inline_amount_refused_in_the_cell_for_exact_multi_payer_and_foreign
- ✓ src/desktop/screens/DesktopExpenses.test.tsx > test_inline_amount_on_an_equal_split_sends_the_patch
  ✓ src/expenses.test.tsx > test_merchant_filter_chip_filters_and_clears
  ✓ src/desktop/screens/DesktopExpenses.test.tsx > test_bulk_change_category_asks_then_sends_one_request
- ✓ src/expenses.test.tsx > test_failed_undo_keeps_the_expense_and_offers_undo_again
  ✓ src/desktop/screens/DesktopExpenses.test.tsx > test_bulk_delete_cancel_sends_nothing
+ ✓ src/expenses.test.tsx > test_failed_undo_keeps_the_expense_and_offers_undo_again
  ✓ src/expenses.test.tsx > test_failed_categories_show_a_notice_with_retry_not_a_dead_button
  ✓ src/desktop/screens/DesktopExpenses.test.tsx > test_filter_bar_writes_the_url
+ ✓ src/expenses.test.tsx > test_edit_of_one_field_sends_no_other_stored_field
  ✓ src/desktop/screens/DesktopExpenses.test.tsx > test_phone_width_still_renders_the_phone_list
  ✓ src/desktop/screens/DesktopExpenses.test.tsx > search results (055) > DesktopExpenses with q marks the match in the description
- ✓ src/desktop/screens/DesktopExpenses.test.tsx > search results (055) > without q no description is marked
- ✓ src/quickAdd.test.tsx > test_save_sends_what_is_shown_while_the_question_is_open
- ✓ src/expenses.test.tsx > test_edit_of_one_field_sends_no_other_stored_field
  ✓ src/expenses.test.tsx > test_edit_preview_converts_at_the_stored_rate_like_the_server
- ✓ src/desktop/screens/DesktopExpenses.test.tsx > clicking Amount then Paid by asks the server for -amount then -payer
+ ✓ src/desktop/screens/DesktopExpenses.test.tsx > search results (055) > without q no description is marked
  ✓ src/expenses.test.tsx > test_settings_last_run_is_the_server_zone_date_not_utc
  ✓ src/expenses.test.tsx > test_big_amounts_are_grouped_on_expense_rows
- ✓ src/desktop/screens/DesktopExpenses.test.tsx > a remembered sort is used when the URL has none
  ✓ src/expenses.test.tsx > test_one_rate_request_per_foreign_amount_and_one_more_per_date_change
- ✓ src/desktop/screens/DesktopExpenses.test.tsx > every header is sortable in a group and Paid by / My share are not on Home
  ✓ src/expenses.test.tsx > test_filter_sheet_fetches_nothing_on_open_and_once_on_apply
- ✓ src/quickAdd.test.tsx > test_a_listed_description_needs_no_network
- ✓ src/quickAdd.test.tsx > test_a_split_that_cannot_be_repeated_is_said
+ ✓ src/desktop/screens/DesktopExpenses.test.tsx > clicking Amount then Paid by asks the server for -amount then -payer
+ ✓ src/desktop/screens/DesktopExpenses.test.tsx > a remembered sort is used when the URL has none
+ ✓ src/desktop/screens/DesktopExpenses.test.tsx > every header is sortable in a group and Paid by / My share are not on Home
  ✓ src/desktop/screens/DesktopExpenses.test.tsx > Paid by dropdown sends the same body as the panel
  ✓ src/desktop/screens/DesktopExpenses.test.tsx > Split select sends the same body as the panel
- ✓ src/quickAdd.test.tsx > test_chips_are_the_newest_and_narrow_while_typing
  ✓ src/desktop/screens/DesktopExpenses.test.tsx > a multi-payer Paid by opens the panel at the payer field
  ✓ src/desktop/screens/DesktopExpenses.test.tsx > a percentage Split opens the panel at the split field
  ✓ src/desktop/screens/DesktopExpenses.test.tsx > a one-line note edits and saves notes alone
  ✓ src/desktop/screens/DesktopExpenses.test.tsx > a note with a newline is saved unchanged
- ✓ src/quickAdd.test.tsx > test_an_empty_or_blank_form_asks_the_server_nothing
  ✓ src/desktop/screens/DesktopExpenses.test.tsx > Shift+Enter adds a newline in the notes editor
  ✓ src/desktop/screens/DesktopExpenses.test.tsx > Esc cancels a Paid by edit and sends nothing
- ✓ src/quickAdd.test.tsx > test_a_search_does_not_change_the_forms_suggestions
  ✓ src/desktop/screens/DesktopExpenses.test.tsx > a server refusal shows on the cell
  ✓ src/desktop/screens/DesktopExpenses.test.tsx > solo group: Paid by and Split are not editable
  ✓ src/desktop/screens/DesktopExpenses.test.tsx > phone: a non-date sort drops the month headers
  ✓ src/desktop/screens/DesktopExpenses.test.tsx > phone: Apply in the filter sheet writes the filters and the sort together
+ ✓ src/quickAdd.test.tsx > test_cursor_is_in_the_line_when_the_form_opens
+ ✓ src/quickAdd.test.tsx > test_the_line_fills_the_fields_and_says_how_it_was_read
+ ✓ src/quickAdd.test.tsx > test_two_possible_amounts_keep_save_off_until_one_is_tapped
+ ✓ src/quickAdd.test.tsx > test_a_category_set_by_hand_stays_when_a_suggestion_arrives_later
+ ✓ src/quickAdd.test.tsx > test_the_same_late_suggestion_fills_an_untouched_form
+ ✓ src/quickAdd.test.tsx > test_save_sends_what_is_shown_while_the_question_is_open
+ ✓ src/quickAdd.test.tsx > test_a_listed_description_needs_no_network
+ ✓ src/quickAdd.test.tsx > test_a_split_that_cannot_be_repeated_is_said
+ ✓ src/quickAdd.test.tsx > test_chips_are_the_newest_and_narrow_while_typing
+ ✓ src/quickAdd.test.tsx > test_an_empty_or_blank_form_asks_the_server_nothing
+ ✓ src/quickAdd.test.tsx > test_a_search_does_not_change_the_forms_suggestions
  ✓ src/quickAdd.test.tsx > test_the_five_buttons_send_the_bodies_the_backend_tests_post
  ✓ src/quickAdd.test.tsx > test_add_again_copies_a_equal_expense_with_todays_date
  ✓ src/quickAdd.test.tsx > test_add_again_copies_a_percentage_expense_with_todays_date
+ ✓ src/quickAdd.test.tsx > test_add_again_copies_a_exact_expense_with_todays_date
+ ✓ src/quickAdd.test.tsx > test_add_again_of_a_foreign_expense_uses_todays_rate
+ ✓ src/quickAdd.test.tsx > test_add_again_drops_a_category_no_longer_offered
+ ✓ src/quickAdd.test.tsx > test_add_again_is_not_offered_for_several_payers
+ ✓ src/quickAdd.test.tsx > test_desktop_add_again_opens_the_shells_panel_filled_in
+ ✓ src/quickAdd.test.tsx > test_add_another_keeps_date_and_payer_and_clears_the_rest
+ ✓ src/quickAdd.test.tsx > test_a_refused_add_another_keeps_everything_and_can_be_sent_again
+ ✓ src/quickAdd.test.tsx > test_what_is_typed_while_the_save_is_on_its_way_stays
+ ✓ src/quickAdd.test.tsx > test_a_failed_save_waits_for_the_form_that_is_open
+ ✓ src/quickAdd.test.tsx > test_two_taps_in_one_tick_on_Save_send_one_request
+ ✓ src/balances.test.tsx > test_top_card_wording_positive_negative_zero
+ ✓ src/balances.test.tsx > test_settle_parse_accepts_zero_rejects_junk
+ ✓ src/balances.test.tsx > test_move_to_home_preview_names_the_transfer_debtor_on_both_lines
+ ✓ src/balances.test.tsx > test_history_badge_reads_trip_name_moved_to_home_on_each_side
+ ✓ src/quickAdd.test.tsx > test_two_taps_in_one_tick_on_Save and add another_send_one_request
+ ✓ src/quickAdd.test.tsx > test_taps_do_nothing_for_a_moment_after_save_closes_the_form
+ ✓ src/balances.test.tsx > test_move_to_home_button_follows_can_move_to_home_flag
+ ✓ src/quickAdd.test.tsx > test_undo_time_starts_at_the_servers_answer_phone
+ ✓ src/balances.test.tsx > test_settle_sheet_prefills_transfer_and_sends_integer_amount
+ ✓ src/balances.test.tsx > test_settle_zero_shows_server_error_inline
+ ✓ src/balances.test.tsx > test_undo_deletes_the_server_id_within_ten_seconds
+ ✓ src/quickAdd.test.tsx > test_undo_time_starts_at_the_servers_answer_desktop
+ ✓ src/balances.test.tsx > test_toast_goes_away_without_delete
+ ✓ src/quickAdd.test.tsx > test_undo_time_runs_on_when_the_form_closes
+ ✓ src/balances.test.tsx > test_share_uses_web_share_when_available
+ ✓ src/balances.test.tsx > test_share_falls_back_to_clipboard_and_toasts
+ ✓ src/quickAdd.test.tsx > test_undo_of_the_expense_being_edited_closes_its_sheet
+ ✓ src/balances.test.tsx > test_share_cancel_shows_no_toast
+ ✓ src/quickAdd.test.tsx > test_desktop_refusal_keeps_the_line_as_typed
+ ✓ src/balances.test.tsx > test_share_without_share_or_clipboard_shows_text_to_copy
+ ✓ src/balances.test.tsx > test_share_clipboard_rejection_shows_text_to_copy
+ ✓ src/balances.test.tsx > test_share_buttons_disabled_while_summary_refetches
+ ✓ src/balances.test.tsx > test_share_image_downloads_when_file_sharing_unsupported
+ ✓ src/balances.test.tsx > test_failed_undo_keeps_the_payment_and_offers_undo_again
+ ✓ src/balances.test.tsx > test_failed_balances_show_retry_and_retry_recovers
+ ✓ src/balances.test.tsx > test_one_summary_request_per_share_opening
+ ✓ src/balances.test.tsx > test_big_nets_and_transfers_are_grouped
  ✓ src/solo.test.tsx > solo_create_body_writes_no_split_keys
  ✓ src/solo.test.tsx > solo_patch_body_writes_no_split_keys_even_when_the_amount_changes
  ✓ src/solo.test.tsx > solo_rule_body_has_no_payer_or_split
@@ -175,26 +212,32 @@ PASSED tests/test_api_descriptions.py::test_unreadable_text_is_refused_by_name[x
  ✓ src/solo.test.tsx > solo_bank_review_offers_add_and_skip_only
  ✓ src/solo.test.tsx > solo_wording_says_my_spending
  ✓ src/solo.test.tsx > solo_expense_rows_show_only_the_amount_and_hero_spent_this_month
- ✓ src/quickAdd.test.tsx > test_add_again_copies_a_exact_expense_with_todays_date
- ✓ src/quickAdd.test.tsx > test_add_again_of_a_foreign_expense_uses_todays_rate
  ✓ src/solo.test.tsx > solo_sheet_has_four_fields_and_posts_no_split
- ✓ src/quickAdd.test.tsx > test_add_again_drops_a_category_no_longer_offered
- ✓ src/quickAdd.test.tsx > test_add_again_is_not_offered_for_several_payers
  ✓ src/solo.test.tsx > solo_sheet_switches_to_shared_form_after_a_400_and_keeps_the_fields
  ✓ src/solo.test.tsx > solo_settings_add_person_shows_the_note
  ✓ src/solo.test.tsx > solo_insights_subtitle_says_my_spending_when_home_is_solo
  ✓ src/solo.test.tsx > groups_list_tags_solo_groups_just_you
  ✓ src/solo.test.tsx > solo_balances_link_redirects_to_expenses
- ✓ src/quickAdd.test.tsx > test_desktop_add_again_opens_the_shells_panel_filled_in
  ✓ src/solo.test.tsx > test_solo_refusal_reopens_the_sheet_with_the_draft_when_the_group_reread_fails
- ✓ src/quickAdd.test.tsx > test_add_another_keeps_date_and_payer_and_clears_the_rest
- ✓ src/quickAdd.test.tsx > test_a_refused_add_another_keeps_everything_and_can_be_sent_again
  ✓ src/desktop/ExpensePanel.test.tsx > test_panel_sends_the_same_body_as_the_phone_sheet: 'equal'
- ✓ src/quickAdd.test.tsx > test_what_is_typed_while_the_save_is_on_its_way_stays
  ✓ src/desktop/ExpensePanel.test.tsx > test_panel_sends_the_same_body_as_the_phone_sheet: 'equal (two people, 50/50)'
- ✓ src/quickAdd.test.tsx > test_a_failed_save_waits_for_the_form_that_is_open
- ✓ src/quickAdd.test.tsx > test_two_taps_in_one_tick_on_Save_send_one_request
  ✓ src/desktop/ExpensePanel.test.tsx > test_panel_sends_the_same_body_as_the_phone_sheet: 'personal'
+ ✓ src/desktop/ExpensePanel.test.tsx > test_panel_sends_the_same_body_as_the_phone_sheet: 'full_for_other'
+ ✓ src/desktop/ExpensePanel.test.tsx > test_panel_sends_the_same_body_as_the_phone_sheet: 'percentage'
+ ✓ src/desktop/ExpensePanel.test.tsx > test_panel_sends_the_same_body_as_the_phone_sheet: 'exact'
+ ✓ src/desktop/ExpensePanel.test.tsx > test_panel_sends_the_same_body_as_the_phone_sheet: 'shares'
+ ✓ src/desktop/ExpensePanel.test.tsx > test_panel_sends_the_same_body_as_the_phone_sheet: 'equal among some (2 of 3)'
+ ✓ src/desktop/ExpensePanel.test.tsx > test_panel_sends_the_same_body_as_the_phone_sheet: 'foreign currency at the day\'s rate'
+ ✓ src/desktop/ExpensePanel.test.tsx > test_panel_sends_the_same_body_as_the_phone_sheet: 'foreign currency with a typed rate'
+ ✓ src/desktop/ExpensePanel.test.tsx > test_panel_sends_the_same_body_as_the_phone_sheet: 'solo group'
+ ✓ src/desktop/ExpensePanel.test.tsx > test_panel_sends_the_same_body_as_the_phone_sheet: 'edit (PATCH)'
+ ✓ src/desktop/ExpensePanel.test.tsx > test_every_field_visible_at_once
+ ✓ src/desktop/ExpensePanel.test.tsx > test_ctrl_enter_saves
+ ✓ src/desktop/ExpensePanel.test.tsx > test_meta_enter_saves
+ ✓ src/desktop/ExpensePanel.test.tsx > test_plain_enter_in_a_field_does_not_save_an_invalid_form
+ ✓ src/desktop/ExpensePanel.test.tsx > test_solo_group_panel_has_four_fields
+ ✓ src/desktop/ExpensePanel.test.tsx > test_outside_a_group_the_panel_asks_which_group
+ ✓ src/desktop/ExpensePanel.test.tsx > test_server_error_shown_above_save_and_panel_stays_open
  ✓ src/lib/formLayers.test.ts > test_each_field_takes_the_first_layer_that_has_it
  ✓ src/lib/formLayers.test.ts > test_a_suggestion_fills_category_and_split_but_never_the_payer
  ✓ src/lib/formLayers.test.ts > test_a_category_by_hand_switches_the_suggestion_off
@@ -219,28 +262,15 @@ PASSED tests/test_api_descriptions.py::test_unreadable_text_is_refused_by_name[x
  ✓ src/lib/formLayers.test.ts > test_lit_button_and_sentence_9
  ✓ src/lib/formLayers.test.ts > test_lit_button_and_sentence_10
  ✓ src/lib/formLayers.test.ts > test_lit_button_and_sentence_11
- ✓ src/quickAdd.test.tsx > test_two_taps_in_one_tick_on_Save and add another_send_one_request
- ✓ src/desktop/ExpensePanel.test.tsx > test_panel_sends_the_same_body_as_the_phone_sheet: 'full_for_other'
- ✓ src/quickAdd.test.tsx > test_undo_time_starts_at_the_servers_answer_phone
- ✓ src/desktop/ExpensePanel.test.tsx > test_panel_sends_the_same_body_as_the_phone_sheet: 'percentage'
- ✓ src/quickAdd.test.tsx > test_undo_time_starts_at_the_servers_answer_desktop
- ✓ src/desktop/ExpensePanel.test.tsx > test_panel_sends_the_same_body_as_the_phone_sheet: 'exact'
- ✓ src/desktop/ExpensePanel.test.tsx > test_panel_sends_the_same_body_as_the_phone_sheet: 'shares'
- ✓ src/quickAdd.test.tsx > test_undo_time_runs_on_when_the_form_closes
- ✓ src/desktop/ExpensePanel.test.tsx > test_panel_sends_the_same_body_as_the_phone_sheet: 'equal among some (2 of 3)'
- ✓ src/desktop/ExpensePanel.test.tsx > test_panel_sends_the_same_body_as_the_phone_sheet: 'foreign currency at the day\'s rate'
- ✓ src/quickAdd.test.tsx > test_undo_of_the_expense_being_edited_closes_its_sheet
- ✓ src/quickAdd.test.tsx > test_desktop_refusal_keeps_the_line_as_typed
- ✓ src/desktop/ExpensePanel.test.tsx > test_panel_sends_the_same_body_as_the_phone_sheet: 'foreign currency with a typed rate'
- ✓ src/desktop/ExpensePanel.test.tsx > test_panel_sends_the_same_body_as_the_phone_sheet: 'solo group'
- ✓ src/desktop/ExpensePanel.test.tsx > test_panel_sends_the_same_body_as_the_phone_sheet: 'edit (PATCH)'
- ✓ src/desktop/ExpensePanel.test.tsx > test_every_field_visible_at_once
- ✓ src/desktop/ExpensePanel.test.tsx > test_ctrl_enter_saves
- ✓ src/desktop/ExpensePanel.test.tsx > test_meta_enter_saves
- ✓ src/desktop/ExpensePanel.test.tsx > test_plain_enter_in_a_field_does_not_save_an_invalid_form
- ✓ src/desktop/ExpensePanel.test.tsx > test_solo_group_panel_has_four_fields
- ✓ src/desktop/ExpensePanel.test.tsx > test_outside_a_group_the_panel_asks_which_group
- ✓ src/desktop/ExpensePanel.test.tsx > test_server_error_shown_above_save_and_panel_stays_open
+ ✓ src/desktop/expenses.desktop.test.tsx > test_row_click_on_desktop_opens_the_edit_panel_not_the_sheet
+ ✓ src/desktop/expenses.desktop.test.tsx > test_row_click_on_phone_opens_the_sheet_not_the_panel
+ ✓ src/desktop/expenses.desktop.test.tsx > test_edit_panel_sends_the_patch_body_of_the_phone_sheet
+ ✓ src/desktop/expenses.desktop.test.tsx > test_edit_panel_delete_asks_in_a_dialog_then_deletes
+ ✓ src/desktop/expenses.desktop.test.tsx > test_edit_panel_delete_cancel_deletes_nothing
+ ✓ src/desktop/expenses.desktop.test.tsx > test_fab_hidden_on_desktop_shown_on_phone
+ ✓ src/desktop/expenses.desktop.test.tsx > test_expenses_page_has_exactly_one_search_box
+ ✓ src/desktop/expenses.desktop.test.tsx > test_search_chip_removes_q
+ ✓ src/desktop/expenses.desktop.test.tsx > test_clear_all_empties_the_top_bar_box
  ✓ src/lib/quickLine.test.ts > test_number_12_is_1200_cents
  ✓ src/lib/quickLine.test.ts > test_number_12.5_is_1250_cents
  ✓ src/lib/quickLine.test.ts > test_number_12,50_is_1250_cents
@@ -316,14 +346,3 @@ PASSED tests/test_api_descriptions.py::test_unreadable_text_is_refused_by_name[x
  ✓ src/lib/lastGroup.test.tsx > test_add_opens_the_form_of_the_last_group
  ✓ src/lib/lastGroup.test.tsx > test_add_without_a_group_leads_to_groups
  ✓ src/lib/lastGroup.test.tsx > test_add_offers_retry_when_the_groups_do_not_load
- ✓ src/desktop/expenses.desktop.test.tsx > test_row_click_on_desktop_opens_the_edit_panel_not_the_sheet
- ✓ src/desktop/expenses.desktop.test.tsx > test_row_click_on_phone_opens_the_sheet_not_the_panel
- ✓ src/desktop/expenses.desktop.test.tsx > test_edit_panel_sends_the_patch_body_of_the_phone_sheet
- ✓ src/desktop/expenses.desktop.test.tsx > test_edit_panel_delete_asks_in_a_dialog_then_deletes
- ✓ src/desktop/expenses.desktop.test.tsx > test_edit_panel_delete_cancel_deletes_nothing
- ✓ src/desktop/expenses.desktop.test.tsx > test_fab_hidden_on_desktop_shown_on_phone
- ✓ src/desktop/expenses.desktop.test.tsx > test_expenses_page_has_exactly_one_search_box
- ✓ src/desktop/expenses.desktop.test.tsx > test_search_chip_removes_q
- ✓ src/desktop/expenses.desktop.test.tsx > test_clear_all_empties_the_top_bar_box
- Test Files  10 passed (10)
-      Tests  280 passed (280)
