@@ -1,7 +1,7 @@
 ---
 id: 067
 title: Security and speed check of the whole app, with fixes
-status: in-review
+status: done
 risk: normal
 depends_on: [066]
 pr: 104

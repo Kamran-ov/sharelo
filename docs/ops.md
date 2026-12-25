@@ -903,8 +903,8 @@ somebody who opened a share link before the deploy and wants to sign up opens it
 
 | Check | Expected |
 |---|---|
-| `curl -sI https://$SHARELO_HOST/` | one `content-security-policy` line, starting `default-src 'self'` |
 | Sign in with Google, on the phone and on the desktop. Then every main page and `/admin/`, with the browser console open | works; no "Content Security Policy" line. **Never tested with the real Google or behind Cloudflare**, which can add scripts of its own (its analytics beacon: turn it off, or it stays blocked) |
+| `curl -sI https://$SHARELO_HOST/` | one `content-security-policy` line, starting `default-src 'self'` |
 | `curl -s -o /dev/null -w '%{http_code}' https://$SHARELO_HOST/api/docs/` | `404` |
 | 21 wrong passwords at `/admin/login/` within an hour, for an address that is **not** yours | the 21st at the latest is 429 |
 | Replace the link of a test group and open the old one | "Link not found" |
