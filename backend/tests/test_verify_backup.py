@@ -179,7 +179,8 @@ def test_check_refuses_the_live_database_as_target(tmp_path, backed_up):
         "x" * 57 + "_verify",  # 64: Postgres would cut it to another name
     ],
 )
-def test_check_refuses_a_crafted_target_name(tmp_path, backed_up, name):
+def test_check_refuses_a_crafted_target_name(tmp_path, name):
+    (tmp_path / "backups").mkdir()  # refused before any backup is looked at
     before = databases()
     result = verify(tmp_path, VERIFY_DB=name)
     assert result.returncode == 2, result.stdout

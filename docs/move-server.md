@@ -3,8 +3,9 @@
 For replacing the server, for example when a free plan ends. It works between x86 and Arm. The old server keeps all its data
 until you delete it, so you can go back at every step.
 
-**How long is the app down?** From step 4 to step 8. The scripts themselves take DOWNTIME; add the time to copy the package and
-to type the commands. Plan 15 minutes. The slow part, building the images, is done in step 3 while the old server still runs.
+**How long is the app down?** From step 4 to step 8. In the rehearsal (ticket 068: 588 expenses, a 0.2 MB
+backup, x86 to Arm) the scripts took 13 seconds on the old server and 16 on the new one. Your servers are slower and have more data;
+add the copying and the typing. Plan 15 minutes. The slow part, building the images, is done in step 3 while the old server still runs.
 
 **The one rule:** the Cloudflare tunnel must never run on both servers. Cloudflare would send some people to one database and
 some to the other. The scripts enforce it: `move-out.sh` stops the old tunnel, and `move-in.sh --go-live` refuses until
