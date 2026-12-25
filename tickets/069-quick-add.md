@@ -1,7 +1,7 @@
 ---
 id: 069
 title: Add an expense in seconds
-status: in-review
+status: blocked
 risk: normal
 depends_on: [068]
 pr: 107

@@ -181,7 +181,8 @@ export default function Expenses() {
   };
 
   // Save sits where the page has its bottom navigation. The second tap of a double tap would land there,
-  // leave the page and take Undo with it, so taps do nothing for a moment after the form closes.
+  // leave the page and take Undo with it, so taps do nothing for a moment after the form closes. The shield lies above
+  // the page and its navigation (z-10) and below the notice (z-30): Undo always answers.
   const [shield, setShield] = useState(false);
   useEffect(() => {
     if (!shield) return;
@@ -489,7 +490,7 @@ export default function Expenses() {
         />
       )}
       {!sheet && notice(false)}
-      {shield && <div className="fixed inset-0 z-40" data-testid="tap-shield" aria-hidden="true" />}
+      {shield && <div className="fixed inset-0 z-20" data-testid="tap-shield" aria-hidden="true" />}
     </section>
   );
 }

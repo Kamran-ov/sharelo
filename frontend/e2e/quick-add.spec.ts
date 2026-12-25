@@ -37,8 +37,8 @@ test("test_usual_expense_takes_at_most_3_taps", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
 
   const used = taps() - before;
-  expect(used).toBeGreaterThan(0); // the counter counts
   expect(used).toBeLessThanOrEqual(3);
+  expect(used, "group, Add, Save: the counter misses none and invents none").toBe(3);
   const saved = (await rows(page)).find((r) => r.description === "mercato")!;
   expect(saved).toMatchObject({ amount_cents: 1250, category: await categoryId(page, "Groceries"), date: today(), payers: [{ member: ALICE, paid_cents: 1250 }] });
   expect(Object.fromEntries(saved.splits.map((s) => [s.member, s.owed_cents]))).toEqual({ [ALICE]: 875, [BEA]: 375 });
@@ -119,6 +119,37 @@ for (const how of ["taps", "Enter"] as const) {
     expect(await rows(page)).toHaveLength(1);
   });
 }
+
+test("test_undo_answers_while_other_taps_are_ignored", async ({ page }) => {
+  await openExpenses(page);
+  // An instant answer, so that Undo is there while the tap shield still is.
+  await page.route("**/api/groups/*/expenses/", (route) =>
+    route.request().method() === "POST" ? route.fulfill({ status: 201, json: { id: 987654, description: "mercato" } }) : route.continue(),
+  );
+  await openForm(page);
+  await page.keyboard.type("12.50 mercato");
+  // Every frame: what would a tap on Undo, and on the navigation, hit while the shield is up?
+  await page.evaluate(() => {
+    const hit = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      return top !== null && (el === top || el.contains(top));
+    };
+    const seen: { undo: boolean; nav: boolean }[] = ((window as unknown as { seen: unknown }).seen = []) as never;
+    const look = () => {
+      const undo = [...document.querySelectorAll("button")].find((b) => b.textContent === "Undo");
+      const nav = document.querySelector("nav a");
+      if (undo && nav && document.querySelector("[data-testid=tap-shield]")) seen.push({ undo: hit(undo), nav: hit(nav) });
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  await save(page).click();
+  await expect(page.getByTestId("tap-shield")).toHaveCount(0);
+  const seen = await page.evaluate(() => (window as unknown as { seen: { undo: boolean; nav: boolean }[] }).seen);
+  expect(seen.length).toBeGreaterThan(0);
+  expect(seen.every((s) => s.undo && !s.nav)).toBe(true);
+});
 
 test("test_the_five_buttons_change_the_balances_as_they_say", async ({ page }) => {
   await openExpenses(page);
