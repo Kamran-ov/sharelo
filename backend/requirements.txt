@@ -1,6 +1,6 @@
 # 037: exact pins only (tests/test_requirements.py refuses ranges). Generated with Python 3.12,
 # the Dockerfile's and CI's version; how to change one: docs/testing.md "Updating a dependency".
-Django==5.2.19
+Django==5.2.20
 djangorestframework==3.18.3
 psycopg[binary]==3.3.9
 google-auth==2.63.1

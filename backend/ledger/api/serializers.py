@@ -238,10 +238,17 @@ class MemberSerializer(serializers.Serializer):
     display_name = serializers.CharField()
     profile_id = serializers.IntegerField(allow_null=True)
     is_guest = serializers.BooleanField()
-    status = serializers.ChoiceField(choices=["joined", "guest", "unclaimed"])
+    status = serializers.ChoiceField(choices=["joined", "guest", "unclaimed", "ended"])
+
+
+class ShareLinkSerializer(serializers.Serializer):
+    share_token = serializers.CharField()
 
 
 class GroupMemberSerializer(MemberSerializer):
+    can_end_access = serializers.BooleanField(
+        help_text="you joined earlier and this person still sees the group (067)"
+    )
     color_slot = serializers.IntegerField(
         help_text="1-8: the person's chart colour for this viewer (063); computed, never stored"
     )

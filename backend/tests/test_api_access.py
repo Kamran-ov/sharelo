@@ -16,87 +16,92 @@ FIXTURES = Path(__file__).parent / "fixtures" / "banks"
 
 OK_STATUSES = {200, 201, 204}
 
-# (path template, method) -> body factory, and the status a guest of Rome gets by design.
+# (path template, method) -> body factory, the status a guest of Rome gets by design, and the one
+# signed-in member A gets (067). A's 404s are by design too: the bank rows are the guest's, and
+# Rome is nobody's main group, so it has no budgets.
 # Templates use {g} group, {e} expense, {r} rule, {s} settlement, {b} bank import batch,
 # {w} pending bank row, {h} shop rule, {u} budget, {m} merchant memory, {f} bank format.
 ROUTES = [
-    ("groups/{g}/", "GET", None, 200),
-    ("groups/{g}/link", "POST", lambda w: {"active": False}, 401),
+    ("groups/{g}/", "GET", None, 200, 200),
+    ("groups/{g}/link", "POST", lambda w: {"active": False}, 401, 200),
     # 056: the type is edited by profiles only; Hide is a profile's own view.
-    ("groups/{g}/", "PATCH", lambda w: {"kind": "trip"}, 401),
-    ("groups/{g}/hide", "POST", lambda w: {"hidden": False}, 401),
+    ("groups/{g}/", "PATCH", lambda w: {"kind": "trip"}, 401, 200),
+    ("groups/{g}/hide", "POST", lambda w: {"hidden": False}, 401, 200),
     # 051: a guest session has no profile and so no main group.
-    ("groups/{g}/make-main", "POST", None, 401),
-    ("groups/{g}/members/", "POST", lambda w: {"display_name": "Janet"}, 201),
-    ("groups/{g}/category-defaults/", "GET", None, 200),
-    ("groups/{g}/category-defaults/", "PUT", lambda w: {}, 200),
-    ("groups/{g}/expenses/", "GET", None, 200),
-    ("groups/{g}/expenses/", "POST", lambda w: {}, 400),
-    ("groups/{g}/expenses/{e}/", "PATCH", lambda w: {"description": "x"}, 200),
-    ("groups/{g}/expenses/{e}/", "DELETE", None, 204),
+    ("groups/{g}/make-main", "POST", None, 401, 200),
+    # 067: {p} is Bea, who joined after A. Both need an account.
+    ("groups/{g}/share-link", "POST", None, 401, 200),
+    ("groups/{g}/members/{p}/end-access", "POST", None, 401, 200),
+    ("groups/{g}/members/", "POST", lambda w: {"display_name": "Janet"}, 201, 201),
+    ("groups/{g}/category-defaults/", "GET", None, 200, 200),
+    ("groups/{g}/category-defaults/", "PUT", lambda w: {}, 200, 200),
+    ("groups/{g}/expenses/", "GET", None, 200, 200),
+    ("groups/{g}/expenses/", "POST", lambda w: {}, 400, 400),
+    ("groups/{g}/expenses/{e}/", "PATCH", lambda w: {"description": "x"}, 200, 200),
+    ("groups/{g}/expenses/{e}/", "DELETE", None, 204, 204),
     # 053: an empty body is refused by the serializer, past the membership check.
-    ("groups/{g}/expenses/bulk/", "POST", lambda w: {}, 400),
-    ("groups/{g}/rate/", "GET", None, 400),
-    ("groups/{g}/balances/", "GET", None, 200),
-    ("groups/{g}/summary/", "GET", None, 200),
-    ("groups/{g}/analytics/", "GET", None, 200),
-    ("groups/{g}/analytics/people/", "GET", None, 200),
+    ("groups/{g}/expenses/bulk/", "POST", lambda w: {}, 400, 400),
+    ("groups/{g}/rate/", "GET", None, 400, 400),
+    ("groups/{g}/balances/", "GET", None, 200, 200),
+    ("groups/{g}/summary/", "GET", None, 200, 200),
+    ("groups/{g}/analytics/", "GET", None, 200, 200),
+    ("groups/{g}/analytics/people/", "GET", None, 200, 200),
     # 400: the world's group is shorter than 60 days, which only a member is told (065).
-    ("groups/{g}/analytics/year/", "GET", None, 400),
-    ("groups/{g}/settlements/", "GET", None, 200),
-    ("groups/{g}/settlements/", "POST", lambda w: {}, 400),
-    ("groups/{g}/settlements/{s}/", "DELETE", None, 204),
-    ("groups/{g}/move-to-home", "POST", lambda w: {}, 401),
-    ("groups/{g}/recurring/", "GET", None, 200),
-    ("groups/{g}/recurring/status/", "GET", None, 200),
-    ("groups/{g}/recurring/", "POST", lambda w: {}, 400),
+    ("groups/{g}/analytics/year/", "GET", None, 400, 400),
+    ("groups/{g}/settlements/", "GET", None, 200, 200),
+    ("groups/{g}/settlements/", "POST", lambda w: {}, 400, 400),
+    ("groups/{g}/settlements/{s}/", "DELETE", None, 204, 204),
+    ("groups/{g}/move-to-home", "POST", lambda w: {}, 401, 400),
+    ("groups/{g}/recurring/", "GET", None, 200, 200),
+    ("groups/{g}/recurring/status/", "GET", None, 200, 200),
+    ("groups/{g}/recurring/", "POST", lambda w: {}, 400, 400),
     # 066: {a} is a tracked payment of Rome, {d} a dismissed one.
-    ("groups/{g}/subscriptions/", "GET", None, 200),
-    ("groups/{g}/subscriptions/", "POST", lambda w: {}, 400),
-    ("groups/{g}/subscriptions/{d}/", "DELETE", None, 204),
-    ("groups/{g}/subscriptions/{a}/dismiss", "POST", None, 200),
-    ("groups/{g}/recurring/{r}/", "PATCH", lambda w: {"description": "x"}, 200),
-    ("groups/{g}/recurring/{r}/", "DELETE", None, 204),
-    ("groups/{g}/recurring/{r}/pause", "POST", None, 200),
-    ("groups/{g}/recurring/{r}/resume", "POST", None, 200),
-    ("groups/{g}/recurring/{r}/skip", "POST", None, 200),
+    ("groups/{g}/subscriptions/", "GET", None, 200, 200),
+    ("groups/{g}/subscriptions/", "POST", lambda w: {}, 400, 400),
+    ("groups/{g}/subscriptions/{d}/", "DELETE", None, 204, 204),
+    ("groups/{g}/subscriptions/{a}/dismiss", "POST", None, 200, 200),
+    ("groups/{g}/recurring/{r}/", "PATCH", lambda w: {"description": "x"}, 200, 200),
+    ("groups/{g}/recurring/{r}/", "DELETE", None, 204, 204),
+    ("groups/{g}/recurring/{r}/pause", "POST", None, 200, 200),
+    ("groups/{g}/recurring/{r}/resume", "POST", None, 200, 200),
+    ("groups/{g}/recurring/{r}/skip", "POST", None, 200, 200),
     # JSON instead of a multipart file: past the membership check, refused by the parser.
-    ("groups/{g}/bank-imports/", "POST", lambda w: {}, 415),
+    ("groups/{g}/bank-imports/", "POST", lambda w: {}, 415, 415),
     # {b} is a batch without rows, which any member may read (one with rows is uploader-only).
-    ("groups/{g}/bank-imports/{b}/", "GET", None, 200),
+    ("groups/{g}/bank-imports/{b}/", "GET", None, 200, 200),
     # {w} is a pending bank row the guest uploaded; {h} a shop rule of the group.
-    ("groups/{g}/bank-rows/", "GET", None, 200),
-    ("groups/{g}/bank-rows/{w}/resolve", "POST", lambda w: {"decision": "skip"}, 200),
-    ("groups/{g}/bank-rows/{w}/undo", "POST", None, 400),
-    ("groups/{g}/bank-rows/{w}/link", "POST", lambda w: {}, 400),
-    ("groups/{g}/bank-rows/{w}/split", "POST", None, 400),
-    ("groups/{g}/bank-rows/{w}/merge", "POST", None, 400),
-    ("groups/{g}/bank-rows/resolve-suggested", "POST", lambda w: {"all": True}, 200),
-    ("groups/{g}/bank-rows/resolve-chosen", "POST", lambda w: {}, 400),
-    ("groups/{g}/bank-rows/drafts", "POST", lambda w: {}, 400),
-    ("groups/{g}/shop-rules/", "GET", None, 200),
-    ("groups/{g}/shop-rules/", "POST", lambda w: {}, 400),
-    ("groups/{g}/shop-rules/{h}/", "PATCH", lambda w: {"match_text": "Coop"}, 200),
-    ("groups/{g}/shop-rules/{h}/", "DELETE", None, 204),
+    ("groups/{g}/bank-rows/", "GET", None, 200, 200),
+    ("groups/{g}/bank-rows/{w}/resolve", "POST", lambda w: {"decision": "skip"}, 200, 404),
+    ("groups/{g}/bank-rows/{w}/undo", "POST", None, 400, 404),
+    ("groups/{g}/bank-rows/{w}/link", "POST", lambda w: {}, 400, 404),
+    ("groups/{g}/bank-rows/{w}/split", "POST", None, 400, 404),
+    ("groups/{g}/bank-rows/{w}/merge", "POST", None, 400, 404),
+    ("groups/{g}/bank-rows/resolve-suggested", "POST", lambda w: {"all": True}, 200, 200),
+    ("groups/{g}/bank-rows/resolve-chosen", "POST", lambda w: {}, 400, 400),
+    ("groups/{g}/bank-rows/drafts", "POST", lambda w: {}, 400, 400),
+    ("groups/{g}/shop-rules/", "GET", None, 200, 200),
+    ("groups/{g}/shop-rules/", "POST", lambda w: {}, 400, 400),
+    ("groups/{g}/shop-rules/{h}/", "PATCH", lambda w: {"match_text": "Coop"}, 200, 200),
+    ("groups/{g}/shop-rules/{h}/", "DELETE", None, 204, 204),
     # Bank formats moved out of the group in 060 (NON_GROUP_ROUTES below). A guest member reads
     # the refund targets of a row it holds from before 060: none for a money-out row.
-    ("groups/{g}/bank-rows/{w}/link-targets", "GET", None, 200),
+    ("groups/{g}/bank-rows/{w}/link-targets", "GET", None, 200, 404),
     # Merchant memory (030) is group data like shop rules: any member. {m} is a Rome memory.
-    ("groups/{g}/merchants/", "GET", None, 200),
-    ("groups/{g}/merchants/{m}/", "DELETE", None, 204),
-    ("groups/{g}/merchants/{m}/make-rule", "POST", None, 201),
+    ("groups/{g}/merchants/", "GET", None, 200, 200),
+    ("groups/{g}/merchants/{m}/", "DELETE", None, 204, 204),
+    ("groups/{g}/merchants/{m}/make-rule", "POST", None, 201, 201),
     # Budgets (029) live on a main group: a guest session is past the membership check, then
     # needs a profile. {u} is a budget of Home.
-    ("groups/{g}/budgets/", "GET", None, 401),
-    ("groups/{g}/budgets/", "POST", lambda w: {}, 401),
-    ("groups/{g}/budgets/status/", "GET", None, 401),
-    ("groups/{g}/budgets/{u}/", "PATCH", lambda w: {"amount_cents": 1}, 401),
-    ("groups/{g}/budgets/{u}/", "DELETE", None, 401),
+    ("groups/{g}/budgets/", "GET", None, 401, 404),
+    ("groups/{g}/budgets/", "POST", lambda w: {}, 401, 404),
+    ("groups/{g}/budgets/status/", "GET", None, 401, 404),
+    ("groups/{g}/budgets/{u}/", "PATCH", lambda w: {"amount_cents": 1}, 401, 404),
+    ("groups/{g}/budgets/{u}/", "DELETE", None, 401, 404),
     # Splitwise CSV import (035) rewrites the group's balances: a profile member only.
-    ("groups/{g}/splitwise-csv/preview", "POST", lambda w: {}, 401),
-    ("groups/{g}/splitwise-csv/import", "POST", lambda w: {}, 401),
+    ("groups/{g}/splitwise-csv/preview", "POST", lambda w: {}, 401, 415),
+    ("groups/{g}/splitwise-csv/import", "POST", lambda w: {}, 401, 415),
 ]
-ROW_IDS = [f"{m} {t}" for t, m, _, _ in ROUTES]
+ROW_IDS = [f"{m} {t}" for t, m, *_ in ROUTES]
 
 
 @pytest.fixture
@@ -157,6 +162,7 @@ def rome_ids(world):
         **{**paid, "merchant_key": "gym"}, status="dismissed"
     )
     return {
+        "p": b_rome.id,
         "a": tracked.id,
         "d": dismissed.id,
         "m": memory.id,
@@ -176,9 +182,20 @@ def call(client, ids, template, method, body):
     return getattr(client, method.lower())(path, body, format="json")
 
 
-@pytest.mark.parametrize(("template", "method", "body", "guest_status"), ROUTES, ids=ROW_IDS)
+ROLE_COLUMNS = ("template", "method", "body", "guest_status", "member_status")
+
+
+@pytest.mark.parametrize(ROLE_COLUMNS, ROUTES, ids=ROW_IDS)
+def test_every_group_route_gives_a_member_the_status_in_its_row(
+    world, api_a, rome_ids, template, method, body, guest_status, member_status
+):
+    response = call(api_a, rome_ids, template, method, body(world) if body else None)
+    assert response.status_code == member_status, response.content
+
+
+@pytest.mark.parametrize(ROLE_COLUMNS, ROUTES, ids=ROW_IDS)
 def test_every_group_route_is_404_for_outsider_and_open_to_guest_member(
-    world, api_c, rome_ids, template, method, body, guest_status
+    world, api_c, rome_ids, template, method, body, guest_status, member_status
 ):
     payload = body(world) if body else None
     missing = {**rome_ids, "g": 999999}
@@ -206,7 +223,7 @@ def _routes(patterns, prefix=""):
 
 
 def test_route_table_covers_every_group_url():
-    covered = {(t, m) for t, m, _, _ in ROUTES}
+    covered = {(t, m) for t, m, *_ in ROUTES}
     seen = set()
     for route, callback in _routes(get_resolver().url_patterns):
         if not route.startswith("api/groups/<int:group_id>/"):
@@ -216,6 +233,7 @@ def test_route_table_covers_every_group_url():
             .replace("<int:group_id>", "{g}")
             .replace("<int:eid>", "{e}")
             .replace("<int:rid>", "{r}")
+            .replace("<int:mid>", "{p}")
             .replace("<int:aid>", "{a}")
             .replace("<int:did>", "{d}")
             .replace("<int:sid>", "{s}")
@@ -242,7 +260,8 @@ def test_route_table_covers_every_group_url():
 # group) give the guest 401; that is the case most likely to break silently.
 NON_GROUP_ROUTES = [
     ("schema/", "GET", 200, 200, 200),
-    ("docs/", "GET", 200, 200, 200),
+    # 067: development only (DEBUG=1), tests/test_security_headers.py.
+    ("docs/", "GET", 404, 404, 404),
     ("auth/register", "POST", 400, 400, 400),
     ("auth/login", "POST", 400, 400, 400),
     ("auth/logout", "POST", 200, 200, 200),

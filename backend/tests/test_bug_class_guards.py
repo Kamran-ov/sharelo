@@ -220,6 +220,10 @@ ALLOWED_DATETIME_RANGES = {
         "recent = EmailRequest.objects.filter(kind=kind, created_at__gte=now - WINDOW)",
     ): "a datetime vs a datetime window (now − 1 h), no date involved",
     (
+        "accounts/services/email_limits.py",
+        "recent = EmailRequest.objects.filter(",
+    ): "067: a datetime vs a datetime window (now − 1 h), no date involved",
+    (
         "accounts/services/account.py",
         "for s in Session.objects.filter(expire_date__gt=timezone.now()).iterator()",
     ): "a datetime vs now()",

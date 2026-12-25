@@ -170,6 +170,10 @@ def split_for_preset(
         raise LedgerError("unknown_preset", repr(preset))
     if sum(result.values()) != total_cents:  # last guard before anything is written
         raise LedgerError("splits_sum_mismatch", f"{sum(result.values())} != {total_cents}")
+    # Ids inside params are the caller's (067): without this a rule or a shop rule could be saved
+    # for somebody outside the group and then fail on every use.
+    if not set(result) <= set(member_ids):
+        raise LedgerError("member_not_in_group", "a share names somebody outside the group")
     return result
 
 

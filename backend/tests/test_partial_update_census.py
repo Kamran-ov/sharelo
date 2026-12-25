@@ -698,6 +698,8 @@ NOT_UPDATES: dict[str, str] = {
     "groups/{g}/budgets/": "creates a budget",
     "groups/{g}/settlements/": "creates a settlement",
     "groups/{g}/move-to-home": "creates a twin settlement pair",
+    "groups/{g}/share-link": "an action without a body: a new share token",
+    "groups/{g}/members/{p}/end-access": "an action without a body: ends one person's access",
     "groups/{g}/make-main": "an action without a body: moves the caller's main group and links",
     "groups/{g}/hide": "a per-person toggle (056): sets or clears the caller's own hidden_at, "
     "never a field of the group",
@@ -753,6 +755,7 @@ ID_LETTERS = (
     ("<int:merchant_id>", "{m}"),
     ("<int:format_id>", "{f}"),
     ("<int:cid>", "{c}"),
+    ("<int:mid>", "{p}"),
 )
 
 

@@ -3231,6 +3231,51 @@
                 }
             }
         },
+        "/api/groups/{group_id}/members/{mid}/end-access": {
+            "post": {
+                "operationId": "groups_members_end_access_create",
+                "description": "The person stops seeing the group; name, expenses and balance stay (067, ADR 025).",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "mid",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/GroupDetail"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/groups/{group_id}/merchants/": {
             "get": {
                 "operationId": "groups_merchants_list",
@@ -3969,6 +4014,43 @@
                 "responses": {
                     "204": {
                         "description": "No response body"
+                    }
+                }
+            }
+        },
+        "/api/groups/{group_id}/share-link": {
+            "post": {
+                "operationId": "groups_share_link_create",
+                "description": "Replaces the group's share link (067): the old one stops working at once.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ShareLink"
+                                }
+                            }
+                        },
+                        "description": ""
                     }
                 }
             }
@@ -8220,12 +8302,17 @@
                     "status": {
                         "$ref": "#/components/schemas/StatusEnum"
                     },
+                    "can_end_access": {
+                        "type": "boolean",
+                        "description": "you joined earlier and this person still sees the group (067)"
+                    },
                     "color_slot": {
                         "type": "integer",
                         "description": "1-8: the person's chart colour for this viewer (063); computed, never stored"
                     }
                 },
                 "required": [
+                    "can_end_access",
                     "color_slot",
                     "display_name",
                     "id",
@@ -10803,6 +10890,17 @@
                     "to_member"
                 ]
             },
+            "ShareLink": {
+                "type": "object",
+                "properties": {
+                    "share_token": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "share_token"
+                ]
+            },
             "ShareSummary": {
                 "type": "object",
                 "properties": {
@@ -12545,10 +12643,11 @@
                 "enum": [
                     "joined",
                     "guest",
-                    "unclaimed"
+                    "unclaimed",
+                    "ended"
                 ],
                 "type": "string",
-                "description": "* `joined` - joined\n* `guest` - guest\n* `unclaimed` - unclaimed"
+                "description": "* `joined` - joined\n* `guest` - guest\n* `unclaimed` - unclaimed\n* `ended` - ended"
             },
             "SubCategory": {
                 "type": "object",

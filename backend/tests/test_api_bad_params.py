@@ -74,7 +74,7 @@ def _rule_body(w):
 # {g} is the group named in column 4 ("rome" or "home"); other letters as in test_api_access.
 PARAM_ROUTES: list[tuple[str, str, tuple[str, ...], str, dict, Body, int]] = [
     ("schema/", "GET", ("format", "lang"), "rome", {}, None, 200),
-    ("docs/", "GET", (), "rome", {}, None, 200),
+    ("docs/", "GET", (), "rome", {}, None, 404),
     ("auth/register", "POST", (), "rome", {}, lambda w: {}, 400),
     ("auth/login", "POST", (), "rome", {}, lambda w: {}, 400),
     ("auth/logout", "POST", (), "rome", {}, None, 200),
@@ -142,6 +142,8 @@ PARAM_ROUTES: list[tuple[str, str, tuple[str, ...], str, dict, Body, int]] = [
     ("groups/{g}/hide", "POST", (), "rome", {}, lambda w: {"hidden": False}, 200),
     ("groups/{g}/link", "POST", (), "rome", {}, lambda w: {"active": False}, 200),
     ("groups/{g}/make-main", "POST", (), "rome", {}, None, 200),
+    ("groups/{g}/share-link", "POST", (), "rome", {}, None, 200),
+    ("groups/{g}/members/{p}/end-access", "POST", (), "rome", {}, None, 200),
     ("groups/{g}/members/", "POST", (), "rome", {}, lambda w: {"display_name": "Janet"}, 201),
     ("groups/{g}/category-defaults/", "GET", (), "rome", {}, None, 200),
     ("groups/{g}/category-defaults/", "PUT", (), "rome", {}, lambda w: {}, 200),
@@ -274,7 +276,7 @@ QUERY_IDS = [f"{m} {t} {p}" for t, m, p, *_ in QUERY_CASES]
 # Read by DRF itself on every request (URL_FORMAT_OVERRIDE), not by any view.
 FRAMEWORK_PARAMS = {"format"}
 
-ID_LETTERS = ("g", "e", "r", "s", "b", "w", "h", "u", "m", "f", "n")
+ID_LETTERS = ("g", "e", "r", "s", "b", "w", "h", "u", "m", "f", "n", "p")
 ID_CASES = [
     (t, m, letter, g, body)
     for t, m, _, g, _, body, _ in PARAM_ROUTES
@@ -458,6 +460,7 @@ def _templates() -> set[tuple[str, str]]:
             ("<int:format_id>", "{f}"),
             ("<int:name_id>", "{n}"),
             ("<int:cid>", "{c}"),
+            ("<int:mid>", "{p}"),
         ):
             template = template.replace(name, letter)
         for method in ("get", "post", "put", "patch", "delete"):
@@ -490,6 +493,7 @@ def test_param_table_lists_every_schema_query_parameter():
         "{format_id}": "{f}",
         "{name_id}": "{n}",
         "{cid}": "{c}",
+        "{mid}": "{p}",
     }
     declared = {(t, m): set(p) for t, m, p, *_ in PARAM_ROUTES}
     missing = {}

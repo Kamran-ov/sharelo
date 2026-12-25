@@ -328,7 +328,8 @@ figures. A deleted account gets nothing (its member stays as a guest; its device
 
 **Email off banner.** Settings shows "Email is off on this server…" in red when the site is served
 over https and `BREVO_API_KEY` is empty (`/api/me` `email_enabled: false`): password reset and
-verification links then go to the log only.
+verification links are then **not sent at all**, and not in the log either (067). To set a password without mail:
+`sudo $COMPOSE exec backend python manage.py changepassword <email>`.
 
 ## Time zone
 
@@ -894,3 +895,22 @@ from before the deploy.
    "Counted as your recurring rule") = **0.00**. Insights › Home shows our share only, so it is lower in a group
    with a guest.
 5. `send_notifications` prints `price pushes sent: 0` on the first morning.
+
+## Production checks after deploying ticket 067 (expected values)
+
+Two migrations: `accounts 0010` (choices only) and `ledger 0020` (one empty column). No existing row changes. Sessions stay;
+somebody who opened a share link before the deploy and wants to sign up opens it once more.
+
+| Check | Expected |
+|---|---|
+| Sign in with Google, on the phone and on the desktop. Then every main page and `/admin/`, with the browser console open | works; no "Content Security Policy" line. **Never tested with the real Google or behind Cloudflare**, which can add scripts of its own (its analytics beacon: turn it off, or it stays blocked) |
+| `curl -sI https://$SHARELO_HOST/` | one `content-security-policy` line, starting `default-src 'self'` |
+| `curl -s -o /dev/null -w '%{http_code}' https://$SHARELO_HOST/api/docs/` | `404` |
+| 21 wrong passwords at `/admin/login/` within an hour, for an address that is **not** yours | the 21st at the latest is 429 |
+| Replace the link of a test group and open the old one | "Link not found" |
+| In a test group, end the access of a second account that has the group open | its next tap shows "not found"; your balance is as before; the share link has changed |
+| `sudo $COMPOSE logs backend` after all this, searched for your address and for `/reset/` | your address: **0** lines; `/reset/`: only as `/reset/[hidden]` |
+| Settings → version, Insights Home, bank review | open as before |
+
+If Google sign-in fails with a policy line in the console, the line names the address to add in
+`backend/sharelo/headers.py`. Signing in with a password works meanwhile.

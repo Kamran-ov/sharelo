@@ -11,6 +11,7 @@ from typing import Any
 from django.db import transaction
 from django.utils import timezone
 
+from importers import limits
 from importers.banks import mapped, xlsx
 from importers.banks.common import (
     DATE_FORMATS,
@@ -626,7 +627,9 @@ def read_for_import(fmt: BankFormat, data: bytes) -> ReadFile:
         text = decode_as(data, encoding) if encoding else decode_chain(data)[0]
         try:
             rows = split_rows(text, mapping["delimiter"]) if text is not None else None
-        except LedgerError:
+        except LedgerError as exc:
+            if exc.code == limits.CODE:
+                raise
             rows = None
     for i, row in enumerate((rows or [])[:SCAN_LINES]):
         try:

@@ -13,7 +13,8 @@ from rest_framework import exceptions
 from rest_framework.response import Response
 
 from accounts.api.csrf import CsrfProtectedAPIView
-from accounts.services.access import GUEST_KEY, add_guest_member, member_for, remember_invite
+from accounts.api.throttles import LinkThrottle
+from accounts.services.access import add_guest_member, guest_ids, member_for, remember_invite
 from ledger.api import serializers as sz
 from ledger.api.access import GroupScopedView, profile_of, require_profile
 from ledger.api.presets import to_service_preset
@@ -74,7 +75,12 @@ def _group_detail(request, group: Group, me: Member | None) -> dict:
         **_group_summary(profile, group, link.active if link is not None else None),
         "share_token": group.share_token,
         "members": [
-            {**_member_row(m), "color_slot": slots[m.id]} for m in group.members.order_by("id")
+            {
+                **_member_row(m),
+                "color_slot": slots[m.id],
+                "can_end_access": me is not None and groups.can_end_access(me, m),
+            }
+            for m in group.members.order_by("id")
         ],
         "my_member_id": me.id if me else None,
     }
@@ -115,7 +121,7 @@ def _group_summary(profile, group: Group, link_active: bool | None) -> dict:
 class GroupListView(CsrfProtectedAPIView):
     def get(self, request):
         profile = profile_of(request)
-        rows = group_list.list_rows(profile, request.session.get(GUEST_KEY) or [], today())
+        rows = group_list.list_rows(profile, guest_ids(request), today())
         return Response(
             [
                 {
@@ -197,6 +203,26 @@ class MakeMainView(GroupScopedView):
         return Response({"main_group_id": updated.main_group_id})
 
 
+@extend_schema(request=None, responses=sz.ShareLinkSerializer)
+class ShareLinkView(GroupScopedView):
+    """Replaces the group's share link (067): the old one stops working at once."""
+
+    def post(self, request, group_id):
+        require_profile(request)
+        return Response({"share_token": groups.replace_share_link(self.group)})
+
+
+@extend_schema(request=None, responses=sz.GroupDetailSerializer)
+class EndAccessView(GroupScopedView):
+    """The person stops seeing the group; name, expenses and balance stay (067, ADR 025)."""
+
+    def post(self, request, group_id, mid):
+        require_profile(request)
+        groups.end_access(self.group, self.me, mid)
+        self.group.refresh_from_db()
+        return Response(_group_detail(request, self.group, self.me))
+
+
 def _group_by_token(token: str) -> Group:
     group = Group.objects.filter(share_token=token).first()
     if group is None:
@@ -206,6 +232,8 @@ def _group_by_token(token: str) -> Group:
 
 @method_decorator(ensure_csrf_cookie, name="get")
 class JoinView(CsrfProtectedAPIView):
+    throttle_classes = [LinkThrottle]
+
     @extend_schema(responses=sz.JoinPreviewSerializer)
     def get(self, request, token):
         group = _group_by_token(token)
@@ -244,6 +272,8 @@ class JoinView(CsrfProtectedAPIView):
 
 @extend_schema(request=sz.ClaimSerializer, responses=sz.JoinResultSerializer)
 class ClaimView(CsrfProtectedAPIView):
+    throttle_classes = [LinkThrottle]
+
     def post(self, request, token):
         data = sz.ClaimSerializer(data=request.data)
         data.is_valid(raise_exception=True)
@@ -251,7 +281,7 @@ class ClaimView(CsrfProtectedAPIView):
         member = groups.claim_member(
             token,
             data.validated_data["member_id"],
-            list(request.session.get(GUEST_KEY) or []),
+            guest_ids(request),
             profile,
         )
         if profile is None:
@@ -660,8 +690,8 @@ class BalancesView(GroupScopedView):
                 "nets": {str(m): c for m, c in nets.items()},
                 "transfers": transfers,
                 "members": [
-                    {"member_id": m.id, **balances.member_summary(self.group, m)}
-                    for m in self.group.members.order_by("id")
+                    {"member_id": mid, **row}
+                    for mid, row in sorted(balances.member_summaries(self.group).items())
                 ],
             }
         )
@@ -727,8 +757,9 @@ class MoveToHomeView(GroupScopedView):
         data.is_valid(raise_exception=True)
         d = data.validated_data
         target = type(profile).objects.filter(pk=d["to_profile"]).first()
-        if target is None:
-            raise LedgerError("unknown_profile", f"profile {d['to_profile']}")
+        if target is None or not self.group.members.filter(profile=target).exists():
+            # One answer for every account outside the group, real or not (067).
+            raise LedgerError("not_a_member", "that person is not in this group")
         try:
             pair = groups.move_debt_to_home(
                 self.group, profile, target, d["amount_cents"], d["date"]

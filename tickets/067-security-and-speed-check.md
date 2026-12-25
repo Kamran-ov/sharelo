@@ -1,10 +1,10 @@
 ---
 id: 067
 title: Security and speed check of the whole app, with fixes
-status: ready
+status: done
 risk: normal
 depends_on: [066]
-pr:
+pr: 104
 ---
 
 ## Goal

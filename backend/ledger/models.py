@@ -39,9 +39,15 @@ class Member(models.Model):
     # `release_guest`. Set for profile members too, so a deleted profile (SET_NULL above) leaves
     # a "guest" nobody holds instead of a name anyone with the link could take over.
     guest_claimed_at = models.DateTimeField(null=True, blank=True)
+    # Somebody ended this person's access (067, ADR 025): the name and its money stay, nobody can
+    # hold or claim it. Needed for guests: their session carries the member id, and a claimed
+    # member without a profile is exactly what a valid guest looks like.
+    access_ended_at = models.DateTimeField(null=True, blank=True)
 
     @property
     def claim_state(self) -> str:
+        if self.access_ended_at is not None:
+            return "ended"
         if self.profile_id is not None:
             return "joined"
         return "guest" if self.guest_claimed_at is not None else "unclaimed"

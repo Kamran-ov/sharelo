@@ -3,7 +3,6 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { MemoryRouter, Outlet, Route, Routes } from "react-router-dom";
 
 import type { GroupDetail } from "./api";
-import { ROUTER_FUTURE } from "./lib/router";
 import Insights from "./pages/Insights";
 import InsightsCategory from "./pages/InsightsCategory";
 import BudgetSettings from "./pages/BudgetSettings";
@@ -67,7 +66,7 @@ function renderAt(url: string, element: JSX.Element) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter future={ROUTER_FUTURE} initialEntries={[url]}>
+      <MemoryRouter initialEntries={[url]}>
         <Routes>
           <Route path="/g/7" element={<Outlet context={group} />}>
             <Route path="insights" element={<Insights />} />

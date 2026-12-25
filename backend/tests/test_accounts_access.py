@@ -1,5 +1,6 @@
 import pytest
 from django.contrib.auth import get_user_model
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from accounts.models import Profile
@@ -8,6 +9,8 @@ from ledger.errors import LedgerError
 from ledger.models import Group, Member
 
 pytestmark = pytest.mark.django_db
+# What a session holds is always claimed: every join and claim stamps it (017, checked by 067).
+NOW = timezone.now()
 
 User = get_user_model()
 
@@ -39,7 +42,7 @@ def group():
 
 
 def test_guest_membership_in_session_visible_in_me(group):
-    guest = Member.objects.create(group=group, display_name="Gus")
+    guest = Member.objects.create(group=group, display_name="Gus", guest_claimed_at=NOW)
     c = APIClient()
     c.get("/api/me")  # creates no session yet
     s = c.session
@@ -49,7 +52,7 @@ def test_guest_membership_in_session_visible_in_me(group):
 
 
 def test_me_hides_guest_ids_of_deleted_members(group):
-    guest = Member.objects.create(group=group, display_name="Gus")
+    guest = Member.objects.create(group=group, display_name="Gus", guest_claimed_at=NOW)
     c = APIClient()
     s = c.session
     s["guest_member_ids"] = [guest.id, 99999]
@@ -58,7 +61,7 @@ def test_me_hides_guest_ids_of_deleted_members(group):
 
 
 def test_member_for_returns_guest_member_and_other_session_gets_none(group):
-    guest = Member.objects.create(group=group, display_name="Gus")
+    guest = Member.objects.create(group=group, display_name="Gus", guest_claimed_at=NOW)
     mine = Req(session())
     add_guest_member(mine, guest)
     assert member_for(mine, group) == guest
@@ -67,8 +70,8 @@ def test_member_for_returns_guest_member_and_other_session_gets_none(group):
 
 def test_member_for_ignores_guest_id_from_another_group(group):
     other = Group.objects.create(name="Other", currency="EUR")
-    foreign = Member.objects.create(group=other, display_name="Gus")
-    own = Member.objects.create(group=group, display_name="Gus")
+    foreign = Member.objects.create(group=other, display_name="Gus", guest_claimed_at=NOW)
+    own = Member.objects.create(group=group, display_name="Gus", guest_claimed_at=NOW)
     req = Req(session())
     add_guest_member(req, foreign)
     assert member_for(req, group) is None
@@ -79,7 +82,7 @@ def test_member_for_ignores_guest_id_from_another_group(group):
 def test_member_for_prefers_profile_member(group):
     p = profile("ann")
     pm = Member.objects.create(group=group, display_name="Ann", profile=p)
-    gm = Member.objects.create(group=group, display_name="Gus")
+    gm = Member.objects.create(group=group, display_name="Gus", guest_claimed_at=NOW)
     req = Req(session(), p.user)
     add_guest_member(req, gm)
     assert member_for(req, group) == pm
@@ -87,7 +90,7 @@ def test_member_for_prefers_profile_member(group):
 
 def test_member_for_falls_back_to_guest_id_for_authenticated_user_without_profile_member(group):
     p = profile("ann")
-    gm = Member.objects.create(group=group, display_name="Gus")
+    gm = Member.objects.create(group=group, display_name="Gus", guest_claimed_at=NOW)
     req = Req(session(), p.user)
     assert member_for(req, group) is None
     add_guest_member(req, gm)
@@ -95,7 +98,7 @@ def test_member_for_falls_back_to_guest_id_for_authenticated_user_without_profil
 
 
 def test_require_member_non_member_is_404_member_is_returned(group):
-    guest = Member.objects.create(group=group, display_name="Gus")
+    guest = Member.objects.create(group=group, display_name="Gus", guest_claimed_at=NOW)
     req = Req(session())
     with pytest.raises(LedgerError) as e:
         require_member(req, group)
@@ -118,7 +121,7 @@ def test_guest_ids_survive_login_but_not_logout(group):
 
     ann = register("ann@example.com", "correct-horse-battery-staple", "Ann")
     Member.objects.create(group=group, display_name="Ann", profile=ann)
-    guest = Member.objects.create(group=group, display_name="Gus")
+    guest = Member.objects.create(group=group, display_name="Gus", guest_claimed_at=NOW)
     c = APIClient()
     s = c.session
     s["guest_member_ids"] = [guest.id]
@@ -134,7 +137,7 @@ def test_guest_ids_survive_login_but_not_logout(group):
 
 
 def test_add_guest_member_deduplicates(group):
-    guest = Member.objects.create(group=group, display_name="Gus")
+    guest = Member.objects.create(group=group, display_name="Gus", guest_claimed_at=NOW)
     req = Req(session())
     add_guest_member(req, guest)
     add_guest_member(req, guest)

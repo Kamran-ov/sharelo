@@ -4,7 +4,6 @@ import type { ReactNode } from "react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 import { CHANGE_INVALID_TEXT, deleteSummary, passwordMismatch, setLoginNotice } from "./lib/account";
-import { ROUTER_FUTURE } from "./lib/router";
 import Account from "./pages/Account";
 import ConfirmEmail from "./pages/ConfirmEmail";
 import Login from "./pages/Login";
@@ -72,7 +71,7 @@ function renderAt(path: string, routes: ReactNode) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter future={ROUTER_FUTURE} initialEntries={[path]}>
+      <MemoryRouter initialEntries={[path]}>
         <Routes>
           {routes}
           <Route path="/groups" element={<p>groups page</p>} />

@@ -3,7 +3,6 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 import { LOST_ANSWER } from "./lib/splitwiseApi";
-import { ROUTER_FUTURE } from "./lib/router";
 import SplitwiseApiImport from "./pages/SplitwiseApiImport";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -89,7 +88,7 @@ function renderPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter future={ROUTER_FUTURE} initialEntries={["/import/splitwise"]}>
+      <MemoryRouter initialEntries={["/import/splitwise"]}>
         <Routes>
           <Route path="/import/splitwise" element={<SplitwiseApiImport />} />
         </Routes>

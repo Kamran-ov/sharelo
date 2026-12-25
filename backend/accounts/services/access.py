@@ -1,12 +1,34 @@
+from collections.abc import Iterable
+
 from django.conf import settings
+from django.db.models import Q
 
 from ledger.errors import LedgerError
 from ledger.models import Group, Member
 
 GUEST_KEY = "guest_member_ids"
-# Groups whose share link this session opened (GET join/{token}/): an invite to register.
-INVITE_KEY = "invite_group_ids"
+# Share links this session opened (GET join/{token}/): an invite to register. The token, not the
+# group: a replaced link (067) invites nobody any more.
+INVITE_KEY = "invite_tokens"
 MAX_INVITES = 20
+
+# What a guest session may hold (067): a member somebody took, no account has, and whose access
+# was not ended. A released name, an adopted one or an ended one opens nothing.
+_HELD = Q(profile__isnull=True, guest_claimed_at__isnull=False, access_ended_at__isnull=True)
+
+
+def held_guests(ids: Iterable[int]):
+    """The one check of a session's guest ids. Every reader of GUEST_KEY goes through it."""
+    return Member.objects.filter(_HELD, id__in=list(ids))
+
+
+def guest_ids(request) -> list[int]:
+    """The guest members this session still holds, in the order it got them."""
+    ids = request.session.get(GUEST_KEY) or []
+    if not ids:
+        return []
+    held = set(held_guests(ids).values_list("id", flat=True))
+    return [i for i in ids if i in held]
 
 
 def member_for(request, group: Group) -> Member | None:
@@ -21,7 +43,7 @@ def member_for(request, group: Group) -> Member | None:
     ids = request.session.get(GUEST_KEY) or []
     if not ids:
         return None
-    return Member.objects.filter(group=group, id__in=ids).first()
+    return held_guests(ids).filter(group=group).first()
 
 
 def require_member(request, group: Group) -> Member:
@@ -41,22 +63,21 @@ def add_guest_member(request, member: Member) -> None:
 
 
 def remember_invite(request, group: Group) -> None:
-    ids = [i for i in (request.session.get(INVITE_KEY) or []) if i != group.id]
-    ids.append(group.id)
-    request.session[INVITE_KEY] = ids[-MAX_INVITES:]
+    tokens = [t for t in (request.session.get(INVITE_KEY) or []) if t != group.share_token]
+    tokens.append(group.share_token)
+    request.session[INVITE_KEY] = tokens[-MAX_INVITES:]
     request.session.modified = True
 
 
 def can_register(request) -> bool:
     """The one sign-up rule: the switch is open, or this session came through a share link
-    (opened one for a group that still exists, or holds a guest membership)."""
+    (opened one that still works, or holds a guest membership)."""
     if settings.REGISTRATION_OPEN:
         return True
     invites = request.session.get(INVITE_KEY) or []
-    if invites and Group.objects.filter(id__in=invites).exists():
+    if invites and Group.objects.filter(share_token__in=invites).exists():
         return True
-    guests = request.session.get(GUEST_KEY) or []
-    return bool(guests) and Member.objects.filter(id__in=guests).exists()
+    return bool(guest_ids(request))
 
 
 def require_can_register(request) -> None:

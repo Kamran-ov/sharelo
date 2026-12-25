@@ -3,20 +3,24 @@
 import { useState } from "react";
 
 import type { GroupDetail } from "../../api";
+import { useGroupAccess } from "../../components/groupAccess";
 import { Button, ErrorText } from "../../components/ui";
+import { useMe } from "../../auth";
 import { SOLO_ADD_NOTE } from "../../pages/Settings";
 import { useAddPerson } from "../../pages/useAddPerson";
 import DataTable, { type Column } from "../ui/DataTable";
+import Dialog from "../ui/Dialog";
 import { SectionHead } from "./RuleSections";
 
 type Member = GroupDetail["members"][number];
 
-/** The three 017 states in the words a person uses: an account, a name waiting to be claimed, or
+/** The three 017 states and 067's "ended" in the words a person uses: an account, a name waiting to be claimed, or
  *  someone on a guest session (no account). */
 export const MEMBER_STATUS: Record<Member["status"], string> = {
   joined: "Account",
   unclaimed: "Placeholder · not joined yet",
   guest: "Guest (no account)",
+  ended: "Access ended",
 };
 
 const ACTION = "min-h-8 rounded-sm border border-line bg-card px-2 text-xs font-medium hover:bg-sunken disabled:opacity-50";
@@ -71,6 +75,8 @@ function AddPersonRow({ group }: { group: GroupDetail }) {
 export function MembersSection({ group }: { group: GroupDetail }) {
   const shareUrl = `${window.location.origin}/join/${group.share_token}`;
   const share = useCopy(shareUrl);
+  const access = useGroupAccess(group);
+  const { data: me } = useMe();
   const columns: Column<Member>[] = [
     {
       id: "name",
@@ -88,7 +94,16 @@ export function MembersSection({ group }: { group: GroupDetail }) {
       id: "actions",
       header: "Actions",
       width: "12rem",
-      cell: (m) => (m.status === "unclaimed" ? <InviteButton member={m} url={shareUrl} /> : <span className="text-muted">—</span>),
+      cell: (m) =>
+        m.status === "unclaimed" ? (
+          <InviteButton member={m} url={shareUrl} />
+        ) : m.can_end_access ? (
+          <button type="button" className={ACTION} aria-label={`End access of ${m.display_name}`} onClick={() => access.ask({ kind: "end", member: m })}>
+            End access
+          </button>
+        ) : (
+          <span className="text-muted">—</span>
+        ),
     },
   ];
   return (
@@ -107,8 +122,19 @@ export function MembersSection({ group }: { group: GroupDetail }) {
           <Button className="w-full" onClick={() => void share.copy()}>
             {share.state === "failed" ? "Could not copy" : share.state === "copied" ? "Copied" : "Copy link"}
           </Button>
+          {me?.profile && (
+            <Button className="w-full" onClick={() => access.ask({ kind: "link" })}>
+              Replace link
+            </Button>
+          )}
         </aside>
       </div>
+      {access.question && (
+        <Dialog title={access.title} confirmLabel={access.label} danger busy={access.busy} onConfirm={access.confirm} onCancel={() => access.ask(null)}>
+          {access.text}
+          {access.error && <ErrorText className="mt-2">{access.error}</ErrorText>}
+        </Dialog>
+      )}
     </div>
   );
 }

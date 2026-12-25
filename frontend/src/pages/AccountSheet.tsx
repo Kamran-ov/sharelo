@@ -6,6 +6,7 @@ import { meKey } from "../auth";
 import AuthForm from "../components/AuthForm";
 import Sheet from "../components/Sheet";
 import { LoadFailure } from "../components/ui";
+import { keepThisDevice } from "../lib/push";
 
 /** Guest → account without leaving the group; the server attaches the claimed member. */
 export default function AccountSheet({
@@ -21,6 +22,7 @@ export default function AccountSheet({
   const [refused, setRefused] = useState<Me["guest_refused"]>([]);
   const signedIn = async (me: Me) => {
     qc.setQueryData(meKey, me);
+    void keepThisDevice(me);
     await qc.invalidateQueries({ predicate: (q) => q.queryKey[0] !== meKey[0] });
     if (me.guest_refused.length > 0) setRefused(me.guest_refused);
     else onClose();

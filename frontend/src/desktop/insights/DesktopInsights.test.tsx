@@ -4,7 +4,6 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { MemoryRouter, Outlet, Route, Routes, useLocation } from "react-router-dom";
 
 import type { GroupDetail } from "../../api";
-import { ROUTER_FUTURE } from "../../lib/router";
 import Insights from "../../pages/Insights";
 import DesktopInsights from "../screens/DesktopInsights";
 
@@ -100,7 +99,7 @@ function renderAt(url: string, { desktop = true, group = HOME_GROUP, router = ro
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter future={ROUTER_FUTURE} initialEntries={[url]}>
+      <MemoryRouter initialEntries={[url]}>
         <Probe />
         <Routes>
           <Route path={`/g/${group.id}`} element={<Outlet context={group} />}>

@@ -1,9 +1,21 @@
+import logging
 from email.utils import parseaddr
 
 from django.conf import settings
 from django.core.mail.backends.base import BaseEmailBackend
 
 from accounts.email import brevo
+
+logger = logging.getLogger(__name__)
+
+
+class NotSentBackend(BaseEmailBackend):
+    """A server without a Brevo key (067): says that a mail was not sent, never to whom or what."""
+
+    def send_messages(self, email_messages) -> int:
+        for _ in email_messages:
+            logger.warning("email not sent: BREVO_API_KEY is empty")
+        return 0
 
 
 class BrevoEmailBackend(BaseEmailBackend):

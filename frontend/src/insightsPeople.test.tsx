@@ -6,7 +6,6 @@ import { MemoryRouter, Outlet, Route, Routes, useLocation } from "react-router-d
 
 import type { GroupDetail } from "./api";
 import DesktopInsights from "./desktop/screens/DesktopInsights";
-import { ROUTER_FUTURE } from "./lib/router";
 import Insights from "./pages/Insights";
 import InsightsCategory from "./pages/InsightsCategory";
 
@@ -79,7 +78,7 @@ function renderAt(url: string, desktop: boolean, group = HOME, router: (path: st
   );
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter future={ROUTER_FUTURE} initialEntries={[url]}>
+      <MemoryRouter initialEntries={[url]}>
         <Probe />
         <Routes>
           <Route path={`/g/${group.id}`} element={<Outlet context={group} />}>
@@ -273,7 +272,7 @@ test("test_a_drill_down_never_shows_everyone_when_homes_people_fail_to_load", as
   );
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter future={ROUTER_FUTURE} initialEntries={[`/g/5/insights/category/20?${MONTH}&scope=home&person=72`]}>
+      <MemoryRouter initialEntries={[`/g/5/insights/category/20?${MONTH}&scope=home&person=72`]}>
         <Routes>
           <Route path="/g/5" element={<Outlet context={TRIP} />}>
             <Route path="insights/category/:cat" element={<InsightsCategory />} />

@@ -5,7 +5,6 @@ import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router-dom";
 
 import type { CategoryNode, ExpenseRow, GroupDetail } from "../api";
-import { ROUTER_FUTURE } from "../lib/router";
 
 export interface Call {
   method: string;
@@ -89,7 +88,7 @@ export function renderWith(ui: ReactNode, path = "/") {
     qc,
     ...render(
       <QueryClientProvider client={qc}>
-        <MemoryRouter future={ROUTER_FUTURE} initialEntries={[path]}>
+        <MemoryRouter initialEntries={[path]}>
           {ui}
         </MemoryRouter>
       </QueryClientProvider>,

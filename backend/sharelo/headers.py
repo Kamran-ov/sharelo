@@ -1,0 +1,59 @@
+"""Security headers on every answer, static files included, and the size limit of a request body
+(067, ADR 024)."""
+
+from django.conf import settings
+from django.http import JsonResponse
+
+# Google's own list for "Sign in with Google". 'unsafe-inline' is for styles only: Google's button
+# writes a <style>.
+CONTENT_SECURITY_POLICY = "; ".join(
+    (
+        "default-src 'self'",
+        "script-src 'self' https://accounts.google.com/gsi/client",
+        "frame-src https://accounts.google.com/gsi/",
+        "connect-src 'self' https://accounts.google.com/gsi/",
+        "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style",
+        "img-src 'self' data: blob:",
+        "object-src 'none'",
+        "base-uri 'none'",
+        "form-action 'self'",
+        "frame-ancestors 'none'",
+    )
+)
+DOCS_PATH = "/api/docs/"
+# The largest upload is a 2 MiB bank file; Django reads JSON up to 2.5 MB.
+MAX_BODY_BYTES = 5 * 1024 * 1024
+
+
+class HeadersMiddleware:
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        response = self.get_response(request)
+        # The interactive docs load their scripts from a CDN and exist only with DEBUG=1.
+        if not (settings.DEBUG and request.path == DOCS_PATH):
+            response.headers.setdefault("Content-Security-Policy", CONTENT_SECURITY_POLICY)
+        if request.path.startswith("/api/"):
+            response.headers.setdefault("Cache-Control", "no-store")
+        return response
+
+
+class BodyLimitMiddleware:
+    """Refuses from Content-Length, before a byte is read. A chunked body has no length and
+    Django reads nothing of it (pinned in tests/test_body_limit.py), so it cannot get past."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        try:
+            length = int(request.META.get("CONTENT_LENGTH") or 0)
+        except ValueError:
+            length = 0
+        if length > MAX_BODY_BYTES:
+            limit = MAX_BODY_BYTES // (1024 * 1024)
+            return JsonResponse(
+                {"code": "file_too_large", "detail": f"the limit is {limit} MiB"}, status=413
+            )
+        return self.get_response(request)
