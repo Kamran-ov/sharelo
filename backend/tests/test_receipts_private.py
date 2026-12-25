@@ -41,7 +41,7 @@ def test_a_receipt_opens_only_for_people_who_can_see_its_expense(
     sessions = open_sessions(world)
     made = upload(api_a, rome_ids["g"], rome_ids["e"], photo())
     assert made.status_code == 201, made.content
-    row = Receipt.objects.get()
+    row = Receipt.objects.get(public_id=made.json()["id"])
     base = f"/api/groups/{rome_ids['g']}/expenses/{rome_ids['e']}/receipts/"
     url = f"{base}{made.json()['id']}/"
     leave(world, sessions)
@@ -80,7 +80,7 @@ def test_no_photo_keeps_its_location(world, api_a, rome_ids, carrier):  # noqa: 
     made = upload(api_a, rome_ids["g"], rome_ids["e"], raw)
     assert made.status_code == 201, made.content
     base = f"/api/groups/{rome_ids['g']}/expenses/{rome_ids['e']}/receipts/{made.json()['id']}/"
-    kept = {"on disk": stored(Receipt.objects.get())}
+    kept = {"on disk": stored(Receipt.objects.get(public_id=made.json()["id"]))}
     kept |= {way or "full": body(api_a.get(base + way)) for way in WAYS}
     for where, data in kept.items():
         found = [what for what in (MARK, XMP[:20], b"Exif", *GPS_TAGS) if what in data]

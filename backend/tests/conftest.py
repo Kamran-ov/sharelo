@@ -97,10 +97,12 @@ def _no_rate_downloads(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def _own_receipts_folder(settings, tmp_path, monkeypatch):
+def _own_receipts_folder(tmp_path, monkeypatch):
     """070: every test has an empty folder of its own, also for the scripts it starts."""
-    settings.RECEIPTS_DIR = tmp_path / "receipts-live"
-    monkeypatch.setenv("RECEIPTS_DIR", str(settings.RECEIPTS_DIR))
+    from django.conf import settings
+
+    monkeypatch.setattr(settings, "RECEIPTS_DIR", tmp_path / "receipts-live")
+    monkeypatch.setenv("RECEIPTS_DIR", str(tmp_path / "receipts-live"))
 
 
 @pytest.fixture(autouse=True)

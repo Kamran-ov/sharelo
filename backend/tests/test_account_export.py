@@ -6,6 +6,7 @@ from rest_framework.test import APIClient
 from accounts.services.auth import register
 from ledger.models import Member
 from ledger.services import expenses, groups
+from tests.export_kit import export_text
 from tests.test_account_delete import DAY, DeleteWorld
 
 pytestmark = [pytest.mark.django_db, pytest.mark.calendar_matrix]  # 044 class 20
@@ -26,14 +27,14 @@ def download(profile):
     c.force_login(profile.user)
     r = c.get("/api/account/export")
     assert r.status_code == 200
-    raw = b"".join(r.streaming_content)
+    raw = export_text(r)
     return r, raw, json.loads(raw)
 
 
 def test_export_contains_only_groups_i_belong_to(w):
     _, _, data = download(w.a)
     assert sorted(g["name"] for g in data["groups"]) == ["Diary", "Flat", "Home", "Rome"]
-    assert data["format"] == "sharelo-export/1"
+    assert data["format"] == "sharelo-export/2"
     assert data["profile"]["email"] == "ann@example.com"
 
 
@@ -112,8 +113,8 @@ def test_export_is_an_attachment_named_by_rome_date(w, settings):
     from django.utils import timezone
 
     r, _, _ = download(w.a)
-    assert r["Content-Type"] == "application/json"
-    expected = f'attachment; filename="sharelo-export-{timezone.localdate().isoformat()}.json"'
+    assert r["Content-Type"] == "application/zip"
+    expected = f'attachment; filename="sharelo-export-{timezone.localdate().isoformat()}.zip"'
     assert r["Content-Disposition"] == expected
 
 

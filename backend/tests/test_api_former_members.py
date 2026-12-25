@@ -24,6 +24,7 @@ from ledger.models import (
 from ledger.services import balances, budgets, categories, expenses, groups, notifications
 from tests.bank_formats_kit import make_format
 from tests.conftest import ROME
+from tests.export_kit import export_text
 from tests.former_members import KINDS, guest_session, leave, open_sessions
 from tests.push_stub import device
 from tests.test_api_access import NON_GROUP_ROUTES, ROUTES, call, rome_ids  # noqa: F401
@@ -35,6 +36,8 @@ MARK = "Zqxmark"
 
 
 def content(response) -> bytes:
+    if response.headers.get("Content-Type") == "application/zip":
+        return export_text(response)
     return b"".join(response.streaming_content) if response.streaming else response.content
 
 

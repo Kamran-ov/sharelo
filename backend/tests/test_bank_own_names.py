@@ -5,6 +5,7 @@ import pytest
 from importers.banks import own_names, review, shop_rules
 from importers.models import OwnAccountName
 from ledger.errors import LedgerError
+from tests.export_kit import export_text
 from tests.tipo_kit import line, make, rows_of, stage
 
 pytestmark = pytest.mark.django_db
@@ -137,7 +138,7 @@ def test_owner_lists_adds_and_removes(world, api_a):
 def test_own_names_are_in_my_data_export_only(world, api_a):
     own_names.add_name(world.a, IBAN)
     own_names.add_name(world.b, "Bea B")
-    body = b"".join(api_a.get("/api/account/export").streaming_content).decode()
+    body = export_text(api_a.get("/api/account/export")).decode()
     assert IBAN in body and "Bea B" not in body
 
 

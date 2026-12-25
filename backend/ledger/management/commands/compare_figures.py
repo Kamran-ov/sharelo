@@ -6,7 +6,7 @@ from pathlib import Path
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 
-from ledger.services import db_figures
+from ledger.services import db_figures, receipt_backup
 
 
 class Command(BaseCommand):
@@ -21,6 +21,8 @@ class Command(BaseCommand):
         parser.add_argument("--dump", help="check this file's size and SHA-256 against --taken")
         parser.add_argument("--restored", help="figures of the restored copy")
         parser.add_argument("--live", help="figures of the live database")
+        parser.add_argument("--backup-receipts", help="folder with the backup's receipt files")
+        parser.add_argument("--live-receipts", help="folder with the app's receipt files")
         parser.add_argument("--exact", action="store_true", help="live must equal the copy")
 
     def handle(self, *args, **options):
@@ -63,7 +65,21 @@ class Command(BaseCommand):
                 self._fail(f"the live database changed after the backup ({len(changed)} changes)")
             if changed:
                 self._list("changed since the backup (not an error):", changed)
+        self._check_receipts(taken, options["backup_receipts"], "the backup")
+        # Without --live (a move) the restored copy is the live database.
+        current = json.loads(Path(options["live"]).read_text()) if options["live"] else restored
+        self._check_receipts(current, options["live_receipts"], "the app's folder")
         self.stdout.write(f"OK: {db_figures.summary(restored)} are the same in the restored copy")
+
+    def _check_receipts(self, figures: dict, folder: str | None, where: str) -> None:
+        if folder is None:
+            return
+        rows = [receipt_backup.Named(*row) for row in figures.get("files", [])]
+        wrong = receipt_backup.check(rows, Path(folder))
+        if wrong:
+            self._list(f"receipt files in {where}:", wrong)
+            files = "file is" if len(wrong) == 1 else "files are"
+            self._fail(f"{len(wrong)} receipt {files} missing or damaged in {where}")
 
     def _list(self, title: str, lines: list[str]) -> None:
         self.stdout.write("\n  ".join([title, *lines]))

@@ -46,14 +46,17 @@ main() {
   [ -z "$(hold_state)" ] || die "a move is already under way here ($(hold_state)); see docs/move-server.md"
   [ -f .env ] || die "no .env in $SHARELO_DIR"
 
-  local running newest free need output dump name commit
+  local running newest files free need output dump name commit
   running=$("${COMPOSE[@]}" ps --status running --services)
   grep -qx db <<<"$running" || die "the db container is not running"
   grep -qx cron <<<"$running" || die "the cron container is not running"
-  # Room on this disk: the last dump three times over (dump, package, reserve) and 1 GiB.
+  # Room on this disk: the last dump and the receipt copies three times over (backup, package,
+  # reserve) and 1 GiB.
   newest=$(find "$HOST_BACKUP_DIR" -maxdepth 1 -name 'sharelo-*.dump' -printf '%f\t%s\n' | sort | tail -n 1 | cut -f2)
   free=$(df -B1 --output=avail "$HOST_BACKUP_DIR" | tail -n 1 | tr -d ' ')
-  need=$((${newest:-0} * 3 + 1073741824))
+  files=$("${COMPOSE[@]}" exec -T cron du -sb /var/lib/sharelo-receipts | cut -f1)
+  case "$files" in *[!0-9]* | "") die "the size of the receipt files could not be read" ;; esac
+  need=$(((${newest:-0} + files) * 3 + 1073741824))
   [ "$free" -ge "$need" ] || die "not enough disk space: $free bytes free, $need bytes needed"
   commit=$(git rev-parse HEAD)
   package="$HOST_BACKUP_DIR/sharelo-move-$(date -u +%Y%m%dT%H%M%SZ).tar"
@@ -78,9 +81,16 @@ main() {
 
   say "Packing"
   work=$(mktemp -d)
-  printf 'format=1\ncommit=%s\nname=%s\n' "$commit" "$name" >"$work/move.txt"
-  # Exactly these three files. Never a folder: .env, rclone.conf and the tunnel token stay out.
-  tar -cf "$package.partial" -C "$HOST_BACKUP_DIR" "$name.dump" "$name.json" -C "$work" move.txt
+  printf 'format=2\ncommit=%s\nname=%s\n' "$commit" "$name" >"$work/move.txt"
+  "${COMPOSE[@]}" run --rm -T --no-deps cron python manage.py receipt_files list \
+    --figures "${dump%.dump}.json" >"$work/names" || die "the receipt files could not be listed"
+  # Only names this app makes, so the list cannot reach another file.
+  if grep -Evqx '[0-9a-f-]{36}\.(jpg|pdf)' "$work/names"; then die "the list of receipt files is not readable"; fi
+  sed -i 's|^|receipts/|' "$work/names"
+  # Exactly these three files and the receipts the backup names. Never a folder: .env, rclone.conf
+  # and the tunnel token stay out.
+  tar -cf "$package.partial" -C "$HOST_BACKUP_DIR" "$name.dump" "$name.json" -C "$work" move.txt \
+    -C "$HOST_BACKUP_DIR" --files-from "$work/names"
   mv -f "$package.partial" "$package"
 
   say "Done. This server stays stopped; its data stays where it is."

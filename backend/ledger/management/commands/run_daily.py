@@ -6,6 +6,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
 from accounts.services import email_limits
+from ledger.services import receipts
 from ledger.services.rates import ensure_rates, fetch_ecb_rates, used_secondary_currencies
 from ledger.services.recurring import generate_due, record_job_run
 from sharelo.healthchecks import ping
@@ -57,20 +58,34 @@ class Command(BaseCommand):
         email_limits.prune()  # 067: nothing about sign-ins stays longer than a day
 
         result = generate_due(today)
+        erased = self._erase_receipts()
         # Recorded before the failure check: the job did run, some rules just failed.
         record_job_run("run_daily", timezone.now())
         self.stdout.write(
             f"rates upserted: {rates}\n"
             f"expenses created: {len(result.created)}\n"
-            f"rules failed: {len(result.failed)}"
+            f"rules failed: {len(result.failed)}\n"
+            f"{erased}"
         )
         if result.failed:
             detail = ", ".join(f"rule {rid}: {code}" for rid, code in result.failed)
             raise CommandError(f"{len(result.failed)} rule(s) failed ({detail})")
         return (
             f"rates upserted: {rates}, expenses created: {len(result.created)}, "
-            f"rules failed: 0{rate_note}"
+            f"rules failed: 0{rate_note}, {erased}"
         )
+
+    def _erase_receipts(self) -> str:
+        """070: files deleted 30 days ago. A failure is noted; what is left goes tomorrow."""
+        try:
+            count = receipts.erase_due(timezone.now())
+        except Exception:
+            logger.exception("erasing receipts failed")
+            self.stderr.write("erasing receipts failed")
+            return "erasing receipts failed"
+        if count is None:
+            return "receipts not erased today: a backup is running"
+        return f"receipts erased: {count}"
 
     def _refresh_secondary(self, today: datetime.date) -> list[str]:
         """049: currencies the ECB does not publish, for the last week; a failure is noted and
