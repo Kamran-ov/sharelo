@@ -1,7 +1,7 @@
 ---
 id: 068
 title: Prove the backup restores, and move to another server with one guide
-status: ready
+status: in-review
 risk: normal
 depends_on: [067]
 pr:
