@@ -119,7 +119,7 @@ export function useExpenseForm({ group, tree, defaults, editing, draft, copyOf, 
     const t = setTimeout(() => setTyped(description.trim()), 400);
     return () => clearTimeout(t);
   }, [description]);
-  const asks = !editing && hand.category === undefined && !listed && typed.length >= 3 && sameText(typed, description);
+  const asks = !editing && !listed && typed.length >= 3 && sameText(typed, description);
   const byText = useQuery({
     queryKey: ["descriptions", group.id, "text", fold(typed)],
     queryFn: () => api<Described[]>("GET", `/groups/${group.id}/descriptions/?text=${encodeURIComponent(typed)}`),

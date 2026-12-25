@@ -944,3 +944,16 @@ morning's push says that the check has never run.
 | `https://$SHARELO_HOST/admin/health/` as Kamran | `verify_backup` OK today; alarms go to at least 1 device |
 | `sudo $COMPOSE exec cron python manage.py watch_backups` | `0 problems; newest backup …; pushes sent: 0` |
 | The next Sunday after 07:30: `tail /var/log/sharelo/verify.log` | a new entry ending in `OK: …` |
+
+## Production checks after deploying ticket 069 (expected values)
+
+No migration; no stored row changes.
+
+| Check | Expected |
+|---|---|
+| On a real iPhone and a real Android phone: open the group, tap + | the cursor is in "In one line" and the keyboard is up. **Not testable here**: Playwright has no soft keyboard |
+| Type `12.50` and a shop you use often | its category and split appear, with "from last time" below the buttons |
+| Type `7 days pass 20` | "Which is the amount?" with 7.00 and 20.00; Save is off |
+| Save, then Undo within 10 seconds | the expense is gone and the balance is as before. The other person's phone may already have shown the push |
+| Android, installed app: hold the icon | "Add expense" is in the menu and opens the form in the group you opened last. It can take a few days, or a new install, to appear |
+| iPhone: hold the icon | no such entry; iOS does not support it |
