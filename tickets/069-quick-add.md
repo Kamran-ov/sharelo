@@ -4,7 +4,7 @@ title: Add an expense in seconds
 status: in-review
 risk: normal
 depends_on: [068]
-pr:
+pr: 107
 ---
 
 ## Goal
