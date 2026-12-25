@@ -9,7 +9,7 @@ All routes are under `/api/`, session-cookie authenticated. Errors are always `{
 | `POST /api/auth/login` | `{email, password}` | same |
 | `POST /api/auth/google` | `{id_token}` | same (200); 503 `google_disabled` when `GOOGLE_CLIENT_ID` is unset; 403 `registration_closed` only when it would create a new account and `can_register` is false (an existing profile or email account always signs in) |
 | Throttle | — | `auth` scope, 10/min per client address: `CF-Connecting-IP` when `TRUST_CF_HEADER=1` (server, behind the tunnel), else `REMOTE_ADDR` (`sharelo/net.py:client_ip`) |
-| `POST /api/auth/password-reset` | `{email}` | always **200 `{}`** — known, unknown, inactive or malformed address alike (never reveals an account); a known active account gets one mail with `/reset/<uid>/<token>` (Django's token, valid 1 hour, single use: it hashes the password and `last_login`, so a sign-in after the mail also voids it); a send failure is logged, still 200; 429 `throttled` on the 6th request in an hour for one address **or** one client address |
+| `POST /api/auth/password-reset` | `{email}` | always **200 `{}`** — known, unknown, inactive or malformed address alike (never reveals an account); a known active account gets one mail with `/reset/<uid>/<token>` (Django's token, valid 1 hour, single use: it hashes the password and `last_login`, so a sign-in after the mail also voids it); the mail is sent after the answer (067), a send failure is logged, still 200; finishing the reset also verifies the address and ends the account's push devices and older change-email links; 429 `throttled` on the 6th request in an hour for one address **or** one client address |
 | `POST /api/auth/password-reset/confirm` | `{uid, token, new_password}` | sets the password (normal validators, 400 `weak_password`), signs this session in and returns the `/api/me` body; every other session of the user ends on its next request (session auth hash); 400 `reset_link_invalid` for a bad uid, a used, tampered or >1 h old token |
 | `POST /api/auth/verify-email/send` | — | signed-in profile only (else 401 `not_authenticated`): mails `/verify/<token>` (signed, 3 days); 400 `already_verified`; 502 `email_send_failed`; 429 on the 6th in an hour. Register sends the same mail once (recorded, never refused, a failure does not fail the sign-up) |
 | `POST /api/auth/verify-email/confirm` | `{token}` | no sign-in needed (the link may open on another device): `{email_verified: true}`; idempotent (a second confirm keeps the first time); 400 `verify_link_invalid` when tampered, older than 3 days, or the account's email changed. Google sign-in also marks the email verified (only the address Google vouched for) |
@@ -72,14 +72,18 @@ re-apply `csrf_protect` (`accounts/api/csrf.py`); new anonymous POST views must 
 
 ## Throttle
 
-Login, register and Google share one bucket: 10 per minute per `REMOTE_ADDR`, signed in or not.
-`X-Forwarded-For` is ignored (`NUM_PROXIES = 0`); trusting a proxy header and a shared cache are
-release-step work. The counter lives in the per-process cache, so with several workers the real
-limit is 10 per worker.
+Everything that signs in or checks a password shares one bucket, `/admin/login/` included: 10 per minute per
+visitor (`sharelo/net.py:client_ip`; an IPv6 address counts as its /64), signed in or not. Looking at, joining
+and claiming through a share link share another one: 30 per minute. `X-Forwarded-For` is ignored
+(`NUM_PROXIES = 0`). These counters live in the per-process cache, so the real limit is per worker.
+
+**Per account (067):** 20 wrong passwords an hour for one address, in Postgres, wherever they come from; then 429
+`throttled` even for the right password, for an address without an account too. Google and password reset
+keep working (ADR 024).
 
 Reset and verification mails have their own limit on top (ticket 028): 5 per hour per address
 and per client address, one budget each for `reset` and `verify`, counted in Postgres
-(`accounts.EmailRequest`, rows kept one hour, the address stored as a sha256 hash) so that
+(`accounts.EmailRequest`, rows kept one hour, the address stored as an HMAC) so that
 every gunicorn worker sees the same count and a deploy does not reset it
 (`accounts/services/email_limits.py`).
 
@@ -93,10 +97,11 @@ the default does, and an env-driven value must keep `localhost`. With `changeOri
 ## Guests
 
 `request.session["guest_member_ids"]` holds the member ids a guest holds. Use
-`accounts.services.access.member_for` / `require_member` (404 for non-members) in every group endpoint.
+`accounts.services.access.member_for` / `require_member` (404 for non-members) in every group endpoint, and
+`guest_ids(request)` for the ids: a name that was released, adopted or ended opens nothing (067).
 
 Claim state of a member (017), derived from two columns: **joined** = has a profile; **guest** = no profile,
-`guest_claimed_at` set; **unclaimed** = neither (only "Add person" creates these). `guest_claimed_at` is set
+`guest_claimed_at` set; **unclaimed** = neither (only "Add person" creates these); **ended** = `access_ended_at` set (067, ADR 025). `guest_claimed_at` is set
 whenever anyone takes a member, profiles included, so a deleted profile (`SET_NULL`) leaves a guest, never a
 claimable name.
 
@@ -105,9 +110,14 @@ session holds to the profile. Where the profile already has a member in that gro
 (still in the session) and reported in `guest_refused` with code `profile_already_in_group`; the sign-in itself
 succeeds. A profile without a main group gets no `GroupLink` (006 rule) and the group does not become main.
 
+## Limits of a request (067)
+
+A body over 5 MiB is 413 `file_too_large` before it is read. A CSV or XLSX has at most 20,000 rows and 200 columns, else 400
+`file_too_large`. Every answer carries a Content-Security-Policy, and API answers `Cache-Control: no-store`.
+
 # API (ledger)
 
-Interactive docs at `/api/docs/`; the OpenAPI schema is `GET /api/schema/` and is committed as
+Interactive docs at `/api/docs/` with `DEBUG=1` only (067: they run scripts from a CDN), else 404; the OpenAPI schema is `GET /api/schema/` and is committed as
 `frontend/src/api/schema.json` (`make schema` rewrites it, `test_committed_schema_equals_generated`
 fails when it is stale). Errors are `{code, detail}`; ledger codes are 400, `not_found` is 404.
 
@@ -121,9 +131,11 @@ need the CSRF token (see above), guests included.
 | `groups/{id}/` | GET, PATCH | members (with `profile_id`, `is_guest`, `status`: `joined` \| `guest` \| `unclaimed`), `my_member_id`, `is_main`, `link_active`, `share_token`, `kind`. PATCH `{kind}` (056): profiles only (guest → 401), unknown value → 400 `invalid_kind`; answers the detail |
 | `groups/{id}/hide` | POST | `{hidden}` → `{hidden}` (056): this person's own list only; profiles only (guest → 401); the caller's main group → 400 `main_group_hidden`; hiding a group that is not settled → 400 `group_not_settled`; unhiding is always allowed |
 | `groups/{id}/members/` | POST | `{display_name}` → 201 member row (`status: unclaimed`); any member, guests included; `name_taken`, `invalid_display_name` |
+| `groups/{id}/share-link` | POST | no body → `{share_token}`: a new link, the old one is 404 at once; an account is needed (067) |
+| `groups/{id}/members/{m}/end-access` | POST | no body → group detail; the person stops seeing the group at once, name and money stay, the share link is replaced (067, ADR 025). 403 `joined_earlier`, 400 `own_access`, 409 `no_access_to_end` (nobody uses the name). `members[].can_end_access` says where it is allowed |
 | `groups/{id}/link` | POST | `{active}`; profiles only (guest → 401) |
 | `groups/{id}/make-main` | POST | no body → `{main_group_id}`; ticket 051, ADR 016. Profiles only (guest session → 401 `not_authenticated`), non-member → 404; a session whose only member here is a guest → 400 `member_not_in_group`. Already the main group → nothing written, same 200. Changes only the caller's `main_group` and links: no main group yet → every other group of the caller is linked to it; otherwise every link of the caller (active or not, flag kept) moves to the new main group, and the link from the new main group is turned around into an active link from the old one. Other people's Home never changes. Budgets stay with their group: after a change the caller sees the new main group's budgets |
-| `join/{token}/` | GET, POST | GET is public, sets the CSRF cookie and records the group in the session as an invite to register (`invite_group_ids`, last 20), returns `group_name, currency, member_names, unclaimed_members: [{id, display_name}]`; POST `{display_name}` ("I'm new"); a guest who joins again gets the same member |
+| `join/{token}/` | GET, POST | GET is public, sets the CSRF cookie and records the group in the session as an invite to register (`invite_tokens`, last 20; a replaced link invites nobody), returns `group_name, currency, member_names, unclaimed_members: [{id, display_name}]`; POST `{display_name}` ("I'm new"); a guest who joins again gets the same member |
 | `join/{token}/claim` | POST | `{member_id}` → `{group_id, member_id}`; takes an unclaimed member: with a profile the member gets it (and the 006 link rule), otherwise the session holds it as a guest. 400 `member_already_claimed`, `profile_already_in_group`, `already_in_group` (the session already holds a member of this group); 404 unknown token or member of another group |
 | `categories/` | GET | two-level tree |
 | `groups/{id}/category-defaults/` | GET, PUT | PUT replaces the whole set: `{"<category id>": {preset, params}}`; `half` is stored and returned as `equal`; the OpenAPI schema declares this object (it said "array" before 039) |
@@ -185,7 +197,7 @@ Every PATCH (and the PUT and POST updates listed in `tests/test_partial_update_c
 writes only the keys given, plus the fields derived from them, and answers with the stored object
 exactly as the matching GET returns it (039).
 
-New codes: `not_a_sub_group`, `unknown_profile`, `invalid_params` (bad preset params).
+New codes: `not_a_sub_group`, `not_a_member` (any profile outside the group, 067), `invalid_params` (bad preset params).
 
 ## Bank imports (tickets 020, 041; one of my formats since 060)
 

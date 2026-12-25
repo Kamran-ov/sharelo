@@ -101,6 +101,10 @@ frontend reads must contain the local `make e2e` summary line (CLAUDE.md Definit
   your own test created or the fixture seeds. Never hard-code a port: use `baseURL`
   (relative paths) or `backendPort(worker())`.
 
+**A new API route (067)** needs a row in `tests/test_api_access.py`: the status for a guest and for a member (`ROUTES`), or for
+signed out, guest and signed in (`NON_GROUP_ROUTES`). Outsiders and former members are then tested by themselves. A new
+body or query field that names a row needs one in `tests/test_api_foreign_ids.py`. The failing test names what is missing.
+
 ## Parallel databases
 
 - **pytest:** `pytest -n auto` (pytest-xdist); pytest-django gives worker `gwN` its own
