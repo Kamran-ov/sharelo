@@ -355,6 +355,40 @@ test("test_a_refused_add_another_keeps_everything_and_can_be_sent_again", async 
   await waitFor(() => expect(form.queryByText("Not today")).toBeNull());
 });
 
+test("test_what_is_typed_while_the_save_is_on_its_way_stays", async () => {
+  const calls = phone(api());
+  const release = gate((method) => method === "POST");
+  const form = await openAdd();
+  type(form, "12.50 mercato");
+  press(form, "Only me");
+  press(form, "Save and add another");
+  type(form, "3 tea");
+  await release();
+  await form.findByRole("button", { name: "Undo" });
+  expect(form.getByLabelText("In one line")).toHaveValue("3 tea");
+  expect(form.getByRole("button", { name: "Split equally" })).toHaveAttribute("aria-pressed", "true");
+  press(form, "Save");
+  await waitFor(() => expect(posts(calls)).toHaveLength(2));
+  expect(posts(calls)[1].body).toMatchObject({ description: "tea", amount_cents: 300, preset: "half" });
+});
+
+test("test_a_failed_save_waits_for_the_form_that_is_open", async () => {
+  phone(api({ "POST /groups/1/expenses/": () => ({ status: 400, json: { code: "x", detail: "Not today" } }) }));
+  const release = gate((method) => method === "POST");
+  type(await openAdd(), "12.50 mercato");
+  press(screen, "Save");
+  const second = await openAdd();
+  type(second, "3 tea");
+  await release();
+  await settle();
+  expect(second.getByLabelText("In one line")).toHaveValue("3 tea");
+  press(second, "Close");
+  const back = within(await screen.findByRole("dialog", { name: "New expense" }));
+  expect(back.getByText("Not today")).toBeInTheDocument();
+  expect(back.getByLabelText("Description")).toHaveValue("mercato");
+  expect(back.getByLabelText(/^Amount/)).toHaveValue("12.50");
+});
+
 // ---- one request per form, Undo ----
 
 test.each(["Save", "Save and add another"])("test_two_taps_in_one_tick_on_%s_send_one_request", async (name) => {

@@ -5,7 +5,7 @@ import { api, ApiError, type CategoryDefaults, type CategoryNode, type Described
 import { isPickableLeaf } from "../lib/categories";
 import { buildCreateBody, buildPatchBody, exactSum, parseRate, type FormValues } from "../lib/expenseBody";
 import { localToday } from "../lib/dates";
-import { fold, plainSplit, resolveLayers, sameText, touch, type Copied, type Layers } from "../lib/formLayers";
+import { fold, plainSplit, resolveLayers, sameText, touch, typedSince, type Copied, type Layers } from "../lib/formLayers";
 import { centsToInput, convertWithRate, parseAmount } from "../lib/money";
 import { detectPreset, otherOf, whoFromDefault } from "../lib/presets";
 import { parseQuickLine } from "../lib/quickLine";
@@ -203,8 +203,9 @@ export function useExpenseForm({ group, tree, defaults, editing, draft, copyOf, 
     try {
       const saved = await onSubmit(next);
       if (another && saved !== false) {
-        setHand({});
-        setLine("");
+        setHand((now) => typedSince(now, hand));
+        setLineText((now) => (now === line ? "" : now));
+        setChoice(null);
         setCopied(null);
         setStart({ date: v.date, payerId: v.payerId });
         lineRef.current?.focus();

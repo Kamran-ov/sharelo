@@ -144,6 +144,13 @@ export default function Expenses() {
 
   const openAdd = (state: { draft?: FormValues; copyOf?: ExpenseRow; error?: string | null } = {}) => setSheet({ kind: "add", n: ++counter.current, ...state });
   useAddRequest(() => openAdd());
+  // An add that failed while another form is open waits for it to close: neither text gets lost.
+  const [refused, setRefused] = useState<{ draft: FormValues; error: string }[]>([]);
+  useEffect(() => {
+    if (sheet || refused.length === 0) return;
+    openAdd(refused[0]);
+    setRefused((r) => r.slice(1));
+  }, [sheet, refused]);
 
   /** The 10 seconds start here, when the server has given the expense its id (069 §7). */
   const saved = (row: ExpenseRow) => {
@@ -182,7 +189,8 @@ export default function Expenses() {
       const row = await actions.create(s.body);
       await saved(row);
     } catch (e) {
-      openAdd(await actions.reopenAfter(values, e));
+      const back = await actions.reopenAfter(values, e);
+      setRefused((r) => [...r, back]);
     } finally {
       setPending((p) => p.filter((x) => x.tempId !== tempId));
     }

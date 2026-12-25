@@ -123,6 +123,14 @@ export function resolveLayers({ hand, line, copied, start }: Layers, ctx: LayerC
   };
 }
 
+/** What was typed after `sent` left: a slow answer must not wipe the next expense (069 §6). */
+export function typedSince(now: Partial<FormValues>, sent: Partial<FormValues>): Partial<FormValues> {
+  const changed = (k: string) => now[k as keyof FormValues] !== sent[k as keyof FormValues];
+  const split = SPLIT_KEYS.some(changed);
+  const keep = (k: string) => ((SPLIT_KEYS as readonly string[]).includes(k) ? split : changed(k));
+  return Object.fromEntries(Object.entries(now).filter(([k]) => keep(k)));
+}
+
 /** One edit of the form. Touching any part of the split keeps the whole split as it is shown. */
 export function touch(hand: Partial<FormValues>, shown: FormValues, patch: Partial<FormValues>): Partial<FormValues> {
   const split = SPLIT_KEYS.some((k) => k in patch) ? splitOf(shown) : null;
