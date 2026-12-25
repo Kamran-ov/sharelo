@@ -11,6 +11,8 @@ urlpatterns = [
     path("join/<str:token>/", views.JoinView.as_view()),
     path("join/<str:token>/claim", views.ClaimView.as_view()),
     path("groups/<int:group_id>/members/", views.MemberListView.as_view()),
+    path("groups/<int:group_id>/members/<int:mid>/end-access", views.EndAccessView.as_view()),
+    path("groups/<int:group_id>/share-link", views.ShareLinkView.as_view()),
     path("categories/", category_views.CategoryListView.as_view()),
     path("categories/<int:cid>/", category_views.CategoryDetailView.as_view()),
     path("categories/<int:cid>/merge/", category_views.CategoryMergeView.as_view()),

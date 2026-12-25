@@ -7,6 +7,7 @@ import AuthForm from "../components/AuthForm";
 import Logo from "../components/Logo";
 import { Card, LoadFailure } from "../components/ui";
 import { clearLoginNotice, peekLoginNotice } from "../lib/account";
+import { keepThisDevice } from "../lib/push";
 
 export default function Login() {
   const meQuery = useMe();
@@ -33,6 +34,7 @@ export default function Login() {
           canRegister={me?.can_register ?? false}
           onSignedIn={(next) => {
             qc.setQueryData(meKey, next);
+            void keepThisDevice(next);
             navigate("/groups", { replace: true });
           }}
         />

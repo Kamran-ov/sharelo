@@ -12,7 +12,7 @@ import Sheet from "../components/Sheet";
 import { Button, Card, ErrorText, Field, LoadingBlock, QueryState } from "../components/ui";
 import { mainGroupSentence } from "../lib/mainPrompt";
 import { confirmWordTyped, deleteSummary, errorText, passwordMismatch, setLoginNotice, type DeletePreview } from "../lib/account";
-import { currentSubscription } from "../lib/push";
+import { currentSubscription, keepThisDevice } from "../lib/push";
 
 type Profile = NonNullable<Me["profile"]>;
 
@@ -136,8 +136,10 @@ export function ChangePasswordForm({ onClose }: { onClose: () => void }) {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [again, setAgain] = useState("");
+  const { data: me } = useMe();
   const change = useMutation({
     mutationFn: () => api("POST", "/account/password", { current_password: current, new_password: next }),
+    onSuccess: () => void keepThisDevice(me),
   });
   const mismatch = passwordMismatch(next, again);
   const submit = (e: FormEvent) => {

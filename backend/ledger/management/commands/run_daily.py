@@ -5,6 +5,7 @@ from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
+from accounts.services import email_limits
 from ledger.services.rates import ensure_rates, fetch_ecb_rates, used_secondary_currencies
 from ledger.services.recurring import generate_due, record_job_run
 from sharelo.healthchecks import ping
@@ -52,6 +53,8 @@ class Command(BaseCommand):
         failed_codes = self._refresh_secondary(today)
         if failed_codes:
             rate_note += f", secondary rate fetch failed for {', '.join(failed_codes)}"
+
+        email_limits.prune()  # 067: nothing about sign-ins stays longer than a day
 
         result = generate_due(today)
         # Recorded before the failure check: the job did run, some rules just failed.

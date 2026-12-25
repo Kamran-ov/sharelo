@@ -15,6 +15,7 @@ import io
 import re
 from dataclasses import dataclass, field
 
+from importers import limits
 from ledger.errors import LedgerError
 
 REQUIRED = ("Date", "Description", "Category", "Cost", "Currency")
@@ -167,9 +168,13 @@ def parse_csv(data: bytes, date_order: str | None = None) -> CsvFile:
     text = _decode(data)
     reader = csv.reader(io.StringIO(text), delimiter=_delimiter(text))
     lines: list[tuple[int, list[str]]] = []
-    for row in reader:
-        if any(cell.strip() for cell in row):
-            lines.append((reader.line_num, row))
+    try:
+        for row in reader:
+            if any(cell.strip() for cell in row):
+                limits.check_row(len(lines) + 1, len(row))
+                lines.append((reader.line_num, row))
+    except csv.Error as exc:  # e.g. one cell over 128 KB
+        raise LedgerError(FORMAT_ERROR, f"the file is not readable CSV: {exc}") from exc
     if not lines:
         raise LedgerError(FORMAT_ERROR, "the file is empty")
     index, people = _header(lines[0][1])

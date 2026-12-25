@@ -985,6 +985,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/groups/{group_id}/members/{mid}/end-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description The person stops seeing the group; name, expenses and balance stay (067, ADR 025). */
+        post: operations["groups_members_end_access_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/groups/{group_id}/merchants/": {
         parameters: {
             query?: never;
@@ -1279,6 +1296,23 @@ export interface paths {
          *     A missing group and a non-member get the same 404 so existence is not revealed.
          */
         delete: operations["groups_settlements_destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{group_id}/share-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Replaces the group's share link (067): the old one stops working at once. */
+        post: operations["groups_share_link_create"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2502,6 +2536,8 @@ export interface components {
             profile_id: number | null;
             is_guest: boolean;
             status: components["schemas"]["StatusEnum"];
+            /** @description you joined earlier and this person still sees the group (067) */
+            can_end_access: boolean;
             /** @description 1-8: the person's chart colour for this viewer (063); computed, never stored */
             color_slot: number;
         };
@@ -3252,6 +3288,9 @@ export interface components {
             date: string;
             notes?: string;
         };
+        ShareLink: {
+            share_token: string;
+        };
         ShareSummary: {
             group: components["schemas"]["SummaryGroup"];
             currency: string;
@@ -3780,9 +3819,10 @@ export interface components {
          * @description * `joined` - joined
          *     * `guest` - guest
          *     * `unclaimed` - unclaimed
+         *     * `ended` - ended
          * @enum {string}
          */
-        StatusEnum: "joined" | "guest" | "unclaimed";
+        StatusEnum: "joined" | "guest" | "unclaimed" | "ended";
         SubCategory: {
             id: number;
             name: string;
@@ -5604,6 +5644,28 @@ export interface operations {
             };
         };
     };
+    groups_members_end_access_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+                mid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupDetail"];
+                };
+            };
+        };
+    };
     groups_merchants_list: {
         parameters: {
             query?: {
@@ -5971,6 +6033,27 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    groups_share_link_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareLink"];
+                };
             };
         };
     };

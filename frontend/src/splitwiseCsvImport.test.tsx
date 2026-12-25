@@ -5,7 +5,6 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Outlet, Route, Routes } from "react-router-dom";
 
-import { ROUTER_FUTURE } from "./lib/router";
 import SplitwiseImport from "./pages/SplitwiseImport";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -104,7 +103,7 @@ function renderPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter future={ROUTER_FUTURE} initialEntries={["/g/7/splitwise-import"]}>
+      <MemoryRouter initialEntries={["/g/7/splitwise-import"]}>
         <Routes>
           <Route path="/g/7" element={<Outlet context={group} />}>
             <Route path="splitwise-import" element={<SplitwiseImport />} />

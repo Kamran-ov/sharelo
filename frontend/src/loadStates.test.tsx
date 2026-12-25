@@ -5,7 +5,6 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { MemoryRouter, Outlet, Route, Routes } from "react-router-dom";
 
 import type { GroupDetail } from "./api";
-import { ROUTER_FUTURE } from "./lib/router";
 import AccountSheet from "./pages/AccountSheet";
 import BudgetSettings from "./pages/BudgetSettings";
 import Groups from "./pages/Groups";
@@ -45,7 +44,7 @@ function wrap(ui: React.ReactNode, url = "/") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter future={ROUTER_FUTURE} initialEntries={[url]}>
+      <MemoryRouter initialEntries={[url]}>
         {ui}
       </MemoryRouter>
     </QueryClientProvider>,

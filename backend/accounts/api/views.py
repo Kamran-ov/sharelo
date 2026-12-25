@@ -20,9 +20,14 @@ from accounts.services import (
     push,
     verification,
 )
-from accounts.services.access import GUEST_KEY, can_register, require_can_register
+from accounts.services.access import (
+    GUEST_KEY,
+    can_register,
+    guest_ids,
+    held_guests,
+    require_can_register,
+)
 from ledger.errors import LedgerError
-from ledger.models import Member
 from ledger.services import groups
 from sharelo.net import client_ip
 
@@ -30,8 +35,7 @@ from sharelo.net import client_ip
 def me_body(request, guest_refused: list[dict] | None = None) -> dict:
     user = request.user
     profile = getattr(user, "profile", None) if user.is_authenticated else None
-    ids = request.session.get(GUEST_KEY) or []
-    guests = sorted(Member.objects.filter(id__in=ids).values_list("id", flat=True)) if ids else []
+    guests = sorted(guest_ids(request))
     return {
         "authenticated": profile is not None,
         "profile": None
@@ -64,15 +68,15 @@ def me_body(request, guest_refused: list[dict] | None = None) -> dict:
 
 def sign_in(request, user, status: int = 200) -> Response:
     # login() flushes the session when the user changes; guest memberships must survive it.
-    guest_ids = list(request.session.get(GUEST_KEY) or [])
+    held = guest_ids(request)
     login(request, user, backend="django.contrib.auth.backends.ModelBackend")
     refused: list[dict] = []
     profile = getattr(user, "profile", None)
-    if guest_ids and profile is None:
-        request.session[GUEST_KEY] = guest_ids
-    elif guest_ids:
+    if held and profile is None:
+        request.session[GUEST_KEY] = held
+    elif held:
         # The session's guest members become this profile's; only the refused ones stay guests.
-        result = groups.adopt_guest_members(profile, guest_ids)
+        result = groups.adopt_guest_members(profile, held)
         request.session[GUEST_KEY] = result.kept
         refused = [{"member_id": m, "group_id": g, "code": c} for m, g, c in result.refused]
     return Response(me_body(request, refused), status=status)
@@ -127,8 +131,7 @@ class LogoutView(CsrfProtectedAPIView):
     @extend_schema(request=None, responses=serializers.MeSerializer)
     def post(self, request):
         # logout() flushes the session; free its guest names first so the link can offer them again.
-        ids = request.session.get(GUEST_KEY) or []
-        for member in Member.objects.filter(id__in=ids):
+        for member in held_guests(request.session.get(GUEST_KEY) or []):
             groups.release_guest(member)
         logout(request)
         return Response(me_body(request))

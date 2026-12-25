@@ -40,14 +40,15 @@ class EmailRequestKind(models.TextChoices):
     RESET = "reset"
     VERIFY = "verify"
     CHANGE = "change"
+    LOGIN = "login"  # a wrong password (067)
 
 
 class EmailRequest(models.Model):
-    """One accepted request to mail an inbox, kept one hour for the 5-per-hour limits.
+    """One accepted request to mail an inbox, or one wrong password, kept one hour for the limits.
     In Postgres, not the cache: the cache is per gunicorn worker and lost on deploy."""
 
     kind = models.CharField(max_length=10, choices=EmailRequestKind.choices)
-    # sha256 of the normalized email: no plain addresses of people without an account.
+    # HMAC of the normalized email: no plain addresses of people without an account.
     email_hash = models.CharField(max_length=64)
     ip = models.GenericIPAddressField(null=True, blank=True)
     created_at = models.DateTimeField(db_index=True)

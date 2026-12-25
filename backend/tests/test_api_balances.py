@@ -168,7 +168,7 @@ def test_move_to_home_exceeds_debt_is_400(world, api_a):
     body["to_profile"] = 999999
     assert (
         api_a.post(f"/api/groups/{world.rome.id}/move-to-home", body, format="json").json()["code"]
-        == "unknown_profile"
+        == "not_a_member"
     )
 
 

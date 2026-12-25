@@ -7,7 +7,6 @@ import CategoryPicker from "./components/CategoryPicker";
 import Toast from "./components/Toast";
 import Expenses from "./pages/Expenses";
 import Settings from "./pages/Settings";
-import { ROUTER_FUTURE } from "./lib/router";
 
 const group = {
   id: 1,
@@ -87,7 +86,7 @@ function renderPage(page: string = "expenses", g: GroupDetail = group) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter future={ROUTER_FUTURE} initialEntries={["/g/1/" + page]}>
+      <MemoryRouter initialEntries={["/g/1/" + page]}>
         <Routes>
           <Route path="/g/1" element={<Outlet context={g} />}>
             <Route path="expenses" element={<Expenses />} />

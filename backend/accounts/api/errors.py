@@ -39,6 +39,9 @@ STATUS = {
     "not_dismissed": 409,
     # Account delete (043): the groups changed after the confirm screen was shown.
     "delete_preview_stale": 409,
+    # End access (067): nobody uses the name; the person took their place before you.
+    "no_access_to_end": 409,
+    "joined_earlier": 403,
     # Household categories (058): a sibling with the same folded name; a merge whose count moved.
     "category_name_taken": 409,
     "merge_preview_stale": 409,

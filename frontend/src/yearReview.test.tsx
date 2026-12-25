@@ -6,7 +6,6 @@ import { MemoryRouter, Outlet, Route, Routes, useLocation } from "react-router-d
 import type { GroupDetail } from "./api";
 import DesktopInsights from "./desktop/screens/DesktopInsights";
 import DesktopYearReview from "./desktop/screens/DesktopYearReview";
-import { ROUTER_FUTURE } from "./lib/router";
 import { REPORT } from "./lib/yearReview.fixture";
 import Insights from "./pages/Insights";
 import YearReview from "./pages/YearReview";
@@ -45,7 +44,7 @@ function Where() {
 function open(url: string, element: JSX.Element) {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter initialEntries={[url]} future={ROUTER_FUTURE}>
+      <MemoryRouter initialEntries={[url]}>
         <Where />
         <Routes>
           <Route path="/g/:id" element={<Outlet context={HOME} />}>

@@ -212,8 +212,9 @@ def test_email_change_kills_pending_reset_and_verify_links(ann):
 
 @override_settings(EMAIL_BACKEND="tests.email_stubs.FailingBackend")
 def test_failed_notice_to_old_address_keeps_the_change(ann, django_capture_on_commit_callbacks):
+    mark = account._password_mark(ann.user)
     token = signing.dumps(
-        {"p": ann.id, "o": "ann@example.com", "n": "ann.new@example.com", "c": ""},
+        {"p": ann.id, "o": "ann@example.com", "n": "ann.new@example.com", "c": "", "h": mark},
         salt=account.CHANGE_SALT,
     )
     with django_capture_on_commit_callbacks(execute=True):

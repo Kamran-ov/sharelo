@@ -14,6 +14,7 @@ from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
+from importers import limits
 from ledger.errors import LedgerError
 from sharelo.params import DATE_MAX, DATE_MIN, INT_MAX
 
@@ -282,6 +283,7 @@ def split_rows(text: str, delimiter: str) -> list[RawRow]:
     try:
         for cells in reader:
             if any(c.strip() for c in cells):
+                limits.check_row(len(rows) + 1, len(cells))
                 rows.append(RawRow(reader.line_num, cells))
     except csv.Error as exc:
         raise LedgerError("unknown_bank_format", f"the file is not readable CSV: {exc}") from exc

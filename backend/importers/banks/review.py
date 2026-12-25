@@ -8,6 +8,7 @@ import copy
 import datetime
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
+from functools import cached_property
 from typing import Any
 
 from django.db import transaction
@@ -45,7 +46,6 @@ from ledger.services.expenses import (
     delete_expense,
     revive_expense_from_preset,
 )
-from ledger.services.groups import is_solo
 from ledger.services.splits import split_for_preset
 
 SHARED = "shared"
@@ -317,10 +317,62 @@ def _hint_categories() -> dict[str, Category]:
     return out
 
 
-def suggest_many(group: Group, rows: Iterable[PendingBankRow]) -> dict[int, Suggestion]:
+class Shared:
+    """What a decision reads and one request cannot change (067): members, the default categories,
+    the category defaults and the uploader's own names. A bulk request makes one and passes it to
+    every row. Shop rules are kept too, until the request itself saves one (`rules_changed`).
+
+    Never here: learned shops (every decision writes one), the "possibly added" checks and the
+    row itself. Those are read per row, inside its lock (040).
+    """
+
+    def __init__(self, group: Group):
+        self.group = group
+        self.splits: dict[tuple[int, int], Split] = {}
+        self._own: dict[int, set[str]] = {}
+        self._rules: list[ShopRule] | None = None
+
+    @cached_property
+    def member_ids(self) -> list[int]:
+        return sorted(self.group.members.values_list("id", flat=True))
+
+    @cached_property
+    def general(self) -> Category:
+        return default_category()
+
+    @cached_property
+    def by_hint(self) -> dict[str, Category]:
+        return _hint_categories()
+
+    def own_names(self, uploader: Member) -> set[str]:
+        if uploader.id not in self._own:
+            self._own[uploader.id] = own_names.names_of(uploader.profile_id)
+        return self._own[uploader.id]
+
+    @property
+    def rules(self) -> list[ShopRule]:
+        if self._rules is None:
+            self._rules = list(ShopRule.objects.filter(group=self.group).select_related("category"))
+        return self._rules
+
+    def rules_changed(self) -> None:
+        self._rules = None
+
+    def category_split(self, category: Category, payer_id: int) -> Split:
+        key = (category.id, payer_id)
+        if key not in self.splits:
+            self.splits[key] = shared_split_for(self.group, category, payer_id)
+        preset, params = self.splits[key]
+        return preset, dict(params)
+
+
+def suggest_many(
+    group: Group, rows: Iterable[PendingBankRow], shared: Shared | None = None
+) -> dict[int, Suggestion]:
     rows = list(rows)
     if not rows:
         return {}
+    shared = shared or Shared(group)
     # 061: a complete merged payment is suggested once, on its lead, from all its parts.
     groups = payments.merged_parts_by_lead(group, rows)
     hidden = payments.hidden_ids(groups)
@@ -350,25 +402,19 @@ def suggest_many(group: Group, rows: Iterable[PendingBankRow]) -> dict[int, Sugg
         flagged = next((reimported[p.id] for p in parts if p.id in reimported), None)
         if flagged is not None:
             reimported[lead_id] = flagged
-    rules = list(ShopRule.objects.filter(group=group).select_related("category"))
+    rules = shared.rules
     memory = merchants.lookup_many(group, [shop_rules.row_text(r) for r in rows])
-    member_ids = sorted(group.members.values_list("id", flat=True))
+    member_ids = shared.member_ids
     # A solo group (036) has no Shared button: every row is offered as Add (= personal).
     solo = len(member_ids) == 1
-    general = default_category()
-    by_hint = _hint_categories() if any(r.hints for r in rows) else {}
+    general = shared.general
+    by_hint = shared.by_hint if any(r.hints for r in rows) else {}
     own = {
-        uploader.id: own_names.names_of(uploader.profile_id)
+        uploader.id: shared.own_names(uploader)
         for uploader in {r.uploaded_by_id: r.uploaded_by for r in rows}.values()
     }
     kept = {d.row_id: d for d in BankRowDraft.objects.filter(row_id__in=[r.id for r in rows])}
-    split_cache: dict[tuple[int, int], Split] = {}
-
-    def category_split(category: Category, payer_id: int) -> Split:
-        key = (category.id, payer_id)
-        if key not in split_cache:
-            split_cache[key] = shared_split_for(group, category, payer_id)
-        return split_cache[key]
+    category_split = shared.category_split
 
     out: dict[int, Suggestion] = {}
     for row in rows:
@@ -432,8 +478,8 @@ def suggest_many(group: Group, rows: Iterable[PendingBankRow]) -> dict[int, Sugg
     return out
 
 
-def suggest(row: PendingBankRow) -> Suggestion:
-    return suggest_many(row.group, [row])[row.id]
+def suggest(row: PendingBankRow, shared: Shared | None = None) -> Suggestion:
+    return suggest_many(row.group, [row], shared)[row.id]
 
 
 def _lock_payment(row: PendingBankRow) -> list[PendingBankRow]:
@@ -490,6 +536,7 @@ def resolve_row(
     description: str | None = None,
     require_confident: bool = False,
     check_flags: bool = False,
+    shared: Shared | None = None,
 ) -> Resolved:
     """Decide one row. `require_confident` (bulk accept, 040) takes the suggested decision and
     refuses, inside the row lock, a row that is not confident or may be typed by hand already.
@@ -506,21 +553,24 @@ def resolve_row(
     if decision is not None and decision not in DECISIONS:
         raise LedgerError("invalid_request", f"decision must be one of {', '.join(DECISIONS)}")
     group = row.group
+    shared = shared or Shared(group)
     if remember and row.direction == BankDirection.IN:
         # A remembered refund would skip the shop's purchases too.
         raise LedgerError("money_in_row", "money in is decided one by one, never remembered")
     if row.direction == BankDirection.IN and (require_confident or decision != SKIP):
         raise LedgerError("money_in_row", "money in can be skipped or linked, never added")
-    if decision == SHARED and is_solo(group):
+    if decision == SHARED and len(shared.member_ids) == 1:
         raise LedgerError("solo_group_no_split", "a one-person group adds rows as personal only")
     payer = payer or row.uploaded_by
     if payer.group_id != group.id:
         raise LedgerError("member_not_in_group", "the payer must belong to the group")
 
+    batch = row.import_batch
     with transaction.atomic():
         locked = _lock_payment(row)
         row = next(p for p in locked if p.pk == row.pk)
-        row.group = group
+        # What the lock cannot have changed: `_own_row` checked the uploader, a batch never moves.
+        row.group, row.uploaded_by, row.import_batch = group, member, batch
         if row.status != BankRowStatus.PENDING:
             raise LedgerError("row_already_resolved", f"row {row.pk} is {row.status}")
         parts = _payment_of(row, locked)
@@ -538,9 +588,11 @@ def resolve_row(
                 p.status = BankRowStatus.SKIPPED
                 p.save(update_fields=["status"])
             drafts.drop_drafts(decided)
+            if skip_rule is not None:
+                shared.rules_changed()
             return Resolved(row, None, skip_rule)
 
-        hint = suggest(row)
+        hint = suggest(row, shared)
         if require_confident and hint.basis not in CONFIDENT:
             raise LedgerError("no_confident_suggestion", "no shop rule or history for this row")
         if require_confident and hint.decision == SKIP:
@@ -566,7 +618,7 @@ def resolve_row(
             if category.id == hint.category.id:
                 preset, params = hint.preset, hint.params
             else:
-                preset, params = shared_split_for(group, category, payer.id)
+                preset, params = shared.category_split(category, payer.id)
         elif preset == SplitType.PERSONAL:
             raise LedgerError("shared_needs_split", "Shared needs a split other than personal")
         params = dict(params or {})
@@ -591,6 +643,7 @@ def resolve_row(
         values = {
             "preset": preset,
             "payer_id": payer.id,
+            "member_ids": shared.member_ids,
             "params": params,
             # A part decided alone carries "part n/N" on the expense only (061); the memory
             # below learns `description` without it.
@@ -657,7 +710,10 @@ def resolve_row(
                 ]
             )
 
-        drafts.drop_drafts(decided)
+        # `hint` read the draft under the row lock, and `save_drafts` takes that lock too: no
+        # draft then means no draft now. A payment's later parts may hold their own.
+        if hint.draft is not None or parts is not None:
+            drafts.drop_drafts(decided)
 
         rule = None
         if remember:
@@ -670,6 +726,7 @@ def resolve_row(
                 params=params,
                 upsert=True,
             )
+            shared.rules_changed()
         elif hint.rule is not None:
             rule = hint.rule
         if rule is not None:
@@ -929,13 +986,16 @@ def resolve_many(group: Group, member: Member, row_ids: list[int] | None) -> Bul
         rows = list(mine.filter(pk__in=wanted).order_by("id"))
     by_id = {r.id: r for r in rows}
     result = BulkResult()
+    shared = Shared(group)
     for rid in wanted:
         row = by_id.get(rid)
         if row is None:
             result.refused.append(Refused(rid, "not_found", "not one of your bank rows"))
             continue
         try:
-            result.created.append(resolve_row(row, member, None, require_confident=True))
+            result.created.append(
+                resolve_row(row, member, None, require_confident=True, shared=shared)
+            )
         except LedgerError as exc:
             code = "not_pending" if exc.code == "row_already_resolved" else exc.code
             result.refused.append(Refused(rid, code, exc.message))
@@ -974,6 +1034,7 @@ def resolve_chosen(group: Group, member: Member, items: list[Chosen]) -> BulkRes
     )
     by_id = {r.id: r for r in mine.filter(pk__in=wanted)}
     result = BulkResult()
+    shared = Shared(group)
     for choice in sorted(items, key=lambda c: c.row):
         row = by_id.get(choice.row)
         if row is None:
@@ -990,6 +1051,7 @@ def resolve_chosen(group: Group, member: Member, items: list[Chosen]) -> BulkRes
                 remember=choice.remember,
                 description=choice.description,
                 check_flags=not choice.add_anyway,
+                shared=shared,
             )
         except LedgerError as exc:
             code = "not_pending" if exc.code == "row_already_resolved" else exc.code

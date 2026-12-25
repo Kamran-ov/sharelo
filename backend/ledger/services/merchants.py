@@ -100,7 +100,9 @@ def learn(
         "params": dict(params or {}),
         "last_used_at": timezone.now(),
     }
-    with transaction.atomic():
+    # Joins the caller's transaction (067: one round trip per bank row less, twice). An error in
+    # here is a bug, never a refusal, so undoing the caller's whole decision is right.
+    with transaction.atomic(savepoint=False):
         memory = _live_for_update(group, key)
         if memory is None:
             try:

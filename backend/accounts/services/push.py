@@ -43,6 +43,12 @@ def unsubscribe(profile: Profile, endpoint: str) -> None:
     PushSubscription.objects.filter(profile=profile, endpoint=endpoint).delete()
 
 
+def forget_devices(profile: Profile) -> None:
+    """A device keeps getting names and amounts after its session ended, so every event that
+    ends sessions also ends the devices (067). The page registers its own device again."""
+    PushSubscription.objects.filter(profile=profile).delete()
+
+
 def preferences(profile: Profile) -> dict[str, bool]:
     return {name: getattr(profile, field) for name, field in PREF_FIELDS.items()}
 

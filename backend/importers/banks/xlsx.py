@@ -9,12 +9,12 @@ import datetime
 import io
 import zipfile
 
+from importers import limits
 from importers.banks.common import RawRow
 from ledger.errors import LedgerError
 
 # A 2 MiB upload that unpacks past this is refused before any XML is parsed (zip bomb).
 MAX_UNPACKED_BYTES = 20 * 1024 * 1024
-MAX_ROWS = 20_000
 
 
 def is_xlsx(data: bytes) -> bool:
@@ -79,9 +79,15 @@ def read_rows(data: bytes, sheet: str) -> list[RawRow]:
         if sheet not in wb.sheetnames:
             raise LedgerError("sheet_missing", f"the file has no sheet {sheet!r}")
         rows: list[RawRow] = []
-        for number, values in enumerate(wb[sheet].iter_rows(values_only=True), 1):
-            if number > MAX_ROWS:
-                raise _unreadable(f"more than {MAX_ROWS} rows")
+        ws = wb[sheet]
+        # Without this every row is padded to the width the file claims to have (067); with it a
+        # row is as wide as its last cell, and the first over-wide row ends the reading.
+        ws.reset_dimensions()
+        for number, values in enumerate(ws.iter_rows(values_only=True), 1):
+            beyond = values[limits.MAX_COLUMNS :]
+            if beyond.count(None) == len(beyond):  # only formatted, empty cells out there
+                values = values[: limits.MAX_COLUMNS]
+            limits.check_row(number, len(values))
             cells = [cell_text(v) for v in values]
             while cells and not cells[-1].strip():
                 cells.pop()

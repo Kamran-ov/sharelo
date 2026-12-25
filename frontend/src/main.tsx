@@ -6,7 +6,6 @@ import { BrowserRouter } from "react-router-dom";
 import App from "./App";
 import "./styles/theme.css";
 import "./styles/print.css";
-import { ROUTER_FUTURE } from "./lib/router";
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
@@ -15,7 +14,7 @@ const queryClient = new QueryClient({
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <QueryClientProvider client={queryClient}>
-      <BrowserRouter future={ROUTER_FUTURE}>
+      <BrowserRouter>
         <App />
       </BrowserRouter>
     </QueryClientProvider>

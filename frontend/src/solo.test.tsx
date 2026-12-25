@@ -7,7 +7,6 @@ import { buildCreateBody, buildPatchBody, type FormValues } from "./lib/expenseB
 import { decisionButtons, resultLine, rowChoice } from "./lib/bankImport";
 import { resultLine as searchLine } from "./lib/expenseFilters";
 import { sharesWord } from "./lib/insights";
-import { ROUTER_FUTURE } from "./lib/router";
 import { ruleBody, rulePatchBody, type RuleValues } from "./lib/ruleBody";
 import Balances from "./pages/Balances";
 import Expenses, { SOLO_JOINED } from "./pages/Expenses";
@@ -113,7 +112,7 @@ function renderGroup(page: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter future={ROUTER_FUTURE} initialEntries={["/g/1/" + page]}>
+      <MemoryRouter initialEntries={["/g/1/" + page]}>
         <Routes>
           <Route path="/g/1" element={<Shell />}>
             <Route path="expenses" element={<Expenses />} />
@@ -289,7 +288,7 @@ test("groups_list_tags_solo_groups_just_you", async () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter future={ROUTER_FUTURE}>
+      <MemoryRouter>
         <Groups />
       </MemoryRouter>
     </QueryClientProvider>,
