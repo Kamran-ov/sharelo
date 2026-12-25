@@ -7,3 +7,4 @@ backend/frontend_dist
 backend/staticfiles
 .env
 .release.env
+backend/.receipts

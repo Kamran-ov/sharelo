@@ -51,6 +51,10 @@ STATUS = {
     "splitwise_unavailable": 502,
     # 048: Splitwise itself refused (403); an upstream refusal, not "not allowed in Sharelo".
     "splitwise_forbidden": 502,
+    # Receipts (070). 404: the row is there, its file is not.
+    "receipt_file_missing": 404,
+    "too_many_receipts": 409,
+    "storage_full": 507,
 }
 
 log = logging.getLogger("sharelo.api.errors")
@@ -117,7 +121,8 @@ def _database_error(exc: Exception) -> Response | None:
 
 def handler(exc, context):
     if isinstance(exc, LedgerError):
-        return Response(error_body(exc.code, str(exc), exc.data), status=STATUS.get(exc.code, 400))
+        status = exc.status or STATUS.get(exc.code, 400)
+        return Response(error_body(exc.code, str(exc), exc.data), status=status)
     db = _database_error(exc)
     if db is not None:
         return db
