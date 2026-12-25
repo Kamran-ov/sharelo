@@ -1,13 +1,14 @@
 """067: no measured page asks the database more often when there are more rows."""
 
 import datetime
+import uuid
 
 import pytest
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 
 from importers.models import PendingBankRow, ShopRule
-from ledger.models import Expense, ExpensePayer, ExpenseSplit, ImportBatch
+from ledger.models import Expense, ExpensePayer, ExpenseSplit, ImportBatch, Receipt
 from ledger.services import groups, merchants
 
 pytestmark = pytest.mark.django_db
@@ -49,6 +50,12 @@ def add_expenses(world, group, count: int, start: int) -> None:
             for m in members
         ]
     )
+    Receipt.objects.bulk_create(
+        [
+            Receipt(expense=e, kind="pdf", file_name=f"{e.pk}.pdf", bytes=1, upload_id=uuid.uuid4())
+            for e in made
+        ]
+    )
 
 
 def add_bank_rows(world, count: int, start: int) -> list[int]:
@@ -85,6 +92,7 @@ PAGES = [
     "groups/",
     "groups/{home}/expenses/",
     "groups/{home}/expenses/?sort=payer&q=shop",
+    "groups/{home}/expenses/?has_receipt=1",
     "home/expenses/?sort=-amount",
     "groups/{home}/balances/",
     "groups/{home}/summary/",

@@ -1,10 +1,10 @@
 ---
 id: 070
 title: Receipt photos on an expense
-status: ready
+status: blocked
 risk: normal
 depends_on: [069]
-pr:
+pr: 110
 ---
 
 ## Goal

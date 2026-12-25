@@ -45,3 +45,6 @@ carries payers, splits and settlements other people's balances depend on) and so
 - Recurring rules the person paid keep generating in shared groups (payer = the guest member);
   the remaining members can pause or delete them.
 - `CLAUDE.md` FACTS "Soft delete only" names this exception.
+- **Receipts (070).** Receipts of a purged solo group lose their expense (`SET_NULL`), so nobody can open them, and the next daily job
+  erases file and row without the usual 30 days. They leave the server's backups with the last backup that names them, 14 days
+  later. Receipts in shared groups stay, as the expenses do.

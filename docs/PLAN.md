@@ -50,6 +50,8 @@ Every input becomes the same kind of expense record, so balances and analytics n
 - "Save and add another" keeps the date and payer; "Add again" on an expense copies it with today's date; Undo stays for 10 seconds.
 - Each category remembers its default split, used when the description is new.
 - Personal expenses don't affect balances but still count in that person's analytics.
+- Up to 5 receipt photos or PDFs per expense, added at once or later. Only people who can see the expense can open them. The place a
+  photo was taken at is removed. A deleted receipt is erased after 30 days.
 
 **Categories (two levels)**
 
@@ -107,6 +109,7 @@ Expenses are the source of truth: balances are always calculated from them, neve
 | Category default | Default split per category, per group |
 | Recurring rule | Amount, payer, split, category, frequency, next date, paused |
 | Shop rule | Merchant text to category and split |
+| Receipt | Expense, photo or PDF, file name on the server, size, SHA-256 |
 | Import batch | Source, file or API, rows seen, created, skipped |
 | Exchange rate | Date, currency, rate against EUR |
 

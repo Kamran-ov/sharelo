@@ -957,3 +957,22 @@ No migration; no stored row changes.
 | Save, then Undo within 10 seconds | the expense is gone and the balance is as before. The other person's phone may already have shown the push |
 | Android, installed app: hold the icon | "Add expense" is in the menu and opens the form in the group you opened last. It can take a few days, or a new install, to appear |
 | iPhone: hold the icon | no such entry; iOS does not support it |
+
+## Production checks after deploying ticket 070 (expected values)
+
+One migration, `ledger 0022`: a new, empty table. The deploy creates a new volume by itself. **Do the first row within a month.**
+
+| Check | Expected |
+|---|---|
+| Cloudflare → R2 → bucket → Settings → Object lifecycle rules | the 30-day rule has the prefix `sharelo-`. Until then R2 drops receipts after 30 days, and the next night copies them again |
+| `sudo docker volume ls`, look for `receipts` | one volume ending in `_receipts` |
+| iPhone and Android: add an expense with "Take photo", held sideways | the photo is upright in the expense and full screen; pinching zooms. **Not testable here**: no real camera |
+| iPhone: "Choose files" → a photo taken outdoors; download it again from the expense and look at its details in Photos | no map |
+| The full address of that photo in a private browser window | `not_found` |
+| `sudo $COMPOSE exec cron /app/deploy/backup.sh`, then `sudo $COMPOSE exec cron /app/deploy/verify-backup.sh` | the first ends in `2 receipts, 2 new`, the second in `OK: … 2 receipts, …` |
+| After the next deploy: the same photo | still opens |
+| `df -h /var/lib/docker` | 1,000 receipts take about 0.75 GB, twice (app and backup). With less than 2 GB free the app refuses new files |
+| The next morning: `https://$SHARELO_HOST/admin/health/` | `run_daily` ran today, and no line about files that no expense names |
+
+**Files that no expense names** come from an upload that was cut off, or from a rollback that restored the database. They are harmless, and
+nothing removes them, on purpose (ADR 028). To see them: `sudo $COMPOSE exec cron ls -l /var/lib/sharelo-receipts`.

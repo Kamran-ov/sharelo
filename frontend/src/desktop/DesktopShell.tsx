@@ -6,6 +6,7 @@ import { api, type ExpenseRow, type GroupDetail, type GroupSummary } from "../ap
 import { useMe } from "../auth";
 import Toast, { UNDO_MS } from "../components/Toast";
 import { useAddRequest } from "../pages/AddShortcut";
+import { stopUploads } from "../lib/receiptUploads";
 import { useExpenseActions } from "../pages/useExpenseActions";
 import { AddAgainProvider } from "./addAgain";
 import AddExpensePanel from "./AddExpensePanel";
@@ -53,6 +54,7 @@ function SavedToast({ saved: { row, group, until }, inline, onDone }: { saved: S
           : async () => {
               setUndone(true);
               try {
+                stopUploads(row.id);
                 await actions.destroy(row.id);
                 await actions.refresh();
                 onDone();

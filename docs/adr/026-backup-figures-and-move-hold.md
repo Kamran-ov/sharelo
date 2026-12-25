@@ -14,3 +14,8 @@ Status: accepted (ticket 068).
   noticed as well. A dead `cron` or server is healthchecks.io's part.
 - **A hold file keeps two servers from running at once.** Every script that could start the app looks at it. Going live also needs
   Cloudflare's 530 ("no tunnel connected"). 502 is refused: a connected tunnel with a stopped app answers that.
+- **Receipt files (070).** The figures list every file the database names, with size and SHA-256. The backup keeps one copy of each. It
+  removes a copy only when no kept backup names it, and none at all if one of them has no figures.
+- **A receipt problem never costs the dump.** At night the run then ends with an error, so healthchecks.io alarms. Before a deploy it only
+  warns: one lost photo must not block every release.
+- The move package is `format=2` and holds exactly the named files. `format=1` is still read; there were no receipts then.

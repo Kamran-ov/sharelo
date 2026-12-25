@@ -4,6 +4,7 @@ import http.client
 import json
 import logging
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -85,6 +86,14 @@ def test_a_body_up_to_the_limit_goes_on(length):
     assert BodyLimitMiddleware(lambda r: HttpResponse("ok"))(request).status_code == 200
 
 
+def server_flags(workers: int) -> list[str]:
+    """How the real server is started, from compose.prod.yml itself, with fewer workers."""
+    text = (BACKEND.parent / "compose.prod.yml").read_text()
+    flags = re.search(r"gunicorn sharelo\.wsgi --bind \S+ (--workers \d+ [^\n\"]*)", text)
+    assert flags is not None
+    return re.sub(r"--workers \d+", f"--workers {workers}", flags[1]).split()
+
+
 def _free_port() -> int:
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
@@ -100,7 +109,8 @@ def gunicorn_port():
     env |= {**PROD_ENV, "HTTPS": "0", "ALLOWED_HOSTS": "localhost"}
     env["DJANGO_SETTINGS_MODULE"] = "sharelo.settings"
     server = subprocess.Popen(  # noqa: S603
-        [sys.executable, "-m", "gunicorn", "sharelo.wsgi", "--bind", f"127.0.0.1:{port}"],
+        [sys.executable, "-m", "gunicorn", "sharelo.wsgi", "--bind", f"127.0.0.1:{port}"]
+        + server_flags(workers=1),
         cwd=BACKEND,
         env=env,
         stdout=subprocess.DEVNULL,
@@ -155,6 +165,31 @@ def test_through_gunicorn_a_chunked_body_reaches_no_view(gunicorn_port):
     big = json.dumps({"email": "x" * (MAX_BODY_BYTES + 1000)}).encode()
     status, answer = _post(gunicorn_port, big, chunked=True)
     assert status == 0 or (status == 400 and b"email" in answer)
+
+
+def test_slow_uploads_do_not_keep_the_app_from_answering(gunicorn_port):
+    """070: three phones send half a body and wait. With one request per worker the fourth person
+    would wait for all of them."""
+    token = "a" * 32
+    head = (
+        "POST /api/auth/login HTTP/1.1\r\nHost: localhost\r\n"
+        f"Cookie: csrftoken={token}\r\nX-CSRFToken: {token}\r\n"
+        'Content-Type: application/json\r\nContent-Length: 100\r\n\r\n{"email": '
+    )
+    slow = [socket.create_connection(("127.0.0.1", gunicorn_port), 5) for _ in range(3)]
+    try:
+        for s in slow:
+            s.sendall(head.encode())
+        time.sleep(0.5)  # until each of them holds its place
+        c = http.client.HTTPConnection("127.0.0.1", gunicorn_port, timeout=5)
+        c.request("GET", "/api/health", headers={"Host": "localhost"})
+        assert c.getresponse().status == 200
+        for s in slow:  # and they really were still being read
+            s.sendall(b" " * 89 + b"}")
+            assert http.client.HTTPResponse(s).fp.readline().startswith(b"HTTP/1.1 400")
+    finally:
+        for s in slow:
+            s.close()
 
 
 # ---- logs ----

@@ -2,6 +2,7 @@ import { Navigate, Outlet, Route, Routes } from "react-router-dom";
 
 import { RequireAccess } from "./auth";
 import InstallHint from "./components/InstallHint";
+import { UploadNotices } from "./components/Receipts";
 import DesktopGroupFrame from "./desktop/DesktopGroupFrame";
 import DesktopShell from "./desktop/DesktopShell";
 import DesktopBalances from "./desktop/screens/DesktopBalances";
@@ -52,6 +53,7 @@ export default function App() {
   return (
     <div className={desktop ? DESKTOP_ROOT : PHONE_ROOT} data-layout={desktop ? "desktop" : "phone"}>
       <InstallHint />
+      <UploadNotices />
       <Routes>
         <Route element={desktop ? <AuthFrame /> : <Outlet />}>
           <Route path="/login" element={<Login />} />

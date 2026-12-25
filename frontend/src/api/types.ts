@@ -907,6 +907,51 @@ export interface paths {
         patch: operations["groups_expenses_partial_update"];
         trace?: never;
     };
+    "/api/groups/{group_id}/expenses/{eid}/receipts/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description One photo or PDF, at most 10,485,760 bytes. 200: this `upload_id` is here already, and nothing was added. */
+        post: operations["groups_expenses_receipts_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{group_id}/expenses/{eid}/receipts/{public_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Every `groups/<group_id>/...` view derives from this; it is the only membership check.
+         *
+         *     CSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.
+         *     A missing group and a non-member get the same 404 so existence is not revealed.
+         */
+        get: operations["groups_expenses_receipts_retrieve"];
+        put?: never;
+        post?: never;
+        /**
+         * @description Every `groups/<group_id>/...` view derives from this; it is the only membership check.
+         *
+         *     CSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.
+         *     A missing group and a non-member get the same 404 so existence is not revealed.
+         */
+        delete: operations["groups_expenses_receipts_destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/groups/{group_id}/expenses/bulk/": {
         parameters: {
             query?: never;
@@ -2407,6 +2452,7 @@ export interface components {
             notes?: string;
             payers: components["schemas"]["PayerOut"][];
             splits: components["schemas"]["SplitOut"][];
+            receipts: components["schemas"]["ReceiptOut"][];
             /** Format: date-time */
             readonly created_at: string;
         };
@@ -2502,6 +2548,7 @@ export interface components {
             share_token: string;
             members: components["schemas"]["GroupMember"][];
             my_member_id: number;
+            receipt_storage: components["schemas"]["ReceiptStorage"];
         };
         /**
          * @description * `home` - home
@@ -2603,6 +2650,7 @@ export interface components {
             notes?: string;
             payers: components["schemas"]["PayerOut"][];
             splits: components["schemas"]["SplitOut"][];
+            receipts: components["schemas"]["ReceiptOut"][];
             /** Format: date-time */
             readonly created_at: string;
             group_id: number;
@@ -3087,6 +3135,35 @@ export interface components {
          * @enum {string}
          */
         RateOutSourceEnum: "ecb" | "secondary" | "manual" | "fixed";
+        ReceiptOut: {
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["ReceiptOutKindEnum"];
+            bytes: number;
+            width?: number | null;
+            height?: number | null;
+        };
+        /**
+         * @description * `photo` - Photo
+         *     * `pdf` - Pdf
+         * @enum {string}
+         */
+        ReceiptOutKindEnum: "photo" | "pdf";
+        ReceiptStorage: {
+            files: number;
+            bytes: number;
+            /** @description deleted, erased within 30 days */
+            deleted_bytes: number;
+        };
+        ReceiptUpload: {
+            /** Format: uri */
+            file: string;
+            /**
+             * Format: uuid
+             * @description made on the device, one for each chosen file
+             */
+            upload_id: string;
+        };
         RecurringStatus: {
             /** Format: date-time */
             last_run_at: string | null;
@@ -4137,9 +4214,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/zip": string;
                 };
             };
         };
@@ -5454,6 +5529,8 @@ export interface operations {
                 /** @description a level-1 id includes its children */
                 category?: number;
                 from?: string;
+                /** @description 1: with a photo or PDF (070) */
+                has_receipt?: 0 | 1;
                 /** @description personal = exactly one member has a share > 0; default all (063) */
                 kind?: "all" | "personal" | "shared";
                 /** @description integer cents, inclusive */
@@ -5569,6 +5646,91 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ExpenseOut"];
                 };
+            };
+        };
+    };
+    groups_expenses_receipts_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eid: number;
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["ReceiptUpload"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceiptOut"];
+                };
+            };
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceiptOut"];
+                };
+            };
+        };
+    };
+    groups_expenses_receipts_retrieve: {
+        parameters: {
+            query?: {
+                /** @description 1: with a file name */
+                download?: 0 | 1;
+                /** @description a small copy of a photo */
+                size?: "preview";
+            };
+            header?: never;
+            path: {
+                eid: number;
+                group_id: number;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                    "application/pdf": string;
+                };
+            };
+        };
+    };
+    groups_expenses_receipts_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eid: number;
+                group_id: number;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -6513,6 +6675,8 @@ export interface operations {
                 from?: string;
                 /** @description one group counted in this Home (063) */
                 group?: number;
+                /** @description 1: with a photo or PDF (070) */
+                has_receipt?: 0 | 1;
                 /** @description personal = exactly one member has a share > 0; default all (063) */
                 kind?: "all" | "personal" | "shared";
                 /** @description integer cents, inclusive */

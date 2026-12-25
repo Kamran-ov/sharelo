@@ -1,9 +1,11 @@
 """The "Download my data" file (043): the person's profile and, per group they are in, the rows that
 involve them. Streamed one group at a time; money stays integer cents; no other person's
-email, no share tokens, no device data."""
+email, no share tokens, no device data. Since 070 a ZIP: that JSON and the receipts it names."""
 
 import json
+import zipfile
 from collections.abc import Iterator
+from pathlib import Path
 
 from django.db.models import Exists, OuterRef, Prefetch, Q
 from django.utils import timezone
@@ -19,16 +21,20 @@ from ledger.models import (
     ExpenseSplit,
     Group,
     Member,
+    Receipt,
     RecurringRule,
     Settlement,
 )
+from ledger.services import receipts
 from ledger.services.splits import split_for_preset
 
-FORMAT = "sharelo-export/1"
+FORMAT = "sharelo-export/2"
+JSON_NAME = "sharelo-export.json"
+CHUNK = 256 * 1024
 
 
 def filename() -> str:
-    return f"sharelo-export-{timezone.localdate().isoformat()}.json"
+    return f"sharelo-export-{timezone.localdate().isoformat()}.zip"
 
 
 def _labels() -> dict[int, str]:
@@ -75,7 +81,23 @@ def _bank_formats(profile: Profile) -> list[dict]:
     ]
 
 
-def _expenses(group: Group, me: Member, labels: dict[int, str]) -> list[dict]:
+def _receipts(expense: Expense, files: dict[str, Path]) -> list[dict]:
+    """The expense's receipts; `files` gains what goes into the ZIP. `file` is null when the file
+    is gone from the server: the rest of the export is worth having anyway."""
+    out = []
+    for n, r in enumerate(expense.receipts.all(), 1):
+        path = receipts.path_of(r)
+        name = f"receipts/{expense.id}-{n}{path.suffix}"
+        there = path.is_file()
+        if there:
+            files[name] = path
+        out.append({"kind": r.kind, "file": name if there else None})
+    return out
+
+
+def _expenses(
+    group: Group, me: Member, labels: dict[int, str], files: dict[str, Path]
+) -> list[dict]:
     involves = Exists(ExpensePayer.objects.filter(expense=OuterRef("pk"), member=me)) | Exists(
         ExpenseSplit.objects.filter(expense=OuterRef("pk"), member=me)
     )
@@ -84,6 +106,7 @@ def _expenses(group: Group, me: Member, labels: dict[int, str]) -> list[dict]:
         .prefetch_related(
             Prefetch("payers", queryset=ExpensePayer.objects.order_by("member_id")),
             Prefetch("splits", queryset=ExpenseSplit.objects.order_by("member_id")),
+            Prefetch("receipts", queryset=Receipt.objects.order_by("id")),
         )
         .order_by("date", "id")
     )
@@ -108,6 +131,7 @@ def _expenses(group: Group, me: Member, labels: dict[int, str]) -> list[dict]:
             "splits": [
                 {"member_id": s.member_id, "owed_cents": s.owed_cents} for s in e.splits.all()
             ],
+            "receipts": _receipts(e, files),
         }
         for e in rows
     ]
@@ -184,7 +208,9 @@ def _budgets(group: Group, labels: dict[int, str]) -> list[dict]:
     ]
 
 
-def _group_part(group: Group, me: Member, profile: Profile, labels: dict[int, str]) -> dict:
+def _group_part(
+    group: Group, me: Member, profile: Profile, labels: dict[int, str], files: dict[str, Path]
+) -> dict:
     members = list(Member.objects.filter(group=group).order_by("id").values("id", "display_name"))
     member_ids = [m["id"] for m in members]
     return {
@@ -195,14 +221,50 @@ def _group_part(group: Group, me: Member, profile: Profile, labels: dict[int, st
         "is_main": group.id == profile.main_group_id,
         "my_member_id": me.id,
         "members": members,
-        "expenses": _expenses(group, me, labels),
+        "expenses": _expenses(group, me, labels, files),
         "settlements": _settlements(group, me),
         "recurring_rules": _rules(group, me, member_ids, labels),
         "budgets": _budgets(group, labels),
     }
 
 
-def iter_export(profile: Profile) -> Iterator[str]:
+class _Buffer:
+    """What the ZIP writer wrote since the last `take`; it cannot seek, so nothing is kept."""
+
+    def __init__(self) -> None:
+        self.parts: list[bytes] = []
+
+    def write(self, data) -> int:
+        self.parts.append(bytes(data))
+        return len(data)
+
+    def flush(self) -> None:
+        pass
+
+    def take(self) -> bytes:
+        data = b"".join(self.parts)
+        self.parts.clear()
+        return data
+
+
+def iter_zip(profile: Profile) -> Iterator[bytes]:
+    """The whole file, a piece at a time: never more than one group's rows or CHUNK in memory."""
+    buffer = _Buffer()
+    files: dict[str, Path] = {}
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED, compresslevel=1) as archive:
+        with archive.open(JSON_NAME, "w") as entry:
+            for text in iter_json(profile, files):
+                entry.write(text.encode())
+                yield buffer.take()
+        for name, path in files.items():
+            with path.open("rb") as source, archive.open(name, "w") as entry:
+                while chunk := source.read(CHUNK):
+                    entry.write(chunk)
+                    yield buffer.take()
+    yield buffer.take()
+
+
+def iter_json(profile: Profile, files: dict[str, Path]) -> Iterator[str]:
     """Valid JSON once joined. Groups are the ones holding a member with my profile."""
     labels = _labels()
     head = {"format": FORMAT, "exported_at": timezone.now().isoformat()}
@@ -210,5 +272,7 @@ def iter_export(profile: Profile) -> Iterator[str]:
     yield ', "profile": ' + json.dumps(_profile_part(profile)) + ', "groups": ['
     mine = Member.objects.filter(profile=profile).select_related("group").order_by("group_id")
     for i, me in enumerate(mine):
-        yield ("" if i == 0 else ", ") + json.dumps(_group_part(me.group, me, profile, labels))
+        yield ("" if i == 0 else ", ") + json.dumps(
+            _group_part(me.group, me, profile, labels, files)
+        )
     yield "]}"

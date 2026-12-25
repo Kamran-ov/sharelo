@@ -8,7 +8,7 @@ from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 
-from ledger.services import backup_watch
+from ledger.services import backup_watch, receipts
 
 
 @never_cache
@@ -20,5 +20,6 @@ def operator_health(request: HttpRequest) -> HttpResponse:
     context = {
         "rows": backup_watch.job_rows(timezone.now()),
         "devices": backup_watch.alarm_devices(),
+        "unknown_files": receipts.unknown_files(),
     }
     return render(request, "ledger/operator_health.html", context)

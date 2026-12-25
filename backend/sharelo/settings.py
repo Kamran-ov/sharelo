@@ -105,6 +105,14 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 FRONTEND_DIST = Path(os.environ.get("FRONTEND_DIST") or BASE_DIR / "frontend_dist")
 WHITENOISE_ROOT = FRONTEND_DIST
 
+# 070: receipt files. compose.prod.yml sets DEBUG=0 and this together; without it the files would
+# land inside the container and be gone at the next deploy, so production refuses to boot.
+RECEIPTS_DIR = Path(
+    required_env("RECEIPTS_DIR")
+    if os.environ.get("DEBUG") == "0"
+    else os.environ.get("RECEIPTS_DIR") or BASE_DIR / ".receipts"
+)
+
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework.authentication.SessionAuthentication"],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.AllowAny"],

@@ -7,6 +7,7 @@ import { buildCreateBody, buildPatchBody, exactSum, parseRate, type FormValues }
 import { localToday } from "../lib/dates";
 import { fold, plainSplit, resolveLayers, sameText, touch, typedSince, type Copied, type Layers } from "../lib/formLayers";
 import { centsToInput, convertWithRate, parseAmount } from "../lib/money";
+import { useFormFiles, type FormFile } from "../components/Receipts";
 import { detectPreset, otherOf, whoFromDefault } from "../lib/presets";
 import { parseQuickLine } from "../lib/quickLine";
 import { CURRENCIES } from "./Groups";
@@ -22,6 +23,8 @@ export interface SheetSubmit {
   foreignPreview: number | null;
   /** "Save and add another": keep the form open. */
   another: boolean;
+  /** 070: the receipts chosen in the form; they are sent once the expense has its id. */
+  files: FormFile[];
 }
 
 /** Resolves to false when the server refused, so the form can be sent again. */
@@ -73,6 +76,8 @@ export interface ExpenseFormInput {
   editing?: ExpenseRow;
   /** Values typed in a form that was refused: all of them count as set by hand. */
   draft?: FormValues;
+  /** 070: the files of a form that was refused. */
+  draftFiles?: FormFile[];
   copyOf?: ExpenseRow;
   onSubmit: OnSubmit;
 }
@@ -80,7 +85,8 @@ export interface ExpenseFormInput {
 const NO_ROWS: Described[] = [];
 const CHIPS = 6;
 
-export function useExpenseForm({ group, tree, defaults, editing, draft, copyOf, onSubmit }: ExpenseFormInput) {
+export function useExpenseForm({ group, tree, defaults, editing, draft, draftFiles, copyOf, onSubmit }: ExpenseFormInput) {
+  const receipts = useFormFiles(draftFiles);
   const today = localToday();
   const [hand, setHand] = useState<Partial<FormValues>>(draft ?? {});
   const [line, setLineText] = useState("");
@@ -190,7 +196,7 @@ export function useExpenseForm({ group, tree, defaults, editing, draft, copyOf, 
   const toSubmit = (another: boolean): SheetSubmit | null => {
     if (!valid) return null;
     const body = initial ? buildPatchBody(v, initial, group) : buildCreateBody(v, group, noRate ? manual : null);
-    return { values: v, body, foreignPreview: preview, another };
+    return { values: v, body, foreignPreview: preview, another, files: receipts.files };
   };
 
   // One request per form at a time (069 §7). A ref, not state: a second tap can arrive before React
@@ -207,6 +213,7 @@ export function useExpenseForm({ group, tree, defaults, editing, draft, copyOf, 
         setLineText((now) => (now === line ? "" : now));
         setChoice(null);
         setCopied(null);
+        receipts.clear(next.files);
         setStart({ date: v.date, payerId: v.payerId });
         lineRef.current?.focus();
       }
@@ -240,6 +247,7 @@ export function useExpenseForm({ group, tree, defaults, editing, draft, copyOf, 
     splitLost: !editing && resolved.splitLost,
     valid,
     multiPayer,
+    receipts,
     submit,
   };
 }
