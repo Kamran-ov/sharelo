@@ -12,6 +12,7 @@ import { dateInZone } from "../../lib/dates";
 import { versionText } from "../../lib/version";
 import { useHomeId } from "../../pages/budgetQueries";
 import { groupKey } from "../../pages/GroupShell";
+import { ReceiptStorage } from "../../components/Receipts";
 import NotificationSettings from "../../pages/NotificationSettings";
 import { EmailOffBanner, VerifyEmailGate } from "../../pages/Settings";
 import { AccountSection, DangerSection, ExportSection, MainGroupSection } from "../settings/AccountSections";
@@ -112,6 +113,7 @@ function GroupSection({ group }: { group: GroupDetail }) {
     <div className="max-w-xl space-y-4">
       <SectionHead title="Group" />
       <GroupTypeCard group={group} />
+      <ReceiptStorage storage={group.receipt_storage} />
       {group.link_active !== null && (
         <div className="space-y-2 rounded-card border border-line bg-card p-4">
           <label className="flex min-h-11 items-center gap-3">

@@ -95,7 +95,9 @@ def test_a_backup_with_all_its_files_is_ok(tmp_path, rows, pool):
     assert names(pool) == sorted(r.file_name for r in rows)
     result = verify(tmp_path)
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "tables, 3 receipts, 5 expenses in 1 groups, 3 balances are the same" in last_line(result)
+    assert "tables, 3 receipts, 5 expenses in 1 groups, 3 balances are the same" in last_line(
+        result
+    )
 
 
 def damage(path: Path, how: str) -> str:

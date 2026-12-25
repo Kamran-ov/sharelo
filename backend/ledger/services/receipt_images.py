@@ -20,11 +20,14 @@ LONG_SIDE = 2000
 # 400 wide, and nobody could read it.
 SHORT_SIDE = 1000
 PREVIEW = (400, 200)
-MAX_PIXELS = 50_000_000
+# A JPEG can be decoded smaller than it is, the others cannot: 50 megapixels of WebP took 830 MB
+# (docs/adr/028). The app always sends a JPEG; this is for whoever writes to the API directly.
+MAX_JPEG_PIXELS = 50_000_000
+MAX_OTHER_PIXELS = 16_000_000
 QUALITY = 85
 TAIL = 2048  # where a PDF's end marker must be
 
-# One picture at a time in this process: a decoded photo is up to 200 MB, and the server is small.
+# One picture at a time in this process: decoding can take hundreds of MB, and the server is small.
 _decoding = threading.Lock()
 
 _TURN = {
@@ -40,6 +43,10 @@ _ORIENTATION = 0x0112
 _HEIC = (b"heic", b"heix", b"hevc", b"heim", b"heis", b"hevm", b"hevs", b"mif1", b"msf1")
 
 _NOT_SUPPORTED = "Only photos (JPEG, PNG, WebP) and PDF files can be added."
+
+
+def _too_large(limit: int) -> str:
+    return f"The picture has more than {limit // 1_000_000} megapixels."
 
 
 def fitted(width: int, height: int, long: int = LONG_SIDE, short: int = SHORT_SIDE):
@@ -79,15 +86,16 @@ def clean_photo(file: BinaryIO) -> tuple[bytes, int, int]:
     file.seek(0)
     try:
         with _decoding, Image.open(file, formats=("JPEG", "PNG", "WEBP")) as im:
-            if im.width * im.height > MAX_PIXELS:
-                raise LedgerError("image_too_large", "The picture has more than 50 megapixels.")
+            limit = MAX_JPEG_PIXELS if im.format in ("JPEG", "MPO") else MAX_OTHER_PIXELS
+            if im.width * im.height > limit:
+                raise LedgerError("image_too_large", _too_large(limit))
             turn = _TURN.get(im.getexif().get(_ORIENTATION, 1))
             out = _shrunk(im, fitted(im.width, im.height))
         if turn is not None:
             out = out.transpose(turn)
         return _jpeg(out), out.width, out.height
     except Image.DecompressionBombError:
-        raise LedgerError("image_too_large", "The picture has more than 50 megapixels.") from None
+        raise LedgerError("image_too_large", _too_large(MAX_JPEG_PIXELS)) from None
     except (UnidentifiedImageError, OSError, SyntaxError, ValueError, EOFError, struct.error):
         # What Pillow raises for a cut-off or broken picture, depending on where it breaks.
         raise LedgerError("file_damaged", "This picture cannot be read.") from None

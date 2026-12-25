@@ -68,7 +68,7 @@ export function MainGroupSection({ profile }: { profile: Profile }) {
 export function ExportSection() {
   return (
     <div className="space-y-4">
-      <SectionHead title="Data export">A JSON file with your groups, and the expenses, payments, recurring rules and budgets that involve you.</SectionHead>
+      <SectionHead title="Data export">A ZIP file with your groups, and the expenses, payments, recurring rules and budgets that involve you (JSON), and the receipts of those expenses.</SectionHead>
       <a href="/api/account/export" download className="inline-flex min-h-10 items-center rounded-md border border-line bg-card px-4 font-medium" data-testid="export-link">
         Download my data
       </a>

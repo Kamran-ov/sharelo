@@ -133,12 +133,29 @@ def test_a_broken_photo_is_refused(raw):
     assert e.value.code == "file_damaged"
 
 
-def test_more_than_50_megapixels_is_refused_before_decoding(monkeypatch):
-    big = encoded(Image.new("1", (10_000, 5_100)), "PNG")
+def grey(width: int, height: int, kind: str) -> bytes:
+    return encoded(Image.new("L", (width, height)), kind)
+
+
+def test_pictures_up_to_the_pixel_limit_are_read():
+    assert cleaned(grey(10_000, 5_000, "JPEG")).size == (2000, 1000)
+    assert cleaned(grey(4_000, 4_000, "PNG")).size == (2000, 2000)
+
+
+@pytest.mark.parametrize(
+    ("width", "height", "kind", "limit"),
+    [
+        (10_000, 5_001, "JPEG", 50),
+        # These two cannot be decoded smaller than they are.
+        (4_000, 4_001, "PNG", 16),
+        (4_000, 4_001, "WEBP", 16),
+        (20_000, 20_000, "PNG", 50),  # Pillow's own alarm answers first
+    ],
+)
+def test_too_many_megapixels_are_refused_before_decoding(monkeypatch, width, height, kind, limit):
     monkeypatch.setattr(
         receipt_images, "_shrunk", lambda *a: pytest.fail("the picture was decoded")
     )
-    for raw in (big, encoded(Image.new("1", (20_000, 20_000)), "PNG")):  # 400: Pillow's own alarm
-        with pytest.raises(LedgerError) as e:
-            clean_photo(io.BytesIO(raw))
-        assert e.value.code == "image_too_large"
+    with pytest.raises(LedgerError, match=f"more than {limit} megapixels") as e:
+        clean_photo(io.BytesIO(grey(width, height, kind)))
+    assert e.value.code == "image_too_large"

@@ -81,9 +81,14 @@ describe("one token file", () => {
 });
 
 describe("guard: no brand literal outside tokens.css", () => {
+  // 070: the paper behind a transparent receipt picture; it becomes part of the stored photo, so
+  // it must not follow the theme.
+  const PAPER = { file: "src/lib/receiptImage.ts", text: 'ctx.fillStyle = "white"; // paper: a PNG can be transparent, a JPEG cannot' };
+
   test("test_no_colour_or_font_literal_outside_tokens", () => {
     const findings = guardedSources()
       .flatMap(({ file, text }) => scanText(file, text))
+      .filter((f) => !(f.file === PAPER.file && f.text === PAPER.text))
       .filter((f) => !["tailwind palette class", "dark: variant"].includes(f.rule));
     expect(report(findings)).toBe("");
   });

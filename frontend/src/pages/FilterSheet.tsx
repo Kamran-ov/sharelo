@@ -193,6 +193,11 @@ export default function FilterSheet({
           </div>
         </fieldset>
 
+        <label className="flex min-h-11 items-center justify-between gap-3 text-md">
+          <span>Has receipt</span>
+          <input type="checkbox" className="size-5" checked={!!f.hasReceipt} onChange={(e) => set({ hasReceipt: e.target.checked || undefined })} />
+        </label>
+
         {canIncludeTrips && (
           <label className="flex min-h-11 items-center justify-between gap-3 text-md">
             <span>Include linked trips</span>

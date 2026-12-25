@@ -4,9 +4,10 @@ import pytest
 from rest_framework.test import APIClient
 
 from accounts.services.auth import register
-from ledger.models import Member
-from ledger.services import expenses, groups
-from tests.export_kit import export_text
+from ledger.models import Member, Receipt
+from ledger.services import expenses, groups, receipts
+from tests.export_kit import export_data, export_text, unzip
+from tests.receipts_kit import PDF, photo, upload
 from tests.test_account_delete import DAY, DeleteWorld
 
 pytestmark = [pytest.mark.django_db, pytest.mark.calendar_matrix]  # 044 class 20
@@ -203,3 +204,42 @@ def test_export_lists_my_bank_formats_and_nobody_elses(w):
     assert [f["name"] for f in formats] == ["Revolut", "Intesa", "Wise EUR"]
     assert formats[2]["id"] == mine.id
     assert formats[2]["mapping"]["amount"]["mode"] == "direction"
+
+
+def test_export_holds_the_receipts_of_the_expenses_that_involve_me(w):
+    ann, bea = APIClient(), APIClient()
+    ann.force_login(w.a.user)
+    bea.force_login(w.b.user)
+    r_bea = DeleteWorld.m(w.rome, w.b)
+    kwargs = {"currency": "EUR", "date": DAY, "category": w.groceries, "split_type": "personal"}
+    not_mine = expenses.create_expense(
+        w.rome,
+        description="Bea only",
+        amount_cents=800,
+        payers={r_bea.id: 800},
+        splits={r_bea.id: 800},
+        **kwargs,
+    )
+    assert upload(bea, w.rome.id, not_mine.id, photo()).status_code == 201
+    mine = next(g for g in download(w.a)[2]["groups"] if g["name"] == "Rome")["expenses"][0]["id"]
+    for raw in (photo(), PDF, photo(90, 60)):
+        assert upload(ann, w.rome.id, mine, raw).status_code == 201
+    rows = list(Receipt.objects.filter(expense_id=mine).order_by("id"))
+    lost, gone = rows[2], upload(ann, w.rome.id, mine, photo()).json()["id"]
+    receipts.path_of(lost).unlink()
+    ann.delete(f"/api/groups/{w.rome.id}/expenses/{mine}/receipts/{gone}/")
+
+    r = ann.get("/api/account/export")
+    files = unzip(r)
+    names = [f"receipts/{mine}-1.jpg", f"receipts/{mine}-2.pdf"]
+    assert sorted(files) == sorted(["sharelo-export.json", *names])
+    assert [files[n] for n in names] == [receipts.path_of(row).read_bytes() for row in rows[:2]]
+    data = export_data(ann.get("/api/account/export"))
+    by_id = {e["id"]: e for g in data["groups"] for e in g["expenses"]}
+    assert by_id[mine]["receipts"] == [
+        {"kind": "photo", "file": names[0]},
+        {"kind": "pdf", "file": names[1]},
+        {"kind": "photo", "file": None},  # its file is lost; the rest is still worth having
+    ]
+    assert not_mine.id not in by_id
+    assert all(e["receipts"] == [] for i, e in by_id.items() if i != mine)

@@ -72,7 +72,7 @@ export default function Account() {
       </Card>
       <Card className="space-y-2 p-4">
         <h2 className="font-heading text-lg font-semibold">Your data</h2>
-        <p className="text-sm text-muted">A JSON file with your groups, and the expenses, payments, recurring rules and budgets that involve you.</p>
+        <p className="text-sm text-muted">A ZIP file with your groups, and the expenses, payments, recurring rules and budgets that involve you (JSON), and the receipts of those expenses.</p>
         <a href="/api/account/export" download className="inline-flex min-h-11 w-full items-center justify-center rounded-md border border-line bg-card font-medium" data-testid="export-link">
           Download my data
         </a>

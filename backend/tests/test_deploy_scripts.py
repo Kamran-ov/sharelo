@@ -467,6 +467,24 @@ def test_server_compose_publishes_no_host_port(tmp_path):
     assert {name: s.get("ports") for name, s in services.items() if s.get("ports")} == {}
 
 
+def test_app_and_cron_share_one_receipts_volume(tmp_path):
+    """070: the app writes the files; cron erases them and copies them into the backup."""
+    services = server_config(tmp_path)
+    for name in ("backend", "cron"):
+        folder = services[name]["environment"]["RECEIPTS_DIR"]
+        (mount,) = (v for v in services[name]["volumes"] if v["target"] == folder)
+        assert (mount["type"], mount["source"]) == ("volume", "receipts"), name
+    laptop = compose_config(tmp_path, "compose.prod.yml", SECRET_KEY="x")
+    assert set(json.loads(laptop.stdout)["volumes"]) == {"pgdata", "receipts"}
+
+
+def test_a_slow_upload_does_not_take_a_whole_worker():
+    """070: threads in both places that start the server."""
+    for name in ("compose.prod.yml", "Dockerfile"):
+        text = re.sub(r"[\",]+", " ", (ROOT / name).read_text())
+        assert re.search(r"--workers\s+2\s+--worker-class\s+gthread\s+--threads\s+4\s", text), name
+
+
 def test_laptop_compose_still_publishes_8000(tmp_path):
     result = compose_config(tmp_path, "compose.prod.yml", SECRET_KEY="x")
     assert result.returncode == 0, result.stderr
