@@ -3,10 +3,14 @@
 import re
 
 import pytest
+from django.core.management import call_command
 
-from ledger.models import Group
+from ledger.management.commands import e2e_reset
+from ledger.models import Expense, Group
 from ledger.services import groups
 from tests.source_scan import BACKEND, backend_sources
+from tests.test_api_splitwise_csv import home_csv, people_of, post
+from tests.test_bug_classes import e2e_db  # noqa: F401  (a fixture)
 
 # path -> what it does with the token. Everything here takes the token of this moment.
 READERS = {
@@ -39,18 +43,34 @@ def test_the_guard_sees_a_planted_reader():
 
 
 @pytest.mark.django_db
-def test_a_group_is_found_as_before_after_its_link_was_replaced(world, api_a):
+def test_the_account_export_names_the_group_after_a_replace(world, api_a):
     old = world.rome.share_token
     token = groups.replace_share_link(world.rome)
     assert Group.objects.get(pk=world.rome.pk).share_token == token != old
     export = b"".join(api_a.get("/api/account/export").streaming_content)
     assert b'"name": "Rome"' in export
     assert old.encode() not in export and token.encode() not in export
-    csv = (BACKEND / "tests/fixtures/splitwise_csv").glob("*.csv")
-    from django.core.files.uploadedfile import SimpleUploadedFile
 
-    file = SimpleUploadedFile("a.csv", next(iter(sorted(csv))).read_bytes())
-    r = api_a.post(
-        f"/api/groups/{world.rome.id}/splitwise-csv/preview", {"file": file}, format="multipart"
-    )
-    assert r.status_code == 200, r.content
+
+@pytest.mark.django_db
+def test_a_splitwise_import_continues_in_the_group_after_a_replace(world, api_a):
+    """The row ids hold the group's id (ADR 006): the same file adds nothing a second time."""
+    first = post(api_a, world.home, "import", home_csv(), people_of(world))
+    assert first.status_code in (200, 201), first.content
+    rows = Expense.objects.filter(group=world.home).count()
+    assert rows > 0
+    groups.replace_share_link(world.home)
+    post(api_a, world.home, "import", home_csv(), people_of(world))
+    assert Expense.objects.filter(group=world.home).count() == rows
+
+
+@pytest.mark.django_db
+def test_e2e_reset_finds_its_groups_after_a_replace(e2e_db):  # noqa: F811
+    """It looks Rome up by a fixed token, which it sets itself at the start of every run."""
+    call_command("e2e_reset")
+    rome = Group.objects.get(share_token=e2e_reset.ROME_TOKEN)
+    groups.replace_share_link(rome)
+    assert not Group.objects.filter(share_token=e2e_reset.ROME_TOKEN).exists()
+    call_command("e2e_reset", "--with-insights")
+    rome = Group.objects.get(share_token=e2e_reset.ROME_TOKEN)
+    assert rome.expenses.exists()

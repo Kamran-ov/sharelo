@@ -8,6 +8,7 @@ import time_machine
 from django.core.management import call_command
 from rest_framework.test import APIClient
 
+from accounts.services.account import delete_account
 from importers.banks import own_names, shop_rules
 from importers.models import PendingBankRow
 from ledger.models import (
@@ -20,12 +21,13 @@ from ledger.models import (
     Settlement,
     SubscriptionAnswer,
 )
-from ledger.services import balances, budgets, categories, expenses, groups
+from ledger.services import balances, budgets, categories, expenses, groups, notifications
 from tests.bank_formats_kit import make_format
 from tests.conftest import ROME
 from tests.former_members import KINDS, guest_session, leave, open_sessions
 from tests.push_stub import device
 from tests.test_api_access import NON_GROUP_ROUTES, ROUTES, call, rome_ids  # noqa: F401
+from tests.test_price_push import pay, tracked_netflix
 
 pytestmark = pytest.mark.django_db
 
@@ -516,6 +518,22 @@ def test_scheduled_pushes_of_a_home_stop_with_the_access(world, push, ended):
     assert reached(push) == ({"ann-phone"} if ended else {"ann-phone", "bea-phone"})
 
 
+@pytest.mark.parametrize("ended", [False, True])
+def test_a_price_change_is_pushed_to_an_ended_person_no_more(world, push, ended):
+    """Their name still has a share in the payment that changed the price (ADR 025), which is what
+    the push looks for: only the missing account keeps it from them."""
+    eve = open_sessions(world)["ended account"][1]
+    for profile, name in ((world.b, "bea-phone"), (eve.profile, "eve-phone")):
+        device(profile, name)
+    tracked_netflix(world, world.rome)
+    if ended:
+        groups.end_access(world.rome, world.member(world.a, world.rome), eve.id)
+    newest = pay(world, world.rome, 1399, datetime.date(2026, 11, 5))
+    assert newest.splits.filter(member=eve, owed_cents__gt=0).exists()
+    notifications.send_price_changes(datetime.date(2026, 11, 6))
+    assert reached(push) == ({"bea-phone"} if ended else {"bea-phone", "eve-phone"})
+
+
 def test_rules_with_an_ended_member_keep_running(world, api_a):
     from ledger.services import recurring
 
@@ -539,6 +557,18 @@ def test_rules_with_an_ended_member_keep_running(world, api_a):
     assert (len(result.created), result.failed) == (2, [])
     nets = balances.net_balances(world.rome)
     assert sum(nets.values()) == 0 and nets[eve.id] != 0
+
+
+def test_a_deleted_accounts_name_can_be_ended_and_the_link_is_replaced(world, api_a):
+    """Old data cannot tell it from a guest (ADR 025), so it is accepted: the name is marked."""
+    sessions = open_sessions(world)
+    member = sessions["deleted account"][1]
+    delete_account(member.profile, [])
+    old = world.rome.share_token
+    r = api_a.post(f"/api/groups/{world.rome.id}/members/{member.id}/end-access")
+    assert (r.status_code, r.json()["share_token"] != old) == (200, True)
+    member.refresh_from_db()
+    assert member.claim_state == "ended"
 
 
 def test_a_deleted_accounts_name_stays_guest(world):

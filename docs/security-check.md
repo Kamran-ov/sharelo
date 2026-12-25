@@ -25,7 +25,7 @@ with the built app, and a seeded database. Never against the live address.
 | 2 | High | `/admin/login/` had no attempt limit | fixed: the app's own limits |
 | 3 | High | `/api/docs/` ran CDN scripts on the app's origin | fixed: development only |
 | 4 | High | A share link could never be replaced | fixed: "Replace link" |
-| 5 | High | A 25 KB XLSX took over 600 MB of memory | fixed: 9 MB, refused at the first row |
+| 5 | High | A 25 KB XLSX took over 600 MB of memory | fixed: refused at the first row, 9 MB above the worker's own 88 MB (see Speed) |
 | 6 | Medium | A change-email link outlived a password reset | fixed |
 | 7 | Medium | Phones of ended sessions kept getting pushes | fixed |
 | 8 | Medium | A released guest id in a session still opened the group | fixed: one check |
@@ -51,7 +51,7 @@ Nothing that is left lets somebody read or change another person's data.
 
 Through gunicorn (2 workers) on the test machine (4 cores), median of 3 requests in ms. 40 groups, 10,000 expenses over
 five years, 1,000 bank rows. **A**: Home has 5,000 expenses, 39 linked trips share the rest. **B**: all 10,000 in Home.
-Differences under about a third are noise.
+Three samples a page, so these numbers show the size and not small differences; the next table does that.
 
 | | A before | A after | B before | B after |
 |---|---|---|---|---|
@@ -70,6 +70,18 @@ Differences under about a third are noise.
 | Bank review, 1,000 rows | 715 | 640 | 683 | 736 |
 | Account export | 1,803 | 1,768 | 1,539 | 1,661 |
 | **Import 1,000 bank rows** (two requests of 500) | 21,720 | 14,832 | 21,389 | 15,570 |
+
+**Did anything get slower?** No. Both versions served at the same time from one database, requests strictly alternating, 15 of
+each: median (lowest-highest) in ms, and queries.
+
+| | A before | A after | B before | B after | Queries A | Queries B |
+|---|---|---|---|---|---|---|
+| Groups list | 62 (57-85) | 65 (55-76) | 140 (131-190) | 137 (131-155) | 13 → 13 | 13 → 13 |
+| Expenses, by payer | 192 (168-265) | 190 (179-247) | 159 (147-182) | 150 (146-208) | 11 → 11 | 11 → 11 |
+| Home expenses | 171 (164-275) | 172 (163-235) | 184 (155-280) | 195 (159-290) | 14 → 14 | 12 → 12 |
+| Compare, Home, 5 years | 586 (532-652) | 590 (534-665) | 553 (484-619) | 565 (478-677) | 94 → 94 | 90 → 90 |
+| Year in review, Home | 725 (658-775) | 727 (683-819) | 588 (540-666) | 585 (556-683) | 193 → 193 | 186 → 186 |
+| Bank review, 1,000 rows | 640 (623-778) | 643 (571-807) | 737 (686-892) | 714 (679-906) | 27 → 27 | 27 → 27 |
 
 - Every page answers in under 1 s, and none asks the database more often when there are more expenses or bank rows.
 - **Balances** asked again for every member (35 queries for 5 people); now the number is constant.
