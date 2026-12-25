@@ -155,6 +155,20 @@ It prints the file it wrote (`/var/backups/sharelo/sharelo-YYYY-MM-DD.dump`) and
 The newest 14 are kept. Restore is several careful steps on purpose:
 [`docs/deploy.md`](deploy.md) "9. Restore a backup".
 
+**Do they restore?** Every Sunday at 07:30 the newest backup is restored into a temporary database and compared (same section).
+Results: `/var/log/sharelo/verify.log`, and `https://$SHARELO_HOST/admin/health/` for superusers, with the state of all daily jobs.
+
+Every morning at 08:15 `watch_backups` looks at them. It sends superusers a push "Backup problem", once a day while it lasts, if:
+
+| The push says | Do |
+|---|---|
+| `The restore check failed: …` | the reason is in the message and in `verify.log`; `docs/deploy.md` section 9 explains each one |
+| `The restore check has never run`, or `last ran N days ago` | run it by hand: `sudo $COMPOSE exec cron /app/deploy/verify-backup.sh` |
+| `The newest backup is N hours old` (more than 36), or `There is no backup` | `sudo $COMPOSE logs --tail 100 cron`, then a backup by hand |
+
+The push needs a superuser with notifications turned on in Settings; the health page says when there is none. It cannot report that
+`cron` or the whole server is dead. healthchecks.io does that (below), so keep the backup check there.
+
 ### After a rollback that restored the database
 
 When a failed release had applied migrations, auto-deploy restored the pre-deploy backup and kept
@@ -914,3 +928,19 @@ somebody who opened a share link before the deploy and wants to sign up opens it
 
 If Google sign-in fails with a policy line in the console, the line names the address to add in
 `backend/sharelo/headers.py`. Signing in with a password works meanwhile.
+
+## Production checks after deploying ticket 068 (expected values)
+
+One migration, `ledger 0021`: two new columns on the table of job results. Do the first two rows on the day of the deploy, or the next
+morning's push says that the check has never run.
+
+| Check | Expected |
+|---|---|
+| `df -h /var/lib/docker` | at least 2 GB free |
+| `sudo $COMPOSE exec cron /app/deploy/backup.sh`, then `sudo $COMPOSE exec cron /app/deploy/verify-backup.sh` | `backup: …` without `no figures`, and both `sharelo-<today>.dump` and `.json`; then a last line `OK: …`. Its number of expenses equals `sudo $COMPOSE exec db psql -U sharelo -tAc "SELECT count(*) FROM ledger_expense WHERE deleted_at IS NULL"` |
+| `sudo $COMPOSE exec db psql -U sharelo -l` | **0** databases ending in `_verify` |
+| `df -h /var/lib/docker` again | within 0.1 GB of the first time (write-ahead log may stay a little longer) |
+| `sudo $COMPOSE exec db psql -U sharelo -c '\du sharelo'` | `Superuser` |
+| `https://$SHARELO_HOST/admin/health/` as Kamran | `verify_backup` OK today; alarms go to at least 1 device |
+| `sudo $COMPOSE exec cron python manage.py watch_backups` | `0 problems; newest backup …; pushes sent: 0` |
+| The next Sunday after 07:30: `tail /var/log/sharelo/verify.log` | a new entry ending in `OK: …` |

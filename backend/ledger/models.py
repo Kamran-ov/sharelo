@@ -429,10 +429,14 @@ class ExchangeRate(models.Model):
 
 
 class JobRun(models.Model):
-    """When a scheduled job last ran; one row per job name."""
+    """When a scheduled job last ran, and how it went; one row per job name."""
 
     name = models.CharField(max_length=50, unique=True)
     last_run_at = models.DateTimeField()
+    # Null: the job does not say (run_daily, send_notifications). The summary is shown on the
+    # operator page and in a push, so it holds no amounts and no names (068).
+    ok = models.BooleanField(null=True)
+    summary = models.CharField(max_length=300, default="", blank=True)
 
 
 class ActiveBudgetManager(models.Manager):

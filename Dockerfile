@@ -42,7 +42,7 @@ RUN case "${TARGETARCH}" in \
     esac \
  && echo "${sha}  /usr/local/bin/supercronic" | sha256sum -c - \
  && chmod +x /usr/local/bin/supercronic
-COPY deploy/backup.sh deploy/restore.sh deploy/hc.sh /app/deploy/
+COPY deploy/backup.sh deploy/restore.sh deploy/verify-backup.sh deploy/hc.sh /app/deploy/
 COPY deploy/crontab /etc/crontab
 # Absolute path (047): as PID 1 supercronic's reaper re-executes os.Args[0], and a bare
 # "supercronic" resolves against WORKDIR /app -> "Failed to fork exec", a crash loop.

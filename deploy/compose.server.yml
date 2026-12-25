@@ -43,6 +43,8 @@ services:
     logging: *logging
     volumes:
       - /var/backups/sharelo:/var/backups/sharelo
+      # verify-backup.sh appends to verify.log there.
+      - /var/log/sharelo:/var/log/sharelo
       - /etc/sharelo:/etc/sharelo:ro
   cloudflared:
     image: cloudflare/cloudflared:2026.10.7

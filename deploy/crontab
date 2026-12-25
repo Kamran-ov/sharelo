@@ -5,3 +5,7 @@
 0 8 * * * python manage.py send_notifications
 # Nightly database backup, 03:30 Rome (docs/deploy.md "Backups"); /var/backups/sharelo is a host dir.
 30 3 * * * /app/deploy/backup.sh
+# Sundays: restore the newest backup into a temporary database and compare (ticket 068).
+30 7 * * 0 /app/deploy/verify-backup.sh
+# Daily: alarm when that check failed or is missing, or the newest backup is too old.
+15 8 * * * python manage.py watch_backups

@@ -247,7 +247,7 @@ def test_reset_limit_is_the_same_for_known_and_unknown_addresses(ann):
     assert (rows, later[0]) == (5, 200)
 
 
-@pytest.mark.django_db(transaction=True)
+@pytest.mark.django_db(transaction=True, serialized_rollback=True)
 def test_reset_answers_before_the_mail_is_sent(settings, monkeypatch):
     settings.WORK_AFTER_ANSWER = True
     auth.register(EMAIL, PASSWORD, "Ann")

@@ -230,6 +230,8 @@ MAIN = ("push", "refs/heads/main")
         (["backend/ledger/models.py"], PR, (False, False, False)),
         (["Makefile"], PR, (False, False, True)),
         (["scripts/cron-smoke.sh"], PR, (False, True, True)),
+        (["scripts/move-rehearsal.sh"], PR, (False, True, True)),
+        (["scripts/move_rehearsal_app.py"], PR, (False, True, True)),
         (["frontend/package-lock.json"], PR, (False, True, True)),
         (["backend/requirements.txt"], PR, (False, True, True)),
         (["backend/Dockerfile", "compose.prod.yml"], PR, (False, True, False)),

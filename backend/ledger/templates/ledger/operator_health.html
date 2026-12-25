@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sharelo health</title>
+  <style>
+    body { font: 16px/1.5 system-ui, sans-serif; margin: 1.5rem auto; max-width: 60rem; padding: 0 1rem; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { border-bottom: 1px solid; padding: .5rem; text-align: left; vertical-align: top; overflow-wrap: break-word; }
+    .bad { font-weight: bold; }
+    /* A phone, where the alarm opens this page: one block per job instead of four narrow columns. */
+    @media (max-width: 40rem) {
+      tr:first-child { display: none; }
+      table, tbody, tr, td { display: block; }
+      tr { border-bottom: 1px solid; padding: .75rem 0; }
+      td { border: 0; padding: 0; }
+      td:first-child { font-weight: bold; }
+      td:nth-child(3)::before { content: "last run "; }
+    }
+  </style>
+</head>
+<body>
+  <h1>Sharelo health</h1>
+  {% if devices == 0 %}
+  <p class="bad">⚠ No superuser has notifications on, so a backup alarm reaches nobody. Turn them on in Settings.</p>
+  {% else %}
+  <p>Backup alarms go to {{ devices }} device{{ devices|pluralize }}.</p>
+  {% endif %}
+  <table>
+    <tr><th>Job</th><th>State</th><th>Last run</th><th>Result</th></tr>
+    {% for row in rows %}
+    <tr>
+      <td>{{ row.name }}</td>
+      <td{% if row.bad %} class="bad"{% endif %}>{% if row.bad %}⚠ {% endif %}{{ row.state }}</td>
+      <td>{{ row.last_run_at|date:"Y-m-d H:i"|default:"–" }}</td>
+      <td>{{ row.summary }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+</body>
+</html>

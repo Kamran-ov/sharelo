@@ -1,10 +1,10 @@
 ---
 id: 068
 title: Prove the backup restores, and move to another server with one guide
-status: ready
+status: done
 risk: normal
 depends_on: [067]
-pr:
+pr: 106
 ---
 
 ## Goal

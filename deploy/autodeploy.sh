@@ -17,6 +17,10 @@ cd "$SHARELO_DIR"
 if [ ! -f .env ] || [ "$(env_value AUTODEPLOY 1)" = "0" ]; then
   exit 0
 fi
+# A move to another server is under way: a deploy would start the app here again (ticket 068).
+if [ -n "$(hold_state)" ]; then
+  exit 0
+fi
 state_dir=${STATE_DIR:-/var/lib/sharelo}
 log_file=${LOG_FILE:-/var/log/sharelo/deploy.log}
 mkdir -p "$state_dir" "$(dirname "$log_file")"
