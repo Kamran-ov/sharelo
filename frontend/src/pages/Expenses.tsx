@@ -92,6 +92,9 @@ function SpentHero({ cents, currency }: { cents: number; currency: string }) {
   );
 }
 
+/** Longer than any double tap, too short to notice. */
+const SHIELD_MS = 400;
+
 export { SOLO_JOINED } from "./useExpenseActions";
 
 export default function Expenses() {
@@ -177,6 +180,15 @@ export default function Expenses() {
     }
   };
 
+  // Save sits where the page has its bottom navigation. The second tap of a double tap would land there,
+  // leave the page and take Undo with it, so taps do nothing for a moment after the form closes.
+  const [shield, setShield] = useState(false);
+  useEffect(() => {
+    if (!shield) return;
+    const timer = setTimeout(() => setShield(false), SHIELD_MS);
+    return () => clearTimeout(timer);
+  }, [shield]);
+
   const add = async (s: SheetSubmit) => {
     if (s.another) return addAnother(s);
     const tempId = -++counter.current;
@@ -186,6 +198,7 @@ export default function Expenses() {
       ...p,
     ]);
     setSheet(null);
+    setShield(true);
     try {
       const row = await actions.create(s.body);
       await saved(row);
@@ -476,6 +489,7 @@ export default function Expenses() {
         />
       )}
       {!sheet && notice(false)}
+      {shield && <div className="fixed inset-0 z-40" data-testid="tap-shield" aria-hidden="true" />}
     </section>
   );
 }

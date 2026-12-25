@@ -407,6 +407,18 @@ test.each(["Save", "Save and add another"])("test_two_taps_in_one_tick_on_%s_sen
   expect(posts(calls)).toHaveLength(1);
 });
 
+test("test_taps_do_nothing_for_a_moment_after_save_closes_the_form", async () => {
+  phone(api());
+  const form = await openAdd();
+  type(form, "12.50 mercato");
+  await settle();
+  vi.useFakeTimers();
+  press(form, "Save");
+  expect(screen.getByTestId("tap-shield")).toBeInTheDocument();
+  await act(async () => void (await vi.advanceTimersByTimeAsync(450)));
+  expect(screen.queryByTestId("tap-shield")).toBeNull();
+});
+
 const SHOWN = { phone: 390, desktop: 1440 };
 
 test.each(["phone", "desktop"] as const)("test_undo_time_starts_at_the_servers_answer_%s", async (layout) => {

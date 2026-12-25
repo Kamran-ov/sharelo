@@ -23,6 +23,6 @@ test("test_desktop_added_expense_appears_in_the_list", async ({ page }) => {
   await page.goto(`/g/${HOME}/expenses`);
   await expect(page.getByLabel("Add expense")).toBeEnabled();
   await quickAdd(page, "24.90", "Desk lamp");
-  await expect(page.getByText("Desk lamp")).toBeVisible();
+  await expect(page.getByTestId("expense-description").filter({ hasText: "Desk lamp" })).toBeVisible();
   await expectNoHorizontalScrollAt1280(page);
 });
