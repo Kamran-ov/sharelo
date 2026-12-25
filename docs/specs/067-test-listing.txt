@@ -282,97 +282,6 @@ tests/test_api_access.py::test_route_table_covers_every_non_group_url PASSED
 tests/test_api_access.py::test_member_of_group_a_cannot_touch_group_b_expense_by_id PASSED
 tests/test_api_access.py::test_rule_of_another_group_is_404_for_a_member PASSED
 tests/test_api_access.py::test_guest_of_rome_gets_404_on_home PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/link] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[PATCH groups/{g}/] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/hide] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/make-main] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/share-link] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/members/{p}/end-access] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/members/] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/category-defaults/] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[PUT groups/{g}/category-defaults/] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/expenses/] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/expenses/] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[PATCH groups/{g}/expenses/{e}/] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[DELETE groups/{g}/expenses/{e}/] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/expenses/bulk/] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/rate/] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/balances/] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/summary/] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/analytics/] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/analytics/people/] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/analytics/year/] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/settlements/] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/settlements/] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[DELETE groups/{g}/settlements/{s}/] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/move-to-home] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/recurring/] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/recurring/status/] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/recurring/] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/subscriptions/] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/subscriptions/] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[DELETE groups/{g}/subscriptions/{d}/] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/subscriptions/{a}/dismiss] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[PATCH groups/{g}/recurring/{r}/] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[DELETE groups/{g}/recurring/{r}/] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/recurring/{r}/pause] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/recurring/{r}/resume] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/recurring/{r}/skip] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/bank-imports/] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/bank-imports/{b}/] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/bank-rows/] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/bank-rows/{w}/resolve] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/bank-rows/{w}/undo] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/bank-rows/{w}/link] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/bank-rows/{w}/split] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/bank-rows/{w}/merge] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/bank-rows/resolve-suggested] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/bank-rows/resolve-chosen] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/bank-rows/drafts] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/shop-rules/] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/shop-rules/] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[PATCH groups/{g}/shop-rules/{h}/] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[DELETE groups/{g}/shop-rules/{h}/] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/bank-rows/{w}/link-targets] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/merchants/] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[DELETE groups/{g}/merchants/{m}/] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/merchants/{m}/make-rule] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/budgets/] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/budgets/] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/budgets/status/] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[PATCH groups/{g}/budgets/{u}/] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[DELETE groups/{g}/budgets/{u}/] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/splitwise-csv/preview] PASSED
-tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/splitwise-csv/import] PASSED
-tests/test_api_former_members.py::test_a_released_guest_session_reads_nothing PASSED
-tests/test_api_former_members.py::test_no_answer_shows_a_marker_to_an_outsider PASSED
-tests/test_api_former_members.py::test_no_answer_shows_a_marker_to_a_former_member[released guest] PASSED
-tests/test_api_former_members.py::test_no_answer_shows_a_marker_to_a_former_member[deleted account] PASSED
-tests/test_api_former_members.py::test_no_answer_shows_a_marker_to_a_former_member[ended guest] PASSED
-tests/test_api_former_members.py::test_no_answer_shows_a_marker_to_a_former_member[ended account] PASSED
-tests/test_api_former_members.py::test_the_markers_are_there_for_a_member PASSED
-tests/test_api_former_members.py::test_replaced_link_is_dead_for_look_join_claim_and_sign_up PASSED
-tests/test_api_former_members.py::test_share_link_of_another_group_is_untouched PASSED
-tests/test_api_former_members.py::test_ended_access_reads_nothing_and_changes_no_balance[ended guest] PASSED
-tests/test_api_former_members.py::test_ended_access_reads_nothing_and_changes_no_balance[ended account] PASSED
-tests/test_api_former_members.py::test_signing_in_with_an_ended_guest_session_attaches_nothing PASSED
-tests/test_api_former_members.py::test_signing_out_with_an_ended_guest_session_does_not_free_the_name PASSED
-tests/test_api_former_members.py::test_an_ended_person_comes_back_through_the_new_link_as_somebody_new[ended guest] PASSED
-tests/test_api_former_members.py::test_an_ended_person_comes_back_through_the_new_link_as_somebody_new[ended account] PASSED
-tests/test_api_former_members.py::test_an_ended_person_may_claim_another_name_through_the_new_link[ended guest] PASSED
-tests/test_api_former_members.py::test_an_ended_person_may_claim_another_name_through_the_new_link[ended account] PASSED
-tests/test_api_former_members.py::test_who_may_end_whose_access PASSED
-tests/test_api_former_members.py::test_two_members_with_the_same_claim_time_cannot_end_each_other PASSED
-tests/test_api_former_members.py::test_a_stranger_who_ended_somebody_is_ended_by_the_creator PASSED
-tests/test_api_former_members.py::test_ended_main_group_is_cleared_and_the_partners_home_stays PASSED
-tests/test_api_former_members.py::test_ending_access_to_a_trip_takes_it_out_of_home_only PASSED
-tests/test_api_former_members.py::test_ended_uploader_leaves_no_row_waiting PASSED
-tests/test_api_former_members.py::test_no_push_about_the_group_reaches_an_ended_person PASSED
-tests/test_api_former_members.py::test_scheduled_pushes_of_a_home_stop_with_the_access[False] PASSED
-tests/test_api_former_members.py::test_scheduled_pushes_of_a_home_stop_with_the_access[True] PASSED
-tests/test_api_former_members.py::test_rules_with_an_ended_member_keep_running PASSED
-tests/test_api_former_members.py::test_a_deleted_accounts_name_stays_guest PASSED
 tests/test_api_foreign_ids.py::test_every_id_field_of_the_schema_has_a_row PASSED
 tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[GET categories/ ?group] PASSED
 tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[GET categories/{cid}/merge/ ?into] PASSED
@@ -563,7 +472,6 @@ tests/test_query_counts.py::test_balances_need_the_same_number_of_queries_for_mo
 tests/test_query_counts.py::test_bulk_decisions_take_at_most_20_queries_a_row[resolve-suggested] PASSED
 tests/test_query_counts.py::test_bulk_decisions_take_at_most_20_queries_a_row[resolve-chosen] PASSED
 tests/test_query_counts.py::test_a_rule_saved_during_a_bulk_import_counts_for_the_rows_after_it PASSED
-tests/test_share_token.py::test_a_group_is_found_as_before_after_its_link_was_replaced PASSED
 tests/test_accounts_access.py::test_guest_membership_in_session_visible_in_me PASSED
 tests/test_accounts_access.py::test_me_hides_guest_ids_of_deleted_members PASSED
 tests/test_accounts_access.py::test_member_for_returns_guest_member_and_other_session_gets_none PASSED
@@ -1143,8 +1051,6 @@ tests/test_spreadsheet_cells.py::test_ordinary_text_is_unchanged[Caf\xe9 \u2013 
 tests/test_spreadsheet_cells.py::test_ordinary_text_is_unchanged[e@mail] PASSED
 tests/test_spreadsheet_cells.py::test_no_export_writes_cells_without_safe_cell PASSED
 tests/test_spreadsheet_cells.py::test_the_guard_catches_a_planted_writer PASSED
-tests/test_share_token.py::test_only_the_listed_files_read_the_share_token PASSED
-tests/test_share_token.py::test_the_guard_sees_a_planted_reader PASSED
 tests/test_bug_class_guards.py::test_no_upsert_goes_through_a_filtering_or_unknown_manager PASSED
 tests/test_bug_class_guards.py::test_upsert_guard_catches_planted_calls[Budget.objects.get_or_create(group=g, category=c)-True] PASSED
 tests/test_bug_class_guards.py::test_upsert_guard_catches_planted_calls[Budget.objects.filter(group=g).get_or_create(category=c)-True] PASSED
@@ -1167,7 +1073,105 @@ tests/test_bug_class_guards.py::test_datetime_range_guard_catches_planted_filter
 tests/test_bug_class_guards.py::test_datetime_range_guard_catches_planted_filters[Expense.objects.filter(group=g).annotate(m=TruncMonth('created_at'))-True] PASSED
 tests/test_bug_class_guards.py::test_datetime_range_guard_catches_planted_filters[Expense.objects.filter(date__lte=to_date)-False] PASSED
 tests/test_bug_class_guards.py::test_datetime_range_guard_catches_planted_filters[Expense.objects.filter(deleted_at__isnull=True)-False] PASSED
-======================= 1169 passed in 146.01s (0:02:26) =======================
+tests/test_share_token.py::test_the_account_export_names_the_group_after_a_replace PASSED
+tests/test_share_token.py::test_a_splitwise_import_continues_in_the_group_after_a_replace PASSED
+tests/test_share_token.py::test_e2e_reset_finds_its_groups_after_a_replace PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/link] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[PATCH groups/{g}/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/hide] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/make-main] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/share-link] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/members/{p}/end-access] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/members/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/category-defaults/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[PUT groups/{g}/category-defaults/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/expenses/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/expenses/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[PATCH groups/{g}/expenses/{e}/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[DELETE groups/{g}/expenses/{e}/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/expenses/bulk/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/rate/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/balances/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/summary/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/analytics/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/analytics/people/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/analytics/year/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/settlements/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/settlements/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[DELETE groups/{g}/settlements/{s}/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/move-to-home] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/recurring/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/recurring/status/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/recurring/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/subscriptions/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/subscriptions/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[DELETE groups/{g}/subscriptions/{d}/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/subscriptions/{a}/dismiss] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[PATCH groups/{g}/recurring/{r}/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[DELETE groups/{g}/recurring/{r}/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/recurring/{r}/pause] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/recurring/{r}/resume] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/recurring/{r}/skip] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/bank-imports/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/bank-imports/{b}/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/bank-rows/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/bank-rows/{w}/resolve] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/bank-rows/{w}/undo] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/bank-rows/{w}/link] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/bank-rows/{w}/split] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/bank-rows/{w}/merge] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/bank-rows/resolve-suggested] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/bank-rows/resolve-chosen] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/bank-rows/drafts] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/shop-rules/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/shop-rules/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[PATCH groups/{g}/shop-rules/{h}/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[DELETE groups/{g}/shop-rules/{h}/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/bank-rows/{w}/link-targets] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/merchants/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[DELETE groups/{g}/merchants/{m}/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/merchants/{m}/make-rule] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/budgets/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/budgets/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/budgets/status/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[PATCH groups/{g}/budgets/{u}/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[DELETE groups/{g}/budgets/{u}/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/splitwise-csv/preview] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/splitwise-csv/import] PASSED
+tests/test_api_former_members.py::test_a_released_guest_session_reads_nothing PASSED
+tests/test_api_former_members.py::test_no_answer_shows_a_marker_to_an_outsider PASSED
+tests/test_api_former_members.py::test_no_answer_shows_a_marker_to_a_former_member[released guest] PASSED
+tests/test_api_former_members.py::test_no_answer_shows_a_marker_to_a_former_member[deleted account] PASSED
+tests/test_api_former_members.py::test_no_answer_shows_a_marker_to_a_former_member[ended guest] PASSED
+tests/test_api_former_members.py::test_no_answer_shows_a_marker_to_a_former_member[ended account] PASSED
+tests/test_api_former_members.py::test_the_markers_are_there_for_a_member PASSED
+tests/test_api_former_members.py::test_replaced_link_is_dead_for_look_join_claim_and_sign_up PASSED
+tests/test_api_former_members.py::test_share_link_of_another_group_is_untouched PASSED
+tests/test_api_former_members.py::test_ended_access_reads_nothing_and_changes_no_balance[ended guest] PASSED
+tests/test_api_former_members.py::test_ended_access_reads_nothing_and_changes_no_balance[ended account] PASSED
+tests/test_api_former_members.py::test_signing_in_with_an_ended_guest_session_attaches_nothing PASSED
+tests/test_api_former_members.py::test_signing_out_with_an_ended_guest_session_does_not_free_the_name PASSED
+tests/test_api_former_members.py::test_an_ended_person_comes_back_through_the_new_link_as_somebody_new[ended guest] PASSED
+tests/test_api_former_members.py::test_an_ended_person_comes_back_through_the_new_link_as_somebody_new[ended account] PASSED
+tests/test_api_former_members.py::test_an_ended_person_may_claim_another_name_through_the_new_link[ended guest] PASSED
+tests/test_api_former_members.py::test_an_ended_person_may_claim_another_name_through_the_new_link[ended account] PASSED
+tests/test_api_former_members.py::test_who_may_end_whose_access PASSED
+tests/test_api_former_members.py::test_two_members_with_the_same_claim_time_cannot_end_each_other PASSED
+tests/test_api_former_members.py::test_a_stranger_who_ended_somebody_is_ended_by_the_creator PASSED
+tests/test_api_former_members.py::test_ended_main_group_is_cleared_and_the_partners_home_stays PASSED
+tests/test_api_former_members.py::test_ending_access_to_a_trip_takes_it_out_of_home_only PASSED
+tests/test_api_former_members.py::test_ended_uploader_leaves_no_row_waiting PASSED
+tests/test_api_former_members.py::test_no_push_about_the_group_reaches_an_ended_person PASSED
+tests/test_api_former_members.py::test_scheduled_pushes_of_a_home_stop_with_the_access[False] PASSED
+tests/test_api_former_members.py::test_scheduled_pushes_of_a_home_stop_with_the_access[True] PASSED
+tests/test_api_former_members.py::test_a_price_change_is_pushed_to_an_ended_person_no_more[False] PASSED
+tests/test_api_former_members.py::test_a_price_change_is_pushed_to_an_ended_person_no_more[True] PASSED
+tests/test_api_former_members.py::test_rules_with_an_ended_member_keep_running PASSED
+tests/test_api_former_members.py::test_a_deleted_accounts_name_can_be_ended_and_the_link_is_replaced PASSED
+tests/test_api_former_members.py::test_a_deleted_accounts_name_stays_guest PASSED
+tests/test_share_token.py::test_only_the_listed_files_read_the_share_token PASSED
+tests/test_share_token.py::test_the_guard_sees_a_planted_reader PASSED
  ✓ src/groupAccess.test.tsx > phone > test_replace_link_asks_first_and_shows_the_new_one
  ✓ src/groupAccess.test.tsx > phone > test_cancel_changes_nothing
  ✓ src/groupAccess.test.tsx > phone > test_end_access_only_where_the_server_allows_it_and_the_name_stays_marked
