@@ -6,10 +6,12 @@ from accounts.admin_login import admin_login
 from accounts.api.errors import api_not_found
 
 from .api_docs import DocsView
+from .operator_health import operator_health
 from .spa import SpaIndexView
 
 urlpatterns = [
     path("admin/login/", admin_login),
+    path("admin/health/", operator_health),
     path("admin/", admin.site.urls),
     path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
     path("api/docs/", DocsView.as_view(url_name="schema")),

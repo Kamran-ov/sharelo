@@ -237,8 +237,12 @@ def generate_due(today: datetime.date) -> GenerateResult:
     return result
 
 
-def record_job_run(name: str, at: datetime.datetime) -> None:
-    JobRun.objects.update_or_create(name=name, defaults={"last_run_at": at})
+def record_job_run(
+    name: str, at: datetime.datetime, ok: bool | None = None, summary: str = ""
+) -> None:
+    JobRun.objects.update_or_create(
+        name=name, defaults={"last_run_at": at, "ok": ok, "summary": summary[:300]}
+    )
 
 
 def job_status(name: str) -> datetime.datetime | None:

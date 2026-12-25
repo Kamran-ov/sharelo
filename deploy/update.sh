@@ -6,6 +6,7 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source-path=SCRIPTDIR source=lib.sh
 . "$here/lib.sh"
 cd "$SHARELO_DIR"
+refuse_while_held update.sh
 
 # autodeploy.sh already holds the lock and says so; anyone else must take it.
 if [ "${SHARELO_LOCK_HELD:-}" != "1" ] && ! take_lock; then
@@ -21,7 +22,6 @@ git checkout -q --force -B "$branch" "${1:-origin/$branch}"
 "${COMPOSE[@]}" build
 # A failing migration stops here, before any running container is replaced.
 "${COMPOSE[@]}" run --rm backend python manage.py migrate --noinput
-printf 'SHARELO_COMMIT=%s\nSHARELO_DEPLOYED_AT=%s\n' \
-  "$(git rev-parse --short=7 HEAD)" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >.release.env
+write_release
 "${COMPOSE[@]}" up -d
 echo "deployed $(git log -1 --format='%h (%s)')"

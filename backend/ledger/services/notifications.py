@@ -383,6 +383,23 @@ def _price_changes_for(group: Group, today: datetime.date) -> int:
     return sum(_send_claimed(wanted, key, message) for wanted, key, message in sends if wanted)
 
 
+def send_backup_alarm(problems: list[str], today: datetime.date) -> int:
+    """068: one push a day to every superuser with a device while a problem lasts. No setting
+    turns it off; a day on which no device took it is tried again the next day."""
+    if not problems:
+        return 0
+    operators = Profile.objects.filter(user__is_superuser=True, user__is_active=True)
+    message = Message(
+        title="Backup problem",
+        body=" · ".join(problems),
+        url="/admin/health/",
+        tag="backup",
+    )
+    return _send_claimed(
+        list(operators.values_list("id", flat=True)), f"backup:{today:%Y-%m-%d}", message
+    )
+
+
 def _profiles_of(model, expense_id: int, **having):
     rows = model.objects.filter(expense_id=expense_id, member__profile__isnull=False, **having)
     return rows.values("member__profile_id")

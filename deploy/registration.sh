@@ -6,6 +6,7 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source-path=SCRIPTDIR source=lib.sh
 . "$here/lib.sh"
 cd "$SHARELO_DIR"
+refuse_while_held registration.sh
 
 case "${1:-}" in
   open) value=true state=open ;;

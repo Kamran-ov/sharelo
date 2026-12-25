@@ -1,0 +1,16 @@
+# ADR 026 — Figures beside every backup, and a hold file during a move
+
+Status: accepted (ticket 068).
+
+- **A backup is judged against figures taken with it, not against the live database.** `backup.sh` writes
+  `sharelo-<day>.json` from the same database snapshot as the dump. Restored copy ≠ figures: the backup is wrong. Live ≠ restored
+  copy: something changed since. Without the figures the two cannot be told apart, and a lost expense would pass as a new one.
+- **`pg_restore --list` proves nothing about completeness.** The table of contents comes first, so half a file passes. Only a
+  restore, the size and the SHA-256 count.
+- **The figures never cost a backup.** If they fail, the dump is kept, or taken again without the app; the check then says so.
+- **The temporary database is on the live server**, because there is only one. So: a reserved name ending (`_verify`) that is
+  checked against the live name, and a free-space limit read by Postgres itself (2 × live size or 3 × dump, plus 1 GiB).
+- **One place sends the alarm** (`watch_backups`, daily). It asks for the last result, so a check that never ran, or was killed, is
+  noticed as well. A dead `cron` or server is healthchecks.io's part.
+- **A hold file keeps two servers from running at once.** Every script that could start the app looks at it. Going live also needs
+  Cloudflare's 530 ("no tunnel connected"). 502 is refused: a connected tunnel with a stopped app answers that.
