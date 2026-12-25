@@ -1,0 +1,1188 @@
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[GET groups/{g}/] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[POST groups/{g}/link] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[PATCH groups/{g}/] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[POST groups/{g}/hide] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[POST groups/{g}/make-main] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[POST groups/{g}/share-link] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[POST groups/{g}/members/{p}/end-access] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[POST groups/{g}/members/] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[GET groups/{g}/category-defaults/] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[PUT groups/{g}/category-defaults/] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[GET groups/{g}/expenses/] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[POST groups/{g}/expenses/] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[PATCH groups/{g}/expenses/{e}/] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[DELETE groups/{g}/expenses/{e}/] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[POST groups/{g}/expenses/bulk/] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[GET groups/{g}/rate/] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[GET groups/{g}/balances/] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[GET groups/{g}/summary/] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[GET groups/{g}/analytics/] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[GET groups/{g}/analytics/people/] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[GET groups/{g}/analytics/year/] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[GET groups/{g}/settlements/] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[POST groups/{g}/settlements/] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[DELETE groups/{g}/settlements/{s}/] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[POST groups/{g}/move-to-home] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[GET groups/{g}/recurring/] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[GET groups/{g}/recurring/status/] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[POST groups/{g}/recurring/] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[GET groups/{g}/subscriptions/] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[POST groups/{g}/subscriptions/] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[DELETE groups/{g}/subscriptions/{d}/] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[POST groups/{g}/subscriptions/{a}/dismiss] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[PATCH groups/{g}/recurring/{r}/] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[DELETE groups/{g}/recurring/{r}/] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[POST groups/{g}/recurring/{r}/pause] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[POST groups/{g}/recurring/{r}/resume] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[POST groups/{g}/recurring/{r}/skip] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[POST groups/{g}/bank-imports/] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[GET groups/{g}/bank-imports/{b}/] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[GET groups/{g}/bank-rows/] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[POST groups/{g}/bank-rows/{w}/resolve] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[POST groups/{g}/bank-rows/{w}/undo] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[POST groups/{g}/bank-rows/{w}/link] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[POST groups/{g}/bank-rows/{w}/split] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[POST groups/{g}/bank-rows/{w}/merge] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[POST groups/{g}/bank-rows/resolve-suggested] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[POST groups/{g}/bank-rows/resolve-chosen] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[POST groups/{g}/bank-rows/drafts] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[GET groups/{g}/shop-rules/] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[POST groups/{g}/shop-rules/] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[PATCH groups/{g}/shop-rules/{h}/] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[DELETE groups/{g}/shop-rules/{h}/] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[GET groups/{g}/bank-rows/{w}/link-targets] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[GET groups/{g}/merchants/] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[DELETE groups/{g}/merchants/{m}/] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[POST groups/{g}/merchants/{m}/make-rule] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[GET groups/{g}/budgets/] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[POST groups/{g}/budgets/] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[GET groups/{g}/budgets/status/] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[PATCH groups/{g}/budgets/{u}/] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[DELETE groups/{g}/budgets/{u}/] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[POST groups/{g}/splitwise-csv/preview] PASSED
+tests/test_api_access.py::test_every_group_route_gives_a_member_the_status_in_its_row[POST groups/{g}/splitwise-csv/import] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[GET groups/{g}/] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[POST groups/{g}/link] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[PATCH groups/{g}/] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[POST groups/{g}/hide] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[POST groups/{g}/make-main] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[POST groups/{g}/share-link] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[POST groups/{g}/members/{p}/end-access] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[POST groups/{g}/members/] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[GET groups/{g}/category-defaults/] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[PUT groups/{g}/category-defaults/] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[GET groups/{g}/expenses/] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[POST groups/{g}/expenses/] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[PATCH groups/{g}/expenses/{e}/] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[DELETE groups/{g}/expenses/{e}/] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[POST groups/{g}/expenses/bulk/] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[GET groups/{g}/rate/] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[GET groups/{g}/balances/] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[GET groups/{g}/summary/] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[GET groups/{g}/analytics/] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[GET groups/{g}/analytics/people/] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[GET groups/{g}/analytics/year/] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[GET groups/{g}/settlements/] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[POST groups/{g}/settlements/] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[DELETE groups/{g}/settlements/{s}/] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[POST groups/{g}/move-to-home] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[GET groups/{g}/recurring/] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[GET groups/{g}/recurring/status/] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[POST groups/{g}/recurring/] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[GET groups/{g}/subscriptions/] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[POST groups/{g}/subscriptions/] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[DELETE groups/{g}/subscriptions/{d}/] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[POST groups/{g}/subscriptions/{a}/dismiss] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[PATCH groups/{g}/recurring/{r}/] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[DELETE groups/{g}/recurring/{r}/] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[POST groups/{g}/recurring/{r}/pause] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[POST groups/{g}/recurring/{r}/resume] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[POST groups/{g}/recurring/{r}/skip] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[POST groups/{g}/bank-imports/] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[GET groups/{g}/bank-imports/{b}/] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[GET groups/{g}/bank-rows/] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[POST groups/{g}/bank-rows/{w}/resolve] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[POST groups/{g}/bank-rows/{w}/undo] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[POST groups/{g}/bank-rows/{w}/link] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[POST groups/{g}/bank-rows/{w}/split] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[POST groups/{g}/bank-rows/{w}/merge] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[POST groups/{g}/bank-rows/resolve-suggested] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[POST groups/{g}/bank-rows/resolve-chosen] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[POST groups/{g}/bank-rows/drafts] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[GET groups/{g}/shop-rules/] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[POST groups/{g}/shop-rules/] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[PATCH groups/{g}/shop-rules/{h}/] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[DELETE groups/{g}/shop-rules/{h}/] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[GET groups/{g}/bank-rows/{w}/link-targets] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[GET groups/{g}/merchants/] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[DELETE groups/{g}/merchants/{m}/] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[POST groups/{g}/merchants/{m}/make-rule] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[GET groups/{g}/budgets/] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[POST groups/{g}/budgets/] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[GET groups/{g}/budgets/status/] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[PATCH groups/{g}/budgets/{u}/] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[DELETE groups/{g}/budgets/{u}/] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[POST groups/{g}/splitwise-csv/preview] PASSED
+tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[POST groups/{g}/splitwise-csv/import] PASSED
+tests/test_api_access.py::test_route_table_covers_every_group_url PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_anonymous_its_declared_status[GET schema/] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_anonymous_its_declared_status[GET docs/] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_anonymous_its_declared_status[POST auth/register] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_anonymous_its_declared_status[POST auth/login] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_anonymous_its_declared_status[POST auth/logout] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_anonymous_its_declared_status[POST auth/google] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_anonymous_its_declared_status[POST auth/password-reset] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_anonymous_its_declared_status[POST auth/password-reset/confirm] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_anonymous_its_declared_status[POST auth/verify-email/send] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_anonymous_its_declared_status[POST auth/verify-email/confirm] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_anonymous_its_declared_status[POST auth/email-change/confirm] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_anonymous_its_declared_status[POST account/email] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_anonymous_its_declared_status[POST account/password] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_anonymous_its_declared_status[GET account/export] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_anonymous_its_declared_status[GET account/own-names/] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_anonymous_its_declared_status[POST account/own-names/] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_anonymous_its_declared_status[DELETE account/own-names/{n}/] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_anonymous_its_declared_status[GET account/delete] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_anonymous_its_declared_status[POST account/delete] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_anonymous_its_declared_status[GET me] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_anonymous_its_declared_status[GET notifications] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_anonymous_its_declared_status[PATCH notifications] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_anonymous_its_declared_status[POST push/subscriptions] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_anonymous_its_declared_status[DELETE push/subscriptions] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_anonymous_its_declared_status[GET groups/] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_anonymous_its_declared_status[POST groups/] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_anonymous_its_declared_status[GET join/{t}/] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_anonymous_its_declared_status[POST join/{t}/] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_anonymous_its_declared_status[POST join/{t}/claim] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_anonymous_its_declared_status[GET categories/] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_anonymous_its_declared_status[POST categories/] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_anonymous_its_declared_status[PATCH categories/{c}/] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_anonymous_its_declared_status[GET categories/{c}/merge/] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_anonymous_its_declared_status[POST categories/{c}/merge/] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_anonymous_its_declared_status[GET home/analytics/] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_anonymous_its_declared_status[GET home/analytics/people/] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_anonymous_its_declared_status[GET home/analytics/year/] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_anonymous_its_declared_status[GET home/expenses/] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_anonymous_its_declared_status[GET home/analytics/trip/{g}/] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_anonymous_its_declared_status[POST splitwise/groups/] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_anonymous_its_declared_status[POST splitwise/stats/] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_anonymous_its_declared_status[POST splitwise/preview/] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_anonymous_its_declared_status[POST splitwise/import/] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_anonymous_its_declared_status[GET splitwise/people/] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_anonymous_its_declared_status[GET bank-formats/] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_anonymous_its_declared_status[POST bank-formats/] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_anonymous_its_declared_status[POST bank-formats/sniff] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_anonymous_its_declared_status[POST bank-formats/preview] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_anonymous_its_declared_status[PATCH bank-formats/{f}/] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_anonymous_its_declared_status[DELETE bank-formats/{f}/] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_anonymous_its_declared_status[POST bank-formats/{f}/remap] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_a_guest_session_its_declared_status[GET schema/] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_a_guest_session_its_declared_status[GET docs/] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_a_guest_session_its_declared_status[POST auth/register] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_a_guest_session_its_declared_status[POST auth/login] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_a_guest_session_its_declared_status[POST auth/logout] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_a_guest_session_its_declared_status[POST auth/google] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_a_guest_session_its_declared_status[POST auth/password-reset] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_a_guest_session_its_declared_status[POST auth/password-reset/confirm] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_a_guest_session_its_declared_status[POST auth/verify-email/send] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_a_guest_session_its_declared_status[POST auth/verify-email/confirm] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_a_guest_session_its_declared_status[POST auth/email-change/confirm] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_a_guest_session_its_declared_status[POST account/email] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_a_guest_session_its_declared_status[POST account/password] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_a_guest_session_its_declared_status[GET account/export] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_a_guest_session_its_declared_status[GET account/own-names/] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_a_guest_session_its_declared_status[POST account/own-names/] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_a_guest_session_its_declared_status[DELETE account/own-names/{n}/] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_a_guest_session_its_declared_status[GET account/delete] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_a_guest_session_its_declared_status[POST account/delete] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_a_guest_session_its_declared_status[GET me] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_a_guest_session_its_declared_status[GET notifications] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_a_guest_session_its_declared_status[PATCH notifications] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_a_guest_session_its_declared_status[POST push/subscriptions] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_a_guest_session_its_declared_status[DELETE push/subscriptions] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_a_guest_session_its_declared_status[GET groups/] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_a_guest_session_its_declared_status[POST groups/] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_a_guest_session_its_declared_status[GET join/{t}/] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_a_guest_session_its_declared_status[POST join/{t}/] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_a_guest_session_its_declared_status[POST join/{t}/claim] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_a_guest_session_its_declared_status[GET categories/] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_a_guest_session_its_declared_status[POST categories/] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_a_guest_session_its_declared_status[PATCH categories/{c}/] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_a_guest_session_its_declared_status[GET categories/{c}/merge/] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_a_guest_session_its_declared_status[POST categories/{c}/merge/] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_a_guest_session_its_declared_status[GET home/analytics/] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_a_guest_session_its_declared_status[GET home/analytics/people/] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_a_guest_session_its_declared_status[GET home/analytics/year/] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_a_guest_session_its_declared_status[GET home/expenses/] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_a_guest_session_its_declared_status[GET home/analytics/trip/{g}/] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_a_guest_session_its_declared_status[POST splitwise/groups/] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_a_guest_session_its_declared_status[POST splitwise/stats/] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_a_guest_session_its_declared_status[POST splitwise/preview/] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_a_guest_session_its_declared_status[POST splitwise/import/] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_a_guest_session_its_declared_status[GET splitwise/people/] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_a_guest_session_its_declared_status[GET bank-formats/] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_a_guest_session_its_declared_status[POST bank-formats/] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_a_guest_session_its_declared_status[POST bank-formats/sniff] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_a_guest_session_its_declared_status[POST bank-formats/preview] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_a_guest_session_its_declared_status[PATCH bank-formats/{f}/] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_a_guest_session_its_declared_status[DELETE bank-formats/{f}/] PASSED
+tests/test_api_access.py::test_every_non_group_route_gives_a_guest_session_its_declared_status[POST bank-formats/{f}/remap] PASSED
+tests/test_api_access.py::test_profile_only_routes_are_open_to_a_signed_in_profile[GET schema/] PASSED
+tests/test_api_access.py::test_profile_only_routes_are_open_to_a_signed_in_profile[GET docs/] PASSED
+tests/test_api_access.py::test_profile_only_routes_are_open_to_a_signed_in_profile[POST auth/register] PASSED
+tests/test_api_access.py::test_profile_only_routes_are_open_to_a_signed_in_profile[POST auth/login] PASSED
+tests/test_api_access.py::test_profile_only_routes_are_open_to_a_signed_in_profile[POST auth/logout] PASSED
+tests/test_api_access.py::test_profile_only_routes_are_open_to_a_signed_in_profile[POST auth/google] PASSED
+tests/test_api_access.py::test_profile_only_routes_are_open_to_a_signed_in_profile[POST auth/password-reset] PASSED
+tests/test_api_access.py::test_profile_only_routes_are_open_to_a_signed_in_profile[POST auth/password-reset/confirm] PASSED
+tests/test_api_access.py::test_profile_only_routes_are_open_to_a_signed_in_profile[POST auth/verify-email/send] PASSED
+tests/test_api_access.py::test_profile_only_routes_are_open_to_a_signed_in_profile[POST auth/verify-email/confirm] PASSED
+tests/test_api_access.py::test_profile_only_routes_are_open_to_a_signed_in_profile[POST auth/email-change/confirm] PASSED
+tests/test_api_access.py::test_profile_only_routes_are_open_to_a_signed_in_profile[POST account/email] PASSED
+tests/test_api_access.py::test_profile_only_routes_are_open_to_a_signed_in_profile[POST account/password] PASSED
+tests/test_api_access.py::test_profile_only_routes_are_open_to_a_signed_in_profile[GET account/export] PASSED
+tests/test_api_access.py::test_profile_only_routes_are_open_to_a_signed_in_profile[GET account/own-names/] PASSED
+tests/test_api_access.py::test_profile_only_routes_are_open_to_a_signed_in_profile[POST account/own-names/] PASSED
+tests/test_api_access.py::test_profile_only_routes_are_open_to_a_signed_in_profile[DELETE account/own-names/{n}/] PASSED
+tests/test_api_access.py::test_profile_only_routes_are_open_to_a_signed_in_profile[GET account/delete] PASSED
+tests/test_api_access.py::test_profile_only_routes_are_open_to_a_signed_in_profile[POST account/delete] PASSED
+tests/test_api_access.py::test_profile_only_routes_are_open_to_a_signed_in_profile[GET me] PASSED
+tests/test_api_access.py::test_profile_only_routes_are_open_to_a_signed_in_profile[GET notifications] PASSED
+tests/test_api_access.py::test_profile_only_routes_are_open_to_a_signed_in_profile[PATCH notifications] PASSED
+tests/test_api_access.py::test_profile_only_routes_are_open_to_a_signed_in_profile[POST push/subscriptions] PASSED
+tests/test_api_access.py::test_profile_only_routes_are_open_to_a_signed_in_profile[DELETE push/subscriptions] PASSED
+tests/test_api_access.py::test_profile_only_routes_are_open_to_a_signed_in_profile[GET groups/] PASSED
+tests/test_api_access.py::test_profile_only_routes_are_open_to_a_signed_in_profile[POST groups/] PASSED
+tests/test_api_access.py::test_profile_only_routes_are_open_to_a_signed_in_profile[GET join/{t}/] PASSED
+tests/test_api_access.py::test_profile_only_routes_are_open_to_a_signed_in_profile[POST join/{t}/] PASSED
+tests/test_api_access.py::test_profile_only_routes_are_open_to_a_signed_in_profile[POST join/{t}/claim] PASSED
+tests/test_api_access.py::test_profile_only_routes_are_open_to_a_signed_in_profile[GET categories/] PASSED
+tests/test_api_access.py::test_profile_only_routes_are_open_to_a_signed_in_profile[POST categories/] PASSED
+tests/test_api_access.py::test_profile_only_routes_are_open_to_a_signed_in_profile[PATCH categories/{c}/] PASSED
+tests/test_api_access.py::test_profile_only_routes_are_open_to_a_signed_in_profile[GET categories/{c}/merge/] PASSED
+tests/test_api_access.py::test_profile_only_routes_are_open_to_a_signed_in_profile[POST categories/{c}/merge/] PASSED
+tests/test_api_access.py::test_profile_only_routes_are_open_to_a_signed_in_profile[GET home/analytics/] PASSED
+tests/test_api_access.py::test_profile_only_routes_are_open_to_a_signed_in_profile[GET home/analytics/people/] PASSED
+tests/test_api_access.py::test_profile_only_routes_are_open_to_a_signed_in_profile[GET home/analytics/year/] PASSED
+tests/test_api_access.py::test_profile_only_routes_are_open_to_a_signed_in_profile[GET home/expenses/] PASSED
+tests/test_api_access.py::test_profile_only_routes_are_open_to_a_signed_in_profile[GET home/analytics/trip/{g}/] PASSED
+tests/test_api_access.py::test_profile_only_routes_are_open_to_a_signed_in_profile[POST splitwise/groups/] PASSED
+tests/test_api_access.py::test_profile_only_routes_are_open_to_a_signed_in_profile[POST splitwise/stats/] PASSED
+tests/test_api_access.py::test_profile_only_routes_are_open_to_a_signed_in_profile[POST splitwise/preview/] PASSED
+tests/test_api_access.py::test_profile_only_routes_are_open_to_a_signed_in_profile[POST splitwise/import/] PASSED
+tests/test_api_access.py::test_profile_only_routes_are_open_to_a_signed_in_profile[GET splitwise/people/] PASSED
+tests/test_api_access.py::test_profile_only_routes_are_open_to_a_signed_in_profile[GET bank-formats/] PASSED
+tests/test_api_access.py::test_profile_only_routes_are_open_to_a_signed_in_profile[POST bank-formats/] PASSED
+tests/test_api_access.py::test_profile_only_routes_are_open_to_a_signed_in_profile[POST bank-formats/sniff] PASSED
+tests/test_api_access.py::test_profile_only_routes_are_open_to_a_signed_in_profile[POST bank-formats/preview] PASSED
+tests/test_api_access.py::test_profile_only_routes_are_open_to_a_signed_in_profile[PATCH bank-formats/{f}/] PASSED
+tests/test_api_access.py::test_profile_only_routes_are_open_to_a_signed_in_profile[DELETE bank-formats/{f}/] PASSED
+tests/test_api_access.py::test_profile_only_routes_are_open_to_a_signed_in_profile[POST bank-formats/{f}/remap] PASSED
+tests/test_api_access.py::test_route_table_covers_every_non_group_url PASSED
+tests/test_api_access.py::test_member_of_group_a_cannot_touch_group_b_expense_by_id PASSED
+tests/test_api_access.py::test_rule_of_another_group_is_404_for_a_member PASSED
+tests/test_api_access.py::test_guest_of_rome_gets_404_on_home PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/link] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[PATCH groups/{g}/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/hide] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/make-main] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/share-link] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/members/{p}/end-access] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/members/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/category-defaults/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[PUT groups/{g}/category-defaults/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/expenses/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/expenses/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[PATCH groups/{g}/expenses/{e}/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[DELETE groups/{g}/expenses/{e}/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/expenses/bulk/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/rate/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/balances/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/summary/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/analytics/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/analytics/people/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/analytics/year/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/settlements/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/settlements/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[DELETE groups/{g}/settlements/{s}/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/move-to-home] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/recurring/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/recurring/status/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/recurring/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/subscriptions/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/subscriptions/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[DELETE groups/{g}/subscriptions/{d}/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/subscriptions/{a}/dismiss] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[PATCH groups/{g}/recurring/{r}/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[DELETE groups/{g}/recurring/{r}/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/recurring/{r}/pause] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/recurring/{r}/resume] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/recurring/{r}/skip] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/bank-imports/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/bank-imports/{b}/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/bank-rows/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/bank-rows/{w}/resolve] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/bank-rows/{w}/undo] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/bank-rows/{w}/link] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/bank-rows/{w}/split] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/bank-rows/{w}/merge] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/bank-rows/resolve-suggested] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/bank-rows/resolve-chosen] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/bank-rows/drafts] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/shop-rules/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/shop-rules/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[PATCH groups/{g}/shop-rules/{h}/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[DELETE groups/{g}/shop-rules/{h}/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/bank-rows/{w}/link-targets] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/merchants/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[DELETE groups/{g}/merchants/{m}/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/merchants/{m}/make-rule] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/budgets/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/budgets/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/budgets/status/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[PATCH groups/{g}/budgets/{u}/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[DELETE groups/{g}/budgets/{u}/] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/splitwise-csv/preview] PASSED
+tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/splitwise-csv/import] PASSED
+tests/test_api_former_members.py::test_a_released_guest_session_reads_nothing PASSED
+tests/test_api_former_members.py::test_no_answer_shows_a_marker_to_an_outsider PASSED
+tests/test_api_former_members.py::test_no_answer_shows_a_marker_to_a_former_member[released guest] PASSED
+tests/test_api_former_members.py::test_no_answer_shows_a_marker_to_a_former_member[deleted account] PASSED
+tests/test_api_former_members.py::test_no_answer_shows_a_marker_to_a_former_member[ended guest] PASSED
+tests/test_api_former_members.py::test_no_answer_shows_a_marker_to_a_former_member[ended account] PASSED
+tests/test_api_former_members.py::test_the_markers_are_there_for_a_member PASSED
+tests/test_api_former_members.py::test_replaced_link_is_dead_for_look_join_claim_and_sign_up PASSED
+tests/test_api_former_members.py::test_share_link_of_another_group_is_untouched PASSED
+tests/test_api_former_members.py::test_ended_access_reads_nothing_and_changes_no_balance[ended guest] PASSED
+tests/test_api_former_members.py::test_ended_access_reads_nothing_and_changes_no_balance[ended account] PASSED
+tests/test_api_former_members.py::test_signing_in_with_an_ended_guest_session_attaches_nothing PASSED
+tests/test_api_former_members.py::test_signing_out_with_an_ended_guest_session_does_not_free_the_name PASSED
+tests/test_api_former_members.py::test_an_ended_person_comes_back_through_the_new_link_as_somebody_new[ended guest] PASSED
+tests/test_api_former_members.py::test_an_ended_person_comes_back_through_the_new_link_as_somebody_new[ended account] PASSED
+tests/test_api_former_members.py::test_an_ended_person_may_claim_another_name_through_the_new_link[ended guest] PASSED
+tests/test_api_former_members.py::test_an_ended_person_may_claim_another_name_through_the_new_link[ended account] PASSED
+tests/test_api_former_members.py::test_who_may_end_whose_access PASSED
+tests/test_api_former_members.py::test_two_members_with_the_same_claim_time_cannot_end_each_other PASSED
+tests/test_api_former_members.py::test_a_stranger_who_ended_somebody_is_ended_by_the_creator PASSED
+tests/test_api_former_members.py::test_ended_main_group_is_cleared_and_the_partners_home_stays PASSED
+tests/test_api_former_members.py::test_ending_access_to_a_trip_takes_it_out_of_home_only PASSED
+tests/test_api_former_members.py::test_ended_uploader_leaves_no_row_waiting PASSED
+tests/test_api_former_members.py::test_no_push_about_the_group_reaches_an_ended_person PASSED
+tests/test_api_former_members.py::test_scheduled_pushes_of_a_home_stop_with_the_access[False] PASSED
+tests/test_api_former_members.py::test_scheduled_pushes_of_a_home_stop_with_the_access[True] PASSED
+tests/test_api_former_members.py::test_rules_with_an_ended_member_keep_running PASSED
+tests/test_api_former_members.py::test_a_deleted_accounts_name_stays_guest PASSED
+tests/test_api_foreign_ids.py::test_every_id_field_of_the_schema_has_a_row PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[GET categories/ ?group] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[GET categories/{cid}/merge/ ?into] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[GET groups/{group_id}/analytics/ ?category] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[GET groups/{group_id}/analytics/ ?person] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[GET groups/{group_id}/analytics/people/ ?a] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[GET groups/{group_id}/analytics/people/ ?b] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[GET groups/{group_id}/analytics/people/ ?category] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[GET groups/{group_id}/analytics/year/ ?person] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[GET groups/{group_id}/expenses/ ?category] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[GET groups/{group_id}/expenses/ ?member] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[GET groups/{group_id}/expenses/ ?payer] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[GET groups/{group_id}/expenses/ ?share_of] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[GET home/analytics/ ?category] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[GET home/analytics/ ?person] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[GET home/analytics/people/ ?a] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[GET home/analytics/people/ ?b] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[GET home/analytics/people/ ?category] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[GET home/analytics/year/ ?person] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[GET home/expenses/ ?category] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[GET home/expenses/ ?group] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[GET home/expenses/ ?member] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[GET home/expenses/ ?payer] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[GET home/expenses/ ?share_of] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[PATCH groups/{group_id}/expenses/{eid}/ .category] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[PATCH groups/{group_id}/expenses/{eid}/ .params{}] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[PATCH groups/{group_id}/expenses/{eid}/ .payer_member] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[PATCH groups/{group_id}/expenses/{eid}/ .payers{}] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[PATCH groups/{group_id}/expenses/{eid}/ .splits{}] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[PATCH groups/{group_id}/recurring/{rid}/ .category] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[PATCH groups/{group_id}/recurring/{rid}/ .payer] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[PATCH groups/{group_id}/recurring/{rid}/ .split_params{}] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[POST bank-formats/sniff .format] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[POST categories/ .parent] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[POST categories/{cid}/merge/ .into] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[POST groups/{group_id}/bank-imports/ .format] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[POST groups/{group_id}/bank-rows/drafts .items[].category] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[POST groups/{group_id}/bank-rows/drafts .items[].row] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[POST groups/{group_id}/bank-rows/resolve-chosen .items[].category] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[POST groups/{group_id}/bank-rows/resolve-chosen .items[].params{}] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[POST groups/{group_id}/bank-rows/resolve-chosen .items[].row] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[POST groups/{group_id}/bank-rows/{row_id}/link .expense] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[POST groups/{group_id}/bank-rows/{row_id}/resolve .category] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[POST groups/{group_id}/bank-rows/{row_id}/resolve .params{}] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[POST groups/{group_id}/budgets/ .category] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[POST groups/{group_id}/expenses/ .category] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[POST groups/{group_id}/expenses/ .params{}] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[POST groups/{group_id}/expenses/ .payer_member] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[POST groups/{group_id}/expenses/ .payers{}] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[POST groups/{group_id}/expenses/ .splits{}] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[POST groups/{group_id}/expenses/bulk/ .category] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[POST groups/{group_id}/expenses/bulk/ .ids[]] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[POST groups/{group_id}/recurring/ .category] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[POST groups/{group_id}/recurring/ .from_suggestion] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[POST groups/{group_id}/recurring/ .from_tracked] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[POST groups/{group_id}/recurring/ .payer] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[POST groups/{group_id}/recurring/ .split_params{}] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[POST groups/{group_id}/settlements/ .from_member] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[POST groups/{group_id}/settlements/ .to_member] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[POST groups/{group_id}/shop-rules/ .category] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[POST groups/{group_id}/shop-rules/ .params{}] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[POST groups/{group_id}/subscriptions/ .expense] PASSED
+tests/test_api_foreign_ids.py::test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing[PUT groups/{group_id}/category-defaults/ {}] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[GET categories/ ?group] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[GET categories/{cid}/merge/ ?into] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[GET groups/{group_id}/analytics/ ?category] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[GET groups/{group_id}/analytics/ ?person] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[GET groups/{group_id}/analytics/people/ ?a] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[GET groups/{group_id}/analytics/people/ ?b] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[GET groups/{group_id}/analytics/people/ ?category] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[GET groups/{group_id}/analytics/year/ ?person] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[GET groups/{group_id}/expenses/ ?category] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[GET groups/{group_id}/expenses/ ?member] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[GET groups/{group_id}/expenses/ ?payer] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[GET groups/{group_id}/expenses/ ?share_of] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[GET home/analytics/ ?category] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[GET home/analytics/ ?person] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[GET home/analytics/people/ ?a] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[GET home/analytics/people/ ?b] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[GET home/analytics/people/ ?category] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[GET home/analytics/year/ ?person] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[GET home/expenses/ ?category] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[GET home/expenses/ ?group] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[GET home/expenses/ ?member] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[GET home/expenses/ ?payer] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[GET home/expenses/ ?share_of] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[PATCH groups/{group_id}/expenses/{eid}/ .category] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[PATCH groups/{group_id}/expenses/{eid}/ .params{}] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[PATCH groups/{group_id}/expenses/{eid}/ .payer_member] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[PATCH groups/{group_id}/expenses/{eid}/ .payers{}] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[PATCH groups/{group_id}/expenses/{eid}/ .splits{}] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[PATCH groups/{group_id}/recurring/{rid}/ .category] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[PATCH groups/{group_id}/recurring/{rid}/ .payer] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[PATCH groups/{group_id}/recurring/{rid}/ .split_params{}] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[POST bank-formats/sniff .format] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[POST categories/ .parent] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[POST categories/{cid}/merge/ .into] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[POST groups/{group_id}/bank-imports/ .format] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[POST groups/{group_id}/bank-rows/drafts .items[].category] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[POST groups/{group_id}/bank-rows/drafts .items[].row] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[POST groups/{group_id}/bank-rows/resolve-chosen .items[].category] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[POST groups/{group_id}/bank-rows/resolve-chosen .items[].params{}] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[POST groups/{group_id}/bank-rows/resolve-chosen .items[].row] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[POST groups/{group_id}/bank-rows/{row_id}/link .expense] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[POST groups/{group_id}/bank-rows/{row_id}/resolve .category] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[POST groups/{group_id}/bank-rows/{row_id}/resolve .params{}] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[POST groups/{group_id}/budgets/ .category] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[POST groups/{group_id}/expenses/ .category] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[POST groups/{group_id}/expenses/ .params{}] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[POST groups/{group_id}/expenses/ .payer_member] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[POST groups/{group_id}/expenses/ .payers{}] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[POST groups/{group_id}/expenses/ .splits{}] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[POST groups/{group_id}/expenses/bulk/ .category] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[POST groups/{group_id}/expenses/bulk/ .ids[]] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[POST groups/{group_id}/recurring/ .category] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[POST groups/{group_id}/recurring/ .from_suggestion] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[POST groups/{group_id}/recurring/ .from_tracked] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[POST groups/{group_id}/recurring/ .payer] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[POST groups/{group_id}/recurring/ .split_params{}] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[POST groups/{group_id}/settlements/ .from_member] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[POST groups/{group_id}/settlements/ .to_member] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[POST groups/{group_id}/shop-rules/ .category] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[POST groups/{group_id}/shop-rules/ .params{}] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[POST groups/{group_id}/subscriptions/ .expense] PASSED
+tests/test_api_foreign_ids.py::test_the_same_call_with_an_own_id_works[PUT groups/{group_id}/category-defaults/ {}] PASSED
+tests/test_api_foreign_ids.py::test_bulk_accept_refuses_a_row_of_another_group PASSED
+tests/test_api_foreign_ids.py::test_move_to_home_says_the_same_for_a_real_and_an_unknown_account PASSED
+tests/test_sign_in_limits.py::test_the_21st_wrong_password_is_429_for_known_and_unknown_addresses[ann@example.com] PASSED
+tests/test_sign_in_limits.py::test_the_21st_wrong_password_is_429_for_known_and_unknown_addresses[nobody@example.com] PASSED
+tests/test_sign_in_limits.py::test_a_limited_account_refuses_the_right_password_for_an_hour_and_nobody_else PASSED
+tests/test_sign_in_limits.py::test_a_right_password_counts_nothing PASSED
+tests/test_sign_in_limits.py::test_google_and_reset_work_while_the_password_is_limited PASSED
+tests/test_sign_in_limits.py::test_wrong_passwords_in_account_count_too PASSED
+tests/test_sign_in_limits.py::test_admin_sign_in_shares_the_account_limit PASSED
+tests/test_sign_in_limits.py::test_admin_sign_in_shares_the_visitor_limit PASSED
+tests/test_sign_in_limits.py::test_admin_sign_in_works_with_the_right_password PASSED
+tests/test_sign_in_limits.py::test_two_addresses_of_one_ipv6_network_share_a_limit PASSED
+tests/test_sign_in_limits.py::test_rate_ident_keeps_ipv4_and_odd_values PASSED
+tests/test_sign_in_limits.py::test_the_31st_look_or_claim_in_a_minute_is_429 PASSED
+tests/test_sign_in_limits.py::test_rows_go_after_an_hour_with_the_next_attempt_and_with_run_daily PASSED
+tests/test_sign_in_limits.py::test_the_stored_address_is_keyed_not_a_plain_hash PASSED
+tests/test_sign_in_limits.py::test_sign_in_hashes_once_for_known_and_unknown_addresses PASSED
+tests/test_sign_in_limits.py::test_reset_limit_is_the_same_for_known_and_unknown_addresses PASSED
+tests/test_sign_in_limits.py::test_google_ends_the_password_sessions_and_devices_of_an_unverified_account PASSED
+tests/test_sign_in_limits.py::test_google_keeps_the_password_sessions_and_devices_of_a_verified_account PASSED
+tests/test_sign_in_limits.py::test_a_finished_reset_verifies_the_address_so_google_keeps_the_password PASSED
+tests/test_sign_in_limits.py::test_a_new_password_ends_the_persons_devices_only[reset] PASSED
+tests/test_sign_in_limits.py::test_a_new_password_ends_the_persons_devices_only[change] PASSED
+tests/test_sign_in_limits.py::test_a_change_email_link_ends_with_the_password_it_was_asked_with[reset] PASSED
+tests/test_sign_in_limits.py::test_a_change_email_link_ends_with_the_password_it_was_asked_with[change] PASSED
+tests/test_sign_in_limits.py::test_a_change_email_link_ends_with_the_password_it_was_asked_with[None] PASSED
+tests/test_security_headers.py::test_every_kind_of_answer_carries_the_policy[/] PASSED
+tests/test_security_headers.py::test_every_kind_of_answer_carries_the_policy[/sw.js] PASSED
+tests/test_security_headers.py::test_every_kind_of_answer_carries_the_policy[/g/1/expenses] PASSED
+tests/test_security_headers.py::test_every_kind_of_answer_carries_the_policy[/api/me] PASSED
+tests/test_security_headers.py::test_every_kind_of_answer_carries_the_policy[/admin/login/] PASSED
+tests/test_security_headers.py::test_api_answers_are_never_stored_and_other_caching_is_untouched PASSED
+tests/test_security_headers.py::test_docs_page_exists_only_in_development PASSED
+tests/test_file_limits.py::test_an_over_long_cell_is_400_on_both_csv_routes PASSED
+tests/test_file_limits.py::test_too_many_rows_is_named_through_a_bank_import PASSED
+tests/test_query_counts.py::test_three_times_the_rows_need_the_same_number_of_queries[groups/] PASSED
+tests/test_query_counts.py::test_three_times_the_rows_need_the_same_number_of_queries[groups/{home}/expenses/] PASSED
+tests/test_query_counts.py::test_three_times_the_rows_need_the_same_number_of_queries[groups/{home}/expenses/?sort=payer&q=shop] PASSED
+tests/test_query_counts.py::test_three_times_the_rows_need_the_same_number_of_queries[home/expenses/?sort=-amount] PASSED
+tests/test_query_counts.py::test_three_times_the_rows_need_the_same_number_of_queries[groups/{home}/balances/] PASSED
+tests/test_query_counts.py::test_three_times_the_rows_need_the_same_number_of_queries[groups/{home}/summary/] PASSED
+tests/test_query_counts.py::test_three_times_the_rows_need_the_same_number_of_queries[groups/{home}/analytics/?by=category&from=2026-01-01&to=2026-12-31] PASSED
+tests/test_query_counts.py::test_three_times_the_rows_need_the_same_number_of_queries[groups/{home}/analytics/?by=month&from=2026-01-01&to=2026-12-31] PASSED
+tests/test_query_counts.py::test_three_times_the_rows_need_the_same_number_of_queries[groups/{home}/analytics/?by=year&from=2026-01-01&to=2026-12-31] PASSED
+tests/test_query_counts.py::test_three_times_the_rows_need_the_same_number_of_queries[groups/{home}/analytics/?by=fixed_flexible&from=2026-01-01&to=2026-12-31] PASSED
+tests/test_query_counts.py::test_three_times_the_rows_need_the_same_number_of_queries[groups/{home}/analytics/?by=top_merchants&from=2026-01-01&to=2026-12-31] PASSED
+tests/test_query_counts.py::test_three_times_the_rows_need_the_same_number_of_queries[groups/{home}/analytics/?by=top_expenses&from=2026-01-01&to=2026-12-31] PASSED
+tests/test_query_counts.py::test_three_times_the_rows_need_the_same_number_of_queries[home/analytics/?by=category&from=2026-01-01&to=2026-12-31] PASSED
+tests/test_query_counts.py::test_three_times_the_rows_need_the_same_number_of_queries[home/analytics/?by=month&from=2026-01-01&to=2026-12-31] PASSED
+tests/test_query_counts.py::test_three_times_the_rows_need_the_same_number_of_queries[home/analytics/?by=year&from=2026-01-01&to=2026-12-31] PASSED
+tests/test_query_counts.py::test_three_times_the_rows_need_the_same_number_of_queries[home/analytics/?by=fixed_flexible&from=2026-01-01&to=2026-12-31] PASSED
+tests/test_query_counts.py::test_three_times_the_rows_need_the_same_number_of_queries[home/analytics/?by=top_merchants&from=2026-01-01&to=2026-12-31] PASSED
+tests/test_query_counts.py::test_three_times_the_rows_need_the_same_number_of_queries[home/analytics/?by=top_expenses&from=2026-01-01&to=2026-12-31] PASSED
+tests/test_query_counts.py::test_three_times_the_rows_need_the_same_number_of_queries[home/analytics/?by=trip&from=2026-01-01&to=2026-12-31] PASSED
+tests/test_query_counts.py::test_three_times_the_rows_need_the_same_number_of_queries[groups/{home}/analytics/people/?from=2026-01-01&to=2026-12-31] PASSED
+tests/test_query_counts.py::test_three_times_the_rows_need_the_same_number_of_queries[home/analytics/people/?from=2026-01-01&to=2026-12-31] PASSED
+tests/test_query_counts.py::test_three_times_the_rows_need_the_same_number_of_queries[groups/{home}/analytics/year/?year=2026] PASSED
+tests/test_query_counts.py::test_three_times_the_rows_need_the_same_number_of_queries[home/analytics/year/?year=2026] PASSED
+tests/test_query_counts.py::test_three_times_the_rows_need_the_same_number_of_queries[groups/{home}/subscriptions/] PASSED
+tests/test_query_counts.py::test_three_times_the_rows_need_the_same_number_of_queries[groups/{home}/bank-rows/] PASSED
+tests/test_query_counts.py::test_three_times_the_rows_need_the_same_number_of_queries[groups/{home}/bank-rows/?state=possibly_added] PASSED
+tests/test_query_counts.py::test_balances_need_the_same_number_of_queries_for_more_members PASSED
+tests/test_query_counts.py::test_bulk_decisions_take_at_most_20_queries_a_row[resolve-suggested] PASSED
+tests/test_query_counts.py::test_bulk_decisions_take_at_most_20_queries_a_row[resolve-chosen] PASSED
+tests/test_query_counts.py::test_a_rule_saved_during_a_bulk_import_counts_for_the_rows_after_it PASSED
+tests/test_share_token.py::test_a_group_is_found_as_before_after_its_link_was_replaced PASSED
+tests/test_accounts_access.py::test_guest_membership_in_session_visible_in_me PASSED
+tests/test_accounts_access.py::test_me_hides_guest_ids_of_deleted_members PASSED
+tests/test_accounts_access.py::test_member_for_returns_guest_member_and_other_session_gets_none PASSED
+tests/test_accounts_access.py::test_member_for_ignores_guest_id_from_another_group PASSED
+tests/test_accounts_access.py::test_member_for_prefers_profile_member PASSED
+tests/test_accounts_access.py::test_member_for_falls_back_to_guest_id_for_authenticated_user_without_profile_member PASSED
+tests/test_accounts_access.py::test_require_member_non_member_is_404_member_is_returned PASSED
+tests/test_accounts_access.py::test_require_member_refusal_maps_to_404_with_same_body_as_missing PASSED
+tests/test_accounts_access.py::test_guest_ids_survive_login_but_not_logout PASSED
+tests/test_accounts_access.py::test_add_guest_member_deduplicates PASSED
+tests/test_registration.py::test_register_refused_when_registration_closed PASSED
+tests/test_registration.py::test_register_after_opening_share_link_is_allowed_while_closed PASSED
+tests/test_registration.py::test_register_allowed_when_registration_open PASSED
+tests/test_registration.py::test_register_allowed_for_a_guest_session PASSED
+tests/test_registration.py::test_invite_for_a_group_that_no_longer_exists_does_not_allow_register PASSED
+tests/test_registration.py::test_join_preview_with_unknown_token_records_no_invite PASSED
+tests/test_registration.py::test_closed_registration_does_not_reveal_taken_email PASSED
+tests/test_registration.py::test_taken_email_is_reported_when_open PASSED
+tests/test_registration.py::test_email_login_works_while_registration_closed PASSED
+tests/test_registration.py::test_google_new_user_refused_when_registration_closed PASSED
+tests/test_registration.py::test_google_new_user_allowed_after_opening_share_link PASSED
+tests/test_registration.py::test_google_new_user_allowed_when_open PASSED
+tests/test_registration.py::test_google_existing_user_signs_in_while_closed PASSED
+tests/test_registration.py::test_google_existing_email_account_signs_in_while_closed PASSED
+tests/test_registration.py::test_me_reports_registration_state PASSED
+tests/test_registration.py::test_registration_closed_by_default PASSED
+tests/test_registration.py::test_registration_open_accepts_true_values[true] PASSED
+tests/test_registration.py::test_registration_open_accepts_true_values[1] PASSED
+tests/test_registration.py::test_registration_open_accepts_true_values[TRUE] PASSED
+tests/test_registration.py::test_registration_open_rejects_unknown_value PASSED
+tests/test_api_balances.py::test_balances_match_services_on_fixture PASSED
+tests/test_api_balances.py::test_two_half_expenses_give_the_production_numbers PASSED
+tests/test_api_balances.py::test_settlement_of_full_transfer_zeroes_nets_in_next_get PASSED
+tests/test_api_balances.py::test_settlement_in_the_wrong_direction_leaves_nets_nonzero PASSED
+tests/test_api_balances.py::test_settlement_with_member_of_other_group_refused PASSED
+tests/test_api_balances.py::test_settlement_list_newest_first PASSED
+tests/test_api_balances.py::test_move_to_home_from_main_group_is_400_not_a_sub_group PASSED
+tests/test_api_balances.py::test_move_to_home_from_trip_creates_two_twin_settlements PASSED
+tests/test_api_balances.py::test_move_to_home_exceeds_debt_is_400 PASSED
+tests/test_api_balances.py::test_move_to_home_by_guest_is_401 PASSED
+tests/test_account_email.py::test_email_change_link_applies_once_and_a_reused_link_is_400 PASSED
+tests/test_account_email.py::test_email_change_link_is_dead_after_a_round_trip PASSED
+tests/test_account_email.py::test_email_change_link_older_than_an_hour_is_400 PASSED
+tests/test_account_email.py::test_email_change_link_just_under_an_hour_applies PASSED
+tests/test_account_email.py::test_email_change_link_goes_to_the_new_address_and_the_notice_to_the_old PASSED
+tests/test_account_email.py::test_applied_change_marks_the_new_address_verified PASSED
+tests/test_account_email.py::test_email_change_needs_the_current_password PASSED
+tests/test_account_email.py::test_email_change_refuses_the_same_address_in_another_case PASSED
+tests/test_account_email.py::test_email_change_needs_a_signed_in_profile PASSED
+tests/test_account_email.py::test_google_only_account_cannot_change_email PASSED
+tests/test_account_email.py::test_google_linked_account_with_password_can_change_email PASSED
+tests/test_account_email.py::test_taken_address_gets_a_notice_not_a_link_and_the_answer_is_the_same PASSED
+tests/test_account_email.py::test_address_taken_between_request_and_click_is_refused PASSED
+tests/test_account_email.py::test_email_change_throttle_is_its_own_budget PASSED
+tests/test_account_email.py::test_email_change_kills_pending_reset_and_verify_links PASSED
+tests/test_account_email.py::test_failed_notice_to_old_address_keeps_the_change PASSED
+tests/test_account_email.py::test_email_change_stamp_is_set_by_each_applied_change PASSED
+tests/test_api_schema.py::test_schema_generates_with_no_warnings PASSED
+tests/test_api_schema.py::test_committed_schema_equals_generated PASSED
+tests/test_api_schema.py::test_schema_and_docs_pages_are_served PASSED
+tests/test_bug_classes.py::test_every_net_reader_agrees_with_net_balances PASSED
+tests/test_bug_classes.py::test_bank_row_shows_the_expense_as_edited_then_deleted PASSED
+tests/test_bug_classes.py::test_missing_or_zero_split_input_is_refused_and_writes_nothing[shares-<lambda>-invalid_share] PASSED
+tests/test_bug_classes.py::test_missing_or_zero_split_input_is_refused_and_writes_nothing[percentage-<lambda>-percent_sum_mismatch0] PASSED
+tests/test_bug_classes.py::test_missing_or_zero_split_input_is_refused_and_writes_nothing[percentage-<lambda>-percent_sum_mismatch1] PASSED
+tests/test_bug_classes.py::test_missing_or_zero_split_input_is_refused_and_writes_nothing[exact-<lambda>-exact_sum_mismatch] PASSED
+tests/test_bug_classes.py::test_missing_or_zero_split_input_is_refused_and_writes_nothing[percentage-<lambda>-member_not_in_group] PASSED
+tests/test_bug_classes.py::test_one_member_at_zero_percent_is_a_real_split PASSED
+tests/test_bug_classes.py::test_foreign_amount_without_a_rate_within_seven_days_is_no_rate PASSED
+tests/test_bug_classes.py::test_foreign_amount_with_a_seven_day_old_rate_converts PASSED
+tests/test_bug_classes.py::test_category_default_naming_a_deleted_accounts_member_still_applies PASSED
+tests/test_bug_classes.py::test_deleted_account_gets_no_event_or_scheduled_push PASSED
+tests/test_bug_classes.py::test_inactive_link_still_gets_the_trips_expense_push PASSED
+tests/test_bug_classes.py::test_recipients_captured_before_a_deletion_send_nothing_to_it PASSED
+tests/test_bug_classes.py::test_first_post_after_google_sign_in_works_with_the_rotated_token PASSED
+tests/test_bug_classes.py::test_first_post_after_password_reset_confirm_works_with_the_rotated_token PASSED
+tests/test_bug_classes.py::test_e2e_reset_rewrites_fixture_rows_changed_on_an_old_database PASSED
+tests/test_bug_classes.py::test_e2e_reset_empties_the_email_limit_table PASSED
+tests/test_bug_classes.py::test_auth_throttle_is_raised_only_under_e2e PASSED
+tests/test_bug_classes.py::test_one_guests_conflict_does_not_stop_the_others_adoption PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET schema/ format] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET schema/ lang] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET categories/ group] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET categories/{c}/merge/ into] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET home/analytics/ from] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET home/analytics/ to] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET home/analytics/ by] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET home/analytics/ level] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET home/analytics/ compare] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET home/analytics/ category] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET home/analytics/ recurring] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET home/analytics/ person] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET home/analytics/ measure] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET home/analytics/ kind] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET home/analytics/ trips] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET home/analytics/people/ from] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET home/analytics/people/ to] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET home/analytics/people/ kind] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET home/analytics/people/ category] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET home/analytics/people/ a] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET home/analytics/people/ b] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET home/analytics/year/ year] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET home/analytics/year/ person] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET home/expenses/ from] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET home/expenses/ to] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET home/expenses/ category] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET home/expenses/ member] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET home/expenses/ merchant] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET home/expenses/ page] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET home/expenses/ q] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET home/expenses/ payer] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET home/expenses/ min_amount] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET home/expenses/ max_amount] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET home/expenses/ source] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET home/expenses/ split_type] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET home/expenses/ sort] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET home/expenses/ share_of] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET home/expenses/ kind] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET home/expenses/ group] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET home/expenses/ our_paid] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET home/analytics/trip/{g}/ from] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET home/analytics/trip/{g}/ to] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET home/analytics/trip/{g}/ by] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET home/analytics/trip/{g}/ level] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET home/analytics/trip/{g}/ person] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET home/analytics/trip/{g}/ measure] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET home/analytics/trip/{g}/ kind] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET groups/{g}/expenses/ from] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET groups/{g}/expenses/ to] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET groups/{g}/expenses/ category] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET groups/{g}/expenses/ member] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET groups/{g}/expenses/ merchant] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET groups/{g}/expenses/ page] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET groups/{g}/expenses/ q] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET groups/{g}/expenses/ payer] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET groups/{g}/expenses/ min_amount] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET groups/{g}/expenses/ max_amount] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET groups/{g}/expenses/ source] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET groups/{g}/expenses/ split_type] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET groups/{g}/expenses/ sort] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET groups/{g}/expenses/ share_of] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET groups/{g}/expenses/ kind] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET groups/{g}/rate/ currency] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET groups/{g}/rate/ date] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET groups/{g}/analytics/people/ from] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET groups/{g}/analytics/people/ to] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET groups/{g}/analytics/people/ kind] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET groups/{g}/analytics/people/ category] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET groups/{g}/analytics/people/ a] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET groups/{g}/analytics/people/ b] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET groups/{g}/analytics/year/ year] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET groups/{g}/analytics/year/ person] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET groups/{g}/analytics/ from] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET groups/{g}/analytics/ to] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET groups/{g}/analytics/ by] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET groups/{g}/analytics/ level] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET groups/{g}/analytics/ compare] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET groups/{g}/analytics/ category] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET groups/{g}/analytics/ recurring] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET groups/{g}/analytics/ person] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET groups/{g}/analytics/ measure] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET groups/{g}/analytics/ kind] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET groups/{g}/budgets/status/ month] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET groups/{g}/bank-rows/ state] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET groups/{g}/merchants/ text] PASSED
+tests/test_api_bad_params.py::test_bad_query_value_is_4xx_never_500[GET splitwise/people/ group] PASSED
+tests/test_api_bad_params.py::test_calendar_edge_ranges_are_4xx_never_500[category-groups/{g}/analytics/] PASSED
+tests/test_api_bad_params.py::test_calendar_edge_ranges_are_4xx_never_500[category-home/analytics/] PASSED
+tests/test_api_bad_params.py::test_calendar_edge_ranges_are_4xx_never_500[member-groups/{g}/analytics/] PASSED
+tests/test_api_bad_params.py::test_calendar_edge_ranges_are_4xx_never_500[member-home/analytics/] PASSED
+tests/test_api_bad_params.py::test_calendar_edge_ranges_are_4xx_never_500[month-groups/{g}/analytics/] PASSED
+tests/test_api_bad_params.py::test_calendar_edge_ranges_are_4xx_never_500[month-home/analytics/] PASSED
+tests/test_api_bad_params.py::test_calendar_edge_ranges_are_4xx_never_500[member_category-groups/{g}/analytics/] PASSED
+tests/test_api_bad_params.py::test_calendar_edge_ranges_are_4xx_never_500[member_category-home/analytics/] PASSED
+tests/test_api_bad_params.py::test_calendar_edge_ranges_are_4xx_never_500[year-groups/{g}/analytics/] PASSED
+tests/test_api_bad_params.py::test_calendar_edge_ranges_are_4xx_never_500[year-home/analytics/] PASSED
+tests/test_api_bad_params.py::test_calendar_edge_ranges_are_4xx_never_500[trip-groups/{g}/analytics/] PASSED
+tests/test_api_bad_params.py::test_calendar_edge_ranges_are_4xx_never_500[trip-home/analytics/] PASSED
+tests/test_api_bad_params.py::test_calendar_edge_ranges_are_4xx_never_500[fixed_flexible-groups/{g}/analytics/] PASSED
+tests/test_api_bad_params.py::test_calendar_edge_ranges_are_4xx_never_500[fixed_flexible-home/analytics/] PASSED
+tests/test_api_bad_params.py::test_calendar_edge_ranges_are_4xx_never_500[subscriptions-groups/{g}/analytics/] PASSED
+tests/test_api_bad_params.py::test_calendar_edge_ranges_are_4xx_never_500[subscriptions-home/analytics/] PASSED
+tests/test_api_bad_params.py::test_calendar_edge_ranges_are_4xx_never_500[top_merchants-groups/{g}/analytics/] PASSED
+tests/test_api_bad_params.py::test_calendar_edge_ranges_are_4xx_never_500[top_merchants-home/analytics/] PASSED
+tests/test_api_bad_params.py::test_calendar_edge_ranges_are_4xx_never_500[top_expenses-groups/{g}/analytics/] PASSED
+tests/test_api_bad_params.py::test_calendar_edge_ranges_are_4xx_never_500[top_expenses-home/analytics/] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[DELETE account/own-names/{n}/ n] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[GET home/analytics/trip/{g}/ g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[GET groups/{g}/ g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[PATCH groups/{g}/ g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[POST groups/{g}/hide g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[POST groups/{g}/link g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[POST groups/{g}/make-main g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[POST groups/{g}/share-link g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[POST groups/{g}/members/{p}/end-access g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[POST groups/{g}/members/{p}/end-access p] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[POST groups/{g}/members/ g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[GET groups/{g}/category-defaults/ g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[PUT groups/{g}/category-defaults/ g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[GET groups/{g}/expenses/ g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[POST groups/{g}/expenses/ g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[POST groups/{g}/expenses/bulk/ g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[PATCH groups/{g}/expenses/{e}/ g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[PATCH groups/{g}/expenses/{e}/ e] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[DELETE groups/{g}/expenses/{e}/ g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[DELETE groups/{g}/expenses/{e}/ e] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[GET groups/{g}/rate/ g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[GET groups/{g}/balances/ g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[GET groups/{g}/summary/ g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[GET groups/{g}/analytics/people/ g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[GET groups/{g}/analytics/year/ g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[GET groups/{g}/analytics/ g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[GET groups/{g}/budgets/ g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[POST groups/{g}/budgets/ g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[GET groups/{g}/budgets/status/ g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[PATCH groups/{g}/budgets/{u}/ g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[PATCH groups/{g}/budgets/{u}/ u] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[DELETE groups/{g}/budgets/{u}/ g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[DELETE groups/{g}/budgets/{u}/ u] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[GET groups/{g}/settlements/ g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[POST groups/{g}/settlements/ g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[DELETE groups/{g}/settlements/{s}/ g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[DELETE groups/{g}/settlements/{s}/ s] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[POST groups/{g}/move-to-home g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[GET groups/{g}/recurring/ g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[POST groups/{g}/recurring/ g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[GET groups/{g}/recurring/status/ g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[GET groups/{g}/subscriptions/ g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[POST groups/{g}/subscriptions/ g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[DELETE groups/{g}/subscriptions/{d}/ g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[POST groups/{g}/subscriptions/{a}/dismiss g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[PATCH groups/{g}/recurring/{r}/ g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[PATCH groups/{g}/recurring/{r}/ r] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[DELETE groups/{g}/recurring/{r}/ g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[DELETE groups/{g}/recurring/{r}/ r] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[POST groups/{g}/recurring/{r}/pause g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[POST groups/{g}/recurring/{r}/pause r] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[POST groups/{g}/recurring/{r}/resume g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[POST groups/{g}/recurring/{r}/resume r] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[POST groups/{g}/recurring/{r}/skip g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[POST groups/{g}/recurring/{r}/skip r] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[POST groups/{g}/bank-imports/ g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[GET groups/{g}/bank-imports/{b}/ g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[GET groups/{g}/bank-imports/{b}/ b] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[PATCH bank-formats/{f}/ f] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[DELETE bank-formats/{f}/ f] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[POST bank-formats/{f}/remap f] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[GET groups/{g}/bank-rows/{w}/link-targets g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[GET groups/{g}/bank-rows/{w}/link-targets w] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[GET groups/{g}/bank-rows/ g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[POST groups/{g}/bank-rows/resolve-suggested g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[POST groups/{g}/bank-rows/resolve-chosen g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[POST groups/{g}/bank-rows/{w}/resolve g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[POST groups/{g}/bank-rows/{w}/resolve w] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[POST groups/{g}/bank-rows/drafts g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[POST groups/{g}/bank-rows/{w}/undo g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[POST groups/{g}/bank-rows/{w}/undo w] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[POST groups/{g}/bank-rows/{w}/link g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[POST groups/{g}/bank-rows/{w}/link w] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[POST groups/{g}/bank-rows/{w}/split g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[POST groups/{g}/bank-rows/{w}/split w] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[POST groups/{g}/bank-rows/{w}/merge g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[POST groups/{g}/bank-rows/{w}/merge w] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[GET groups/{g}/shop-rules/ g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[POST groups/{g}/shop-rules/ g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[PATCH groups/{g}/shop-rules/{h}/ g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[PATCH groups/{g}/shop-rules/{h}/ h] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[DELETE groups/{g}/shop-rules/{h}/ g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[DELETE groups/{g}/shop-rules/{h}/ h] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[GET groups/{g}/merchants/ g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[DELETE groups/{g}/merchants/{m}/ g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[DELETE groups/{g}/merchants/{m}/ m] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[POST groups/{g}/merchants/{m}/make-rule g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[POST groups/{g}/merchants/{m}/make-rule m] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[POST groups/{g}/splitwise-csv/preview g] PASSED
+tests/test_api_bad_params.py::test_bad_path_id_is_json_404[POST groups/{g}/splitwise-csv/import g] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[GET schema/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[GET docs/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[POST auth/register] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[POST auth/login] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[POST auth/logout] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[POST auth/google] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[POST auth/password-reset] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[POST auth/password-reset/confirm] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[POST auth/verify-email/send] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[POST auth/verify-email/confirm] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[POST auth/email-change/confirm] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[POST account/email] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[POST account/password] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[GET account/export] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[GET account/own-names/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[POST account/own-names/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[DELETE account/own-names/{n}/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[GET account/delete] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[POST account/delete] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[GET me] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[GET notifications] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[PATCH notifications] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[POST push/subscriptions] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[DELETE push/subscriptions] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[GET groups/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[POST groups/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[GET join/{t}/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[POST join/{t}/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[POST join/{t}/claim] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[GET categories/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[POST categories/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[PATCH categories/{c}/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[GET categories/{c}/merge/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[POST categories/{c}/merge/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[GET home/analytics/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[GET home/analytics/people/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[GET home/analytics/year/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[GET home/expenses/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[GET home/analytics/trip/{g}/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[GET groups/{g}/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[PATCH groups/{g}/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[POST groups/{g}/hide] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[POST groups/{g}/link] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[POST groups/{g}/make-main] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[POST groups/{g}/share-link] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[POST groups/{g}/members/{p}/end-access] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[POST groups/{g}/members/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[GET groups/{g}/category-defaults/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[PUT groups/{g}/category-defaults/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[GET groups/{g}/expenses/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[POST groups/{g}/expenses/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[POST groups/{g}/expenses/bulk/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[PATCH groups/{g}/expenses/{e}/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[DELETE groups/{g}/expenses/{e}/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[GET groups/{g}/rate/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[GET groups/{g}/balances/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[GET groups/{g}/summary/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[GET groups/{g}/analytics/people/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[GET groups/{g}/analytics/year/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[GET groups/{g}/analytics/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[GET groups/{g}/budgets/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[POST groups/{g}/budgets/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[GET groups/{g}/budgets/status/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[PATCH groups/{g}/budgets/{u}/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[DELETE groups/{g}/budgets/{u}/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[GET groups/{g}/settlements/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[POST groups/{g}/settlements/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[DELETE groups/{g}/settlements/{s}/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[POST groups/{g}/move-to-home] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[GET groups/{g}/recurring/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[POST groups/{g}/recurring/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[GET groups/{g}/recurring/status/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[GET groups/{g}/subscriptions/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[POST groups/{g}/subscriptions/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[DELETE groups/{g}/subscriptions/{d}/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[POST groups/{g}/subscriptions/{a}/dismiss] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[PATCH groups/{g}/recurring/{r}/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[DELETE groups/{g}/recurring/{r}/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[POST groups/{g}/recurring/{r}/pause] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[POST groups/{g}/recurring/{r}/resume] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[POST groups/{g}/recurring/{r}/skip] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[POST groups/{g}/bank-imports/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[GET groups/{g}/bank-imports/{b}/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[GET bank-formats/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[POST bank-formats/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[POST bank-formats/sniff] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[POST bank-formats/preview] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[PATCH bank-formats/{f}/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[DELETE bank-formats/{f}/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[POST bank-formats/{f}/remap] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[GET groups/{g}/bank-rows/{w}/link-targets] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[GET groups/{g}/bank-rows/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[POST groups/{g}/bank-rows/resolve-suggested] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[POST groups/{g}/bank-rows/resolve-chosen] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[POST groups/{g}/bank-rows/{w}/resolve] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[POST groups/{g}/bank-rows/drafts] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[POST groups/{g}/bank-rows/{w}/undo] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[POST groups/{g}/bank-rows/{w}/link] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[POST groups/{g}/bank-rows/{w}/split] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[POST groups/{g}/bank-rows/{w}/merge] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[GET groups/{g}/shop-rules/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[POST groups/{g}/shop-rules/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[PATCH groups/{g}/shop-rules/{h}/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[DELETE groups/{g}/shop-rules/{h}/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[GET groups/{g}/merchants/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[DELETE groups/{g}/merchants/{m}/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[POST groups/{g}/merchants/{m}/make-rule] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[POST groups/{g}/splitwise-csv/preview] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[POST groups/{g}/splitwise-csv/import] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[POST splitwise/groups/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[POST splitwise/stats/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[POST splitwise/preview/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[POST splitwise/import/] PASSED
+tests/test_api_bad_params.py::test_valid_request_still_succeeds[GET splitwise/people/] PASSED
+tests/test_api_bad_params.py::test_param_table_covers_every_api_route PASSED
+tests/test_api_bad_params.py::test_param_table_lists_every_schema_query_parameter PASSED
+tests/test_api_bad_params.py::test_unknown_api_path_is_json_404 PASSED
+tests/test_partial_update_census.py::test_each_field_alone_changes_only_itself[PATCH groups/{g}/expenses/{e}/ description] PASSED
+tests/test_partial_update_census.py::test_each_field_alone_changes_only_itself[PATCH groups/{g}/expenses/{e}/ amount_cents] PASSED
+tests/test_partial_update_census.py::test_each_field_alone_changes_only_itself[PATCH groups/{g}/expenses/{e}/ date] PASSED
+tests/test_partial_update_census.py::test_each_field_alone_changes_only_itself[PATCH groups/{g}/expenses/{e}/ category] PASSED
+tests/test_partial_update_census.py::test_each_field_alone_changes_only_itself[PATCH groups/{g}/expenses/{e}/ notes] PASSED
+tests/test_partial_update_census.py::test_each_field_alone_changes_only_itself[PATCH groups/{g}/expenses/{e}/ payer_member] PASSED
+tests/test_partial_update_census.py::test_each_field_alone_changes_only_itself[PATCH groups/{g}/expenses/{e}/ preset] PASSED
+tests/test_partial_update_census.py::test_each_field_alone_changes_only_itself[PATCH groups/{g}/expenses/{e}/ params] PASSED
+tests/test_partial_update_census.py::test_each_field_alone_changes_only_itself[PATCH groups/{g}/expenses/{e}/ payers+splits+split_type] PASSED
+tests/test_partial_update_census.py::test_each_field_alone_changes_only_itself[PATCH groups/{g}/expenses/{e}/ original_amount_cents @foreign] PASSED
+tests/test_partial_update_census.py::test_each_field_alone_changes_only_itself[PATCH groups/{g}/expenses/{e}/ original_currency @foreign] PASSED
+tests/test_partial_update_census.py::test_each_field_alone_changes_only_itself[PATCH groups/{g}/expenses/{e}/ rate_used @foreign] PASSED
+tests/test_partial_update_census.py::test_each_field_alone_changes_only_itself[PATCH groups/{g}/expenses/{e}/ amount_cents @foreign] PASSED
+tests/test_partial_update_census.py::test_each_field_alone_changes_only_itself[PATCH groups/{g}/expenses/{e}/ date @foreign] PASSED
+tests/test_partial_update_census.py::test_each_field_alone_changes_only_itself[PATCH groups/{g}/expenses/{e}/ notes @foreign] PASSED
+tests/test_partial_update_census.py::test_each_field_alone_changes_only_itself[PATCH groups/{g}/recurring/{r}/ description] PASSED
+tests/test_partial_update_census.py::test_each_field_alone_changes_only_itself[PATCH groups/{g}/recurring/{r}/ amount_cents] PASSED
+tests/test_partial_update_census.py::test_each_field_alone_changes_only_itself[PATCH groups/{g}/recurring/{r}/ payer] PASSED
+tests/test_partial_update_census.py::test_each_field_alone_changes_only_itself[PATCH groups/{g}/recurring/{r}/ split_type] PASSED
+tests/test_partial_update_census.py::test_each_field_alone_changes_only_itself[PATCH groups/{g}/recurring/{r}/ split_params] PASSED
+tests/test_partial_update_census.py::test_each_field_alone_changes_only_itself[PATCH groups/{g}/recurring/{r}/ category] PASSED
+tests/test_partial_update_census.py::test_each_field_alone_changes_only_itself[PATCH groups/{g}/recurring/{r}/ frequency] PASSED
+tests/test_partial_update_census.py::test_each_field_alone_changes_only_itself[PATCH groups/{g}/recurring/{r}/ day_of_month] PASSED
+tests/test_partial_update_census.py::test_each_field_alone_changes_only_itself[PATCH groups/{g}/recurring/{r}/ month] PASSED
+tests/test_partial_update_census.py::test_each_field_alone_changes_only_itself[PATCH groups/{g}/recurring/{r}/ start_date] PASSED
+tests/test_partial_update_census.py::test_each_field_alone_changes_only_itself[PATCH groups/{g}/recurring/{r}/ end_date] PASSED
+tests/test_partial_update_census.py::test_each_field_alone_changes_only_itself[POST groups/{g}/recurring/{r}/pause (no body)] PASSED
+tests/test_partial_update_census.py::test_each_field_alone_changes_only_itself[POST groups/{g}/recurring/{r}/resume (no body) @paused] PASSED
+tests/test_partial_update_census.py::test_each_field_alone_changes_only_itself[POST groups/{g}/recurring/{r}/skip (no body)] PASSED
+tests/test_partial_update_census.py::test_each_field_alone_changes_only_itself[PATCH groups/{g}/budgets/{u}/ amount_cents] PASSED
+tests/test_partial_update_census.py::test_each_field_alone_changes_only_itself[PATCH groups/{g}/shop-rules/{h}/ match_text] PASSED
+tests/test_partial_update_census.py::test_each_field_alone_changes_only_itself[PATCH groups/{g}/shop-rules/{h}/ category] PASSED
+tests/test_partial_update_census.py::test_each_field_alone_changes_only_itself[PATCH groups/{g}/shop-rules/{h}/ preset (stored params do not fit)] PASSED
+tests/test_partial_update_census.py::test_each_field_alone_changes_only_itself[PATCH groups/{g}/shop-rules/{h}/ preset (stored params kept)] PASSED
+tests/test_partial_update_census.py::test_each_field_alone_changes_only_itself[PATCH groups/{g}/shop-rules/{h}/ params] PASSED
+tests/test_partial_update_census.py::test_each_field_alone_changes_only_itself[PATCH bank-formats/{f}/ name] PASSED
+tests/test_partial_update_census.py::test_each_field_alone_changes_only_itself[PATCH bank-formats/{f}/ mapping] PASSED
+tests/test_partial_update_census.py::test_each_field_alone_changes_only_itself[PATCH bank-formats/{f}/ mapping (a column the format does not have)] PASSED
+tests/test_partial_update_census.py::test_each_field_alone_changes_only_itself[PATCH bank-formats/{f}/ name (blank)] PASSED
+tests/test_partial_update_census.py::test_each_field_alone_changes_only_itself[PATCH notifications expenses] PASSED
+tests/test_partial_update_census.py::test_each_field_alone_changes_only_itself[PATCH notifications payments] PASSED
+tests/test_partial_update_census.py::test_each_field_alone_changes_only_itself[PATCH notifications weekly] PASSED
+tests/test_partial_update_census.py::test_each_field_alone_changes_only_itself[PATCH notifications budgets] PASSED
+tests/test_partial_update_census.py::test_each_field_alone_changes_only_itself[PATCH notifications prices] PASSED
+tests/test_partial_update_census.py::test_each_field_alone_changes_only_itself[PUT groups/{g}/category-defaults/ preset] PASSED
+tests/test_partial_update_census.py::test_each_field_alone_changes_only_itself[PUT groups/{g}/category-defaults/ preset+params] PASSED
+tests/test_partial_update_census.py::test_each_field_alone_changes_only_itself[POST groups/{g}/link active] PASSED
+tests/test_partial_update_census.py::test_each_field_alone_changes_only_itself[PATCH groups/{g}/ kind] PASSED
+tests/test_partial_update_census.py::test_each_field_alone_changes_only_itself[PATCH categories/{c}/ name] PASSED
+tests/test_partial_update_census.py::test_each_field_alone_changes_only_itself[PATCH categories/{c}/ icon] PASSED
+tests/test_partial_update_census.py::test_each_field_alone_changes_only_itself[PATCH categories/{c}/ color] PASSED
+tests/test_partial_update_census.py::test_each_field_alone_changes_only_itself[PATCH categories/{c}/ archived] PASSED
+tests/test_partial_update_census.py::test_each_field_alone_changes_only_itself[PATCH categories/{c}/ hidden @default] PASSED
+tests/test_partial_update_census.py::test_each_field_alone_changes_only_itself[PATCH categories/{c}/ name @default (a default is never renamed)] PASSED
+tests/test_partial_update_census.py::test_listed_refusal_succeeds_with_its_companion[PATCH groups/{g}/expenses/{e}/ preset] PASSED
+tests/test_partial_update_census.py::test_listed_refusal_succeeds_with_its_companion[PATCH groups/{g}/expenses/{e}/ params] PASSED
+tests/test_partial_update_census.py::test_listed_refusal_succeeds_with_its_companion[PATCH groups/{g}/expenses/{e}/ amount_cents @foreign] PASSED
+tests/test_partial_update_census.py::test_listed_refusal_succeeds_with_its_companion[PATCH groups/{g}/recurring/{r}/ split_type] PASSED
+tests/test_partial_update_census.py::test_listed_refusal_succeeds_with_its_companion[PATCH groups/{g}/recurring/{r}/ frequency] PASSED
+tests/test_partial_update_census.py::test_listed_refusal_succeeds_with_its_companion[PATCH groups/{g}/shop-rules/{h}/ preset (stored params do not fit)] PASSED
+tests/test_partial_update_census.py::test_listed_refusal_succeeds_with_its_companion[PATCH bank-formats/{f}/ mapping (a column the format does not have)] PASSED
+tests/test_partial_update_census.py::test_listed_refusal_succeeds_with_its_companion[PATCH bank-formats/{f}/ name (blank)] PASSED
+tests/test_partial_update_census.py::test_listed_refusal_succeeds_with_its_companion[PATCH categories/{c}/ name @default (a default is never renamed)] PASSED
+tests/test_partial_update_census.py::test_census_covers_every_update_route PASSED
+tests/test_partial_update_census.py::test_census_table_has_no_stale_rows PASSED
+tests/test_partial_update_census.py::test_census_lists_every_writable_field[PATCH groups/{g}/expenses/{e}/] PASSED
+tests/test_partial_update_census.py::test_census_lists_every_writable_field[PATCH groups/{g}/recurring/{r}/] PASSED
+tests/test_partial_update_census.py::test_census_lists_every_writable_field[PATCH groups/{g}/budgets/{u}/] PASSED
+tests/test_partial_update_census.py::test_census_lists_every_writable_field[PATCH groups/{g}/shop-rules/{h}/] PASSED
+tests/test_partial_update_census.py::test_census_lists_every_writable_field[PATCH bank-formats/{f}/] PASSED
+tests/test_partial_update_census.py::test_census_lists_every_writable_field[PATCH notifications] PASSED
+tests/test_partial_update_census.py::test_census_lists_every_writable_field[PUT groups/{g}/category-defaults/] PASSED
+tests/test_partial_update_census.py::test_census_lists_every_writable_field[POST groups/{g}/link] PASSED
+tests/test_partial_update_census.py::test_census_lists_every_writable_field[PATCH groups/{g}/] PASSED
+tests/test_partial_update_census.py::test_census_lists_every_writable_field[PATCH categories/{c}/] PASSED
+tests/test_partial_update_census.py::test_body_less_actions_take_no_fields PASSED
+tests/test_partial_update_census.py::test_hand_built_bodies_match_declared_shape PASSED
+tests/test_partial_update_census.py::test_save_response_matches_declared_shape[PATCH groups/{g}/expenses/{e}/ description] PASSED
+tests/test_partial_update_census.py::test_save_response_matches_declared_shape[PATCH groups/{g}/expenses/{e}/ amount_cents] PASSED
+tests/test_partial_update_census.py::test_save_response_matches_declared_shape[PATCH groups/{g}/expenses/{e}/ date] PASSED
+tests/test_partial_update_census.py::test_save_response_matches_declared_shape[PATCH groups/{g}/expenses/{e}/ category] PASSED
+tests/test_partial_update_census.py::test_save_response_matches_declared_shape[PATCH groups/{g}/expenses/{e}/ notes] PASSED
+tests/test_partial_update_census.py::test_save_response_matches_declared_shape[PATCH groups/{g}/expenses/{e}/ payer_member] PASSED
+tests/test_partial_update_census.py::test_save_response_matches_declared_shape[PATCH groups/{g}/expenses/{e}/ payers+splits+split_type] PASSED
+tests/test_partial_update_census.py::test_save_response_matches_declared_shape[PATCH groups/{g}/expenses/{e}/ original_amount_cents @foreign] PASSED
+tests/test_partial_update_census.py::test_save_response_matches_declared_shape[PATCH groups/{g}/expenses/{e}/ original_currency @foreign] PASSED
+tests/test_partial_update_census.py::test_save_response_matches_declared_shape[PATCH groups/{g}/expenses/{e}/ rate_used @foreign] PASSED
+tests/test_partial_update_census.py::test_save_response_matches_declared_shape[PATCH groups/{g}/expenses/{e}/ date @foreign] PASSED
+tests/test_partial_update_census.py::test_save_response_matches_declared_shape[PATCH groups/{g}/expenses/{e}/ notes @foreign] PASSED
+tests/test_partial_update_census.py::test_save_response_matches_declared_shape[PATCH groups/{g}/recurring/{r}/ description] PASSED
+tests/test_partial_update_census.py::test_save_response_matches_declared_shape[PATCH groups/{g}/recurring/{r}/ amount_cents] PASSED
+tests/test_partial_update_census.py::test_save_response_matches_declared_shape[PATCH groups/{g}/recurring/{r}/ payer] PASSED
+tests/test_partial_update_census.py::test_save_response_matches_declared_shape[PATCH groups/{g}/recurring/{r}/ split_params] PASSED
+tests/test_partial_update_census.py::test_save_response_matches_declared_shape[PATCH groups/{g}/recurring/{r}/ category] PASSED
+tests/test_partial_update_census.py::test_save_response_matches_declared_shape[PATCH groups/{g}/recurring/{r}/ day_of_month] PASSED
+tests/test_partial_update_census.py::test_save_response_matches_declared_shape[PATCH groups/{g}/recurring/{r}/ month] PASSED
+tests/test_partial_update_census.py::test_save_response_matches_declared_shape[PATCH groups/{g}/recurring/{r}/ start_date] PASSED
+tests/test_partial_update_census.py::test_save_response_matches_declared_shape[PATCH groups/{g}/recurring/{r}/ end_date] PASSED
+tests/test_partial_update_census.py::test_save_response_matches_declared_shape[POST groups/{g}/recurring/{r}/pause (no body)] PASSED
+tests/test_partial_update_census.py::test_save_response_matches_declared_shape[POST groups/{g}/recurring/{r}/resume (no body) @paused] PASSED
+tests/test_partial_update_census.py::test_save_response_matches_declared_shape[POST groups/{g}/recurring/{r}/skip (no body)] PASSED
+tests/test_partial_update_census.py::test_save_response_matches_declared_shape[PATCH groups/{g}/budgets/{u}/ amount_cents] PASSED
+tests/test_partial_update_census.py::test_save_response_matches_declared_shape[PATCH groups/{g}/shop-rules/{h}/ match_text] PASSED
+tests/test_partial_update_census.py::test_save_response_matches_declared_shape[PATCH groups/{g}/shop-rules/{h}/ category] PASSED
+tests/test_partial_update_census.py::test_save_response_matches_declared_shape[PATCH groups/{g}/shop-rules/{h}/ preset (stored params kept)] PASSED
+tests/test_partial_update_census.py::test_save_response_matches_declared_shape[PATCH groups/{g}/shop-rules/{h}/ params] PASSED
+tests/test_partial_update_census.py::test_save_response_matches_declared_shape[PATCH bank-formats/{f}/ name] PASSED
+tests/test_partial_update_census.py::test_save_response_matches_declared_shape[PATCH bank-formats/{f}/ mapping] PASSED
+tests/test_partial_update_census.py::test_save_response_matches_declared_shape[PATCH notifications expenses] PASSED
+tests/test_partial_update_census.py::test_save_response_matches_declared_shape[PATCH notifications payments] PASSED
+tests/test_partial_update_census.py::test_save_response_matches_declared_shape[PATCH notifications weekly] PASSED
+tests/test_partial_update_census.py::test_save_response_matches_declared_shape[PATCH notifications budgets] PASSED
+tests/test_partial_update_census.py::test_save_response_matches_declared_shape[PATCH notifications prices] PASSED
+tests/test_partial_update_census.py::test_save_response_matches_declared_shape[PUT groups/{g}/category-defaults/ preset] PASSED
+tests/test_partial_update_census.py::test_save_response_matches_declared_shape[PUT groups/{g}/category-defaults/ preset+params] PASSED
+tests/test_partial_update_census.py::test_save_response_matches_declared_shape[POST groups/{g}/link active] PASSED
+tests/test_partial_update_census.py::test_save_response_matches_declared_shape[PATCH groups/{g}/ kind] PASSED
+tests/test_partial_update_census.py::test_save_response_matches_declared_shape[PATCH categories/{c}/ name] PASSED
+tests/test_partial_update_census.py::test_save_response_matches_declared_shape[PATCH categories/{c}/ icon] PASSED
+tests/test_partial_update_census.py::test_save_response_matches_declared_shape[PATCH categories/{c}/ color] PASSED
+tests/test_partial_update_census.py::test_save_response_matches_declared_shape[PATCH categories/{c}/ archived] PASSED
+tests/test_partial_update_census.py::test_save_response_matches_declared_shape[PATCH categories/{c}/ hidden @default] PASSED
+tests/test_partial_update_census.py::test_save_response_equals_the_stored_row[PATCH groups/{g}/expenses/{e}/] PASSED
+tests/test_partial_update_census.py::test_save_response_equals_the_stored_row[PATCH groups/{g}/recurring/{r}/] PASSED
+tests/test_partial_update_census.py::test_save_response_equals_the_stored_row[POST groups/{g}/recurring/{r}/pause] PASSED
+tests/test_partial_update_census.py::test_save_response_equals_the_stored_row[POST groups/{g}/recurring/{r}/resume] PASSED
+tests/test_partial_update_census.py::test_save_response_equals_the_stored_row[POST groups/{g}/recurring/{r}/skip] PASSED
+tests/test_partial_update_census.py::test_save_response_equals_the_stored_row[PATCH groups/{g}/budgets/{u}/] PASSED
+tests/test_partial_update_census.py::test_save_response_equals_the_stored_row[PATCH groups/{g}/shop-rules/{h}/] PASSED
+tests/test_partial_update_census.py::test_save_response_equals_the_stored_row[PATCH bank-formats/{f}/] PASSED
+tests/test_partial_update_census.py::test_save_response_equals_the_stored_row[PATCH notifications] PASSED
+tests/test_partial_update_census.py::test_save_response_equals_the_stored_row[PUT groups/{g}/category-defaults/] PASSED
+tests/test_partial_update_census.py::test_save_response_equals_the_stored_row[POST groups/{g}/link] PASSED
+tests/test_partial_update_census.py::test_save_response_equals_the_stored_row[PATCH groups/{g}/] PASSED
+tests/test_partial_update_census.py::test_save_response_equals_the_stored_row[PATCH categories/{c}/] PASSED
+tests/test_partial_update_census.py::test_category_defaults_put_replaces_only_this_group PASSED
+tests/test_partial_update_census.py::test_analytics_echoes_the_requested_range[by=member&from=2026-09-03&to=2026-10-12-expected0] PASSED
+tests/test_partial_update_census.py::test_analytics_echoes_the_requested_range[by=member-None] PASSED
+tests/test_sign_in_limits.py::test_reset_answers_before_the_mail_is_sent PASSED
+tests/test_security_headers.py::test_a_body_over_the_limit_is_413_before_anything_reads_it PASSED
+tests/test_security_headers.py::test_a_body_up_to_the_limit_goes_on[5242880] PASSED
+tests/test_security_headers.py::test_a_body_up_to_the_limit_goes_on[2097152] PASSED
+tests/test_security_headers.py::test_a_body_up_to_the_limit_goes_on[0] PASSED
+tests/test_security_headers.py::test_a_body_up_to_the_limit_goes_on[] PASSED
+tests/test_security_headers.py::test_a_body_up_to_the_limit_goes_on[x] PASSED
+tests/test_security_headers.py::test_through_gunicorn_a_chunked_body_reaches_no_view PASSED
+tests/test_security_headers.py::test_redact_hides_the_secret_and_keeps_the_rest[Internal Server Error: /api/join/AbC-12_x/claim-/join/[hidden]] PASSED
+tests/test_security_headers.py::test_redact_hides_the_secret_and_keeps_the_rest[GET /reset/MQ/dk48ph-971ecee4-/reset/[hidden]] PASSED
+tests/test_security_headers.py::test_redact_hides_the_secret_and_keeps_the_rest[https://x.test/verify/eyJwIjo:1abc:sig.-/verify/[hidden]] PASSED
+tests/test_security_headers.py::test_redact_hides_the_secret_and_keeps_the_rest[/confirm-email/eyJwIjo:1abc-/confirm-email/[hidden]] PASSED
+tests/test_security_headers.py::test_redact_hides_the_secret_and_keeps_the_rest[Key (username)=(ann.b+c@example.co.uk) already exists-(username)=([hidden])] PASSED
+tests/test_security_headers.py::test_redact_hides_the_secret_and_keeps_the_rest[Cookie: sessionid=abc123; csrftoken=def456-sessionid=[hidden]; csrftoken=[hidden]] PASSED
+tests/test_security_headers.py::test_redact_hides_the_secret_and_keeps_the_rest[{'X-Splitwise-Key': 'k-secret'}-'X-Splitwise-Key': '[hidden]] PASSED
+tests/test_security_headers.py::test_redact_hides_the_secret_and_keeps_the_rest[Authorization: Bearer k-secret-Authorization: [hidden]] PASSED
+tests/test_security_headers.py::test_redact_leaves_an_ordinary_line_alone[conflict IntegrityError sqlstate=23505 constraint=uniq_member_group_profile] PASSED
+tests/test_security_headers.py::test_redact_leaves_an_ordinary_line_alone[recurring rule 12 failed] PASSED
+tests/test_security_headers.py::test_redact_leaves_an_ordinary_line_alone[/api/groups/12/expenses/] PASSED
+tests/test_security_headers.py::test_redact_leaves_an_ordinary_line_alone[push to fcm.googleapis.com failed: HTTP 500] PASSED
+tests/test_security_headers.py::test_redact_hides_the_configured_keys PASSED
+tests/test_security_headers.py::test_formatter_covers_the_traceback PASSED
+tests/test_security_headers.py::test_a_500_in_production_is_logged_once_with_its_traceback_and_no_address PASSED
+tests/test_security_headers.py::test_without_a_brevo_key_a_server_says_only_that_a_mail_was_not_sent PASSED
+tests/test_file_limits.py::test_a_small_xlsx_with_very_wide_rows_is_refused_at_the_first_one PASSED
+tests/test_file_limits.py::test_xlsx_at_both_limits_is_read_in_bounded_memory PASSED
+tests/test_file_limits.py::test_xlsx_column_201_and_row_20001_are_refused PASSED
+tests/test_file_limits.py::test_xlsx_that_claims_to_be_wide_is_read_as_what_it_holds PASSED
+tests/test_file_limits.py::test_bank_csv_limits[,] PASSED
+tests/test_file_limits.py::test_bank_csv_limits[;] PASSED
+tests/test_file_limits.py::test_splitwise_csv_limits PASSED
+tests/test_spreadsheet_cells.py::test_a_text_a_spreadsheet_would_run_gets_a_quote[=1+1] PASSED
+tests/test_spreadsheet_cells.py::test_a_text_a_spreadsheet_would_run_gets_a_quote[+39 02] PASSED
+tests/test_spreadsheet_cells.py::test_a_text_a_spreadsheet_would_run_gets_a_quote[-5] PASSED
+tests/test_spreadsheet_cells.py::test_a_text_a_spreadsheet_would_run_gets_a_quote[@SUM(A1)] PASSED
+tests/test_spreadsheet_cells.py::test_a_text_a_spreadsheet_would_run_gets_a_quote[\t=1] PASSED
+tests/test_spreadsheet_cells.py::test_a_text_a_spreadsheet_would_run_gets_a_quote[\r=1] PASSED
+tests/test_spreadsheet_cells.py::test_a_text_a_spreadsheet_would_run_gets_a_quote[  =1] PASSED
+tests/test_spreadsheet_cells.py::test_a_text_a_spreadsheet_would_run_gets_a_quote[ @x] PASSED
+tests/test_spreadsheet_cells.py::test_ordinary_text_is_unchanged[Esselunga] PASSED
+tests/test_spreadsheet_cells.py::test_ordinary_text_is_unchanged[a=b] PASSED
+tests/test_spreadsheet_cells.py::test_ordinary_text_is_unchanged[] PASSED
+tests/test_spreadsheet_cells.py::test_ordinary_text_is_unchanged[1-2] PASSED
+tests/test_spreadsheet_cells.py::test_ordinary_text_is_unchanged['=1] PASSED
+tests/test_spreadsheet_cells.py::test_ordinary_text_is_unchanged[Caf\xe9 \u2013 Roma] PASSED
+tests/test_spreadsheet_cells.py::test_ordinary_text_is_unchanged[e@mail] PASSED
+tests/test_spreadsheet_cells.py::test_no_export_writes_cells_without_safe_cell PASSED
+tests/test_spreadsheet_cells.py::test_the_guard_catches_a_planted_writer PASSED
+tests/test_share_token.py::test_only_the_listed_files_read_the_share_token PASSED
+tests/test_share_token.py::test_the_guard_sees_a_planted_reader PASSED
+tests/test_bug_class_guards.py::test_no_upsert_goes_through_a_filtering_or_unknown_manager PASSED
+tests/test_bug_class_guards.py::test_upsert_guard_catches_planted_calls[Budget.objects.get_or_create(group=g, category=c)-True] PASSED
+tests/test_bug_class_guards.py::test_upsert_guard_catches_planted_calls[Budget.objects.filter(group=g).get_or_create(category=c)-True] PASSED
+tests/test_bug_class_guards.py::test_upsert_guard_catches_planted_calls[group.budget_set.update_or_create(category=c)-True] PASSED
+tests/test_bug_class_guards.py::test_upsert_guard_catches_planted_calls[MerchantMemory.objects.update_or_create(group=g, key=k)-True] PASSED
+tests/test_bug_class_guards.py::test_upsert_guard_catches_planted_calls[Nope.objects.get_or_create(x=1)-True] PASSED
+tests/test_bug_class_guards.py::test_upsert_guard_catches_planted_calls[BudgetLimit.objects.update_or_create(budget=b, valid_from=d)-False] PASSED
+tests/test_bug_class_guards.py::test_upsert_guard_catches_planted_calls[Budget.all_objects.get_or_create(group=g, category=c)-False] PASSED
+tests/test_bug_class_guards.py::test_upsert_guard_catches_planted_calls[GroupLink.objects.get_or_create(profile=p, sub_group=g)-False] PASSED
+tests/test_bug_class_guards.py::test_upsert_guard_respects_its_allowlist PASSED
+tests/test_bug_class_guards.py::test_upsert_guard_sees_todays_calls PASSED
+tests/test_bug_class_guards.py::test_categories_are_created_only_by_migrations_or_the_category_service PASSED
+tests/test_bug_class_guards.py::test_category_seed_guard_catches_a_planted_create PASSED
+tests/test_bug_class_guards.py::test_category_service_creates_only_owned_rows PASSED
+tests/test_bug_class_guards.py::test_only_listed_modules_read_paid_or_owed_cents PASSED
+tests/test_bug_class_guards.py::test_money_reader_guard_catches_a_planted_sum PASSED
+tests/test_bug_class_guards.py::test_no_date_range_filter_on_a_datetime_column PASSED
+tests/test_bug_class_guards.py::test_datetime_range_guard_catches_planted_filters[PendingBankRow.objects.filter(decided_at__lte=to_date)-True] PASSED
+tests/test_bug_class_guards.py::test_datetime_range_guard_catches_planted_filters[Expense.objects.filter(created_at__date__range=(a, b))-True] PASSED
+tests/test_bug_class_guards.py::test_datetime_range_guard_catches_planted_filters[Expense.objects.filter(group=g).annotate(m=TruncMonth('created_at'))-True] PASSED
+tests/test_bug_class_guards.py::test_datetime_range_guard_catches_planted_filters[Expense.objects.filter(date__lte=to_date)-False] PASSED
+tests/test_bug_class_guards.py::test_datetime_range_guard_catches_planted_filters[Expense.objects.filter(deleted_at__isnull=True)-False] PASSED
+======================= 1169 passed in 146.01s (0:02:26) =======================
+ ✓ src/groupAccess.test.tsx > phone > test_replace_link_asks_first_and_shows_the_new_one
+ ✓ src/groupAccess.test.tsx > phone > test_cancel_changes_nothing
+ ✓ src/groupAccess.test.tsx > phone > test_end_access_only_where_the_server_allows_it_and_the_name_stays_marked
+ ✓ src/groupAccess.test.tsx > phone > test_a_refusal_is_shown_in_the_question
+ ✓ src/groupAccess.test.tsx > phone > test_a_guest_sees_no_replace_link
+ ✓ src/groupAccess.test.tsx > desktop > test_replace_link_asks_first_and_shows_the_new_one
+ ✓ src/groupAccess.test.tsx > desktop > test_cancel_changes_nothing
+ ✓ src/groupAccess.test.tsx > desktop > test_end_access_only_where_the_server_allows_it_and_the_name_stays_marked
+ ✓ src/groupAccess.test.tsx > desktop > test_a_refusal_is_shown_in_the_question
+ ✓ src/groupAccess.test.tsx > desktop > test_a_guest_sees_no_replace_link
+ ✓ src/groupAccess.test.tsx > test_this_browser_registers_again_only_if_it_had_push
+ ✓ src/groupAccess.test.tsx > test_a_failed_registration_never_fails_the_sign_in
+✓  166 [served] › e2e/security.spec.ts:20:1 › test_policy_stops_an_inline_script_and_the_watch_sees_it (338ms)
+✓  167 [served] › e2e/security.spec.ts:37:3 › test_no_page_breaks_the_policy_phone (15.4s)
+✓  168 [served] › e2e/security.spec.ts:37:3 › test_no_page_breaks_the_policy_desktop (15.2s)
+✓  169 [served] › e2e/security.spec.ts:76:1 › test_replace_link_on_the_phone (4.2s)
+✓  170 [served] › e2e/security.spec.ts:99:1 › test_end_access_on_the_phone_closes_the_open_page (4.0s)
+✓  212 [desktop] › e2e/desktop-security.spec.ts:6:1 › test_desktop_replace_link_and_end_access (4.3s)
