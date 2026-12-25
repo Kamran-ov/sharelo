@@ -1,5 +1,6 @@
 PASSED tests/test_backup_watch.py::test_alarm_goes_to_superusers_only 
 PASSED tests/test_backup_watch.py::test_alarm_once_a_day 
+PASSED tests/test_backup_watch.py::test_alarm_text_has_no_amounts_or_names 
 PASSED tests/test_backup_watch.py::test_an_alarm_no_device_took_is_tried_again 
 PASSED tests/test_backup_watch.py::test_an_unreadable_figures_file_falls_back_to_the_file_time 
 PASSED tests/test_backup_watch.py::test_crontab_runs_check_and_watch 

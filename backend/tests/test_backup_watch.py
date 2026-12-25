@@ -15,8 +15,8 @@ from django.utils import timezone
 
 from accounts.models import NotificationSent
 from accounts.services import auth
-from ledger.models import JobRun
-from ledger.services import backup_watch
+from ledger.models import Group, JobRun, Member
+from ledger.services import backup_watch, db_figures
 from ledger.services.recurring import record_job_run
 from tests.push_stub import device
 
@@ -149,6 +149,38 @@ def test_alarm_goes_to_superusers_only(clock, folder, boss, push):
     device(retired, "old")
     watch()
     assert [c["endpoint"].rsplit("/", 1)[1] for c in push.calls] == ["boss"]
+
+
+def test_alarm_text_has_no_amounts_or_names(clock, folder, boss, push):
+    """The comparison lists amounts for the log; what is stored and pushed is its last line."""
+    device(boss)
+    put_backup(folder, clock - 4 * H)
+    group = Group.objects.create(name="Secret trip", currency="EUR")
+    Member.objects.create(group=group, display_name="Zoe")
+    taken = {**db_figures.collect(), "taken_at": clock.isoformat()}
+    restored = {**taken, "expenses": [[group.id, "EUR", 3, 765432]]}
+    (folder / "taken.json").write_text(json.dumps(taken))
+    (folder / "restored.json").write_text(json.dumps(restored))
+    out = StringIO()
+    with pytest.raises(SystemExit):
+        call_command(
+            "compare_figures",
+            taken=str(folder / "taken.json"),
+            restored=str(folder / "restored.json"),
+            stdout=out,
+        )
+    lines = out.getvalue().strip().splitlines()
+    assert "765432" in out.getvalue()  # the log does have it
+    call_command("record_job", "verify_backup", "failed", lines[-1].removeprefix("FAILED: "))
+
+    watch()
+
+    (body,) = push.bodies()
+    assert body == (
+        "The restore check failed: the restored copy differs from the backup (1 differences)"
+    )
+    for private in ("765432", "7654.32", "Secret trip", "Zoe"):
+        assert private not in body + JobRun.objects.get(name="watch_backups").summary
 
 
 def test_alarm_once_a_day(clock, folder, boss, push, monkeypatch):
