@@ -1,5 +1,10 @@
-import sizes from "../../../backend/tests/fixtures/070_receipt_sizes.json";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
 import { fileSize, fitted, MAX_FILE_BYTES, prepareReceipt, sniff } from "./receiptImage";
+
+// Read, not imported: the image build has only frontend/ and still type-checks this file.
+const sizes = JSON.parse(readFileSync(path.resolve(process.cwd(), "../backend/tests/fixtures/070_receipt_sizes.json"), "utf8")) as [number, number, number, number][];
 
 const bytes = (...parts: (string | number[])[]) => new Uint8Array(parts.flatMap((p) => (typeof p === "string" ? [...p].map((c) => c.charCodeAt(0)) : p)));
 const JPEG = bytes([0xff, 0xd8, 0xff, 0xe0], "____JFIF____");
@@ -9,7 +14,7 @@ const HEIC = bytes([0, 0, 0, 24], "ftypheic____");
 const file = (b: Uint8Array, size = b.length) => ({ size, slice: () => ({ arrayBuffer: async () => b.buffer }) }) as unknown as Blob;
 const small = { size: 10 } as Blob;
 
-test.each(sizes as [number, number, number, number][])("%i x %i becomes %i x %i, as on the server", (w, h, nw, nh) => {
+test.each(sizes)("%i x %i becomes %i x %i, as on the server", (w, h, nw, nh) => {
   expect(fitted(w, h)).toEqual([nw, nh]);
 });
 
