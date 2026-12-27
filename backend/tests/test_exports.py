@@ -584,7 +584,7 @@ def test_a_guest_of_the_group_may_export_it(w):
     assert guest.get(f"{HOME}export/").status_code == 401
 
 
-@pytest.mark.django_db(transaction=True)
+@pytest.mark.django_db(transaction=True, serialized_rollback=True)
 def test_an_edit_during_the_export_is_not_half_in_the_file(world, api_a, monkeypatch):
     """Another connection changes the amount after the expenses were read, before the splits."""
     e = create_expense_from_preset(

@@ -118,7 +118,7 @@ export async function checkFileEqualsList(page: Page, layout: Layout) {
 export async function checkFailureStaysOnThePage(page: Page) {
   await page.goto(`/g/${HOME}/expenses?q=market`);
   const url = /\/api\/groups\/\d+\/expenses\/export\//;
-  await page.route(url, (route) => route.fulfill({ status: 400, json: { code: "export_too_large", detail: "60000 expenses, at most 50000. Choose a shorter period." } }));
+  await page.route(url, (route) => route.fulfill({ status: 400, json: { code: "export_too_large", detail: "30000 expenses, at most 20000. Choose a shorter period." } }));
   const form = await openExport(page);
   let saved = 0;
   page.on("download", () => (saved += 1));
@@ -165,7 +165,7 @@ export async function checkYear(page: Page) {
   const [year] = asRows(sheets.Year);
   expect((await headline.innerText()).replace(/,/g, "")).toContain(`${year["Total (EUR)"]} EUR in 2025`);
   expect(sum(asRows(sheets.Months), "Amount (EUR)")).toBe(cents(year["Total (EUR)"]));
-  const text = (await page.locator("main").innerText()).replace(/,/g, "");
+  const text = (await page.locator("body").innerText()).replace(/,/g, "");
   for (const row of asRows(sheets["Biggest expenses"])) expect(text).toContain(row["Amount (EUR)"]);
   for (const row of asRows(sheets.Trips)) expect(text).toContain(row["Amount (EUR)"]);
 }

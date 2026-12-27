@@ -39,10 +39,22 @@ export default function ExportButton({ label = "Export", disabled, compact, ...f
   const body = <ExportForm {...form} share={!desktop} onDone={done} />;
   return (
     <>
-      <Button disabled={disabled} aria-label={compact ? label : undefined} className={compact ? "w-11 shrink-0 px-0" : "shrink-0"} onClick={() => setOpen(true)}>
-        <Icon name="download" size={18} />
-        {!compact && label}
-      </Button>
+      {compact ? (
+        <button
+          type="button"
+          aria-label={label}
+          disabled={disabled}
+          className="flex size-11 shrink-0 items-center justify-center rounded-md border border-line bg-card text-ink disabled:opacity-50"
+          onClick={() => setOpen(true)}
+        >
+          <Icon name="download" size={20} />
+        </button>
+      ) : (
+        <Button disabled={disabled} className="shrink-0" onClick={() => setOpen(true)}>
+          <Icon name="download" size={18} />
+          {label}
+        </Button>
+      )}
       {open &&
         (desktop ? (
           <SidePanel title={label} onClose={close}>

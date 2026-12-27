@@ -713,6 +713,37 @@ same SQL fold. The shop key is computed in Python (`merchants.merchant_key`: cas
 the two folds can disagree on a few letters ("ß" is "ss" for the key but stays "ß" for the
 search, "ø" likewise); each side compares like with like, so each filter is self-consistent.
 
+## Export as CSV or Excel (ticket 072)
+
+| Route | Who | Query |
+|---|---|---|
+| `GET groups/{id}/expenses/export/` | whoever can read the list, guests too | every filter of `GET groups/{id}/expenses/` and `sort`, no `page` |
+| `GET home/expenses/export/` | as `home/expenses/` | every filter of `home/expenses/` and `sort` |
+| `GET groups/{id}/analytics/people/export/`, `home/analytics/people/export/` | as the report | the report's; `category` adds that category's table instead of the main ones; `over_from`, `over_to` = the range of the chart (default `from`, `to`) |
+| `GET groups/{id}/analytics/year/export/`, `home/analytics/year/export/` | as the report | the report's |
+
+All take `file` = `xlsx` (default) or `csv`, and `separator` = `comma` (default) or `semicolon`. The lists also take `payments` = `0` or `1`.
+`separator` and `payments` change a CSV only. The parameter is not called `format`: DRF uses that name itself. The answer is an attachment
+`sharelo-<group>[-compare|-year-<year>]-<Rome date>.<xlsx|csv>`; an error is the usual JSON. Above 20,000 expenses: 400 `export_too_large`.
+
+**Rows** are exactly those of the list with the same query, in its order, read at one moment. Columns: Date, Description, Category, Sub-category, Amount,
+Currency, Original amount, Original currency, Rate (these three only for a foreign expense), Paid by, Split, one column per member with their share, Notes, Source.
+The Home list adds Group and "Amount in <Home currency>" (`home_amount_cents`); shares stay in the row's own currency and add up to Amount. In
+Home a person has one column in all groups: the household under its main-group names, others as "Zoe (Oslo)", from their newest membership in the
+listed groups. Categories have their name whoever owns them.
+
+**XLSX:** sheets Expenses, Totals and Payments (none in a solo group), real dates and numbers. A text that looks like a formula stays
+exactly as typed: its cell is a text with Excel's `quotePrefix`. **CSV:** UTF-8 with a BOM. A text like `=1+1` gets a leading `'`, which the reader sees:
+a CSV has no other way to say "text". `semicolon` also writes decimal commas.
+
+**Payments** are those of the listed groups between `from` and `to`; the other filters do not apply. With `payments=1` a CSV starts with a Type
+column (`expense`, `payment`), has a "Paid: <name>" column per person before the shares, and lists the payments after the last expense: the amount is
+in the payer's Paid column and in the receiver's share column. So over an unfiltered group file, the sum of "Paid: Ann" minus the sum of "Ann" is Ann's balance. In a Home
+file each row adds up the same way, but the columns hold several currencies, so sum them per Currency; a payment has no amount in the Home currency.
+
+**Reports:** the tables of the page with their amounts, one sheet each, in a CSV below each other under their titles. No percentages. Year in review has every
+category, not only the six on the page, and no figure of the year before when the page does not compare.
+
 ## Budgets (tickets 029 and 071)
 
 Limits per category on a **main group** (Home), monthly or yearly, of the whole group or of one person. Every route requires a

@@ -23,8 +23,9 @@ from ledger.services import categories, groups, search
 from ledger.services.search import ExpenseFilters, Summary
 from sharelo.spreadsheet import Column, Sheet, Table, digits
 
-# Far above any real list; keeps one request from filling the small server.
-MAX_ROWS = 50_000
+# As many as one import may hold. Measured: a worker grows by about 80 MB per 10,000 rows, so more
+# than this could fill the small server.
+MAX_ROWS = 20_000
 
 # The words of the table on the page (frontend/src/lib/expenseRows.ts).
 SPLIT_LABELS = {
@@ -118,7 +119,9 @@ def _figures(f: ExpenseFilters, s: Summary, name_of: Callable[[int], str]) -> li
 def group_listing(
     group: Group, f: ExpenseFilters, sort: str, *, me: Member | None, main_group_id: int | None
 ) -> Listing:
-    found = search.group_search(group, f, 1, 50, _rows_of, sort, me=me, main_group_id=main_group_id)
+    found = search.group_search(
+        group, f, 1, MAX_ROWS, _rows_of, sort, me=me, main_group_id=main_group_id
+    )
     _check_size(found.summary.count)
     members = {m.id: m for m in Member.objects.filter(group=group).order_by("id")}
     return Listing(

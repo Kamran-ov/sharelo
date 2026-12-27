@@ -84,7 +84,11 @@ def seed_export(home: Group) -> None:
     l_alice = Member.objects.get(group=london, profile=alice.profile)
     l_bea = Member.objects.get(group=london, profile=bea.profile)
     for n, (name, cents, category) in enumerate(
-        (("Borough Market", 3333, groceries), ("Camden Market", 777, groceries), ("Fuel", 4000, taxi))
+        (
+            ("Borough Market", 3333, groceries),
+            ("Camden Market", 777, groceries),
+            ("Fuel", 4000, taxi),
+        )
     ):
         day = datetime.date(2026, 4, 10 + n)
         ExchangeRate.objects.update_or_create(
