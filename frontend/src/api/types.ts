@@ -452,6 +452,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/groups/{group_id}/analytics/people/export/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Every `groups/<group_id>/...` view derives from this; it is the only membership check.
+         *
+         *     CSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.
+         *     A missing group and a non-member get the same 404 so existence is not revealed.
+         */
+        get: operations["groups_analytics_people_export_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/groups/{group_id}/analytics/year/": {
         parameters: {
             query?: never;
@@ -461,6 +483,28 @@ export interface paths {
         };
         /** @description Year in review (065) of one group whose expenses span more than 60 days. */
         get: operations["groups_analytics_year_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{group_id}/analytics/year/export/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Every `groups/<group_id>/...` view derives from this; it is the only membership check.
+         *
+         *     CSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.
+         *     A missing group and a non-member get the same 404 so existence is not revealed.
+         */
+        get: operations["groups_analytics_year_export_retrieve"];
         put?: never;
         post?: never;
         delete?: never;
@@ -985,6 +1029,23 @@ export interface paths {
         put?: never;
         /** @description Desktop bulk bar (053): one transaction, all or nothing (`expenses.bulk_update`). */
         post: operations["groups_expenses_bulk_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{group_id}/expenses/export/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The group's filtered list as a file; everyone who can read the list, guests too. */
+        get: operations["groups_expenses_export_retrieve"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1609,6 +1670,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/home/analytics/people/export/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["home_analytics_people_export_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/home/analytics/trip/{group_id}/": {
         parameters: {
             query?: never;
@@ -1642,6 +1719,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/home/analytics/year/export/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["home_analytics_year_export_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/home/expenses/": {
         parameters: {
             query?: never;
@@ -1651,6 +1744,23 @@ export interface paths {
         };
         /** @description Search across Home and its linked trips (032); a guest is 401, no Home is 404. */
         get: operations["home_expenses_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/home/expenses/export/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The Home list (032) as a file; a guest is 401, no Home is 404. */
+        get: operations["home_expenses_export_retrieve"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5070,6 +5180,49 @@ export interface operations {
             };
         };
     };
+    groups_analytics_people_export_retrieve: {
+        parameters: {
+            query?: {
+                /** @description first of the two people compared */
+                a?: number;
+                /** @description second of the two people compared */
+                b?: number;
+                /** @description a level-1 id: its level-2 children */
+                category?: number;
+                /** @description default xlsx (072) */
+                file?: "csv" | "xlsx";
+                /** @description default: first day of this month */
+                from?: string;
+                /** @description personal = exactly one member has a share > 0; default all (063) */
+                kind?: "all" | "personal" | "shared";
+                /** @description the chart's range; default `from` */
+                over_from?: string;
+                /** @description the chart's range; default `to` */
+                over_to?: string;
+                /** @description CSV only; semicolon also writes decimal commas. Default comma */
+                separator?: "comma" | "semicolon";
+                /** @description default: last day of this month */
+                to?: string;
+            };
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                    "text/csv": string;
+                };
+            };
+        };
+    };
     groups_analytics_year_retrieve: {
         parameters: {
             query?: {
@@ -5092,6 +5245,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["YearReview"];
+                };
+            };
+        };
+    };
+    groups_analytics_year_export_retrieve: {
+        parameters: {
+            query?: {
+                /** @description default xlsx (072) */
+                file?: "csv" | "xlsx";
+                /** @description one person's figures (063): a member id in a group, a profile id in Home */
+                person?: number;
+                /** @description CSV only; semicolon also writes decimal commas. Default comma */
+                separator?: "comma" | "semicolon";
+                /** @description default: the newest year with data */
+                year?: number;
+            };
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                    "text/csv": string;
                 };
             };
         };
@@ -5888,6 +6072,62 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ExpenseBulkResult"];
+                };
+            };
+        };
+    };
+    groups_expenses_export_retrieve: {
+        parameters: {
+            query?: {
+                /** @description a level-1 id includes its children */
+                category?: number;
+                /** @description default xlsx (072) */
+                file?: "csv" | "xlsx";
+                from?: string;
+                /** @description 1: with a photo or PDF (070) */
+                has_receipt?: 0 | 1;
+                /** @description personal = exactly one member has a share > 0; default all (063) */
+                kind?: "all" | "personal" | "shared";
+                /** @description integer cents, inclusive */
+                max_amount?: number;
+                /** @description paid or owes */
+                member?: number;
+                /** @description a merchant_key: shop expenses with a Home share (Top shops) */
+                merchant?: string;
+                /** @description integer cents, inclusive */
+                min_amount?: number;
+                /** @description a member of this group who paid */
+                payer?: number;
+                /** @description CSV only: 1 adds the payments as rows */
+                payments?: 0 | 1;
+                /** @description every word in description, notes or shop; case/accent-free */
+                q?: string;
+                /** @description CSV only; semicolon also writes decimal commas. Default comma */
+                separator?: "comma" | "semicolon";
+                /** @description a member with a share > 0 (063) */
+                share_of?: number;
+                /** @description default -date; ties by id in the same direction (053, 057) */
+                sort?: "-amount" | "-category" | "-date" | "-description" | "-payer" | "-share" | "-source" | "-split" | "amount" | "category" | "date" | "description" | "payer" | "share" | "source" | "split";
+                source?: "bank" | "manual" | "recurring" | "splitwise";
+                /** @description comma-separated split types (equal,personal,…); any of them (057) */
+                split_type?: string;
+                to?: string;
+            };
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                    "text/csv": string;
                 };
             };
         };
@@ -6738,6 +6978,47 @@ export interface operations {
             };
         };
     };
+    home_analytics_people_export_retrieve: {
+        parameters: {
+            query?: {
+                /** @description first of the two people compared */
+                a?: number;
+                /** @description second of the two people compared */
+                b?: number;
+                /** @description a level-1 id: its level-2 children */
+                category?: number;
+                /** @description default xlsx (072) */
+                file?: "csv" | "xlsx";
+                /** @description default: first day of this month */
+                from?: string;
+                /** @description personal = exactly one member has a share > 0; default all (063) */
+                kind?: "all" | "personal" | "shared";
+                /** @description the chart's range; default `from` */
+                over_from?: string;
+                /** @description the chart's range; default `to` */
+                over_to?: string;
+                /** @description CSV only; semicolon also writes decimal commas. Default comma */
+                separator?: "comma" | "semicolon";
+                /** @description default: last day of this month */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                    "text/csv": string;
+                };
+            };
+        };
+    };
     home_analytics_trip_retrieve: {
         parameters: {
             query?: {
@@ -6798,6 +7079,35 @@ export interface operations {
             };
         };
     };
+    home_analytics_year_export_retrieve: {
+        parameters: {
+            query?: {
+                /** @description default xlsx (072) */
+                file?: "csv" | "xlsx";
+                /** @description one person's figures (063): a member id in a group, a profile id in Home */
+                person?: number;
+                /** @description CSV only; semicolon also writes decimal commas. Default comma */
+                separator?: "comma" | "semicolon";
+                /** @description default: the newest year with data */
+                year?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                    "text/csv": string;
+                };
+            };
+        };
+    };
     home_expenses_retrieve: {
         parameters: {
             query?: {
@@ -6846,6 +7156,64 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HomeExpensePage"];
+                };
+            };
+        };
+    };
+    home_expenses_export_retrieve: {
+        parameters: {
+            query?: {
+                /** @description a level-1 id includes its children */
+                category?: number;
+                /** @description default xlsx (072) */
+                file?: "csv" | "xlsx";
+                from?: string;
+                /** @description one group counted in this Home (063) */
+                group?: number;
+                /** @description 1: with a photo or PDF (070) */
+                has_receipt?: 0 | 1;
+                /** @description personal = exactly one member has a share > 0; default all (063) */
+                kind?: "all" | "personal" | "shared";
+                /** @description integer cents, inclusive */
+                max_amount?: number;
+                /** @description paid or owes */
+                member?: number;
+                /** @description a merchant_key: shop expenses with a Home share (Top shops) */
+                merchant?: string;
+                /** @description integer cents, inclusive */
+                min_amount?: number;
+                /** @description 1: paid by the household (063) */
+                our_paid?: 0 | 1;
+                /** @description a profile of this Home who paid */
+                payer?: number;
+                /** @description CSV only: 1 adds the payments as rows */
+                payments?: 0 | 1;
+                /** @description every word in description, notes or shop; case/accent-free */
+                q?: string;
+                /** @description CSV only; semicolon also writes decimal commas. Default comma */
+                separator?: "comma" | "semicolon";
+                /** @description a profile with a share > 0 (063) */
+                share_of?: number;
+                /** @description default -date; ties by id in the same direction (053, 057) */
+                sort?: "-amount" | "-category" | "-date" | "-description" | "-source" | "-split" | "amount" | "category" | "date" | "description" | "source" | "split";
+                source?: "bank" | "manual" | "recurring" | "splitwise";
+                /** @description comma-separated split types (equal,personal,…); any of them (057) */
+                split_type?: string;
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                    "text/csv": string;
                 };
             };
         };

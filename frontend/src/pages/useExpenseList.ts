@@ -138,5 +138,7 @@ export function useExpenseList(group: GroupDetail) {
     summary,
     count,
     currency,
+    /** 072: the address this list is read from, so a file is made from the very same question. */
+    source: { route: listUrl, query: filterQuery },
   };
 }

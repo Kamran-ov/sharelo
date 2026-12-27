@@ -39,6 +39,7 @@ ROUTES = [
     ("groups/{g}/category-defaults/", "GET", None, 200, 200),
     ("groups/{g}/category-defaults/", "PUT", lambda w: {}, 200, 200),
     ("groups/{g}/expenses/", "GET", None, 200, 200),
+    ("groups/{g}/expenses/export/", "GET", None, 200, 200),
     ("groups/{g}/expenses/", "POST", lambda w: {}, 400, 400),
     ("groups/{g}/expenses/{e}/", "PATCH", lambda w: {"description": "x"}, 200, 200),
     ("groups/{g}/expenses/{e}/", "DELETE", None, 204, 204),
@@ -56,6 +57,8 @@ ROUTES = [
     ("groups/{g}/analytics/people/", "GET", None, 200, 200),
     # 400: the world's group is shorter than 60 days, which only a member is told (065).
     ("groups/{g}/analytics/year/", "GET", None, 400, 400),
+    ("groups/{g}/analytics/people/export/", "GET", None, 200, 200),
+    ("groups/{g}/analytics/year/export/", "GET", None, 400, 400),
     ("groups/{g}/settlements/", "GET", None, 200, 200),
     ("groups/{g}/settlements/", "POST", lambda w: {}, 400, 400),
     ("groups/{g}/settlements/{s}/", "DELETE", None, 204, 204),
@@ -313,6 +316,9 @@ NON_GROUP_ROUTES = [
     ("home/analytics/people/", "GET", 401, 401, 200),
     ("home/analytics/year/", "GET", 401, 401, 200),
     ("home/expenses/", "GET", 401, 401, 200),
+    ("home/expenses/export/", "GET", 401, 401, 200),
+    ("home/analytics/people/export/", "GET", 401, 401, 200),
+    ("home/analytics/year/export/", "GET", 401, 401, 200),
     ("home/analytics/trip/{g}/", "GET", 401, 401, 200),
     # Splitwise API import (046): profile only; signed in without a key header = 400.
     ("splitwise/groups/", "POST", 401, 401, 400),

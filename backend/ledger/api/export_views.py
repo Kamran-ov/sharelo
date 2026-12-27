@@ -17,7 +17,7 @@ from ledger.api.access import GroupScopedView, profile_of, require_profile
 from ledger.services import exports, people, search, year_review
 from ledger.services.exports import one_moment
 from sharelo import params as params_
-from sharelo.spreadsheet import CSV_TYPE, XLSX_TYPE, Sheet, Table, to_csv, to_xlsx
+from sharelo.spreadsheet import CSV_MEDIA, CSV_TYPE, XLSX_TYPE, Sheet, Table, to_csv, to_xlsx
 
 _FILE_PARAMS = [
     OpenApiParameter("file", str, enum=["xlsx", "csv"], description="default xlsx (072)"),
@@ -32,8 +32,8 @@ _PAYMENTS_PARAM = OpenApiParameter(
     "payments", int, enum=[0, 1], description="CSV only: 1 adds the payments as rows"
 )
 _FILE = {
-    (200, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"): OpenApiTypes.BINARY,
-    (200, "text/csv"): OpenApiTypes.BINARY,
+    (200, XLSX_TYPE): OpenApiTypes.BINARY,
+    (200, CSV_MEDIA): OpenApiTypes.BINARY,
 }
 _EXPORT_LIST_PARAMS = [
     *(p for p in views._LIST_PARAMS if p.name != "page"),

@@ -2,6 +2,8 @@
 test_api_access.py, whose completeness tests fail for a route without a row."""
 
 import datetime
+import io
+import zipfile
 
 import pytest
 import time_machine
@@ -22,6 +24,7 @@ from ledger.models import (
     SubscriptionAnswer,
 )
 from ledger.services import balances, budgets, categories, expenses, groups, notifications
+from sharelo.spreadsheet import XLSX_TYPE
 from tests.bank_formats_kit import make_format
 from tests.conftest import ROME
 from tests.export_kit import export_text
@@ -38,6 +41,9 @@ MARK = "Zqxmark"
 def content(response) -> bytes:
     if response.headers.get("Content-Type") == "application/zip":
         return export_text(response)
+    if response.headers.get("Content-Type") == XLSX_TYPE:  # packed, so a marker would hide in it
+        with zipfile.ZipFile(io.BytesIO(response.content)) as book:
+            return b"".join(book.read(name) for name in book.namelist())
     return b"".join(response.streaming_content) if response.streaming else response.content
 
 
@@ -183,6 +189,10 @@ def test_the_markers_are_there_for_a_member(world, marked):
         "groups/",
         "groups/{g}/",
         "groups/{g}/expenses/",
+        "groups/{g}/expenses/export/",
+        "groups/{g}/analytics/people/export/",
+        "home/expenses/export/",
+        "home/analytics/people/export/",
         "groups/{g}/summary/",
         "groups/{g}/analytics/people/",
         "groups/{g}/recurring/",

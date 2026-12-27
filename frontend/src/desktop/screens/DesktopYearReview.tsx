@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Link, useOutletContext } from "react-router-dom";
 
 import type { GroupDetail } from "../../api";
+import ExportButton from "../../components/ExportButton";
 import { ReviewCard, ReviewHeadline } from "../../components/ReviewSections";
 import { Button } from "../../components/ui";
 import { ReviewPeople, ReviewStates, YearPicker } from "../../components/YearReviewParts";
@@ -38,6 +39,7 @@ export default function DesktopYearReview() {
           <div className="w-[110px]">
             <YearPicker review={review} />
           </div>
+          <ExportButton label="Export table" source={review.source} what={`Every table of ${review.year}, with all amounts`} disabled={!model?.sections.length} />
           <Button variant="primary" disabled={!model?.sections.length} onClick={() => setSharing(true)}>
             Share
           </Button>

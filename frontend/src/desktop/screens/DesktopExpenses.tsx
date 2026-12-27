@@ -7,7 +7,8 @@ import { useServerZone } from "../../auth";
 import { Button, ErrorText, LoadFailure, LoadingBlock } from "../../components/ui";
 import { dateInZone, localToday } from "../../lib/dates";
 import { buildPatchBody, type FormValues } from "../../lib/expenseBody";
-import { chips, listPeople, personFigures, withoutChip } from "../../lib/expenseFilters";
+import ExportButton from "../../components/ExportButton";
+import { chips, exportLine, listPeople, personFigures, withoutChip } from "../../lib/expenseFilters";
 import { SOURCE_LABELS, SPLIT_LABELS, shareText } from "../../lib/expenseRows";
 import { highlightParts } from "../../lib/highlight";
 import { allowedSort, type ExpenseSort } from "../../lib/expenseSort";
@@ -303,6 +304,7 @@ export default function DesktopExpenses() {
     <section data-desktop-screen="expenses" className="flex flex-col gap-4 pb-6" aria-label="Expenses">
       <header className="flex items-baseline justify-between gap-3">
         <h1 className="font-heading text-xl font-semibold">{home ? "Expenses with linked trips" : "Expenses"}</h1>
+        <ExportButton source={L.source} what={summary ? exportLine(summary, currency) : ""} disabled={!summary?.count} payments={!group.is_solo} />
       </header>
       {tree.isError ? (
         <LoadFailure label="categories" error={tree.error} retrying={tree.isFetching} onRetry={() => void tree.refetch()} />

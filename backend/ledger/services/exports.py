@@ -81,7 +81,6 @@ class Listing:
     home: int | None  # the main group's id on the Home list, None for one group's list
     solo: bool
     group_names: dict[int, str]
-    group_currency: dict[int, str]
     summary: Summary
     figures: list[tuple[str, int]]  # the person figures of the result line
     rows: list[Expense]
@@ -127,7 +126,6 @@ def group_listing(
         home=None,
         solo=groups.is_solo(group),
         group_names={group.id: group.name},
-        group_currency={group.id: group.currency},
         summary=found.summary,
         figures=_figures(f, found.summary, lambda m: members[m].display_name),
         rows=found.rows,
@@ -142,7 +140,6 @@ def home_listing(main_group: Group, f: ExpenseFilters, sort: str, *, viewer: Pro
     found = search.home_search(main_group, f, 1, MAX_ROWS, _rows_of, sort, viewer=viewer)
     _check_size(found.count)
     ids = [f.group] if f.group is not None else list(found.group_names)
-    listed = Group.objects.filter(pk__in=ids)
     members = {
         m.id: m for m in Member.objects.filter(group_id__in={*ids, main_group.id}).order_by("id")
     }
@@ -156,7 +153,6 @@ def home_listing(main_group: Group, f: ExpenseFilters, sort: str, *, viewer: Pro
         home=main_group.id,
         solo=False,
         group_names={g: found.group_names[g] for g in ids},
-        group_currency={g.id: g.currency for g in listed},
         summary=found.summary,
         figures=_figures(f, found.summary, lambda p: household[p]),
         rows=found.rows,
@@ -209,9 +205,12 @@ def _paid_by(x: Listing, e: Expense) -> str:
 
 
 def _amounts(people: list[Person], by_member: dict[int, int]) -> list[int | None]:
-    """One cell per person; empty for somebody who has no part in the row."""
-    values = list(by_member.values())
-    return [values[i] if i < len(values) else None for i, _ in enumerate(people)]
+    """One cell per person, found by member id; empty for somebody who has no part in the row."""
+    out: list[int | None] = []
+    for person in people:
+        parts = [by_member[m] for m in person.members if m in by_member]
+        out.append(sum(parts) if parts else None)
+    return out
 
 
 def _expense_table(

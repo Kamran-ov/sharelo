@@ -1539,6 +1539,147 @@
                 }
             }
         },
+        "/api/groups/{group_id}/analytics/people/export/": {
+            "get": {
+                "operationId": "groups_analytics_people_export_retrieve",
+                "description": "Every `groups/<group_id>/...` view derives from this; it is the only membership check.\n\nCSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.\nA missing group and a non-member get the same 404 so existence is not revealed.",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "a",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "first of the two people compared"
+                    },
+                    {
+                        "in": "query",
+                        "name": "b",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "second of the two people compared"
+                    },
+                    {
+                        "in": "query",
+                        "name": "category",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "a level-1 id: its level-2 children"
+                    },
+                    {
+                        "in": "query",
+                        "name": "file",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "csv",
+                                "xlsx"
+                            ]
+                        },
+                        "description": "default xlsx (072)"
+                    },
+                    {
+                        "in": "query",
+                        "name": "from",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "default: first day of this month"
+                    },
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "kind",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "all",
+                                "personal",
+                                "shared"
+                            ]
+                        },
+                        "description": "personal = exactly one member has a share > 0; default all (063)"
+                    },
+                    {
+                        "in": "query",
+                        "name": "over_from",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "the chart's range; default `from`"
+                    },
+                    {
+                        "in": "query",
+                        "name": "over_to",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "the chart's range; default `to`"
+                    },
+                    {
+                        "in": "query",
+                        "name": "separator",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "comma",
+                                "semicolon"
+                            ]
+                        },
+                        "description": "CSV only; semicolon also writes decimal commas. Default comma"
+                    },
+                    {
+                        "in": "query",
+                        "name": "to",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "default: last day of this month"
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            },
+                            "text/csv": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/groups/{group_id}/analytics/year/": {
             "get": {
                 "operationId": "groups_analytics_year_retrieve",
@@ -1584,6 +1725,90 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/YearReview"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/groups/{group_id}/analytics/year/export/": {
+            "get": {
+                "operationId": "groups_analytics_year_export_retrieve",
+                "description": "Every `groups/<group_id>/...` view derives from this; it is the only membership check.\n\nCSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.\nA missing group and a non-member get the same 404 so existence is not revealed.",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "file",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "csv",
+                                "xlsx"
+                            ]
+                        },
+                        "description": "default xlsx (072)"
+                    },
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "person",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "one person's figures (063): a member id in a group, a profile id in Home"
+                    },
+                    {
+                        "in": "query",
+                        "name": "separator",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "comma",
+                                "semicolon"
+                            ]
+                        },
+                        "description": "CSV only; semicolon also writes decimal commas. Default comma"
+                    },
+                    {
+                        "in": "query",
+                        "name": "year",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "default: the newest year with data"
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            },
+                            "text/csv": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
                                 }
                             }
                         },
@@ -3354,6 +3579,238 @@
                 }
             }
         },
+        "/api/groups/{group_id}/expenses/export/": {
+            "get": {
+                "operationId": "groups_expenses_export_retrieve",
+                "description": "The group's filtered list as a file; everyone who can read the list, guests too.",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "category",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "a level-1 id includes its children"
+                    },
+                    {
+                        "in": "query",
+                        "name": "file",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "csv",
+                                "xlsx"
+                            ]
+                        },
+                        "description": "default xlsx (072)"
+                    },
+                    {
+                        "in": "query",
+                        "name": "from",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    },
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "has_receipt",
+                        "schema": {
+                            "type": "integer",
+                            "enum": [
+                                0,
+                                1
+                            ]
+                        },
+                        "description": "1: with a photo or PDF (070)"
+                    },
+                    {
+                        "in": "query",
+                        "name": "kind",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "all",
+                                "personal",
+                                "shared"
+                            ]
+                        },
+                        "description": "personal = exactly one member has a share > 0; default all (063)"
+                    },
+                    {
+                        "in": "query",
+                        "name": "max_amount",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "integer cents, inclusive"
+                    },
+                    {
+                        "in": "query",
+                        "name": "member",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "paid or owes"
+                    },
+                    {
+                        "in": "query",
+                        "name": "merchant",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "a merchant_key: shop expenses with a Home share (Top shops)"
+                    },
+                    {
+                        "in": "query",
+                        "name": "min_amount",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "integer cents, inclusive"
+                    },
+                    {
+                        "in": "query",
+                        "name": "payer",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "a member of this group who paid"
+                    },
+                    {
+                        "in": "query",
+                        "name": "payments",
+                        "schema": {
+                            "type": "integer",
+                            "enum": [
+                                0,
+                                1
+                            ]
+                        },
+                        "description": "CSV only: 1 adds the payments as rows"
+                    },
+                    {
+                        "in": "query",
+                        "name": "q",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "every word in description, notes or shop; case/accent-free"
+                    },
+                    {
+                        "in": "query",
+                        "name": "separator",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "comma",
+                                "semicolon"
+                            ]
+                        },
+                        "description": "CSV only; semicolon also writes decimal commas. Default comma"
+                    },
+                    {
+                        "in": "query",
+                        "name": "share_of",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "a member with a share > 0 (063)"
+                    },
+                    {
+                        "in": "query",
+                        "name": "sort",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "-amount",
+                                "-category",
+                                "-date",
+                                "-description",
+                                "-payer",
+                                "-share",
+                                "-source",
+                                "-split",
+                                "amount",
+                                "category",
+                                "date",
+                                "description",
+                                "payer",
+                                "share",
+                                "source",
+                                "split"
+                            ]
+                        },
+                        "description": "default -date; ties by id in the same direction (053, 057)"
+                    },
+                    {
+                        "in": "query",
+                        "name": "source",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "bank",
+                                "manual",
+                                "recurring",
+                                "splitwise"
+                            ]
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "split_type",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "comma-separated split types (equal,personal,…); any of them (057)"
+                    },
+                    {
+                        "in": "query",
+                        "name": "to",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            },
+                            "text/csv": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/groups/{group_id}/hide": {
             "post": {
                 "operationId": "groups_hide_create",
@@ -5113,6 +5570,138 @@
                 }
             }
         },
+        "/api/home/analytics/people/export/": {
+            "get": {
+                "operationId": "home_analytics_people_export_retrieve",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "a",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "first of the two people compared"
+                    },
+                    {
+                        "in": "query",
+                        "name": "b",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "second of the two people compared"
+                    },
+                    {
+                        "in": "query",
+                        "name": "category",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "a level-1 id: its level-2 children"
+                    },
+                    {
+                        "in": "query",
+                        "name": "file",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "csv",
+                                "xlsx"
+                            ]
+                        },
+                        "description": "default xlsx (072)"
+                    },
+                    {
+                        "in": "query",
+                        "name": "from",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "default: first day of this month"
+                    },
+                    {
+                        "in": "query",
+                        "name": "kind",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "all",
+                                "personal",
+                                "shared"
+                            ]
+                        },
+                        "description": "personal = exactly one member has a share > 0; default all (063)"
+                    },
+                    {
+                        "in": "query",
+                        "name": "over_from",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "the chart's range; default `from`"
+                    },
+                    {
+                        "in": "query",
+                        "name": "over_to",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "the chart's range; default `to`"
+                    },
+                    {
+                        "in": "query",
+                        "name": "separator",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "comma",
+                                "semicolon"
+                            ]
+                        },
+                        "description": "CSV only; semicolon also writes decimal commas. Default comma"
+                    },
+                    {
+                        "in": "query",
+                        "name": "to",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "default: last day of this month"
+                    }
+                ],
+                "tags": [
+                    "home"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            },
+                            "text/csv": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/home/analytics/trip/{group_id}/": {
             "get": {
                 "operationId": "home_analytics_trip_retrieve",
@@ -5262,6 +5851,81 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/YearReview"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/home/analytics/year/export/": {
+            "get": {
+                "operationId": "home_analytics_year_export_retrieve",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "file",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "csv",
+                                "xlsx"
+                            ]
+                        },
+                        "description": "default xlsx (072)"
+                    },
+                    {
+                        "in": "query",
+                        "name": "person",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "one person's figures (063): a member id in a group, a profile id in Home"
+                    },
+                    {
+                        "in": "query",
+                        "name": "separator",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "comma",
+                                "semicolon"
+                            ]
+                        },
+                        "description": "CSV only; semicolon also writes decimal commas. Default comma"
+                    },
+                    {
+                        "in": "query",
+                        "name": "year",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "default: the newest year with data"
+                    }
+                ],
+                "tags": [
+                    "home"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            },
+                            "text/csv": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
                                 }
                             }
                         },
@@ -5466,6 +6130,246 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/HomeExpensePage"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/home/expenses/export/": {
+            "get": {
+                "operationId": "home_expenses_export_retrieve",
+                "description": "The Home list (032) as a file; a guest is 401, no Home is 404.",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "category",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "a level-1 id includes its children"
+                    },
+                    {
+                        "in": "query",
+                        "name": "file",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "csv",
+                                "xlsx"
+                            ]
+                        },
+                        "description": "default xlsx (072)"
+                    },
+                    {
+                        "in": "query",
+                        "name": "from",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "group",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "one group counted in this Home (063)"
+                    },
+                    {
+                        "in": "query",
+                        "name": "has_receipt",
+                        "schema": {
+                            "type": "integer",
+                            "enum": [
+                                0,
+                                1
+                            ]
+                        },
+                        "description": "1: with a photo or PDF (070)"
+                    },
+                    {
+                        "in": "query",
+                        "name": "kind",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "all",
+                                "personal",
+                                "shared"
+                            ]
+                        },
+                        "description": "personal = exactly one member has a share > 0; default all (063)"
+                    },
+                    {
+                        "in": "query",
+                        "name": "max_amount",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "integer cents, inclusive"
+                    },
+                    {
+                        "in": "query",
+                        "name": "member",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "paid or owes"
+                    },
+                    {
+                        "in": "query",
+                        "name": "merchant",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "a merchant_key: shop expenses with a Home share (Top shops)"
+                    },
+                    {
+                        "in": "query",
+                        "name": "min_amount",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "integer cents, inclusive"
+                    },
+                    {
+                        "in": "query",
+                        "name": "our_paid",
+                        "schema": {
+                            "type": "integer",
+                            "enum": [
+                                0,
+                                1
+                            ]
+                        },
+                        "description": "1: paid by the household (063)"
+                    },
+                    {
+                        "in": "query",
+                        "name": "payer",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "a profile of this Home who paid"
+                    },
+                    {
+                        "in": "query",
+                        "name": "payments",
+                        "schema": {
+                            "type": "integer",
+                            "enum": [
+                                0,
+                                1
+                            ]
+                        },
+                        "description": "CSV only: 1 adds the payments as rows"
+                    },
+                    {
+                        "in": "query",
+                        "name": "q",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "every word in description, notes or shop; case/accent-free"
+                    },
+                    {
+                        "in": "query",
+                        "name": "separator",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "comma",
+                                "semicolon"
+                            ]
+                        },
+                        "description": "CSV only; semicolon also writes decimal commas. Default comma"
+                    },
+                    {
+                        "in": "query",
+                        "name": "share_of",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "a profile with a share > 0 (063)"
+                    },
+                    {
+                        "in": "query",
+                        "name": "sort",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "-amount",
+                                "-category",
+                                "-date",
+                                "-description",
+                                "-source",
+                                "-split",
+                                "amount",
+                                "category",
+                                "date",
+                                "description",
+                                "source",
+                                "split"
+                            ]
+                        },
+                        "description": "default -date; ties by id in the same direction (053, 057)"
+                    },
+                    {
+                        "in": "query",
+                        "name": "source",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "bank",
+                                "manual",
+                                "recurring",
+                                "splitwise"
+                            ]
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "split_type",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "comma-separated split types (equal,personal,…); any of them (057)"
+                    },
+                    {
+                        "in": "query",
+                        "name": "to",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    }
+                ],
+                "tags": [
+                    "home"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            },
+                            "text/csv": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
                                 }
                             }
                         },

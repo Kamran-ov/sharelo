@@ -19,7 +19,8 @@ Kind = Literal["text", "date", "cents", "rate", "count"]
 Separator = Literal["comma", "semicolon"]
 
 XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-CSV_TYPE = "text/csv; charset=utf-8"
+CSV_MEDIA = "text/csv"
+CSV_TYPE = f"{CSV_MEDIA}; charset=utf-8"
 
 _STARTS = ("=", "+", "-", "@", "\t", "\r")
 # What XML 1.0 cannot hold; Excel calls a file with one of these damaged.
@@ -127,7 +128,11 @@ def to_xlsx(sheets: Sequence[Sheet]) -> bytes:
     bold = Font(bold=True)
 
     def text_cell(ws, value: str, *, header: bool = False):
-        cell = WriteOnlyCell(ws, value)
+        text = _clean(value)
+        cell = WriteOnlyCell(ws, text)
+        cell.data_type = "s"  # openpyxl takes a leading "=" for a formula
+        if safe_cell(text) != text:
+            cell.quotePrefix = True  # Excel's own mark: stays text when somebody edits the cell
         if header:
             cell.font = bold
         return cell

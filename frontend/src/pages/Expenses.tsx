@@ -10,7 +10,8 @@ import Toast, { UNDO_MS } from "../components/Toast";
 import { Amount, Button, Card, Fab, List, ListRow, LoadFailure, type Tone } from "../components/ui";
 import { topCardParts } from "../lib/balances";
 import { localToday, monthKey, monthLabel } from "../lib/dates";
-import { chips, fromSearch, personFigures, resultLine, withoutChip } from "../lib/expenseFilters";
+import ExportButton from "../components/ExportButton";
+import { chips, exportLine, fromSearch, personFigures, resultLine, withoutChip } from "../lib/expenseFilters";
 import { shareText } from "../lib/expenseRows";
 import type { FormValues } from "../lib/expenseBody";
 import { formatMoney, parseAmount } from "../lib/money";
@@ -109,7 +110,7 @@ export default function Expenses() {
   const counter = useRef(0);
   const base = `/groups/${group.id}`;
   // 032: the URL is the filter state (search field, Filters sheet, chips, Insights links).
-  const { me, canIncludeTrips, search, filters, filtered, setFilters, sort, applyFiltersAndSort, home, currency, list, tree, categoryName, parentName, memberName, personName, rows, totals, summary } = useExpenseList(group);
+  const { me, canIncludeTrips, search, filters, filtered, setFilters, sort, applyFiltersAndSort, home, currency, list, tree, categoryName, parentName, memberName, personName, rows, totals, summary, source } = useExpenseList(group);
   const [filterSheet, setFilterSheet] = useState(false);
   const [text, setText] = useState(filters.q ?? "");
   const urlQ = filters.q ?? "";
@@ -305,6 +306,7 @@ export default function Expenses() {
         <Button onClick={() => setFilterSheet(true)} disabled={!tree.data}>
           Filters
         </Button>
+        <ExportButton compact source={source} what={summary ? exportLine(summary, currency) : ""} disabled={!summary?.count} payments={!solo} />
       </div>
       {activeChips.length > 0 && (
         <ul className="mt-3 flex flex-wrap gap-2" aria-label="Active filters">

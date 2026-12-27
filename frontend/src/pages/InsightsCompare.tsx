@@ -4,6 +4,7 @@ import type { GroupDetail } from "../api";
 import { RangeNotice } from "../components/charts";
 import { Differences, KindSwitch, PairPicker, PeopleCategories, PeopleOverTime, PersonCards } from "../components/comparePeople";
 import { PeriodKindSwitch, PeriodStepper } from "../components/PhonePeriod";
+import ExportButton from "../components/ExportButton";
 import { QueryState } from "../components/ui";
 import { periodLabel, rangeNoticeText } from "../lib/insights";
 import { KIND_LABELS } from "../lib/people";
@@ -69,6 +70,7 @@ export default function InsightsCompare({ group, state, last }: { group: GroupDe
                 <Differences report={d} compare={compare} />
               </>
             )}
+            <ExportButton label="Export table" source={compare.source} what={`People, categories and over time, ${periodLabel(period)}`} />
           </>
         )}
       </QueryState>

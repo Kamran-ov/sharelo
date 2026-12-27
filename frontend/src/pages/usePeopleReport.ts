@@ -38,6 +38,11 @@ export function usePeopleCompare(group: GroupDetail, state: InsightsState, perio
   const inside = usePeople(path, { ...range, ...shared, ...pair, category: category ?? "" }, category !== null);
   const wide = period.kind === "month" ? monthSpan(period, months) : range;
   const time = usePeople(path, { ...wide, ...shared, ...pair });
+  // 072: the three questions above as one file.
+  const source = {
+    route: path,
+    query: new URLSearchParams({ ...range, ...shared, ...pair, ...(category ? { category } : {}), over_from: wide.from, over_to: wide.to }).toString(),
+  };
 
   const person = (pid: number): Person => people.find((p) => p.id === pid) ?? { id: pid, label: "?", slot: 1 };
   const link = (pid: number, o: { measure?: Measure; kind?: Kind; category?: string; range?: Range } = {}) => {
@@ -67,6 +72,7 @@ export function usePeopleCompare(group: GroupDetail, state: InsightsState, perio
     report,
     inside,
     time,
+    source,
     overTime,
     person,
     link,

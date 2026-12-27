@@ -101,6 +101,24 @@ export async function api<T>(method: string, path: string, body?: unknown, heade
   }
   const res = await send(method, path, body, token, headers, keepalive);
   if (res.ok) return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
+  throw await refusal(res);
+}
+
+/** A file the server makes (072), with the name it gave it. Fetched, not linked: a refusal is then
+ *  an error on the page and never saved as if it were the file. */
+export async function apiFile(path: string): Promise<{ blob: Blob; name: string }> {
+  const res = await send("GET", path, undefined, null);
+  if (!res.ok) throw await refusal(res);
+  const name = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1];
+  if (!name) throw new ApiError(res.status, "network", "The answer is not a file");
+  try {
+    return { blob: await res.blob(), name };
+  } catch {
+    throw new ApiError(0, "network", "The connection was lost during the download");
+  }
+}
+
+async function refusal(res: Response): Promise<ApiError> {
   let code = "network";
   let detail = res.statusText;
   let data: Record<string, unknown> | undefined;
@@ -112,7 +130,7 @@ export async function api<T>(method: string, path: string, body?: unknown, heade
   } catch {
     // non-JSON error body (proxy error page): keep the generic network code
   }
-  throw new ApiError(res.status, code, detail, data);
+  return new ApiError(res.status, code, detail, data);
 }
 export type SplitwiseCsvPreview = Schemas["SplitwiseCsvPreview"];
 export type SplitwiseGroupList = Schemas["SplitwiseGroupList"];

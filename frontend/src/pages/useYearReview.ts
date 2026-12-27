@@ -36,8 +36,9 @@ export function useYearReview(group: GroupDetail) {
   const year = review.data?.year ?? (asked ? Number(asked) : null);
   const back = new URLSearchParams({ ...(year ? periodSearch({ kind: "year", year, month: 1 }) : {}), scope });
   if (lens.person) back.set("person", String(lens.person.id));
+  const source = { route: path, query: search.toString() }; // 072
   const tooShort = review.error instanceof ApiError && review.error.code === "year_review_too_short";
-  return { state, review, context, model, year, setYear, tooShort, back: `/g/${group.id}/insights?${back.toString()}` };
+  return { state, review, context, model, year, setYear, tooShort, source, back: `/g/${group.id}/insights?${back.toString()}` };
 }
 
 export type YearReviewState = ReturnType<typeof useYearReview>;

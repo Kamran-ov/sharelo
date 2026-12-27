@@ -94,6 +94,9 @@ PAGES = [
     "groups/{home}/expenses/?sort=payer&q=shop",
     "groups/{home}/expenses/?has_receipt=1",
     "home/expenses/?sort=-amount",
+    "groups/{home}/expenses/export/",
+    "home/expenses/export/?file=csv&payments=1",
+    f"home/analytics/people/export/?{PEOPLE}",
     "groups/{home}/balances/",
     "groups/{home}/summary/",
     *(

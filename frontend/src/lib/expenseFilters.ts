@@ -246,6 +246,11 @@ export function resultLine(s: SearchSummary, solo = false, figures: { label: str
   return `${n} · ${formatMoney(s.total_cents)} · ${solo ? "my spending" : "our share"} ${formatMoney(s.our_share_cents)}`;
 }
 
+/** 072: what the exported file will hold: the count and total of the list as it is filtered now. */
+export function exportLine(s: SearchSummary, currency: string): string {
+  return `${s.count === 1 ? "1 expense" : `${s.count.toLocaleString("en-US")} expenses`} · ${formatMoney(s.total_cents)} ${currency}, as listed`;
+}
+
 /** Insights → the main group's list with the same category and period. Trips spread into
  *  categories are Home-wide, so the list then includes linked trips and its "our share"
  *  equals the figure tapped. */
