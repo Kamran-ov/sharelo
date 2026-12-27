@@ -18,6 +18,8 @@ import { centsToInput, formatMoney } from "../../lib/money";
 import { editValues, type SheetSubmit } from "../../pages/expenseForm";
 import { useGroup } from "../../pages/GroupShell";
 import { errorText, useExpenseActions } from "../../pages/useExpenseActions";
+import { LastKnown } from "../../components/Offline";
+import { WaitingBlock } from "../../components/Waiting";
 import { useExpenseList, type AnyRow } from "../../pages/useExpenseList";
 import { useAddAgain } from "../addAgain";
 import ExpensePanel from "../ExpensePanel";
@@ -306,6 +308,8 @@ export default function DesktopExpenses() {
         <h1 className="font-heading text-xl font-semibold">{home ? "Expenses with linked trips" : "Expenses"}</h1>
         <ExportButton source={L.source} what={summary ? exportLine(summary, currency) : ""} disabled={!summary?.count} payments={!group.is_solo} />
       </header>
+      <LastKnown groupId={group.id} reads={[`${L.source.route}?`]} />
+      <WaitingBlock groupId={group.id} />
       {tree.isError ? (
         <LoadFailure label="categories" error={tree.error} retrying={tree.isFetching} onRetry={() => void tree.refetch()} />
       ) : tree.isPending ? (

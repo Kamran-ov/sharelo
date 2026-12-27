@@ -5,7 +5,8 @@ import { useNavigate } from "react-router-dom";
 import { api, type GroupDetail, type GroupSummary } from "../api";
 import Sheet from "../components/Sheet";
 import { ErrorText, LoadFailure } from "../components/ui";
-import { forgetGroup } from "../lib/lastGroup";
+import { useOutbox } from "../lib/outbox";
+import { signOut } from "../lib/push";
 
 /** A guest's session is their only key; say so before throwing it away. */
 export default function GuestSignOutSheet({ onClose }: { onClose: () => void }) {
@@ -21,6 +22,7 @@ export function GuestSignOutBody({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [copied, setCopied] = useState<number | null>(null);
+  const unsent = useOutbox().rows.length;
   const [copyFailed, setCopyFailed] = useState<number | null>(null);
   const groups = useQuery({ queryKey: ["groups"], queryFn: () => api<GroupSummary[]>("GET", "/groups/") });
   const details = useQueries({
@@ -30,9 +32,8 @@ export function GuestSignOutBody({ onClose }: { onClose: () => void }) {
     })),
   });
   const logout = useMutation({
-    mutationFn: () => api("POST", "/auth/logout"),
+    mutationFn: signOut,
     onSuccess: () => {
-      forgetGroup();
       qc.clear();
       navigate("/login", { replace: true });
     },
@@ -51,6 +52,11 @@ export function GuestSignOutBody({ onClose }: { onClose: () => void }) {
         <p className="break-words font-medium">
           You will lose access on this device. Save the group link or create an account first.
         </p>
+        {unsent > 0 && (
+          <p className="break-words font-medium text-danger" data-testid="unsent">
+            {unsent === 1 ? "1 expense is not sent yet and will be deleted." : `${unsent} expenses are not sent yet and will be deleted.`}
+          </p>
+        )}
         {(groups.isError || details.some((d) => d.isError)) && (
           <LoadFailure
             label="your groups"

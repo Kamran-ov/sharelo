@@ -170,6 +170,12 @@ export async function addByLine(page: Page, line: string) {
   await expect(page.getByLabel("In one line")).toHaveCount(0);
 }
 
+/** The server answers again, and the browser says so, as it does when a phone finds its network. */
+export async function backOnline(page: Page, device: Device) {
+  await device.line.up();
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+}
+
 export const waiting = (page: Page) => page.getByTestId("waiting-row");
 
 /** Everything this origin keeps in the browser, as one text: databases, caches with their bodies, storages. */

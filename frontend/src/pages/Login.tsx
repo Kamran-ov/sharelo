@@ -5,6 +5,7 @@ import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { hasAccess, meKey, useMe } from "../auth";
 import AuthForm from "../components/AuthForm";
 import Logo from "../components/Logo";
+import { OthersRows } from "../components/Waiting";
 import { Card, LoadFailure } from "../components/ui";
 import { clearLoginNotice, peekLoginNotice } from "../lib/account";
 import { keepThisDevice } from "../lib/push";
@@ -30,6 +31,7 @@ export default function Login() {
           {notice}
         </p>
       )}
+      <OthersRows />
       {meQuery.isError && <LoadFailure label="the sign-in options" error={meQuery.error} retrying={meQuery.isFetching} onRetry={() => void meQuery.refetch()} />}
       <Card className="p-5">
         <AuthForm

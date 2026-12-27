@@ -10,6 +10,7 @@ import { NO_FILTERS, openKey, organise, readStored, settledByYear, writeStored, 
 import AccountSheet from "../pages/AccountSheet";
 import { GuestSignOutBody } from "../pages/GuestSignOutSheet";
 import SidePanel from "./ui/SidePanel";
+import { useAskBeforeSignOut } from "../components/Waiting";
 import { useSignOut } from "./useSignOut";
 
 export const COLLAPSED_KEY = "sharelo.sidebar.collapsed";
@@ -228,6 +229,7 @@ export default function Sidebar({
   const [account, setAccount] = useState(false);
   const [guestSignOut, setGuestSignOut] = useState(false);
   const logout = useSignOut();
+  const leaving = useAskBeforeSignOut(() => logout.mutate());
   const name = me?.profile?.display_name ?? (me && !me.authenticated && (me.guest_memberships?.length ?? 0) > 0 ? "Guest" : null);
   const [q, setQ] = useState("");
   const searching = !collapsed && q.trim() !== "";
@@ -374,7 +376,7 @@ export default function Sidebar({
             data-testid="sidebar-sign-out"
             disabled={logout.isPending}
             className={`${item(collapsed, false)} w-full`}
-            onClick={() => (me && !me.authenticated ? setGuestSignOut(true) : logout.mutate())}
+            onClick={() => (me && !me.authenticated ? setGuestSignOut(true) : leaving.ask())}
           >
             <Icon name="logout" size={18} />
             <Label collapsed={collapsed}>{logout.isPending ? "Signing out…" : "Sign out"}</Label>
@@ -385,6 +387,7 @@ export default function Sidebar({
         )}
       </div>
       {!collapsed && onResize && <ResizeHandle width={width} max={maxWidth} onResize={onResize} />}
+      {leaving.question}
       {guestSignOut && (
         <SidePanel title="Sign out" onClose={() => setGuestSignOut(false)}>
           <GuestSignOutBody onClose={() => setGuestSignOut(false)} />

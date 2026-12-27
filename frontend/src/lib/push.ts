@@ -1,5 +1,6 @@
 import { api } from "../api";
 import { forgetGroup } from "./lastGroup";
+import { clearDevice } from "./outbox";
 import { forgetUploads } from "./receiptUploads";
 
 /** Web Push on this device (ticket 033). The server never sees anything but the subscription. */
@@ -82,6 +83,12 @@ export async function signOut(): Promise<void> {
     }
   }
   await api("POST", "/auth/logout");
+  await forgetThisPerson();
+}
+
+/** Nothing of whoever used this browser stays in it (073): after signing out, and after deleting the account. */
+export async function forgetThisPerson(): Promise<void> {
   forgetGroup();
   forgetUploads();
+  await clearDevice().catch(() => undefined);
 }

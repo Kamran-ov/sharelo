@@ -4,6 +4,7 @@ import { Navigate, useOutletContext } from "react-router-dom";
 
 import { api, type Balances as BalancesData, type GroupDetail, type SettlementRow, type Transfer } from "../api";
 import Icon from "../components/Icon";
+import { LastKnown } from "../components/Offline";
 import Toast from "../components/Toast";
 import { Amount, Button, List, LoadFailure, SectionTitle, type Tone } from "../components/ui";
 import { moveBadge, topCardText } from "../lib/balances";
@@ -56,6 +57,7 @@ function SharedBalances({ group }: { group: GroupDetail }) {
 
   return (
     <section className="space-y-1 px-5 pb-4">
+      <LastKnown className="pb-2" groupId={group.id} reads={[`${base}/balances/`]} />
       <List>
         <li className="flex items-start justify-between gap-2 px-4 py-4">
           <Amount tone={TONE[card.tone]} label={card.text} className="min-w-0 break-words font-heading text-xl" data-testid="top-card" />

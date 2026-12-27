@@ -4,6 +4,7 @@ import { Navigate, useOutletContext } from "react-router-dom";
 
 import { api, ApiError, type Balances as BalancesData, type GroupDetail, type SettlementRow, type Transfer } from "../../api";
 import Icon from "../../components/Icon";
+import { LastKnown } from "../../components/Offline";
 import Toast from "../../components/Toast";
 import { Amount, Button, ErrorText, type Tone } from "../../components/ui";
 import { moveBadge, topCardText } from "../../lib/balances";
@@ -179,6 +180,7 @@ function SharedBalances({ group }: { group: GroupDetail }) {
         <div>
           <h1 className="font-heading text-xl font-semibold">Balances</h1>
           {bal.isSuccess && <Amount tone={TONE[card.tone]} label={card.text} className="font-heading text-lg" data-testid="top-card" />}
+          <LastKnown className="-mx-1 mt-1" groupId={group.id} reads={[`/groups/${group.id}/balances/`]} />
         </div>
         <Button onClick={() => setPanel({ kind: "share" })}>
           <Icon name="share" size={18} />

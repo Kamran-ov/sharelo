@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 
 import { expect, test } from "./fixtures";
 import { HOME, resetFixture, today } from "./helpers";
-import { addByLine, Device, dumpStorage, openOnline, Server, waiting } from "./offline";
+import { addByLine, backOnline, Device, dumpStorage, openOnline, Server, waiting } from "./offline";
 
 // Ticket 073. Every test has a device of its own behind a proxy; see offline.ts.
 let phone: Device;
@@ -20,6 +20,7 @@ test.afterEach(async () => {
 });
 
 test("test_three_added_offline_arrive_exactly_once_after_reopening", async () => {
+  test.setTimeout(90_000);
   await alice.call("POST", `/groups/${HOME}/expenses/`, { description: "Before", amount_cents: 1000, date: today(), category: await general(), payer_member: 1, preset: "half" });
   let page = await phone.open();
   await openOnline(page);
@@ -41,6 +42,7 @@ test("test_three_added_offline_arrive_exactly_once_after_reopening", async () =>
   await expect(page.getByTestId("as-of")).toContainText("As of");
   expect(await alice.rows()).toHaveLength(1);
 
+  // Nothing tells the browser that the server is back: the app finds out by itself, within 30 seconds.
   await phone.line.up();
   await expect(waiting(page)).toHaveCount(0, { timeout: 45_000 });
   const added = async () => (await alice.rows()).filter((r) => r.description !== "Before").map((r) => [r.description, r.original_amount_cents, r.original_currency, r.amount_cents]);
@@ -71,8 +73,8 @@ test.describe("test_a_lost_answer_still_makes_one_expense", () => {
 
   test("untouched", async () => {
     const page = await lose();
-    await phone.line.up();
-    await expect(waiting(page)).toHaveCount(0, { timeout: 45_000 });
+    await backOnline(page, phone);
+    await expect(waiting(page)).toHaveCount(0);
     await expect(page.getByTestId("expense-row")).toHaveCount(1);
     expect(await alice.rows()).toHaveLength(1);
   });
@@ -84,8 +86,8 @@ test.describe("test_a_lost_answer_still_makes_one_expense", () => {
     await form.getByLabel(/^Amount/).fill("13.50");
     await form.getByRole("button", { name: "Save", exact: true }).click();
     await expect(waiting(page)).toContainText("13.50");
-    await phone.line.up();
-    await expect(waiting(page)).toHaveCount(0, { timeout: 45_000 });
+    await backOnline(page, phone);
+    await expect(waiting(page)).toHaveCount(0);
     expect((await alice.rows()).map((r) => r.amount_cents)).toEqual([1350]);
   });
 
@@ -96,8 +98,8 @@ test.describe("test_a_lost_answer_still_makes_one_expense", () => {
     await form.getByRole("button", { name: "Delete", exact: true }).click();
     await form.getByRole("button", { name: "Delete for good" }).click();
     await expect(waiting(page)).toContainText("Deleting");
-    await phone.line.up();
-    await expect(waiting(page)).toHaveCount(0, { timeout: 45_000 });
+    await backOnline(page, phone);
+    await expect(waiting(page)).toHaveCount(0);
     expect(await alice.rows()).toHaveLength(0);
   });
 });

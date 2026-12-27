@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 
-import { api, type Me } from "./api";
+import { api, ApiError, type Me } from "./api";
+import { LoadFailure } from "./components/ui";
 
 export const meKey = ["me"] as const;
 
@@ -20,10 +21,13 @@ export function hasAccess(me: Me): boolean {
 }
 
 export function RequireAccess() {
-  const { data: me, isPending, isError } = useMe();
+  const { data: me, isPending, error, isFetching, refetch } = useMe();
   const location = useLocation();
   if (isPending) return <p className="p-4 text-muted">Loading…</p>;
-  if (isError || !hasAccess(me)) {
+  // 073: only the server can say that nobody is signed in. No answer, or an error, is not that.
+  if (!me && !(error instanceof ApiError && error.status >= 400 && error.status < 500))
+    return <LoadFailure className="m-5" label="Sharelo" error={error} retrying={isFetching} onRetry={() => void refetch()} />;
+  if (!me || !hasAccess(me)) {
     return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   }
   return <Outlet />;

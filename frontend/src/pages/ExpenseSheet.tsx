@@ -5,6 +5,8 @@ import CategoryPicker from "../components/CategoryPicker";
 import { LastTimeNote, QuickLineField, WhoHowPicker } from "../components/QuickAdd";
 import { NewReceipts, StoredReceipts, type FormFile } from "../components/Receipts";
 import Sheet from "../components/Sheet";
+import { useNeedsInternet } from "../components/Offline";
+import { shortDay } from "../lib/dates";
 import { Button, ErrorText, INPUT, LoadFailure, SEG_TRACK, SEG_TRACK_WRAP, segItem } from "../components/ui";
 import { exactSum, type FormValues } from "../lib/expenseBody";
 import { formatMoney } from "../lib/money";
@@ -19,7 +21,7 @@ interface Props {
   tree: CategoryNode[];
   defaults: CategoryDefaults;
   editing?: ExpenseRow;
-  draft?: FormValues;
+  draft?: Partial<FormValues>;
   draftFiles?: FormFile[];
   /** 069 "Add again": the expense whose values the new one starts with. */
   copyOf?: ExpenseRow;
@@ -31,13 +33,21 @@ interface Props {
   /** The "Saved" notice with Undo, inside the form so that it never covers Save. */
   notice?: ReactNode;
   onClose: () => void;
+  /** 073: an expense that waits on this device. All fields as for a new one, plus Delete. */
+  waiting?: boolean;
+  before?: ReactNode;
 }
 
 export type { SheetSubmit } from "./expenseForm";
 
-export default function ExpenseSheet({ group, tree, defaults, editing, draft, draftFiles, copyOf, error, busy, onSubmit, onDelete, onAddAgain, notice, onClose }: Props) {
+export default function ExpenseSheet({ group, tree, defaults, editing, draft, draftFiles, copyOf, error: failure, busy: working, onSubmit, onDelete, onAddAgain, notice, onClose, waiting = false, before }: Props) {
+  // 073: only a new expense can wait; changing a stored one needs the server.
+  const needsInternet = useNeedsInternet();
+  const blocked = editing ? needsInternet : null;
+  const error = failure ?? blocked;
+  const busy = working || blocked !== null;
   const form = useExpenseForm({ group, tree, defaults, editing, draft, draftFiles, copyOf, onSubmit });
-  const { v, set, ids, two, solo, nameOf, otherName, counts, codes, categoryName, foreign, cents, lookup, rateQuery, noRate, preview, valid, multiPayer } = form;
+  const { v, set, ids, two, solo, nameOf, otherName, counts, codes, categoryName, foreign, cents, lookup, rateQuery, noRate, later, preview, valid, multiPayer } = form;
   const [picking, setPicking] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const pickCategory = (category: number) => {
@@ -61,16 +71,17 @@ export default function ExpenseSheet({ group, tree, defaults, editing, draft, dr
         <div className="mb-6">
           <StoredReceipts groupId={group.id} row={editing} />
         </div>
-        <DeleteBlock confirm={confirmDelete} setConfirm={setConfirmDelete} onDelete={onDelete} />
+        <DeleteBlock confirm={confirmDelete} setConfirm={setConfirmDelete} onDelete={onDelete} disabled={blocked !== null} />
       </Sheet>
     );
   }
 
   return (
-    <Sheet title={editing ? "Edit expense" : "New expense"} onClose={onClose}>
+    <Sheet title={waiting ? "Waiting expense" : editing ? "Edit expense" : "New expense"} onClose={onClose}>
       {notice}
+      {before}
       <form onSubmit={submit} className="space-y-4">
-        {!editing && <QuickLineField form={form} className={input} />}
+        {!editing && !waiting && <QuickLineField form={form} className={input} />}
         <WhoHowPicker group={group} v={v} set={set} />
         <LastTimeNote form={form} />
         <label className="flex flex-col items-center gap-1 py-2">
@@ -85,10 +96,10 @@ export default function ExpenseSheet({ group, tree, defaults, editing, draft, dr
         </label>
         {foreign && cents !== null && (
           <p className="text-sm text-muted" data-testid="converted">
-            {preview !== null ? `≈ ${formatMoney(preview)} ${group.currency}` : lookup && rateQuery.isPending ? "Looking up the rate…" : ""}
+            {later ? `Converted when it is sent, at the rate of ${shortDay(v.date)}.` : preview !== null ? `≈ ${formatMoney(preview)} ${group.currency}` : lookup && rateQuery.isPending ? "Looking up the rate…" : ""}
           </p>
         )}
-        {foreign && rateQuery.isError && !noRate && !editing && <LoadFailure label="the exchange rate" error={rateQuery.error} retrying={rateQuery.isFetching} onRetry={() => void rateQuery.refetch()} />}
+        {foreign && rateQuery.isError && !noRate && !later && !editing && <LoadFailure label="the exchange rate" error={rateQuery.error} retrying={rateQuery.isFetching} onRetry={() => void rateQuery.refetch()} />}
         {foreign && noRate && !editing && (
           <label className="block">
             <p role="alert" className="break-words text-sm text-danger">
@@ -214,7 +225,7 @@ export default function ExpenseSheet({ group, tree, defaults, editing, draft, dr
         <div className="sticky -bottom-7 z-10 -mx-5 space-y-2 border-t border-line bg-ground px-5 py-3">
           {error && <ErrorText>{error}</ErrorText>}
           <div className="flex gap-2">
-            {!editing && (
+            {!editing && !waiting && (
               <Button className="min-w-0 flex-1 text-sm" disabled={!valid || busy} onClick={() => void form.submit(true)}>
                 Save and add another
               </Button>
@@ -229,16 +240,16 @@ export default function ExpenseSheet({ group, tree, defaults, editing, draft, dr
             Add again
           </Button>
         )}
-        {editing && <DeleteBlock confirm={confirmDelete} setConfirm={setConfirmDelete} onDelete={onDelete} />}
+        {(editing || waiting) && <DeleteBlock confirm={confirmDelete} setConfirm={setConfirmDelete} onDelete={onDelete} disabled={blocked !== null} />}
       </form>
     </Sheet>
   );
 }
 
-function DeleteBlock({ confirm, setConfirm, onDelete }: { confirm: boolean; setConfirm: (b: boolean) => void; onDelete?: () => void }) {
+function DeleteBlock({ confirm, setConfirm, onDelete, disabled }: { confirm: boolean; setConfirm: (b: boolean) => void; onDelete?: () => void; disabled?: boolean }) {
   if (!confirm) {
     return (
-      <Button variant="danger" className="w-full" onClick={() => setConfirm(true)}>
+      <Button variant="danger" className="w-full" disabled={disabled} onClick={() => setConfirm(true)}>
         Delete
       </Button>
     );
@@ -250,7 +261,7 @@ function DeleteBlock({ confirm, setConfirm, onDelete }: { confirm: boolean; setC
         <Button className="flex-1" onClick={() => setConfirm(false)}>
           Keep
         </Button>
-        <button type="button" className="min-h-11 flex-1 rounded-md bg-danger font-medium text-on-primary" onClick={onDelete}>
+        <button type="button" className="min-h-11 flex-1 rounded-md bg-danger font-medium text-on-primary disabled:opacity-50" disabled={disabled} onClick={onDelete}>
           Delete for good
         </button>
       </div>
