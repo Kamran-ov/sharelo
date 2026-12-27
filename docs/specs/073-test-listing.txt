@@ -1024,3 +1024,108 @@ $ playwright test (offline.spec.ts, desktop-offline.spec.ts, pwa.spec.ts, from t
   ✓   30 [phone] › e2e/offline.spec.ts:385:1 › test_a_server_that_is_down_counts_as_no_connection (5.0s)
   ✓   31 [phone] › e2e/offline.spec.ts:400:1 › test_offline_pages_say_what_needs_internet (6.8s)
   ✓   32 [phone] › e2e/offline.spec.ts:434:1 › test_offline_screens (7.4s)
+
+After result review 1, commit 44f22a2:
+
+$ pytest -v tests/test_api_expense_client_id.py
+tests/test_api_expense_client_id.py::test_the_same_client_id_makes_one_expense PASSED
+tests/test_api_expense_client_id.py::test_two_client_ids_with_the_same_body_make_two_expenses PASSED
+tests/test_api_expense_client_id.py::test_create_once_reads_the_winner_only_for_its_own_id PASSED
+tests/test_api_expense_client_id.py::test_a_repeat_is_answered_although_a_new_expense_would_be_refused[take_category_away] PASSED
+tests/test_api_expense_client_id.py::test_a_repeat_is_answered_although_a_new_expense_would_be_refused[add_member] PASSED
+tests/test_api_expense_client_id.py::test_a_repeat_is_answered_in_a_group_that_turned_solo PASSED
+tests/test_api_expense_client_id.py::test_a_repeat_does_not_undo_an_edit PASSED
+tests/test_api_expense_client_id.py::test_a_repeat_does_not_bring_back_a_deleted_expense PASSED
+tests/test_api_expense_client_id.py::test_an_id_of_another_group_is_refused_and_says_nothing_about_it PASSED
+tests/test_api_expense_client_id.py::test_only_a_uuid_is_an_id PASSED
+tests/test_api_expense_client_id.py::test_upper_and_lower_case_are_the_same_id PASSED
+tests/test_api_expense_client_id.py::test_a_refused_body_does_not_use_up_the_id PASSED
+tests/test_api_expense_client_id.py::test_without_an_id_nothing_changes PASSED
+tests/test_api_expense_client_id.py::test_patch_ignores_the_id PASSED
+tests/test_api_expense_client_id.py::test_a_solo_group_accepts_an_id_once PASSED
+tests/test_api_expense_client_id.py::test_delete_by_client_id_removes_it_and_says_the_same_when_there_is_none PASSED
+tests/test_api_expense_client_id.py::test_delete_by_client_id_stays_inside_its_group PASSED
+tests/test_api_expense_client_id.py::test_delete_by_client_id_reaches_only_typed_expenses PASSED
+tests/test_api_expense_client_id.py::test_an_expense_with_an_id_behaves_like_a_typed_one PASSED
+tests/test_api_expense_client_id.py::test_the_only_403_of_the_two_routes_is_an_old_csrf_token PASSED
+tests/test_api_expense_client_id.py::test_the_same_client_id_twice_at_once_makes_one_expense PASSED
+============================== 21 passed in 7.24s ==============================
+
+$ vitest run --reporter=verbose src/lib/outbox.test.ts
+ ✓ src/lib/outbox.test.ts > a save online returns the expense and leaves nothing behind
+ ✓ src/lib/outbox.test.ts > a save offline waits and is sent later, with one notice
+ ✓ src/lib/outbox.test.ts > the app closed in the middle of a save: the row is there and counts as maybe sent
+ ✓ src/lib/outbox.test.ts > a lost answer: the same id and body again, one expense
+ ✓ src/lib/outbox.test.ts > a refusal right after Save goes to the form, and nothing stays
+ ✓ src/lib/outbox.test.ts > a refusal later stays with its reason and is not tried again by itself
+ ✓ src/lib/outbox.test.ts > 500 is an error with its count and time, tried again with the same id
+ ✓ src/lib/outbox.test.ts > 502 of the network in between is an error with its count and time, tried again with the same id
+ ✓ src/lib/outbox.test.ts > 409 conflict is an error with its count and time, tried again with the same id
+ ✓ src/lib/outbox.test.ts > 429 is an error with its count and time, tried again with the same id
+ ✓ src/lib/outbox.test.ts > 403 csrf_failed is an error with its count and time, tried again with the same id
+ ✓ src/lib/outbox.test.ts > 403 of something in between is an error with its count and time, tried again with the same id
+ ✓ src/lib/outbox.test.ts > any other 403 is a refusal: 'Not sent' with its reason, not tried again
+ ✓ src/lib/outbox.test.ts > no answer is not an error
+ ✓ src/lib/outbox.test.ts > an error already before sending is said on the rows too
+ ✓ src/lib/outbox.test.ts > after five errors only every five minutes
+ ✓ src/lib/outbox.test.ts > a line that loses every POST but nothing else: two tries, then one every half minute
+ ✓ src/lib/outbox.test.ts > oldest first, and a refusal does not hold up the others
+ ✓ src/lib/outbox.test.ts > oldest first, and a server error does not hold up the others
+ ✓ src/lib/outbox.test.ts > no answer ends the round: the others are not even tried
+ ✓ src/lib/outbox.test.ts > two rounds at once send each row once
+ ✓ src/lib/outbox.test.ts > editing a row that was never sent keeps its id and sends no DELETE
+ ✓ src/lib/outbox.test.ts > editing after an undecided request (arrived: true): the old id is taken back first, one expense
+ ✓ src/lib/outbox.test.ts > editing after an undecided request (arrived: false): the old id is taken back first, one expense
+ ✓ src/lib/outbox.test.ts > edited twice after lost answers: every earlier id is taken back
+ ✓ src/lib/outbox.test.ts > while the DELETE for the old id gets no answer, the new text is not sent
+ ✓ src/lib/outbox.test.ts > deleting a row that was never sent asks nobody
+ ✓ src/lib/outbox.test.ts > deleting after an undecided request: gone only when the server has said so
+ ✓ src/lib/outbox.test.ts > a row open in a form is not sent under it
+ ✓ src/lib/outbox.test.ts > a row sent from another tab meanwhile: the edit says so instead of vanishing
+ ✓ src/lib/outbox.test.ts > not signed in: everything waits, nothing is called lost access
+ ✓ src/lib/outbox.test.ts > somebody else signed in: never sent in their name
+ ✓ src/lib/outbox.test.ts > no access to the group any more: the reason names it, the others are sent
+ ✓ src/lib/outbox.test.ts > somebody joined and the split is half: held back
+ ✓ src/lib/outbox.test.ts > somebody joined and the split is equal: held back
+ ✓ src/lib/outbox.test.ts > somebody joined and the split is percent of the payer, which the server accepts for two people only: held back
+ ✓ src/lib/outbox.test.ts > somebody joined and the split is only me: sent
+ ✓ src/lib/outbox.test.ts > somebody joined and the split is exact amounts: sent
+ ✓ src/lib/outbox.test.ts > somebody joined and the split is shares: sent
+ ✓ src/lib/outbox.test.ts > a one-person group that is shared now holds the expense back
+ ✓ src/lib/outbox.test.ts > fixed into another group after an undecided request (arrived: true): new id, no DELETE, one expense there
+ ✓ src/lib/outbox.test.ts > fixed into another group after an undecided request (arrived: false): new id, no DELETE, one expense there
+ ✓ src/lib/outbox.test.ts > refused for access before anything was sent: not maybe there
+ ✓ src/lib/outbox.test.ts > deleting a row whose group no longer answers ends, and says once what may remain
+ ✓ src/lib/outbox.test.ts > a guest who makes an account keeps the rows: the member is the same
+ ✓ src/lib/outbox.test.ts > a guest's rows are not sent by an account that is another member
+ ✓ src/lib/outbox.test.ts > receipts wait with the expense, with their upload id
+ ✓ src/lib/outbox.test.ts > after a lost answer online the receipts are kept too
+ ✓ src/lib/outbox.test.ts > no room offline: Save says so and nothing half-kept stays
+ ✓ src/lib/outbox.test.ts > no room for the receipts after a lost answer: the expense waits and says what is missing
+ ✓ src/lib/outbox.test.ts > a browser that keeps nothing: online as before, offline it says so, and the same Save again is one expense
+ ✓ src/lib/outbox.test.ts > a row of a newer app version is left alone
+ ✓ src/lib/outbox.test.ts > the clean-up during a request: the row does not come back
+      Tests  53 passed (53)
+
+$ playwright test --project=phone --project=desktop offline.spec.ts
+  ✓   2 [phone] › e2e/offline.spec.ts:79:3 › test_a_lost_answer_still_makes_one_expense › untouched (7.0s)
+  ✓   1 [phone] › e2e/offline.spec.ts:22:1 › test_three_added_offline_arrive_exactly_once_after_reopening (12.0s)
+  ✓   3 [phone] › e2e/offline.spec.ts:87:3 › test_a_lost_answer_still_makes_one_expense › edited in between (7.3s)
+  ✓   4 [phone] › e2e/offline.spec.ts:99:3 › test_a_lost_answer_still_makes_one_expense › deleted in between (6.1s)
+  ✓   5 [phone] › e2e/offline.spec.ts:132:1 › test_after_sign_out_no_expense_data_is_in_browser_storage (7.8s)
+  ✓   6 [phone] › e2e/offline.spec.ts:166:1 › test_after_sign_out_nothing_is_left_with_an_answer_still_on_its_way (7.4s)
+  ✓   7 [phone] › e2e/offline.spec.ts:183:1 › test_after_deleting_the_account_no_expense_data_is_in_browser_storage (8.3s)
+  ✓   8 [phone] › e2e/offline.spec.ts:197:1 › test_after_a_guest_signs_out_no_expense_data_is_in_browser_storage (5.9s)
+  ✓  10 [phone] › e2e/offline.spec.ts:283:3 › test_fix_into_another_group_after_a_lost_answer (first request arrived: true) (8.6s)
+  ✓   9 [phone] › e2e/offline.spec.ts:241:1 › test_removed_from_the_group_while_offline_keeps_the_entry_with_a_reason (9.5s)
+  ✓  12 [phone] › e2e/offline.spec.ts:310:1 › test_an_only_me_expense_is_sent_although_somebody_joined_meanwhile (4.7s)
+  ✓  11 [phone] › e2e/offline.spec.ts:283:3 › test_fix_into_another_group_after_a_lost_answer (first request arrived: false) (6.9s)
+  ✓  13 [phone] › e2e/offline.spec.ts:325:1 › test_a_person_who_joined_meanwhile_holds_an_equal_split (6.6s)
+  ✓  14 [phone] › e2e/offline.spec.ts:347:1 › test_an_expired_session_keeps_the_rows_and_sends_after_signing_in (6.7s)
+  ✓  15 [phone] › e2e/offline.spec.ts:381:1 › test_a_server_error_is_shown_not_hidden_as_offline (5.2s)
+  ✓  16 [phone] › e2e/offline.spec.ts:400:1 › test_a_server_that_is_down_counts_as_no_connection (4.4s)
+  ✓  17 [phone] › e2e/offline.spec.ts:415:1 › test_offline_pages_say_what_needs_internet (6.4s)
+  ✓  18 [phone] › e2e/offline.spec.ts:449:1 › test_offline_screens (7.2s)
+  ✓  19 [desktop] › e2e/desktop-offline.spec.ts:27:1 › test_desktop_added_offline_edited_and_sent_once (5.7s)
+  ✓  20 [desktop] › e2e/desktop-offline.spec.ts:48:1 › test_after_sign_out_no_expense_data_is_in_browser_storage (5.4s)
+  20 passed (1.3m)
