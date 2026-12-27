@@ -307,6 +307,21 @@ for (const arrived of [true, false])
     await bea.close();
   });
 
+test("test_an_only_me_expense_is_sent_although_somebody_joined_meanwhile", async () => {
+  const page = await phone.open();
+  await openOnline(page);
+  await phone.line.down();
+  await page.getByRole("button", { name: "Add expense" }).click();
+  await page.getByLabel("In one line").fill("3 coffee");
+  await page.getByRole("button", { name: "Only me" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(waiting(page)).toHaveCount(1);
+  await alice.call("POST", `/groups/${HOME}/members/`, { display_name: "Cid" });
+  await backOnline(page, phone);
+  await expect(waiting(page)).toHaveCount(0);
+  expect((await alice.rows()).map((r) => [r.description, r.amount_cents])).toEqual([["coffee", 300]]);
+});
+
 test("test_a_person_who_joined_meanwhile_holds_an_equal_split", async () => {
   const page = await phone.open();
   await openOnline(page);

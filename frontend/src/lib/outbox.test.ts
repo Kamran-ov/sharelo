@@ -165,6 +165,8 @@ test.each([
   ["502 of the network in between", 502, undefined],
   ["409 conflict", 409, { code: "conflict", detail: "try again" }],
   ["429", 429, { code: "throttled", detail: "slow down" }],
+  ["403 csrf_failed", 403, { code: "csrf_failed", detail: "CSRF check failed." }],
+  ["403 of something in between", 403, undefined],
 ])("%s is an error with its count and time, tried again with the same id", async (_name, status, body) => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-27T13:05:00Z") });
   await offlineSave();
@@ -177,6 +179,15 @@ test.each([
   expect(new Set(posts().map((p) => p.body!.client_id)).size).toBe(1);
   expect(there.size).toBe(1);
   expect(rows()).toEqual([]);
+});
+
+test("any other 403 is a refusal: 'Not sent' with its reason, not tried again", async () => {
+  await offlineSave();
+  faults.push(isPost({ status: 403, json: { code: "forbidden", detail: "You may not do this" } }));
+  await flush();
+  await flush(true);
+  expect(only()).toMatchObject({ state: "refused", tries: 0, maybe: false, reason: { code: "forbidden", text: "You may not do this" } });
+  expect(posts()).toHaveLength(1);
 });
 
 test("no answer is not an error", async () => {
@@ -381,17 +392,23 @@ test("no access to the group any more: the reason names it, the others are sent"
 });
 
 test.each([
-  ["half", { preset: "half" }, true],
-  ["equal", { preset: "equal" }, true],
-  ["percent of the payer", { preset: "percentage", params: { percent_payer: 70 } }, true],
-  ["only me", { preset: "personal" }, false],
-  ["exact", { preset: "exact", params: { cents: { 1: 1250 } } }, false],
-])("somebody joined and the split is %s: held back %s", async (_name, body, held) => {
+  ["half", "held back", { preset: "half" }],
+  ["equal", "held back", { preset: "equal" }],
+  ["percent of the payer, which the server accepts for two people only", "held back", { preset: "percentage", params: { percent_payer: 70 } }],
+  ["only me", "sent", { preset: "personal" }],
+  ["exact amounts", "sent", { preset: "exact", params: { cents: { 1: 1250 } } }],
+  ["shares", "sent", { preset: "shares", params: { shares: { 1: 1, 2: 1 } } }],
+])("somebody joined and the split is %s: %s", async (_name, outcome, body) => {
   await offlineSave(w({}, body));
   groups[1] = group({ members: people("Ann", "Bea", "Cid") as never });
   await flush();
-  if (held) expect(only()).toMatchObject({ state: "refused", reason: { code: "people_changed", text: "Cid joined Home. Check the split." } });
-  else expect(there.size).toBe(1);
+  if (outcome === "sent") {
+    expect(there.size).toBe(1);
+    expect(rows()).toEqual([]);
+  } else {
+    expect(only()).toMatchObject({ state: "refused", reason: { code: "people_changed", text: "Cid joined Home. Check the split." } });
+    expect(there.size).toBe(0);
+  }
 });
 
 test("a one-person group that is shared now holds the expense back", async () => {

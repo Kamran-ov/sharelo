@@ -303,8 +303,13 @@ type Sent = { kind: "sent"; expense: ExpenseRow } | { kind: "refused"; error: Ap
 
 const quick = () => ({ signal: AbortSignal.timeout(SEND_TIMEOUT_MS) });
 
-/** An answer that decides nothing: the same request may succeed later. 403 is an old CSRF token; `/me` renews it. */
-const undecided = (e: ApiError) => e.status >= 500 || e.status === 429 || e.status === 403 || e.status === 401 || (e.status === 409 && e.code === "conflict");
+/**
+ * An answer that decides nothing: the same request may succeed later. `csrf_failed` is an old token, which `/me` renews,
+ * and the only 403 these routes give (`test_the_only_403_of_the_two_routes_is_an_old_csrf_token`); any other one would be
+ * a refusal. "network" = the answer was not ours but of something in between.
+ */
+const undecided = (e: ApiError) =>
+  e.status >= 500 || e.status === 429 || e.status === 401 || e.code === "csrf_failed" || e.code === "network" || (e.status === 409 && e.code === "conflict");
 
 const failed = (e: unknown): Exclude<Sent, { kind: "sent" }> => {
   if (!(e instanceof ApiError) || e.status === 0) return { kind: "no answer" };

@@ -261,3 +261,38 @@ def test_an_expense_with_an_id_behaves_like_a_typed_one(world, api_a):
     )
     found = review.recorded_candidates(world.home, [row])
     assert [e.id for e in found[row.id]] == [eid]
+
+
+# ---- what the app may try again ----
+
+
+def test_the_only_403_of_the_two_routes_is_an_old_csrf_token(world):
+    """The app tries `csrf_failed` again and shows every other 403 as a refusal, so nobody who
+    lost access may hear 403 here: they get 404."""
+    from rest_framework.test import APIClient
+
+    expense = {**world.expense_body(world.rome, world.a, preset="equal"), "client_id": ID}
+    paths = [("post", url(world.rome)), ("delete", url(world.rome, f"by-client-id/{ID}/"))]
+    bea = world.login(world.b)
+    guest = world.guest_client()
+    ann = world.member(world.a, world.rome)
+    groups.end_access(world.rome, ann, world.member(world.b, world.rome).id)
+    groups.end_access(world.rome, ann, world.gus.id)
+    for who, client in {
+        "ended access": bea,
+        "guest whose access ended": guest,
+        "never in the group": world.login(world.c),
+        "signed out": APIClient(),
+    }.items():
+        for method, path in paths:
+            r = getattr(client, method)(path, expense, format="json")
+            assert (r.status_code, r.json()["code"]) == (404, "not_found"), (who, method)
+
+    checked = APIClient(enforce_csrf_checks=True)
+    checked.force_login(world.a.user)
+    for method, path in paths:
+        r = getattr(checked, method)(path, expense, format="json")
+        assert (r.status_code, r.json()["code"]) == (403, "csrf_failed"), method
+    assert not Expense.objects.exists()
+    ann_client = world.login(world.a)
+    assert ann_client.post(paths[0][1], expense, format="json").status_code == 201
