@@ -1,7 +1,7 @@
 ---
 id: 070
 title: Receipt photos on an expense
-status: in-review
+status: done
 risk: normal
 depends_on: [069]
 pr: 110
