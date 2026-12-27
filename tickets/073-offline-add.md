@@ -1,7 +1,7 @@
 ---
 id: 073
 title: Add expenses without internet
-status: in-review
+status: done
 risk: normal
 depends_on: [072]
 pr: 115
