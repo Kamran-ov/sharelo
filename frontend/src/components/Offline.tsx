@@ -1,11 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { probe } from "../api";
 import { useMe } from "../auth";
 import { isOnline, noAnswer, onReturn, useOnline } from "../lib/connection";
 import { shortDay, localToday } from "../lib/dates";
-import { flush, isMine, onNotice, snapshot, start, useOutbox } from "../lib/outbox";
+import { flush, forgetMisses, isMine, onNotice, snapshot, start, useOutbox } from "../lib/outbox";
 import { useAsOf } from "../lib/savedReads";
 import { sendReceipts } from "../lib/receiptUploads";
 import Icon from "./Icon";
@@ -15,6 +15,10 @@ import Toast from "./Toast";
 /** Ticket 073: what every page says and does about the connection. */
 
 const LOOK_AGAIN_MS = 30_000;
+/** One lost request is often only that: asked again soon, or every button stays off for half a minute. Not twice within
+ *  a minute, or a line that lets only small requests through would try the big ones over and over. */
+const LOOK_SOON_MS = 2_000;
+const SOON_AGAIN_MS = 60_000;
 
 export const NEEDS_INTERNET = "This needs internet.";
 /** Why a button is off right now, or null. */
@@ -103,10 +107,17 @@ export function ConnectionWatch() {
       void qc.invalidateQueries();
     });
     const lost = () => noAnswer();
-    const found = () => void probe();
+    const found = () => {
+      forgetMisses();
+      void probe();
+    };
+    const back = () => {
+      if (document.visibilityState !== "hidden") forgetMisses();
+      look();
+    };
     window.addEventListener("offline", lost);
     window.addEventListener("online", found);
-    document.addEventListener("visibilitychange", look);
+    document.addEventListener("visibilitychange", back);
     const timer = setInterval(look, LOOK_AGAIN_MS);
     void start().then(look);
     return () => {
@@ -114,10 +125,21 @@ export function ConnectionWatch() {
       stopNotices();
       window.removeEventListener("offline", lost);
       window.removeEventListener("online", found);
-      document.removeEventListener("visibilitychange", look);
+      document.removeEventListener("visibilitychange", back);
       clearInterval(timer);
     };
   }, [qc]);
+
+  const online = useOnline();
+  const lastLoss = useRef(-Infinity);
+  useEffect(() => {
+    if (online) return;
+    const soon = Date.now() - lastLoss.current > SOON_AGAIN_MS;
+    lastLoss.current = Date.now();
+    if (!soon) return;
+    const timer = setTimeout(() => void probe(), LOOK_SOON_MS);
+    return () => clearTimeout(timer);
+  }, [online]);
 
   // Whoever signs in may have rows waiting here from a session that ended.
   const { data: me } = useMe();

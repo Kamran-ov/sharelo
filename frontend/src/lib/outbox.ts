@@ -19,6 +19,10 @@ export const SEND_TIMEOUT_MS = 20_000;
 export const QUICK_TRIES = 5;
 export const SLOW_RETRY_MS = 5 * 60_000;
 
+/** A line can carry small requests and lose this one: after QUICK_MISSES tries without an answer, wait before the next. */
+export const QUICK_MISSES = 2;
+export const MISS_PAUSE_MS = 30_000;
+
 export interface KeptFile {
   uploadId: string;
   prepared: Prepared;
@@ -269,6 +273,7 @@ export async function remove(id: string): Promise<void> {
   const store = device();
   const r = state.rows.find((x) => x.id === id);
   if (!store || !r) return;
+  misses.delete(id);
   if (mayBeThere(r)) await store.patchWaiting(id, { state: "deleting" });
   else await store.dropWaiting(id);
   await changed();
@@ -347,6 +352,8 @@ async function after<T extends Exclude<Sent, { kind: "sent" }>>(store: DeviceSto
     await gotError(store, [r]);
   } else if (sent.kind === "refused") await store.patchWaiting(r.id, { maybe, state: "refused", reason: { code: sent.error.code, text: sent.error.detail || sent.error.code } });
   else await store.patchWaiting(r.id, { maybe });
+  if (sent.kind === "no answer") misses.set(r.id, { n: (misses.get(r.id)?.n ?? 0) + 1, at: Date.now() });
+  else misses.delete(r.id);
   return sent;
 }
 
@@ -365,7 +372,16 @@ function changedPeople(r: Waiting, group: GroupDetail): string | null {
 
 export const lostAccess = (groupName: string) => `You no longer have access to ${groupName}.`;
 
-const due = (r: Waiting, now: number) => r.state !== "refused" && (r.tries < QUICK_TRIES || now - (r.lastTry ?? 0) >= SLOW_RETRY_MS);
+/** Tries in a row without an answer, in this tab only. */
+const misses = new Map<string, { n: number; at: number }>();
+/** The browser found its network, or the person came back to the app: worth trying at once. */
+export const forgetMisses = () => misses.clear();
+
+const rested = (id: string, now: number) => {
+  const m = misses.get(id);
+  return !m || m.n < QUICK_MISSES || now - m.at >= MISS_PAUSE_MS;
+};
+const due = (r: Waiting, now: number) => r.state !== "refused" && rested(r.id, now) && (r.tries < QUICK_TRIES || now - (r.lastTry ?? 0) >= SLOW_RETRY_MS);
 
 let running: Promise<void> | null = null;
 
@@ -463,7 +479,10 @@ async function sendRow(store: DeviceStore, r: Waiting, group: GroupDetail | null
 /** Deletes on the server what may have arrived there. */
 async function remote(store: DeviceStore, r: Waiting, group: GroupDetail | null): Promise<"no answer" | "answered"> {
   const back = group ? await takeBack(r.groupId, [...r.replaces, r.id]) : null;
-  if (back?.kind === "no answer") return "no answer";
+  if (back?.kind === "no answer") {
+    await after(store, r, back, r.maybe);
+    return "no answer";
+  }
   if (back?.kind === "error") {
     await after(store, r, back, r.maybe);
     return "answered";

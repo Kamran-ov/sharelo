@@ -144,6 +144,8 @@ test("the desktop panel closes offline too, with the same body as the phone", as
   const phoneBody = snapshot().rows[0].body;
   store.rows.clear();
   await act(() => load());
+  // The group's frame, which is not part of this page, reads it when the group opens.
+  await store.saveRead({ path: "/groups/1/", body: TWO, at: Date.now() }, await store.epoch());
   const onWaits = vi.fn();
   setWidth(1440);
   renderWith(<AddExpensePanel groupId={1} onClose={() => undefined} onSaved={() => undefined} onWaits={onWaits} />);
@@ -384,4 +386,24 @@ test("the connection returns: waiting rows are sent, pages read again, one notic
   l.on();
   expect(await screen.findByText("2 expenses sent")).toBeInTheDocument();
   expect(l.calls.filter((c) => c.method === "POST")).toHaveLength(2);
+});
+
+test("one lost request: the server is asked again within seconds, but not twice in a minute", async () => {
+  vi.useFakeTimers();
+  try {
+    const l = line(api());
+    renderWith(<ConnectionWatch />);
+    await act(() => vi.advanceTimersByTimeAsync(10));
+    const asked = () => l.calls.filter((c) => c.path === "/health").length;
+    act(() => noAnswer());
+    await act(() => vi.advanceTimersByTimeAsync(2_100));
+    expect(asked()).toBe(1);
+    act(() => noAnswer());
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    expect(asked()).toBe(1);
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    expect(asked()).toBe(2);
+  } finally {
+    vi.useRealTimers();
+  }
 });

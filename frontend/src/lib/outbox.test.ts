@@ -3,7 +3,7 @@ import type { GroupDetail, Me } from "../api";
 import { noAnswer, serverAnswered } from "./connection";
 import { MemoryStore, setStoreForTests } from "./deviceStore";
 import type { FormValues } from "./expenseBody";
-import { CannotKeep, clearDevice, edit, flush, hold, load, onNotice, remove, save, snapshot, start, type Notice, type Waiting, type Written } from "./outbox";
+import { CannotKeep, clearDevice, edit, flush, forgetMisses, hold, load, onNotice, remove, save, snapshot, start, type Notice, type Waiting, type Written } from "./outbox";
 import type { ChosenFile } from "./receiptUploads";
 
 const ME = { authenticated: true, profile: { id: 1 }, guest_memberships: [] } as unknown as Me;
@@ -51,6 +51,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   stop();
+  forgetMisses();
   await clearDevice();
   setStoreForTests(null);
   serverAnswered();
@@ -209,6 +210,21 @@ test("after five errors only every five minutes", async () => {
   expect(posts()).toHaveLength(7);
 });
 
+test("a line that loses every POST but nothing else: two tries, then one every half minute", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-27T13:05:00Z") });
+  await offlineSave();
+  faults.push(isPost("cut before"));
+  for (let i = 0; i < 6; i++) await flush();
+  expect(posts()).toHaveLength(2);
+  vi.advanceTimersByTime(30_000);
+  await flush();
+  await flush();
+  expect(posts()).toHaveLength(3);
+  forgetMisses(); // the browser found its network
+  await flush();
+  expect(posts()).toHaveLength(4);
+});
+
 async function three() {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-27T13:05:00Z") });
   for (const d of ["one", "two", "three"]) {
@@ -311,6 +327,7 @@ test("deleting after an undecided request: gone only when the server has said so
   await flush();
   expect(only().state).toBe("deleting");
   faults = [];
+  forgetMisses();
   await flush();
   expect(rows()).toEqual([]);
   expect(there.size).toBe(0);
