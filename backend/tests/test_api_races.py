@@ -66,6 +66,28 @@ def test_concurrent_budget_create_one_201_rest_409(world):
     assert Budget.objects.filter(group=world.home).count() == 1
 
 
+def test_two_edits_of_one_budget_at_once_both_survive(world):
+    """071: amount and carry over live in one row; the second writer must not undo the first."""
+    from ledger.models import BudgetLimit
+    from ledger.services import budgets
+
+    clients = [world.login(world.a) for _ in range(2)]
+    for i in range(5):
+        category = Category.objects.filter(parent__isnull=False).order_by("id")[i]
+        made = budgets.create_budget(world.home, category, 40000, world.a)
+        url = f"/api/groups/{world.home.id}/budgets/{made.id}/"
+        bodies = ({"amount_cents": 50000}, {"carry_over": True})
+        outcomes = race(
+            [
+                lambda c=c, b=b, url=url: status_and_code(c.patch(url, b, format="json"))
+                for c, b in zip(clients, bodies, strict=True)
+            ]
+        )
+        assert outcomes == [(200, None)] * 2
+        row = BudgetLimit.objects.get(budget=made)
+        assert (row.amount_cents, row.carry_over) == (50000, True)
+
+
 def test_concurrent_shop_rule_create_one_201_rest_409(world):
     clients = [world.login(world.a) for _ in range(N)]
     url = f"/api/groups/{world.rome.id}/shop-rules/"

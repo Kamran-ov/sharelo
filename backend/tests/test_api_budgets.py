@@ -50,6 +50,13 @@ def test_budgets_crud_round_trip(w, today):
         "category_label": "Food and drink › Groceries",
         "level": 2,
         "amount_cents": 40000,
+        # 071: a body of before makes a budget of before
+        "period": "monthly",
+        "person_id": None,
+        "person_name": None,
+        "mine": False,
+        "visible_to_others": False,
+        "carry_over": False,
     }
     assert create(ann, w, w.food, 50000).status_code == 201
     listed = ann.get(url(w)).json()
@@ -155,3 +162,76 @@ def test_status_month_param_invalid_is_400_invalid_month(w):
     assert (bad.status_code, bad.json()["code"]) == (400, "invalid_month")
     good = ann.get(url(w, "status/"), {"month": "2026-10"})
     assert (good.status_code, good.json()["month"]) == (200, "2026-10")
+
+
+# ---- 071 ------------------------------------------------------------------------------------
+
+
+def test_a_personal_yearly_budget_round_trip(w, today):
+    ann = login(w.a)
+    body = {"category": w.food.id, "amount_cents": 240000, "period": "yearly", "person": "me"}
+    made = ann.post(url(w), body, format="json")
+    assert made.status_code == 201, made.json()
+    row = made.json()
+    assert (row["period"], row["person_id"], row["person_name"]) == ("yearly", w.a.id, "Ann")
+    assert (row["mine"], row["visible_to_others"], row["carry_over"]) == (True, False, False)
+
+    year = ann.get(url(w, "status/"), {"year": 2026}).json()
+    assert (year["month"], year["year"]) == (None, 2026)
+    (line,) = year["rows"]
+    assert (line["period_from"], line["period_to"]) == ("2026-01-01", "2026-12-31")
+    # Ann's shares: October 10000, November 15000 + 1000 + 3000 + 13 (Tokyo), Rome 3000.
+    assert line["spent_cents"] == 32013
+    assert (line["limit_cents"], line["available_cents"], line["carried_cents"]) == (
+        240000,
+        240000,
+        None,
+    )
+    # 28 November is day 332 of 365: 240000 × 332 / 365 = 218301.37
+    assert (line["expected_cents"], line["ahead_cents"]) == (218301, 32013 - 218301)
+    assert line["year_passed_tenths"] == 909
+    # The month view of any month of that year has the same line.
+    assert ann.get(url(w, "status/"), {"month": "2026-02"}).json()["rows"] == [line]
+
+
+def test_status_takes_a_month_or_a_year(w):
+    ann = login(w.a)
+    both = ann.get(url(w, "status/"), {"month": "2026-11", "year": "2026"})
+    assert (both.status_code, both.json()["code"]) == (400, "invalid_parameter")
+    for bad in ("1899", "3000", "x", ""):
+        refused = ann.get(url(w, "status/"), {"year": bad})
+        assert (refused.status_code, refused.json()["code"]) == (400, "invalid_parameter"), bad
+    assert ann.get(url(w, "status/"), {"year": "2026"}).status_code == 200
+
+
+def test_bodies_that_make_no_budget_and_one_that_does(w):
+    ann = login(w.a)
+    base = {"category": w.groceries.id, "amount_cents": 100}
+    for extra, code in (
+        ({"person": w.b.id}, None),  # never an id: nobody makes one for somebody else
+        ({"period": "weekly"}, None),
+        ({"carry_over": "yes"}, None),
+        ({"period": "yearly", "carry_over": True}, "carry_over_monthly_only"),
+        ({"visible_to_others": True}, "not_personal"),
+    ):
+        refused = ann.post(url(w), {**base, **extra}, format="json")
+        assert refused.status_code == 400, extra
+        assert code is None or refused.json()["code"] == code
+    good = {**base, "person": "me", "carry_over": True, "visible_to_others": True}
+    made = ann.post(url(w), good, format="json")
+    assert made.status_code == 201
+    empty = ann.patch(url(w, f"{made.json()['id']}/"), {}, format="json")
+    assert (empty.status_code, empty.json()["code"]) == (400, "invalid_request")
+
+
+def test_suggestion_names_its_months(w):
+    ann = login(w.a)
+    query = {"category": w.groceries.id}
+    got = ann.get(url(w, "suggestion/"), query).json()
+    assert [m["month"] for m in got["months"]] == [f"2026-{m:02d}" for m in range(5, 11)]
+    assert [m["cents"] for m in got["months"]] == [0, 0, 0, 0, 0, 20000]
+    assert (got["average_cents"], got["suggested_cents"]) == (3333, 3333)
+    mine = ann.get(url(w, "suggestion/"), {**query, "person": "me", "period": "yearly"}).json()
+    assert (mine["average_cents"], mine["suggested_cents"]) == (1667, 20000)
+    missing = ann.get(url(w, "suggestion/"))
+    assert (missing.status_code, missing.json()["code"]) == (400, "invalid_parameter")

@@ -7,14 +7,16 @@ import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { api, ApiError, type CategoryDefaults, type CategoryNode, type GroupDetail, type MerchantMemory, type ShopRule } from "../../api";
 import { useServerZone } from "../../auth";
 import AlwaysSkipped from "../../components/AlwaysSkipped";
+import BudgetFields from "../../components/BudgetFields";
 import { Button, ErrorText } from "../../components/ui";
 import { splitLabel, type Params } from "../../lib/bankImport";
+import { BUDGETS_INTRO, budgetSections, limitLabel, type BudgetSection } from "../../lib/budgets";
 import { dateInZone } from "../../lib/dates";
 import { choiceOf, defaultsBody, LABELS, type Choice } from "../../lib/defaultSplits";
 import { formatMoney, parseAmountForSubmit } from "../../lib/money";
 import { storedPercent } from "../../lib/presets";
 import { budgetsKey, type BudgetOut } from "../../pages/budgetQueries";
-import { ERRORS as BUDGET_ERRORS } from "../../pages/BudgetSettings";
+import { budgetError, useNewBudget } from "../../pages/useNewBudget";
 import { addRules, presetBody, whoOf, type AddRule, type Who } from "../../pages/ShopRules";
 import DataTable, { type Column } from "../ui/DataTable";
 import Dialog from "../ui/Dialog";
@@ -129,8 +131,6 @@ export function CategoriesSection({ group }: { group: GroupDetail }) {
 
 // ---- Budgets ----------------------------------------------------------------------------------
 
-const budgetMessage = (e: unknown) => (e instanceof ApiError ? (BUDGET_ERRORS[e.code] ?? (e.detail || e.code)) : "Could not save");
-
 export function BudgetsSection({ group }: { group: GroupDetail }) {
   const qc = useQueryClient();
   const tree = useTree(group.id);
@@ -138,25 +138,22 @@ export function BudgetsSection({ group }: { group: GroupDetail }) {
   const [confirm, setConfirm] = useState<BudgetOut | null>(null);
   const [busy, setBusy] = useState(false);
   const [rowError, setRowError] = useState<{ id: number; text: string } | null>(null);
-  const [category, setCategory] = useState("");
-  const [amount, setAmount] = useState("");
-  const [addError, setAddError] = useState<string | null>(null);
   const refresh = () => qc.invalidateQueries({ queryKey: budgetsKey(group.id) });
+  const form = useNewBudget(group, refresh);
 
-  const add = async (e: FormEvent) => {
-    e.preventDefault();
-    const cents = parseAmountForSubmit(amount);
-    if (cents === null) return setAddError("Enter an amount like 400 or 400.00.");
+  // A tick shows at once and goes back when saving fails.
+  const [ticked, setTicked] = useState<{ id: number; carry_over?: boolean; visible_to_others?: boolean } | null>(null);
+  const change = async (b: BudgetOut, body: { carry_over: boolean } | { visible_to_others: boolean }) => {
+    setTicked({ id: b.id, ...body });
     setBusy(true);
-    setAddError(null);
+    setRowError(null);
     try {
-      await api("POST", `/groups/${group.id}/budgets/`, { category: Number(category) || 0, amount_cents: cents });
-      setCategory("");
-      setAmount("");
+      await api("PATCH", `/groups/${group.id}/budgets/${b.id}/`, body);
       await refresh();
-    } catch (err) {
-      setAddError(budgetMessage(err));
+    } catch (e) {
+      setRowError({ id: b.id, text: budgetError(e) });
     } finally {
+      setTicked(null);
       setBusy(false);
     }
   };
@@ -176,85 +173,94 @@ export function BudgetsSection({ group }: { group: GroupDetail }) {
     }
   };
 
-  const columns: Column<BudgetOut>[] = [
-    { id: "category", header: "Category", cell: (b) => <span className="break-words font-medium">{b.category_label}</span>, sortValue: (b) => b.category_label },
-    {
-      id: "limit",
-      header: `Monthly limit (${group.currency})`,
-      align: "end",
-      width: "12rem",
-      cell: (b) => <span data-testid="budget-limit">{formatMoney(b.amount_cents)}</span>,
-      sortValue: (b) => b.amount_cents,
-      edit: {
-        kind: "amount",
-        value: (b) => b.amount_cents,
-        label: (b) => `Monthly limit of ${b.category_label}`,
-        save: async (b, value) => {
-          try {
-            await api("PATCH", `/groups/${group.id}/budgets/${b.id}/`, { amount_cents: Number(value) });
-          } catch (e) {
-            // the phone's wording for the budget codes (029), shown under the cell
-            throw new CellRefusal(budgetMessage(e));
-          }
-          await refresh();
-        },
+  const columnsOf = (key: BudgetSection["key"]): Column<BudgetOut>[] => {
+    const editable = key !== "shared";
+    const box = (b: BudgetOut, name: string, checked: boolean, save: (on: boolean) => void) => (
+      <input type="checkbox" className="size-4" aria-label={`${name}: ${b.category_label}`} checked={checked} disabled={busy || !editable} onClick={(e) => e.stopPropagation()} onChange={(e) => save(e.target.checked)} />
+    );
+    return [
+      { id: "category", header: "Category", cell: (b) => <span className="break-words font-medium">{b.category_label}</span>, sortValue: (b) => b.category_label },
+      ...(key === "shared" ? [{ id: "person", header: "Whose", width: "8rem", cell: (b: BudgetOut) => b.person_name, sortValue: (b: BudgetOut) => b.person_name ?? "" }] : []),
+      { id: "period", header: "Period", width: "8rem", cell: (b) => (b.period === "yearly" ? "Every year" : "Every month"), sortValue: (b) => b.period ?? "" },
+      {
+        id: "limit",
+        header: `Limit (${group.currency})`,
+        align: "end",
+        width: "10rem",
+        cell: (b) => <span data-testid="budget-limit">{formatMoney(b.amount_cents)}</span>,
+        sortValue: (b) => b.amount_cents,
+        ...(editable
+          ? {
+              edit: {
+                kind: "amount" as const,
+                value: (b: BudgetOut) => b.amount_cents,
+                label: (b: BudgetOut) => `${limitLabel(b.period)} of ${b.category_label}`,
+                save: async (b: BudgetOut, value: string | number) => {
+                  try {
+                    await api("PATCH", `/groups/${group.id}/budgets/${b.id}/`, { amount_cents: Number(value) });
+                  } catch (e) {
+                    // the phone's wording for the budget codes (029), shown under the cell
+                    throw new CellRefusal(budgetError(e));
+                  }
+                  await refresh();
+                },
+              },
+            }
+          : {}),
       },
-    },
-    {
-      id: "actions",
-      header: "Actions",
-      width: "10rem",
-      cell: (b) => (
-        <div className="flex flex-col gap-1 py-1" onClick={(e) => e.stopPropagation()}>
-          <button type="button" className={`${ACTION} self-start border-danger text-danger`} aria-label={`Delete budget ${b.category_label}`} onClick={() => setConfirm(b)}>
-            Delete
-          </button>
-          {rowError?.id === b.id && <ErrorText className="text-xs">{rowError.text}</ErrorText>}
-        </div>
-      ),
-    },
-  ];
+      { id: "carry", header: "Carry over", width: "7rem", cell: (b) => (b.period === "yearly" ? <span className="text-muted">–</span> : box(b, "Carry over", ticked?.id === b.id && ticked.carry_over !== undefined ? ticked.carry_over : !!b.carry_over, (on) => void change(b, { carry_over: on }))) },
+      ...(key === "mine" ? [{ id: "visible", header: "Others see it", width: "8rem", cell: (b: BudgetOut) => box(b, "Others see it", ticked?.id === b.id && ticked.visible_to_others !== undefined ? ticked.visible_to_others : b.visible_to_others, (on) => void change(b, { visible_to_others: on })) }] : []),
+      ...(editable
+        ? [
+            {
+              id: "actions",
+              header: "Actions",
+              width: "10rem",
+              cell: (b: BudgetOut) => (
+                <div className="flex flex-col gap-1 py-1" onClick={(e) => e.stopPropagation()}>
+                  <button type="button" className={`${ACTION} self-start border-danger text-danger`} aria-label={`Delete budget ${b.category_label}`} onClick={() => setConfirm(b)}>
+                    Delete
+                  </button>
+                  {rowError?.id === b.id && <ErrorText className="text-xs">{rowError.text}</ErrorText>}
+                </div>
+              ),
+            },
+          ]
+        : []),
+    ];
+  };
+  const parts = budgetSections(list.data ?? []);
+  const whole: BudgetSection = parts.find((p) => p.key === "group") ?? { key: "group", title: null, rows: [] };
+  const others = parts.filter((p) => p.key !== "group");
 
   return (
     <div className="space-y-4">
-      <SectionHead title="Budgets">A monthly limit per category: our shares, Home and linked trips. A change applies from this month on.</SectionHead>
+      <SectionHead title="Budgets">{BUDGETS_INTRO}</SectionHead>
+      {whole.title && <h3 className="text-sm font-semibold text-muted">{whole.title}</h3>}
       <DataTable
         label="Budgets"
-        rows={list.data ?? []}
+        rows={whole.rows}
         rowKey={(b) => b.id}
-        columns={columns}
+        columns={columnsOf("group")}
         loading={list.isPending || tree.isPending}
         error={list.error ?? tree.error ?? undefined}
         onRetry={() => [list, tree].filter((q) => q.isError).forEach((q) => void q.refetch())}
-        emptyText="No budgets yet. Add one below: pick a category and a monthly limit."
+        emptyText={others.length > 0 ? "No budgets of the whole group." : "No budgets yet. Add one below: pick a category and a limit."}
         rowLabel={(b) => b.category_label}
       />
+      {others.map((part) => (
+        <div key={part.key} className="space-y-2">
+          <h3 className="text-sm font-semibold text-muted">{part.title}</h3>
+          <DataTable label={part.title ?? ""} rows={part.rows} rowKey={(b) => b.id} columns={columnsOf(part.key)} rowLabel={(b) => b.category_label} />
+        </div>
+      ))}
       {tree.data && (
-        <form className="flex flex-wrap items-end gap-2 rounded-card border border-line bg-card p-3" aria-label="New budget" onSubmit={add}>
-          <label className="flex flex-col gap-1 text-sm">
-            <span className="text-muted">Category</span>
-            <select aria-label="Budget category" className={`${SELECT} h-10`} value={category} onChange={(e) => setCategory(e.target.value)}>
-              <option value="">Pick a category</option>
-              {pickerTree(tree.data).map((p) => (
-                <optgroup key={p.id} label={p.name}>
-                  <option value={p.id}>{p.name} (all)</option>
-                  {p.children.map((k) => (
-                    <option key={k.id} value={k.id}>
-                      {k.name}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
-          </label>
-          <label className="flex flex-col gap-1 text-sm">
-            <span className="text-muted">Monthly limit</span>
-            <input aria-label="Monthly limit" inputMode="decimal" className={`${SELECT} h-10 w-36 text-right`} value={amount} onChange={(e) => setAmount(e.target.value)} required />
-          </label>
-          <Button type="submit" variant="primary" className="min-h-10" disabled={busy}>
+        <form className="space-y-3 rounded-card border border-line bg-card p-3" aria-label="New budget" onSubmit={form.submit}>
+          <BudgetFields wide group={group} tree={tree.data} draft={form.draft} onChange={form.setDraft} />
+          {form.error && <ErrorText>{form.error}</ErrorText>}
+          <Button type="submit" variant="primary" className="min-h-10" disabled={form.saving}>
             Add budget
           </Button>
-          {addError && <ErrorText className="w-full">{addError}</ErrorText>}
         </form>
       )}
       {confirm && (

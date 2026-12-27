@@ -170,6 +170,20 @@ def test_e2e_reset_with_search_seeds_the_2025_esselunga_rows(e2e_on, as_e2e_data
     assert list(cafe.values_list("description", flat=True)) == ["Café Rossi"]
 
 
+def test_e2e_reset_with_budgets_carries_fifty_euros(e2e_on, as_e2e_database):
+    from django.utils import timezone
+
+    from accounts.models import Profile
+    from ledger.models import Group
+    from ledger.services.budgets import budget_status
+
+    call_command("e2e_reset", "--with-budgets")
+    alice = Profile.objects.get(user__email="a@example.com")
+    home = Group.objects.get(name="Home")
+    (row,) = budget_status(home, timezone.localdate().replace(day=1), viewer=alice)
+    assert (row.carried_cents, row.available_cents, row.spent_cents) == (5000, 45000, 0)
+
+
 def test_e2e_reset_with_solo_seeds_a_profile_without_groups(e2e_on, as_e2e_database):
     from accounts.models import Profile
     from ledger.models import Member

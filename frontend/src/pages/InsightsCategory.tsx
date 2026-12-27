@@ -10,9 +10,9 @@ import { LoadFailure, QueryState } from "../components/ui";
 import { compareName, monthColumns, monthSpan, percentOf, periodLabel, periodRange, readPref, PREF_COMPARE, sharesWord, shortDate, type Compare, type Period } from "../lib/insights";
 import { formatMoney } from "../lib/money";
 import { lensActive, lensListLink, lensParams, lensWord, lineGroup } from "../lib/people";
-import { monthParam } from "../lib/budgets";
+import { budgetView } from "../lib/budgets";
 import { categoryListLink } from "../lib/expenseFilters";
-import { useBudgetStatus, useHomeIsSolo } from "./budgetQueries";
+import { budgetPeriod, useBudgetStatus, useHomeIsSolo } from "./budgetQueries";
 import { backQuery, useInsightsScope, usePeriod, useReport, type ReportRow } from "./useInsightsData";
 
 const HOME = "/home/analytics/";
@@ -78,10 +78,11 @@ export default function InsightsCategory() {
   const subs = useReport(path, { ...range, ...extra, level: "2", category: cat }, !state.pending);
   const months = useReport(path, { ...span, by: "month", ...extra, category: cat }, !state.pending);
   const top = useReport(path, { ...range, by: "top_expenses", ...extra, category: cat }, !state.pending);
-  const budgetStatus = useBudgetStatus(monthParam(range.from), !inGroup && period.kind === "month");
-  const budget = !inGroup && !lensActive(lens) && period.kind === "month" ? budgetStatus.data?.rows.filter((r) => String(r.category_id) === cat) : undefined;
-
   const me = useMe();
+  const budgetStatus = useBudgetStatus(budgetPeriod(period), !inGroup);
+  const shown = budgetView(budgetStatus.data?.rows ?? [], { lens, me: me.data?.profile?.id ?? null, solo: homeIsSolo });
+  const budget = !inGroup && shown.kind === "rows" ? shown.rows.filter((r) => String(r.category_id) === cat) : undefined;
+
   const mainGroupId = inGroup ? group.id : (me.data?.profile?.main_group_id ?? group.id);
   const scope = inGroup ? "group" : "home";
   const listLink = (category: string) =>
@@ -125,7 +126,7 @@ export default function InsightsCategory() {
         emptyText={
           <>
             {hero(level1.data?.total_cents ?? 0)}
-            {budget && budget.length > 0 && <BudgetBars title="Budget" rows={budget} showName={false} />}
+            {budget && budget.length > 0 && <BudgetBars title="Budget" rows={budget} today={today} showName={false} />}
             <p className="rounded-card border border-line bg-card p-4 text-md">Nothing spent in {periodLabel(period)} yet.</p>
           </>
         }
@@ -133,7 +134,7 @@ export default function InsightsCategory() {
         {(data) => (
           <>
             {hero(data.total_cents ?? 0)}
-            {budget && budget.length > 0 && <BudgetBars title="Budget" rows={budget} showName={false} />}
+            {budget && budget.length > 0 && <BudgetBars title="Budget" rows={budget} today={today} showName={false} />}
             <QueryState query={subs} label="sub-categories">
               {(d) => (
                 <ChartCard title="Sub-categories" table={d.rows}>

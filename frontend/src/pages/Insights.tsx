@@ -3,7 +3,7 @@ import { Link, useOutletContext } from "react-router-dom";
 
 import { type GroupDetail } from "../api";
 import { useMe } from "../auth";
-import BudgetBars from "../components/BudgetBars";
+import { BudgetsCard } from "../components/BudgetBars";
 import { ChartCard, Columns, HBars, RangeNotice } from "../components/charts";
 import { InsightsTabs } from "../components/PersonFilter";
 import { PeriodKindSwitch, PeriodStepper } from "../components/PhonePeriod";
@@ -34,12 +34,12 @@ import {
   type TripsMode,
   sharesWord,
 } from "../lib/insights";
-import { monthParam } from "../lib/budgets";
+import { budgetView } from "../lib/budgets";
 import { formatMoney } from "../lib/money";
 import { lensActive, lensParams, lensQuery, lensWord } from "../lib/people";
-import { useBudgetStatus, useHomeIsSolo } from "./budgetQueries";
+import { budgetPeriod, useBudgetStatus, useHomeIsSolo } from "./budgetQueries";
 import InsightsCompare from "./InsightsCompare";
-import { BudgetsHidden, InsightsControls, shopListLink } from "./InsightsControls";
+import { InsightsControls, shopListLink } from "./InsightsControls";
 import GroupInsights from "./InsightsGroup";
 import { categoryBars, periodQuery, useInsightsScope, usePeriod, usePrefs, useReport, type InsightsState } from "./useInsightsData";
 
@@ -85,7 +85,7 @@ function HomeInsights({ group, state }: { group: GroupDetail; state: InsightsSta
   const me = useMe();
   // Top shops always open the MAIN group's list, also when Insights is opened inside a trip.
   const mainGroupId = me.data?.profile?.main_group_id ?? group.id;
-  const budgetStatus = useBudgetStatus(monthParam(range.from), period.kind === "month");
+  const budgetStatus = useBudgetStatus(budgetPeriod(period));
 
   const label = periodLabel(period);
   const total = cats.data?.total_cents ?? 0;
@@ -240,8 +240,18 @@ function HomeInsights({ group, state }: { group: GroupDetail; state: InsightsSta
     </section>
   );
 
-  const budgetRows = period.kind === "month" ? (budgetStatus.data?.rows ?? []) : [];
-  const budgetCard = budgetRows.length > 0 && (lensActive(lens) ? <BudgetsHidden lens={lens} /> : <BudgetBars key="budgets" rows={budgetRows} />);
+  const budgetCard = (
+    <QueryState query={budgetStatus} label="budgets" loading={null}>
+      {(d) => (
+        <BudgetsCard
+          view={budgetView(d.rows, { lens, me: me.data?.profile?.id ?? null, solo: homeIsSolo })}
+          today={today}
+          settings={`/g/${mainGroupId}/settings`}
+          onOwn={state.setPerson}
+        />
+      )}
+    </QueryState>
+  );
 
   // Each card shows its own failure with Retry: zeros or "No trips" are never what a failed fetch looks like.
   const loaded = (key: string, q: LoadableQuery<unknown>, what: string, node: ReactNode) => (

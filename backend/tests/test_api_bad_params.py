@@ -189,7 +189,17 @@ PARAM_ROUTES: list[tuple[str, str, tuple[str, ...], str, dict, Body, int]] = [
     ("groups/{g}/analytics/", "GET", ANALYTICS, "rome", {"by": "member"}, None, 200),
     ("groups/{g}/budgets/", "GET", (), "home", {}, None, 200),
     ("groups/{g}/budgets/", "POST", (), "home", {}, lambda w: {}, 400),
-    ("groups/{g}/budgets/status/", "GET", ("month",), "home", {"month": "2026-10"}, None, 200),
+    # One or the other (071); a valid year is in test_api_budgets.
+    ("groups/{g}/budgets/status/", "GET", ("month", "year"), "home", {}, None, 200),
+    (
+        "groups/{g}/budgets/suggestion/",
+        "GET",
+        ("category", "person", "period"),
+        "home",
+        {"category": "1", "person": "me", "period": "yearly"},
+        None,
+        200,
+    ),
     ("groups/{g}/budgets/{u}/", "PATCH", (), "home", {}, lambda w: {"amount_cents": 1}, 200),
     ("groups/{g}/budgets/{u}/", "DELETE", (), "home", {}, None, 204),
     ("groups/{g}/settlements/", "GET", (), "rome", {}, None, 200),

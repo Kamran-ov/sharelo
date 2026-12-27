@@ -14,6 +14,7 @@ from rest_framework.response import Response
 
 from accounts.api.csrf import CsrfProtectedAPIView
 from accounts.api.throttles import LinkThrottle
+from accounts.models import Profile
 from accounts.services.access import add_guest_member, guest_ids, member_for, remember_invite
 from ledger.api import serializers as sz
 from ledger.api.access import GroupScopedView, profile_of, require_profile
@@ -21,6 +22,7 @@ from ledger.api.presets import to_service_preset
 from ledger.errors import LedgerError
 from ledger.models import (
     Budget,
+    BudgetPeriod,
     Category,
     CategoryDefault,
     Expense,
@@ -1257,74 +1259,145 @@ class BudgetScopedView(GroupScopedView):
         if self.profile.main_group_id != self.group.id:
             raise LedgerError("not_found")
 
-    def budget(self, bid: int) -> Budget:
-        found = Budget.objects.filter(group=self.group, pk=bid).select_related("category").first()
-        if found is None:
-            raise LedgerError("not_found")
-        return found
+    def category(self, category_id: int) -> Category:
+        category = Category.objects.filter(pk=category_id).first()
+        if category is None:
+            raise LedgerError("invalid_category", "unknown category")
+        categories.require_usable(self.household, category)
+        return category
+
+    def row(self, budget: Budget) -> dict:
+        return next(r for r in _budget_rows(self.group, self.profile) if r["id"] == budget.id)
 
 
-def _budget_rows(group: Group) -> list[dict]:
-    return [
-        {
-            "id": item.budget.id,
-            "category": item.budget.category_id,
-            "category_label": budgets.label(item.budget.category),
-            "level": 2 if item.budget.category.parent_id else 1,
-            "amount_cents": item.limit_cents,
-        }
-        for item in budgets.budgets_for_month(group, today())
-    ]
+def _budget_row(item: budgets.PeriodBudget, names: dict[int, str], viewer: Profile) -> dict:
+    b = item.budget
+    return {
+        "id": b.id,
+        "category": b.category_id,
+        "category_label": budgets.label(b.category),
+        "level": 2 if b.category.parent_id else 1,
+        "amount_cents": item.limit_cents,
+        "period": b.period,
+        "person_id": b.owner_id,
+        "person_name": names.get(b.owner_id) if b.owner_id else None,
+        "mine": b.owner_id == viewer.id,
+        "visible_to_others": b.visible_to_others,
+        "carry_over": item.carry_over,
+    }
+
+
+def _budget_rows(group: Group, viewer: Profile) -> list[dict]:
+    items = budgets.live_budgets(budgets.visible(group, viewer), today())
+    names = budgets.names(group, items)
+    rows = [_budget_row(item, names, viewer) for item in items]
+    return sorted(rows, key=lambda r: (r["category_label"], r["id"]))
 
 
 class BudgetListView(BudgetScopedView):
     @extend_schema(responses=sz.BudgetOutSerializer(many=True))
     def get(self, request, group_id):
-        rows = sorted(_budget_rows(self.group), key=lambda r: (r["category_label"], r["id"]))
+        rows = _budget_rows(self.group, self.profile)
         return Response(sz.BudgetOutSerializer(rows, many=True).data)
 
     @extend_schema(request=sz.BudgetWriteSerializer, responses={201: sz.BudgetOutSerializer})
     def post(self, request, group_id):
-        data = sz.BudgetWriteSerializer(data=request.data)
-        data.is_valid(raise_exception=True)
-        category = Category.objects.filter(pk=data.validated_data["category"]).first()
-        if category is None:
-            raise LedgerError("invalid_category", "unknown category")
-        categories.require_usable(self.household, category)
+        body = sz.BudgetWriteSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        d = body.validated_data
         budget = budgets.create_budget(
-            self.group, category, data.validated_data["amount_cents"], self.profile, today()
+            self.group,
+            self.category(d["category"]),
+            d["amount_cents"],
+            self.profile,
+            today(),
+            period=d["period"],
+            personal=d["person"] == "me",
+            carry_over=d["carry_over"],
+            visible_to_others=d.get("visible_to_others"),
         )
-        row = next(r for r in _budget_rows(self.group) if r["id"] == budget.id)
-        return Response(sz.BudgetOutSerializer(row).data, status=201)
+        return Response(sz.BudgetOutSerializer(self.row(budget)).data, status=201)
 
 
 class BudgetDetailView(BudgetScopedView):
     @extend_schema(request=sz.BudgetUpdateSerializer, responses=sz.BudgetOutSerializer)
     def patch(self, request, group_id, bid):
-        budget = self.budget(bid)
-        data = sz.BudgetUpdateSerializer(data=request.data)
-        data.is_valid(raise_exception=True)
-        budgets.update_budget(budget, data.validated_data["amount_cents"], today())
-        row = next(r for r in _budget_rows(self.group) if r["id"] == budget.id)
-        return Response(sz.BudgetOutSerializer(row).data)
+        budget = budgets.find(self.group, self.profile, bid)
+        body = sz.BudgetUpdateSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        d = dict(body.validated_data)
+        if not d:
+            raise LedgerError("invalid_request", "nothing to change")
+        budgets.update_budget(budget, d.pop("amount_cents", None), today(), **d)
+        return Response(sz.BudgetOutSerializer(self.row(budget)).data)
 
     @extend_schema(responses={204: None})
     def delete(self, request, group_id, bid):
-        budgets.delete_budget(self.budget(bid))
+        budgets.delete_budget(budgets.find(self.group, self.profile, bid))
         return Response(status=204)
 
 
 class BudgetStatusView(BudgetScopedView):
     @extend_schema(
-        parameters=[OpenApiParameter("month", str, description="YYYY-MM; default this month")],
+        parameters=[
+            OpenApiParameter("month", str, description="YYYY-MM; default this month"),
+            OpenApiParameter("year", int, description="only the yearly budgets of that year"),
+        ],
         responses=sz.BudgetStatusSerializer,
     )
     def get(self, request, group_id):
-        month = params_.month_param(request.query_params, default=today().replace(day=1))
-        rows = budgets.budget_status(self.group, month, today(), viewer=self.profile)
+        query = request.query_params
+        year = params_.int_param(query, "year", min_value=1900, max_value=2999)
+        if year is not None and "month" in query:
+            raise LedgerError("invalid_parameter", "month or year, not both")
+        month = None
+        if year is None:
+            month = params_.month_param(query, default=today().replace(day=1))
+            year = month.year
+            rows = budgets.budget_status(self.group, month, today(), viewer=self.profile)
+        else:
+            rows = budgets.year_status(self.group, year, today(), viewer=self.profile)
         body = {
             "currency": self.group.currency,
-            "month": f"{month.year:04d}-{month.month:02d}",
+            "month": f"{month.year:04d}-{month.month:02d}" if month else None,
+            "year": year,
             "rows": [r.__dict__ for r in rows],
         }
         return Response(sz.BudgetStatusSerializer(body).data)
+
+
+class BudgetSuggestionView(BudgetScopedView):
+    @extend_schema(
+        parameters=[
+            OpenApiParameter("category", int, required=True),
+            OpenApiParameter("person", str, enum=["group", "me"], description="default group"),
+            OpenApiParameter(
+                "period", str, enum=BudgetPeriod.values, description="default monthly"
+            ),
+        ],
+        responses=sz.BudgetSuggestionSerializer,
+    )
+    def get(self, request, group_id):
+        query = request.query_params
+        category = params_.int_param(query, "category", min_value=0)
+        if category is None:
+            raise LedgerError("invalid_parameter", "category: required")
+        person = params_.choice_param(query, "person", ("group", "me"), default="group")
+        period = params_.choice_param(
+            query, "period", tuple(BudgetPeriod.values), default=BudgetPeriod.MONTHLY
+        )
+        found = budgets.suggest(
+            self.group,
+            self.category(category),
+            self.profile,
+            today(),
+            personal=person == "me",
+            period=period,
+        )
+        body = {
+            "currency": self.group.currency,
+            "months": [{"month": f"{m:%Y-%m}", "cents": c} for m, c in found.months],
+            "average_cents": found.average_cents,
+            "suggested_cents": found.suggested_cents,
+        }
+        return Response(sz.BudgetSuggestionSerializer(body).data)

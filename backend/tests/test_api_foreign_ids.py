@@ -245,6 +245,7 @@ row(
 )
 row("PUT", f"{G}category-defaults/", "{}", lambda o, x: {str(x.category): {"preset": "equal"}})
 row("POST", f"{G}budgets/", ".category", lambda o, x: {"category": x.category, "amount_cents": 5})
+row("GET", f"{G}budgets/suggestion/", "?category", lambda o, x: {"category": x.category})
 row(
     "POST",
     f"{G}settlements/",

@@ -206,7 +206,7 @@ both layouts (deep links keep working); the desktop dashboard never navigates to
   ChartCard` with "Show as table".
 - **Figures come from the API only.** A KPI tile that does not apply to the period says why ("Compare
   needs a whole month or year"). The budget tile counts budgets by state, never sums limits
-  (level-1 and level-2 budgets overlap).
+  (level-1 and level-2 budgets overlap). It counts the rows shown: everyone's, or the chosen person's (071).
 - **Clickable numbers open their expenses.** Category bars, change rows, budget rows, Fixed, trips
   and days open a `SidePanel` whose state is `?panel=` (Back closes it, reload keeps it); a month or
   year column selects that period. The panel's table reads the expense list API; its footer is the

@@ -103,6 +103,7 @@ ROUTES = [
     ("groups/{g}/budgets/", "GET", None, 401, 404),
     ("groups/{g}/budgets/", "POST", lambda w: {}, 401, 404),
     ("groups/{g}/budgets/status/", "GET", None, 401, 404),
+    ("groups/{g}/budgets/suggestion/", "GET", None, 401, 404),
     ("groups/{g}/budgets/{u}/", "PATCH", lambda w: {"amount_cents": 1}, 401, 404),
     ("groups/{g}/budgets/{u}/", "DELETE", None, 401, 404),
     # Splitwise CSV import (035) rewrites the group's balances: a profile member only.

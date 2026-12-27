@@ -1,10 +1,10 @@
 ---
 id: 071
 title: Budgets — per year, per person, and a warning in time
-status: ready
+status: done
 risk: normal
 depends_on: [070]
-pr:
+pr: 112
 ---
 
 ## Goal
