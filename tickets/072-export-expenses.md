@@ -1,7 +1,7 @@
 ---
 id: 072
 title: Export what I see to CSV and Excel
-status: in-review
+status: done
 risk: low
 depends_on: [071]
 pr: 114
