@@ -178,6 +178,7 @@ ALLOWED_MONEY_READERS = {
     "importers/splitwise/importer.py": "import check: nets of its own source only",
     "importers/splitwise/csv_import.py": "import check: nets of its own source only",
     "ledger/api/serializers.py": "field lists of the payer/split rows",
+    "ledger/services/exports.py": "a list's file (072): the rows' own Paid and Share, apart",
     "accounts/services/export.py": "export dump of the rows, no arithmetic",
 }
 MONEY_FIELDS = ("paid_cents", "owed_cents")

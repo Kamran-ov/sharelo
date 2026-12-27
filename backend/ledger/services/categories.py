@@ -185,6 +185,14 @@ def tree(household: int | None, group: Group | None = None) -> list[Node]:
     return out
 
 
+def labels(category_ids: set[int]) -> dict[int, tuple[str, str | None]]:
+    """(main category, sub-category or None) whoever owns them. Only for the categories of rows
+    the caller has already read under its own access check (072: `exports.py`), so this is never a
+    way to read a name by id."""
+    rows = Category.objects.filter(pk__in=category_ids).select_related("parent")
+    return {c.id: (c.parent.name, c.name) if c.parent else (c.name, None) for c in rows}
+
+
 def node_of(household: int | None, category: Category) -> dict:
     parent = None
     if category.parent_id:
