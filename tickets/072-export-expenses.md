@@ -1,10 +1,10 @@
 ---
 id: 072
 title: Export what I see to CSV and Excel
-status: ready
+status: done
 risk: low
 depends_on: [071]
-pr:
+pr: 114
 ---
 
 ## Goal

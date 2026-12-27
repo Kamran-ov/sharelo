@@ -64,6 +64,12 @@ QUERIES: dict[str, list[dict]] = {
 }
 
 
+# 072: every query of a Home page, as its file. CSV: an XLSX carries the time it was made.
+for _path in [p for p in QUERIES if p.endswith(("expenses/", "people/", "year/"))]:
+    QUERIES[f"{_path}export/"] = [{**q, "file": "csv"} for q in QUERIES[_path]]
+QUERIES["/api/home/expenses/export/"].append({"file": "csv", "payments": 1})
+
+
 @pytest.fixture
 def w(monkeypatch):
     monkeypatch.setattr(views, "today", lambda: nov(28))
@@ -134,6 +140,7 @@ def test_a_group_only_the_partner_is_in_changes_nothing_and_is_never_named(w):
     for path, params in (
         (f"/api/home/analytics/trip/{secret.id}/", MONTH),
         ("/api/home/expenses/", {"group": secret.id}),
+        ("/api/home/expenses/export/", {"group": secret.id}),
     ):
         hidden = client(w.a).get(path, params)
         missing = client(w.a).get(

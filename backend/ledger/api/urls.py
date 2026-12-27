@@ -1,6 +1,6 @@
 from django.urls import path
 
-from ledger.api import category_views, receipt_views, views
+from ledger.api import category_views, export_views, receipt_views, views
 
 urlpatterns = [
     path("groups/", views.GroupListView.as_view()),
@@ -18,6 +18,7 @@ urlpatterns = [
     path("categories/<int:cid>/merge/", category_views.CategoryMergeView.as_view()),
     path("groups/<int:group_id>/category-defaults/", views.CategoryDefaultsView.as_view()),
     path("groups/<int:group_id>/expenses/", views.ExpenseListView.as_view()),
+    path("groups/<int:group_id>/expenses/export/", export_views.GroupExpenseExportView.as_view()),
     path("groups/<int:group_id>/expenses/bulk/", views.ExpenseBulkView.as_view()),
     path("groups/<int:group_id>/expenses/<int:eid>/", views.ExpenseDetailView.as_view()),
     path(
@@ -35,6 +36,17 @@ urlpatterns = [
     path("groups/<int:group_id>/analytics/", views.GroupAnalyticsView.as_view()),
     path("groups/<int:group_id>/analytics/people/", views.GroupPeopleView.as_view()),
     path("groups/<int:group_id>/analytics/year/", views.GroupYearReviewView.as_view()),
+    path(
+        "groups/<int:group_id>/analytics/people/export/",
+        export_views.GroupPeopleExportView.as_view(),
+    ),
+    path(
+        "groups/<int:group_id>/analytics/year/export/",
+        export_views.GroupYearExportView.as_view(),
+    ),
+    path("home/expenses/export/", export_views.HomeExpenseExportView.as_view()),
+    path("home/analytics/people/export/", export_views.HomePeopleExportView.as_view()),
+    path("home/analytics/year/export/", export_views.HomeYearExportView.as_view()),
     path("home/analytics/year/", views.HomeYearReviewView.as_view()),
     path("home/analytics/people/", views.HomePeopleView.as_view()),
     path("home/analytics/", views.HomeAnalyticsView.as_view()),

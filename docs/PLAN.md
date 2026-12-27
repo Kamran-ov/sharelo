@@ -89,6 +89,11 @@ Every input becomes the same kind of expense record, so balances and analytics n
 - Recording a payment between people brings balances back to zero.
 - With three or more people, debts are simplified to the fewest transfers.
 
+**Export**
+
+- Any expense list, as filtered and sorted on the screen, as an Excel file or a CSV; also the tables of Compare people and Year in review.
+- Each member has a column with their share. Payments have their own sheet in Excel and can be added to a CSV.
+
 **Analytics**
 
 - Spending per person and per category over time, counting each person's own share.

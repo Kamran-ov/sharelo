@@ -10,7 +10,7 @@ from django.db import connection, transaction
 from django.utils import timezone
 
 from accounts.models import Profile
-from ledger.management import found_payments_seed, year_review_seed
+from ledger.management import export_seed, found_payments_seed, year_review_seed
 from ledger.models import Category, CategoryDefault, ExchangeRate, Expense, Group, Member
 from ledger.services import expenses, groups, merchants, recurring
 from sharelo.e2e import is_e2e_database, worker_database_name
@@ -494,6 +494,11 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument(
+            "--with-export",
+            action="store_true",
+            help="also 130 expenses in Home, a payment and a linked GBP trip (072)",
+        )
+        parser.add_argument(
             "--with-budgets",
             action="store_true",
             help="also a Groceries budget that carries 50.00 over from last month (071)",
@@ -616,6 +621,8 @@ class Command(BaseCommand):
                 found_payments_seed.seed_tracked(
                     Group.objects.get(name="Home"), options["tracked_payments"]
                 )
+            if options["with_export"]:
+                export_seed.seed_export(Group.objects.get(name="Home"))
             if options["with_budgets"]:
                 seed_budgets(Group.objects.get(name="Home"))
             if options["with_solo"]:

@@ -1034,3 +1034,15 @@ sudo $COMPOSE exec backend python manage.py shell -c "from ledger.models import 
 
 **Good to know:** if you import each month's bank file in the following month, a budget that carries over can warn late, or not at all, after an overspent
 month. The amounts on the page are right (ADR 029).
+
+## Production checks after deploying ticket 072 (expected values)
+
+| Check | Expected |
+|---|---|
+| Main group → Expenses → last month → Export → Excel | rows of the sheet Expenses without the header = the number of expenses in the result line; the sum of Amount = its total, to the cent |
+| The same with *Include linked trips* | the sum of "Amount in EUR" = the total on the page |
+| The whole group, no filter: Export → CSV → Semicolon, *Include payments* on. Open it in your Excel | amounts are numbers, "à" and "è" are right. Sum of "Paid: <you>" − sum of your own column = your figure on Balances, to the cent (positive: you get money back) |
+| On the iPhone: Export → Excel | the share sheet opens; "Save to Files" gives a file that opens. If it downloads instead, that is fine too: the phone did not allow sharing after the wait |
+| Insights → Home → Compare people → Export table | the sheet People has the same amounts as the cards |
+
+If everything lands in one column in your Excel, export again with the other separator.

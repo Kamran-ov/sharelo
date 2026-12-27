@@ -8,7 +8,7 @@ figure Insights shows; a guest, or a profile without Home, counts only its own m
 
 import datetime
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from django.db.models import (
     Case,
@@ -238,6 +238,48 @@ def summary(
     )
     bounds = (agg["lo"], agg["hi"]) if unbounded is not None else (None, None)
     return Summary(agg["n"], agg["total"] or 0, owed, *bounds)
+
+
+# --- one group's list --------------------------------------------------------------------
+
+
+@dataclass
+class GroupResult:
+    summary: Summary
+    rows: list[Expense]
+    matched: QuerySet[Expense]  # every matching expense, not only this page
+
+
+def group_search(
+    group: Group,
+    f: ExpenseFilters,
+    page: int,
+    page_size: int,
+    rows_of: Callable[[QuerySet[Expense]], QuerySet[Expense]],
+    sort: str = "-date",
+    *,
+    me: Member | None,
+    main_group_id: int | None,
+) -> GroupResult:
+    """One group's filtered list. The list and its export (072) both read it here, so a file
+    can never mean something else by a filter than the screen it was made from."""
+    unbounded = filter_expenses(Expense.objects.filter(group=group), f, amounts=False)
+    if f.payer is not None:
+        check_member(group, "payer", f.payer)
+        unbounded = payer_filter(unbounded, [f.payer])
+    if f.share_of is not None:
+        check_member(group, "share_of", f.share_of)
+        unbounded = share_filter(unbounded, Member.objects.filter(pk=f.share_of))
+    qs = amount_filter(unbounded, f)
+    found = summary(qs, household(main_group_id, me), unbounded, amount_q(f))
+    if f.share_of is not None:
+        found = replace(found, share_of_cents=member_cents(qs, "spent", f.share_of))
+    if f.payer is not None:
+        found = replace(found, payer_cents=member_cents(qs, "paid", f.payer))
+    if page > 1 and (page - 1) * page_size >= found.count:
+        raise LedgerError("not_found", "no such page")
+    ordered = order_rows(rows_of(qs), sort, me.id if me else None)
+    return GroupResult(found, list(ordered[(page - 1) * page_size : page * page_size]), qs)
 
 
 # --- Home-wide search ------------------------------------------------------------------

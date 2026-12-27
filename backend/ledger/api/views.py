@@ -1,4 +1,3 @@
-import dataclasses
 import datetime
 from typing import Any
 
@@ -391,15 +390,16 @@ _FILTER_PARAMS = (
 
 
 def _filters(
-    request, sorts: tuple[str, ...] = search.SORTS, *, home: bool = False
+    request, sorts: tuple[str, ...] = search.SORTS, *, home: bool = False, paged: bool = True
 ) -> tuple[search.ExpenseFilters, int, str]:
     """The query string as `ExpenseFilters`, the page and the sort; all filter rules live in the
     service."""
     raw = request.query_params
     sort = params_.choice_param(raw, "sort", sorts, default="-date")
     assert sort is not None
+    unread = {k for k, read in (("group", home), ("page", paged)) if not read}
     q = sz.ExpenseQuerySerializer(
-        data={k: raw[src] for k, src in _FILTER_PARAMS if (home or k != "group") and src in raw}
+        data={k: raw[src] for k, src in _FILTER_PARAMS if k not in unread and src in raw}
     )
     q.is_valid(raise_exception=True)
     d = q.validated_data
@@ -484,43 +484,25 @@ class ExpenseListView(GroupScopedView):
     )
     def get(self, request, group_id):
         filters, page, sort = _filters(request)
-        unbounded = search.filter_expenses(
-            Expense.objects.filter(group=self.group), filters, amounts=False
-        )
-        if filters.payer is not None:
-            search.check_member(self.group, "payer", filters.payer)
-            unbounded = search.payer_filter(unbounded, [filters.payer])
-        if filters.share_of is not None:
-            search.check_member(self.group, "share_of", filters.share_of)
-            unbounded = search.share_filter(unbounded, Member.objects.filter(pk=filters.share_of))
-        qs = search.amount_filter(unbounded, filters)
         profile = profile_of(request)
-        found = search.summary(
-            qs,
-            search.household(profile.main_group_id if profile else None, self.me),
-            unbounded,
-            search.amount_q(filters),
+        found = search.group_search(
+            self.group,
+            filters,
+            page,
+            PAGE_SIZE,
+            _with_rows,
+            sort,
+            me=self.me,
+            main_group_id=profile.main_group_id if profile else None,
         )
-        if filters.share_of is not None:
-            owed = search.member_cents(qs, "spent", filters.share_of)
-            found = dataclasses.replace(found, share_of_cents=owed)
-        if filters.payer is not None:
-            paid = search.member_cents(qs, "paid", filters.payer)
-            found = dataclasses.replace(found, payer_cents=paid)
-        if page > 1 and (page - 1) * PAGE_SIZE >= found.count:
-            raise exceptions.NotFound("no such page")
-        rows = list(
-            search.order_rows(_with_rows(qs), sort, self.me.id if self.me else None)[
-                (page - 1) * PAGE_SIZE : page * PAGE_SIZE
-            ]
-        )
+        rows = found.rows
         months = {r.date.strftime("%Y-%m") for r in rows}
         return Response(
             {
-                "count": found.count,
+                "count": found.summary.count,
                 "page": page,
-                "month_totals": expenses.month_totals(qs, months),
-                "summary": vars(found),
+                "month_totals": expenses.month_totals(found.matched, months),
+                "summary": vars(found.summary),
                 "results": sz.ExpenseOutSerializer(rows, many=True).data,
             }
         )
@@ -1204,6 +1186,17 @@ class HomeYearReviewView(CsrfProtectedAPIView):
         return Response(sz.YearReviewSerializer(report).data)
 
 
+def _home_filters(
+    request, main_group: Group, *, paged: bool = True
+) -> tuple[search.ExpenseFilters, int, str]:
+    filters, page, sort = _filters(request, search.HOME_SORTS, home=True, paged=paged)
+    for name in ("payer", "share_of"):
+        who = getattr(filters, name)
+        if who is not None and not Member.objects.filter(group=main_group, profile_id=who).exists():
+            raise LedgerError("invalid_member", f"{name}={who}: not a profile of this Home")
+    return filters, page, sort
+
+
 class HomeExpenseListView(CsrfProtectedAPIView):
     """Search across Home and its linked trips (032); a guest is 401, no Home is 404."""
 
@@ -1222,14 +1215,7 @@ class HomeExpenseListView(CsrfProtectedAPIView):
     )
     def get(self, request):
         main_group = _home_group(request)
-        filters, page, sort = _filters(request, search.HOME_SORTS, home=True)
-        for name in ("payer", "share_of"):
-            who = getattr(filters, name)
-            if (
-                who is not None
-                and not Member.objects.filter(group=main_group, profile_id=who).exists()
-            ):
-                raise LedgerError("invalid_member", f"{name}={who}: not a profile of this Home")
+        filters, page, sort = _home_filters(request, main_group)
         found = search.home_search(
             main_group, filters, page, PAGE_SIZE, _with_rows, sort, viewer=require_profile(request)
         )

@@ -298,3 +298,9 @@ under the rules.
 - The "Saved … Undo" notice is inside the panel while it is open, at the bottom of the window otherwise. Its 10 seconds run on
   when it moves.
 - "Add again" in an expense's panel asks the shell to open its add panel (`desktop/addAgain.ts`), in the expense's own group.
+
+## Export (072)
+
+"Export" stands in the header of Expenses, "Export table" on Compare people (right of the switches) and in the header of Year in review, left of Share. All
+three are `components/ExportButton.tsx`, the phone's component too: it opens the SidePanel here and a Sheet there. The desktop always downloads; only the phone
+offers the share sheet. A refusal is said in the panel under the button. The panel's first line is the count and total of the list as it is filtered.

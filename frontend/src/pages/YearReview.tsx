@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link, useOutletContext } from "react-router-dom";
 
 import type { GroupDetail } from "../api";
+import ExportButton from "../components/ExportButton";
 import Icon from "../components/Icon";
 import { ReviewCard, ReviewHeadline } from "../components/ReviewSections";
 import Sheet from "../components/Sheet";
@@ -42,9 +43,12 @@ export default function YearReview() {
                 <ReviewCard key={s.key} section={s} />
               ))}
               {model.sections.length > 0 && (
-                <Button variant="primary" className="w-full" onClick={() => setSharing(true)}>
-                  Share
-                </Button>
+                <div className="flex gap-3">
+                  <Button variant="primary" className="flex-1" onClick={() => setSharing(true)}>
+                    Share
+                  </Button>
+                  <ExportButton label="Export table" source={review.source} what={`Every table of ${review.year}, with all amounts`} />
+                </div>
               )}
             </>
           )

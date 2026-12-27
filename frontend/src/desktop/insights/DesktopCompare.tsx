@@ -1,6 +1,7 @@
 // Compare people on the desktop (063): the phone's data, links and cards in the dashboard grid.
 import type { GroupDetail } from "../../api";
 import { Differences, KindSwitch, PairPicker, PeopleCategories, PeopleOverTime, PersonCards } from "../../components/comparePeople";
+import ExportButton from "../../components/ExportButton";
 import { QueryState } from "../../components/ui";
 import { anyLabel, type AnyPeriod } from "../../lib/insights";
 import { KIND_LABELS } from "../../lib/people";
@@ -20,6 +21,9 @@ export default function DesktopCompare({ group, state, period }: { group: GroupD
         </div>
         <div className="w-[420px]">
           <PairPicker people={state.people} pair={report.data?.pair ?? null} onChange={compare.setPair} />
+        </div>
+        <div className="ml-auto">
+          <ExportButton label="Export table" source={compare.source} what={`People, categories and over time, ${anyLabel(period)}`} disabled={!report.data} />
         </div>
       </div>
       <QueryState query={report} label="the comparison">

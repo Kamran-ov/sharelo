@@ -64,6 +64,11 @@ LIST = (
     "has_receipt",
 )
 
+# 072: an export takes its page's parameters, never `page`, and which file it should be.
+FILE = ("file", "separator")
+EXPORT = (*(p for p in LIST if p != "page"), *FILE, "payments")
+OVER = ("over_from", "over_to")
+
 Body = Any  # None, or a factory taking the World
 
 
@@ -129,6 +134,12 @@ PARAM_ROUTES: list[tuple[str, str, tuple[str, ...], str, dict, Body, int]] = [
         None,
         200,
     ),
+    ("home/expenses/export/", "GET", (*EXPORT, "group", "our_paid"), "rome", {}, None, 200),
+    ("home/analytics/people/export/", "GET", (*PEOPLE, *OVER, *FILE), "rome", {}, None, 200),
+    ("home/analytics/year/export/", "GET", ("year", "person", *FILE), "rome", {}, None, 200),
+    ("groups/{g}/expenses/export/", "GET", EXPORT, "rome", {"file": "csv"}, None, 200),
+    ("groups/{g}/analytics/people/export/", "GET", (*PEOPLE, *OVER, *FILE), "rome", {}, None, 200),
+    ("groups/{g}/analytics/year/export/", "GET", ("year", "person", *FILE), "rome", {}, None, 400),
     (
         "home/analytics/trip/{g}/",
         "GET",
