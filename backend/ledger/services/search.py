@@ -30,7 +30,16 @@ from django.db.models.functions import Coalesce, TruncMonth
 
 from accounts.models import Profile
 from ledger.errors import LedgerError
-from ledger.models import Expense, ExpensePayer, ExpenseSplit, Group, Member, Source, SplitType
+from ledger.models import (
+    Expense,
+    ExpensePayer,
+    ExpenseSplit,
+    Group,
+    Member,
+    Receipt,
+    Source,
+    SplitType,
+)
 from ledger.search import Fold, SearchText
 from ledger.services import analytics, home, insights, rates
 from ledger.services.analytics import Kind
@@ -61,6 +70,7 @@ class ExpenseFilters:
     share_of: int | None = None
     kind: Kind = "all"
     group: int | None = None  # Home list only: one of the viewer's counted groups
+    has_receipt: bool = False  # 070; the page's own address says `receipt=1`
     our_paid: bool = False  # Home list only: paid (at least in part) by the household
 
     def __post_init__(self) -> None:
@@ -143,6 +153,8 @@ def filter_expenses(
         qs = qs.filter(source__in=SOURCES[f.source])
     if f.split_types:
         qs = qs.filter(split_type__in=f.split_types)
+    if f.has_receipt:
+        qs = qs.filter(id__in=Receipt.objects.filter(expense__isnull=False).values("expense_id"))
     return analytics.of_kind(qs, f.kind, "pk")
 
 

@@ -1,4 +1,5 @@
 import secrets
+import uuid
 
 from django.contrib.postgres.indexes import GinIndex, OpClass
 from django.db import models
@@ -354,6 +355,55 @@ class ExpenseSplit(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["expense", "member"], name="uniq_split_expense_member"),
             models.CheckConstraint(condition=Q(owed_cents__gte=0), name="split_owed_nonnegative"),
+        ]
+
+
+class ReceiptKind(models.TextChoices):
+    PHOTO = "photo"
+    PDF = "pdf"
+
+
+class LiveReceiptManager(models.Manager):
+    """Receipts nobody removed. Whether the expense is live is the reader's own check."""
+
+    def get_queryset(self):
+        return super().get_queryset().filter(deleted_at__isnull=True)
+
+
+class Receipt(models.Model):
+    """One photo or PDF of an expense (070, ADR 028). The bytes are a file in RECEIPTS_DIR, named by
+    `file_name` and never changed. A row goes only together with its file (`receipts.erase_due`).
+    """
+
+    # The address. The number of the row and the file name are never shown to anybody.
+    public_id = models.UUIDField(unique=True, default=uuid.uuid4, editable=False)
+    # NULL only after the expense was purged with its group (ADR 012): the file is then due.
+    expense = models.ForeignKey(
+        Expense, null=True, on_delete=models.SET_NULL, related_name="receipts"
+    )
+    kind = models.CharField(max_length=10, choices=ReceiptKind.choices)
+    file_name = models.CharField(max_length=60, unique=True)
+    bytes = models.IntegerField()
+    sha256 = models.CharField(max_length=64)
+    width = models.IntegerField(null=True)  # NULL for a PDF
+    height = models.IntegerField(null=True)
+    # Made on the device for each chosen file, so a repeated upload is recognised.
+    upload_id = models.UUIDField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    deleted_at = models.DateTimeField(null=True, blank=True)
+
+    objects = LiveReceiptManager()
+    all_objects = models.Manager()
+
+    class Meta:
+        base_manager_name = "all_objects"
+        constraints = [
+            # Within one expense only: the same id elsewhere is another upload and tells nothing.
+            models.UniqueConstraint(
+                fields=["expense", "upload_id"],
+                condition=Q(deleted_at__isnull=True),
+                name="uniq_live_receipt_upload",
+            ),
         ]
 
 

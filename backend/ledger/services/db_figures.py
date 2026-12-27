@@ -14,7 +14,7 @@ from typing import Any
 from django.db import connection
 from django.db.models import Count, Sum
 
-from ledger.models import Expense, Member
+from ledger.models import Expense, Member, Receipt
 from ledger.services.balances import nets_for_members
 
 FORMAT = 1
@@ -38,6 +38,11 @@ def _table_counts() -> dict[str, int]:
     return counts
 
 
+def _files() -> list[list]:
+    rows = Receipt.all_objects.order_by("pk")
+    return [list(row) for row in rows.values_list("pk", "file_name", "bytes", "sha256")]
+
+
 def collect() -> dict[str, Any]:
     """Call inside one REPEATABLE READ transaction, or the parts may not fit together."""
     sums = (
@@ -47,9 +52,13 @@ def collect() -> dict[str, Any]:
     )
     groups = dict(Member.objects.order_by("id").values_list("id", "group_id"))
     nets = nets_for_members(list(groups))
+    tables = _table_counts()
     return {
         "format": FORMAT,
-        "tables": _table_counts(),
+        "tables": tables,
+        # 070: every file the database names, also of deleted receipts that are not erased yet.
+        # A copy from before 070 has no such table.
+        "files": _files() if Receipt._meta.db_table in tables else [],
         "expenses": [[r["group_id"], r["currency"], r["count"], r["cents"]] for r in sums],
         "balances": [[groups[mid], mid, nets[mid]] for mid in groups],
     }
@@ -81,6 +90,12 @@ def compare(before: dict[str, Any], after: dict[str, Any]) -> list[str]:
             out.append(
                 f"group {group} member {member}: balance {_shown(old)} -> {_shown(new)} cents"
             )
+    a = {row[0]: row[1:] for row in before.get("files", [])}
+    b = {row[0]: row[1:] for row in after.get("files", [])}
+    for pk in sorted(a.keys() | b.keys()):
+        if a.get(pk) != b.get(pk):
+            word = "gone" if pk not in b else "new" if pk not in a else "not the same"
+            out.append(f"receipt {pk}: {word}")
     return out
 
 
@@ -99,7 +114,8 @@ def summary(figures: dict[str, Any]) -> str:
     count = sum(n for _, _, n, _ in figures["expenses"])
     groups = len({g for g, *_ in figures["expenses"]})
     return (
-        f"{len(figures['tables'])} tables, {count} expenses in {groups} groups, "
+        f"{len(figures['tables'])} tables, {len(figures.get('files', []))} receipts, "
+        f"{count} expenses in {groups} groups, "
         f"{len(figures['balances'])} balances"
     )
 

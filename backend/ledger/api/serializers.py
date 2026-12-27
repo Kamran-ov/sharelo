@@ -8,6 +8,7 @@ from ledger.models import (
     Frequency,
     GroupKind,
     PaymentCadence,
+    Receipt,
     RecurringRule,
     Settlement,
     SplitType,
@@ -294,10 +295,17 @@ class GroupListRowSerializer(GroupSummarySerializer):
     )
 
 
+class ReceiptStorageSerializer(serializers.Serializer):
+    files = serializers.IntegerField()
+    bytes = serializers.IntegerField()
+    deleted_bytes = serializers.IntegerField(help_text="deleted, erased within 30 days")
+
+
 class GroupDetailSerializer(GroupSummarySerializer):
     share_token = serializers.CharField()
     members = GroupMemberSerializer(many=True)
     my_member_id = serializers.IntegerField()
+    receipt_storage = ReceiptStorageSerializer()
 
 
 class UnclaimedMemberSerializer(serializers.Serializer):
@@ -435,9 +443,23 @@ class SplitOutSerializer(serializers.ModelSerializer):
         fields = ["member", "owed_cents"]
 
 
+class ReceiptUploadSerializer(serializers.Serializer):
+    file = serializers.FileField()
+    upload_id = serializers.UUIDField(help_text="made on the device, one for each chosen file")
+
+
+class ReceiptOutSerializer(serializers.ModelSerializer):
+    id = serializers.UUIDField(source="public_id")
+
+    class Meta:
+        model = Receipt
+        fields = ["id", "kind", "bytes", "width", "height"]
+
+
 class ExpenseOutSerializer(serializers.ModelSerializer):
     payers = PayerOutSerializer(many=True)
     splits = SplitOutSerializer(many=True)
+    receipts = ReceiptOutSerializer(many=True)
 
     class Meta:
         model = Expense
@@ -457,6 +479,7 @@ class ExpenseOutSerializer(serializers.ModelSerializer):
             "notes",
             "payers",
             "splits",
+            "receipts",
             "created_at",
         ]
 

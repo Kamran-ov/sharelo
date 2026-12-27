@@ -61,6 +61,7 @@ LIST = (
     "sort",
     "share_of",
     "kind",
+    "has_receipt",
 )
 
 Body = Any  # None, or a factory taking the World
@@ -168,6 +169,9 @@ PARAM_ROUTES: list[tuple[str, str, tuple[str, ...], str, dict, Body, int]] = [
     ("groups/{g}/expenses/bulk/", "POST", (), "rome", {}, lambda w: {}, 400),
     ("groups/{g}/expenses/{e}/", "PATCH", (), "rome", {}, lambda w: {"description": "x"}, 200),
     ("groups/{g}/expenses/{e}/", "DELETE", (), "rome", {}, None, 204),
+    ("groups/{g}/expenses/{e}/receipts/", "POST", (), "rome", {}, lambda w: {}, 415),
+    ("groups/{g}/expenses/{e}/receipts/{x}/", "GET", ("size", "download"), "rome", {}, None, 200),
+    ("groups/{g}/expenses/{e}/receipts/{x}/", "DELETE", (), "rome", {}, None, 204),
     (
         "groups/{g}/rate/",
         "GET",
@@ -449,6 +453,7 @@ def _templates() -> set[tuple[str, str]]:
             ("<int:group_id>", "{g}"),
             ("<str:token>", "{t}"),
             ("<int:eid>", "{e}"),
+            ("<uuid:public_id>", "{x}"),
             ("<int:rid>", "{r}"),
             ("<int:aid>", "{a}"),
             ("<int:did>", "{d}"),
@@ -484,6 +489,7 @@ def test_param_table_lists_every_schema_query_parameter():
         "{group_id}": "{g}",
         "{token}": "{t}",
         "{eid}": "{e}",
+        "{public_id}": "{x}",
         "{rid}": "{r}",
         "{sid}": "{s}",
         "{batch_id}": "{b}",

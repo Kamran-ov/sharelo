@@ -8,6 +8,7 @@ import { formatMoney } from "../lib/money";
 import { otherOf, type Who } from "../lib/presets";
 import { useExpenseForm, type OnSubmit } from "../pages/expenseForm";
 import { LastTimeNote, QuickLineField, WhoHowPicker } from "../components/QuickAdd";
+import { NewReceipts, StoredReceipts, type FormFile } from "../components/Receipts";
 import CategoryCombo from "./ui/CategoryCombo";
 import Dialog from "./ui/Dialog";
 import SidePanel from "./ui/SidePanel";
@@ -28,6 +29,7 @@ export default function ExpensePanel({
   defaults,
   editing,
   draft,
+  draftFiles,
   copyOf,
   error,
   busy,
@@ -45,6 +47,7 @@ export default function ExpensePanel({
   defaults: CategoryDefaults;
   editing?: ExpenseRow;
   draft?: FormValues;
+  draftFiles?: FormFile[];
   /** 069 "Add again": the expense whose values the new one starts with. */
   copyOf?: ExpenseRow;
   error?: string | null;
@@ -62,7 +65,7 @@ export default function ExpensePanel({
   /** 057: a table cell that cannot edit in place opens the panel at this field. */
   focusField?: "payer" | "split";
 }) {
-  const form = useExpenseForm({ group, tree, defaults, editing, draft, copyOf, onSubmit });
+  const form = useExpenseForm({ group, tree, defaults, editing, draft, draftFiles, copyOf, onSubmit });
   const { v, set, ids, two, solo, nameOf, otherName, foreign, cents, lookup, rateQuery, noRate, preview, codes, valid, multiPayer } = form;
   const [confirmDelete, setConfirmDelete] = useState(false);
   const payerRef = useRef<HTMLSelectElement>(null);
@@ -104,6 +107,9 @@ export default function ExpensePanel({
         <p role="note" className="rounded-md bg-sunken p-3 text-sm">
           multiple payers — edit not supported yet
         </p>
+        <div className="mt-6">
+          <StoredReceipts groupId={group.id} row={editing} desktop />
+        </div>
         {after}
         {deleteDialog}
       </SidePanel>
@@ -284,6 +290,7 @@ export default function ExpensePanel({
             )}
           </fieldset>
         )}
+        <div className="col-span-2">{editing ? <StoredReceipts groupId={group.id} row={editing} desktop /> : <NewReceipts form={form.receipts} desktop />}</div>
       </form>
       {after}
       {deleteDialog}

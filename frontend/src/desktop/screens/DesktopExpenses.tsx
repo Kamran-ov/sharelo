@@ -23,6 +23,7 @@ import ExpensePanel from "../ExpensePanel";
 import CategoryCombo from "../ui/CategoryCombo";
 import { categoryStyle, labelMap } from "../../lib/categories";
 import Icon from "../../components/Icon";
+import { ReceiptMark } from "../../components/Receipts";
 import DataTable, { type Column, type Sort } from "../ui/DataTable";
 import Dialog from "../ui/Dialog";
 import { CellRefusal } from "../ui/EditableCell";
@@ -135,6 +136,7 @@ export default function DesktopExpenses() {
           <span className="break-words" data-testid="expense-description">
             <Highlighted text={r.description} q={filters.q} />
           </span>
+          <ReceiptMark row={r} />
           {home && r.group_name && <span className="text-xs text-muted">{r.group_name}</span>}
         </span>
       ),

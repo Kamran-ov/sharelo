@@ -14,6 +14,8 @@ and array items included.
 from __future__ import annotations
 
 import datetime
+import io
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -42,7 +44,8 @@ from ledger.models import (
     GroupLink,
     RecurringRule,
 )
-from ledger.services import budgets, categories, expenses, groups, recurring
+from ledger.services import budgets, categories, expenses, groups, receipts, recurring
+from tests.receipts_kit import PDF
 from tests.test_api_access import _routes
 
 pytestmark = pytest.mark.django_db
@@ -695,6 +698,7 @@ NOT_UPDATES: dict[str, str] = {
     "join/{t}/claim": "claims a member: one guarded UPDATE of the claim columns",
     "groups/{g}/members/": "creates a placeholder member",
     "groups/{g}/expenses/": "creates an expense",
+    "groups/{g}/expenses/{e}/receipts/": "stores a new file; the same upload_id changes nothing",
     "groups/{g}/budgets/": "creates a budget",
     "groups/{g}/settlements/": "creates a settlement",
     "groups/{g}/move-to-home": "creates a twin settlement pair",
@@ -744,6 +748,7 @@ ID_LETTERS = (
     ("<int:group_id>", "{g}"),
     ("<str:token>", "{t}"),
     ("<int:eid>", "{e}"),
+    ("<uuid:public_id>", "{x}"),
     ("<int:rid>", "{r}"),
     ("<int:aid>", "{a}"),
     ("<int:did>", "{d}"),
@@ -1040,6 +1045,7 @@ def shapes(world, ctx, api_a):
     """Every hand-built GET body, from data that makes each nested list non-empty."""
     w = world
     rome, home = w.rome, w.home
+    receipts.add_receipt(rome, ctx.foreign_expense.id, io.BytesIO(PDF), len(PDF), uuid.uuid4())
     # A Rome debt between two profiles, then part of it moved to Home: a twin pair.
     groups.move_debt_to_home(rome, w.b, w.a, 100, DAY)
     expenses.create_expense(

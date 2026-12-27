@@ -29,6 +29,7 @@ from ledger.models import (
     Group,
     GroupLink,
     Member,
+    Receipt,
     RecurringRule,
     Settlement,
     SplitType,
@@ -45,6 +46,7 @@ from ledger.services import (
     notifications,
     people,
     rates,
+    receipts,
     recurring,
     search,
     subscriptions,
@@ -84,6 +86,7 @@ def _group_detail(request, group: Group, me: Member | None) -> dict:
             for m in group.members.order_by("id")
         ],
         "my_member_id": me.id if me else None,
+        "receipt_storage": vars(receipts.storage(group)),
     }
 
 
@@ -413,6 +416,7 @@ def _filters(
         share_of=d.get("share_of"),
         kind=_kind(raw),
         group=d.get("group"),
+        has_receipt=params_.choice_param(raw, "has_receipt", ("0", "1"), default="0") == "1",
         our_paid=home and params_.choice_param(raw, "our_paid", ("0", "1"), default="0") == "1",
     )
     return filters, d.get("page", 1), sort
@@ -440,6 +444,7 @@ _LIST_PARAMS = [
         description="comma-separated split types (equal,personal,…); any of them (057)",
     ),
     _KIND_PARAM,
+    OpenApiParameter("has_receipt", int, enum=[0, 1], description="1: with a photo or PDF (070)"),
     OpenApiParameter("page", int),
 ]
 
@@ -461,6 +466,7 @@ def _with_rows(qs):
     return qs.prefetch_related(
         Prefetch("payers", queryset=ExpensePayer.objects.order_by("id")),
         Prefetch("splits", queryset=ExpenseSplit.objects.order_by("id")),
+        Prefetch("receipts", queryset=Receipt.objects.order_by("id")),
     )
 
 

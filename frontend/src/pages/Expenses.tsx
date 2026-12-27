@@ -4,6 +4,8 @@ import { Link, useLocation, useOutletContext } from "react-router-dom";
 
 import { api, type Balances, type Schemas, type CategoryDefaults, type ExpenseRow, type GroupDetail, type ReviewList } from "../api";
 import Icon from "../components/Icon";
+import { ReceiptMark, useReceiptRefresh, type FormFile } from "../components/Receipts";
+import { sendReceipts, stopUploads } from "../lib/receiptUploads";
 import Toast, { UNDO_MS } from "../components/Toast";
 import { Amount, Button, Card, Fab, List, ListRow, LoadFailure, type Tone } from "../components/ui";
 import { topCardParts } from "../lib/balances";
@@ -34,7 +36,7 @@ interface Pending {
   preview: number | null;
 }
 
-type SheetState = { kind: "add"; n: number; draft?: FormValues; copyOf?: ExpenseRow; error?: string | null } | { kind: "edit"; row: ExpenseRow } | null;
+type SheetState = { kind: "add"; n: number; draft?: FormValues; draftFiles?: FormFile[]; copyOf?: ExpenseRow; error?: string | null } | { kind: "edit"; row: ExpenseRow } | null;
 
 export { shareText };
 
@@ -143,12 +145,13 @@ export default function Expenses() {
   );
 
   const actions = useExpenseActions(group, defaults.data);
+  const refreshReceipts = useReceiptRefresh();
   const { refresh } = actions;
 
-  const openAdd = (state: { draft?: FormValues; copyOf?: ExpenseRow; error?: string | null } = {}) => setSheet({ kind: "add", n: ++counter.current, ...state });
+  const openAdd = (state: { draft?: FormValues; draftFiles?: FormFile[]; copyOf?: ExpenseRow; error?: string | null } = {}) => setSheet({ kind: "add", n: ++counter.current, ...state });
   useAddRequest(() => openAdd());
   // An add that failed while another form is open waits for it to close: neither text gets lost.
-  const [refused, setRefused] = useState<{ draft: FormValues; error: string }[]>([]);
+  const [refused, setRefused] = useState<{ draft: FormValues; draftFiles: FormFile[]; error: string }[]>([]);
   useEffect(() => {
     const [next, ...rest] = refused;
     if (sheet || !next) return;
@@ -157,8 +160,9 @@ export default function Expenses() {
   }, [sheet, refused]);
 
   /** The 10 seconds start here, when the server has given the expense its id (069 §7). */
-  const saved = (row: ExpenseRow) => {
+  const saved = (row: ExpenseRow, files: FormFile[]) => {
     setToast({ id: row.id, message: `Saved ${row.description}`, until: Date.now() + UNDO_MS });
+    sendReceipts({ groupId: group.id, expenseId: row.id, description: row.description, refresh: refreshReceipts }, files);
     return refresh();
   };
 
@@ -168,12 +172,12 @@ export default function Expenses() {
     try {
       const row = await actions.create(s.body);
       setSheet((cur) => (cur?.kind === "add" ? { ...cur, error: null } : cur));
-      void saved(row);
+      void saved(row, s.files);
       return true;
     } catch (e) {
       const next = await actions.reopenAfter(s.values, e);
       if (next.draft === s.values) setSheet((cur) => (cur?.kind === "add" ? { ...cur, error: next.error } : cur));
-      else openAdd(next); // the group changed under the form (036)
+      else openAdd({ ...next, draftFiles: s.files }); // the group changed under the form (036)
       return false;
     } finally {
       setBusy(false);
@@ -202,10 +206,10 @@ export default function Expenses() {
     setShield(true);
     try {
       const row = await actions.create(s.body);
-      await saved(row);
+      await saved(row, s.files);
     } catch (e) {
       const back = await actions.reopenAfter(values, e);
-      setRefused((r) => [...r, back]);
+      setRefused((r) => [...r, { ...back, draftFiles: s.files }]);
     } finally {
       setPending((p) => p.filter((x) => x.tempId !== tempId));
     }
@@ -243,6 +247,7 @@ export default function Expenses() {
     const { id } = toast;
     setToast(null);
     setSheet((cur) => (cur?.kind === "edit" && cur.row.id === id ? null : cur));
+    stopUploads(id);
     try {
       await actions.destroy(id);
     } catch {
@@ -380,7 +385,8 @@ export default function Expenses() {
                               {" · "}
                               {formatMoney(item.row.amount_cents)} {item.row.currency}
                             </>
-                          )}
+                          )}{" "}
+                          <ReceiptMark row={item.row} />
                         </>
                       }
                       right={<span className="text-sm font-semibold">{formatMoney(item.row.home_amount_cents ?? item.row.amount_cents)} {group.currency}</span>}
@@ -418,7 +424,8 @@ export default function Expenses() {
                                 {" · "}
                                 {formatMoney(item.row.original_amount_cents)} {item.row.original_currency}
                               </>
-                            )}
+                            )}{" "}
+                            <ReceiptMark row={item.row} />
                           </>
                         }
                         right={
@@ -462,6 +469,7 @@ export default function Expenses() {
           defaults={defaults.data}
           editing={sheet.kind === "edit" ? sheet.row : undefined}
           draft={sheet.kind === "add" ? sheet.draft : undefined}
+          draftFiles={sheet.kind === "add" ? sheet.draftFiles : undefined}
           copyOf={sheet.kind === "add" ? sheet.copyOf : undefined}
           notice={notice(true)}
           onAddAgain={sheet.kind === "edit" ? () => openAdd({ copyOf: sheet.row }) : undefined}

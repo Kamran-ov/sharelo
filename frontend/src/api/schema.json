@@ -129,10 +129,10 @@
                 "responses": {
                     "200": {
                         "content": {
-                            "application/json": {
+                            "application/zip": {
                                 "schema": {
-                                    "type": "object",
-                                    "additionalProperties": {}
+                                    "type": "string",
+                                    "format": "binary"
                                 }
                             }
                         },
@@ -2706,6 +2706,18 @@
                     },
                     {
                         "in": "query",
+                        "name": "has_receipt",
+                        "schema": {
+                            "type": "integer",
+                            "enum": [
+                                0,
+                                1
+                            ]
+                        },
+                        "description": "1: with a photo or PDF (070)"
+                    },
+                    {
+                        "in": "query",
                         "name": "kind",
                         "schema": {
                             "type": "string",
@@ -2994,6 +3006,200 @@
                         "name": "group_id",
                         "schema": {
                             "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No response body"
+                    }
+                }
+            }
+        },
+        "/api/groups/{group_id}/expenses/{eid}/receipts/": {
+            "post": {
+                "operationId": "groups_expenses_receipts_create",
+                "description": "One photo or PDF, at most 10,485,760 bytes. 200: this `upload_id` is here already, and nothing was added.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "eid",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "requestBody": {
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ReceiptUpload"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ReceiptOut"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ReceiptOut"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/groups/{group_id}/expenses/{eid}/receipts/{public_id}/": {
+            "get": {
+                "operationId": "groups_expenses_receipts_retrieve",
+                "description": "Every `groups/<group_id>/...` view derives from this; it is the only membership check.\n\nCSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.\nA missing group and a non-member get the same 404 so existence is not revealed.",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "download",
+                        "schema": {
+                            "type": "integer",
+                            "enum": [
+                                0,
+                                1
+                            ]
+                        },
+                        "description": "1: with a file name"
+                    },
+                    {
+                        "in": "path",
+                        "name": "eid",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "public_id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "size",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "preview"
+                            ]
+                        },
+                        "description": "a small copy of a photo"
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "image/jpeg": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            },
+                            "application/pdf": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
+            "delete": {
+                "operationId": "groups_expenses_receipts_destroy",
+                "description": "Every `groups/<group_id>/...` view derives from this; it is the only membership check.\n\nCSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.\nA missing group and a non-member get the same 404 so existence is not revealed.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "eid",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "public_id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
                         },
                         "required": true
                     }
@@ -5015,6 +5221,18 @@
                             "type": "integer"
                         },
                         "description": "one group counted in this Home (063)"
+                    },
+                    {
+                        "in": "query",
+                        "name": "has_receipt",
+                        "schema": {
+                            "type": "integer",
+                            "enum": [
+                                0,
+                                1
+                            ]
+                        },
+                        "description": "1: with a photo or PDF (070)"
                     },
                     {
                         "in": "query",
@@ -7949,6 +8167,12 @@
                             "$ref": "#/components/schemas/SplitOut"
                         }
                     },
+                    "receipts": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ReceiptOut"
+                        }
+                    },
                     "created_at": {
                         "type": "string",
                         "format": "date-time",
@@ -7966,6 +8190,7 @@
                     "original_amount_cents",
                     "original_currency",
                     "payers",
+                    "receipts",
                     "split_type",
                     "splits"
                 ]
@@ -8256,6 +8481,9 @@
                     },
                     "my_member_id": {
                         "type": "integer"
+                    },
+                    "receipt_storage": {
+                        "$ref": "#/components/schemas/ReceiptStorage"
                     }
                 },
                 "required": [
@@ -8268,6 +8496,7 @@
                     "members",
                     "my_member_id",
                     "name",
+                    "receipt_storage",
                     "share_token"
                 ]
             },
@@ -8531,6 +8760,12 @@
                             "$ref": "#/components/schemas/SplitOut"
                         }
                     },
+                    "receipts": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ReceiptOut"
+                        }
+                    },
                     "created_at": {
                         "type": "string",
                         "format": "date-time",
@@ -8562,6 +8797,7 @@
                     "original_amount_cents",
                     "original_currency",
                     "payers",
+                    "receipts",
                     "split_type",
                     "splits"
                 ]
@@ -10144,6 +10380,86 @@
                 ],
                 "type": "string",
                 "description": "* `ecb` - ecb\n* `secondary` - secondary\n* `manual` - manual\n* `fixed` - fixed"
+            },
+            "ReceiptOut": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "kind": {
+                        "$ref": "#/components/schemas/ReceiptOutKindEnum"
+                    },
+                    "bytes": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": -2147483648
+                    },
+                    "width": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": -2147483648,
+                        "nullable": true
+                    },
+                    "height": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": -2147483648,
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "bytes",
+                    "id",
+                    "kind"
+                ]
+            },
+            "ReceiptOutKindEnum": {
+                "enum": [
+                    "photo",
+                    "pdf"
+                ],
+                "type": "string",
+                "description": "* `photo` - Photo\n* `pdf` - Pdf"
+            },
+            "ReceiptStorage": {
+                "type": "object",
+                "properties": {
+                    "files": {
+                        "type": "integer"
+                    },
+                    "bytes": {
+                        "type": "integer"
+                    },
+                    "deleted_bytes": {
+                        "type": "integer",
+                        "description": "deleted, erased within 30 days"
+                    }
+                },
+                "required": [
+                    "bytes",
+                    "deleted_bytes",
+                    "files"
+                ]
+            },
+            "ReceiptUpload": {
+                "type": "object",
+                "properties": {
+                    "file": {
+                        "type": "string",
+                        "format": "uri"
+                    },
+                    "upload_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "made on the device, one for each chosen file"
+                    }
+                },
+                "required": [
+                    "file",
+                    "upload_id"
+                ]
             },
             "RecurringStatus": {
                 "type": "object",

@@ -3,6 +3,8 @@ import { useState } from "react";
 
 import { api, type CategoryDefaults, type CategoryNode, type ExpenseRow, type GroupDetail, type GroupSummary } from "../api";
 import { LoadFailure, LoadingBlock } from "../components/ui";
+import { useReceiptRefresh, type FormFile } from "../components/Receipts";
+import { sendReceipts } from "../lib/receiptUploads";
 import type { FormValues } from "../lib/expenseBody";
 import { groupKey } from "../pages/GroupShell";
 import { useExpenseActions } from "../pages/useExpenseActions";
@@ -50,9 +52,10 @@ function Loaded({
   const tree = useCategories(group.id);
   const defaults = useQuery({ queryKey: ["defaults", group.id], queryFn: () => api<CategoryDefaults>("GET", `/groups/${group.id}/category-defaults/`) });
   const actions = useExpenseActions(group, defaults.data);
+  const refreshReceipts = useReceiptRefresh();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [reopen, setReopen] = useState<{ draft: FormValues; n: number } | null>(null);
+  const [reopen, setReopen] = useState<{ draft: FormValues; files: FormFile[]; n: number } | null>(null);
 
   const failed = [tree, defaults].find((q) => q.isError);
   if (failed) {
@@ -78,6 +81,7 @@ function Loaded({
       tree={tree.data}
       defaults={defaults.data}
       draft={reopen?.draft}
+      draftFiles={reopen?.files}
       copyOf={copyOf}
       notice={notice}
       error={error}
@@ -91,13 +95,14 @@ function Loaded({
           setError(null);
           // First the notice (its 10 seconds start now, 069 §7), then the lists.
           onSaved(row, group, s.another);
+          sendReceipts({ groupId: group.id, expenseId: row.id, description: row.description, refresh: refreshReceipts }, s.files);
           void actions.refresh();
           return true;
         } catch (e) {
           const next = await actions.reopenAfter(s.values, e);
           setError(next.error);
           // Only a group that changed under the form (036) needs a new one; else it stays as typed.
-          if (next.draft !== s.values) setReopen((r) => ({ draft: next.draft, n: (r?.n ?? 0) + 1 }));
+          if (next.draft !== s.values) setReopen((r) => ({ draft: next.draft, files: s.files, n: (r?.n ?? 0) + 1 }));
           return false;
         } finally {
           setBusy(false);

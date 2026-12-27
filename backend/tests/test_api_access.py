@@ -1,4 +1,6 @@
 import datetime
+import io
+import uuid
 from pathlib import Path
 
 import pytest
@@ -7,8 +9,9 @@ from rest_framework.test import APIClient
 
 from importers.banks import own_names, shop_rules
 from ledger.models import Category, Expense, ImportBatch, RecurringRule, SubscriptionAnswer
-from ledger.services import balances, budgets, expenses, merchants, recurring
+from ledger.services import balances, budgets, expenses, merchants, receipts, recurring
 from tests.bank_formats_kit import make_format, stage
+from tests.receipts_kit import photo
 
 pytestmark = pytest.mark.django_db
 
@@ -39,6 +42,10 @@ ROUTES = [
     ("groups/{g}/expenses/", "POST", lambda w: {}, 400, 400),
     ("groups/{g}/expenses/{e}/", "PATCH", lambda w: {"description": "x"}, 200, 200),
     ("groups/{g}/expenses/{e}/", "DELETE", None, 204, 204),
+    # 070: {x} is a receipt of the expense. JSON instead of a file: past the membership check.
+    ("groups/{g}/expenses/{e}/receipts/", "POST", lambda w: {}, 415, 415),
+    ("groups/{g}/expenses/{e}/receipts/{x}/", "GET", None, 200, 200),
+    ("groups/{g}/expenses/{e}/receipts/{x}/", "DELETE", None, 204, 204),
     # 053: an empty body is refused by the serializer, past the membership check.
     ("groups/{g}/expenses/bulk/", "POST", lambda w: {}, 400, 400),
     ("groups/{g}/descriptions/", "GET", None, 200, 200),
@@ -120,6 +127,8 @@ def rome_ids(world):
         splits={a_rome.id: 500, b_rome.id: 500},
         split_type="equal",
     )
+    raw = photo()
+    receipt, _ = receipts.add_receipt(rome, expense.id, io.BytesIO(raw), len(raw), uuid.uuid4())
     rule = recurring.create_rule(
         rome,
         description="Rent",
@@ -170,6 +179,7 @@ def rome_ids(world):
         "u": budget.id,
         "g": rome.id,
         "e": expense.id,
+        "x": str(receipt.public_id),
         "r": rule.id,
         "s": settlement.id,
         "b": batch.id,
@@ -233,6 +243,7 @@ def test_route_table_covers_every_group_url():
             route.removeprefix("api/")
             .replace("<int:group_id>", "{g}")
             .replace("<int:eid>", "{e}")
+            .replace("<uuid:public_id>", "{x}")
             .replace("<int:rid>", "{r}")
             .replace("<int:mid>", "{p}")
             .replace("<int:aid>", "{a}")

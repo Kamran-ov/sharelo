@@ -3,6 +3,7 @@ from django.contrib.auth import login, logout, update_session_auth_hash
 from django.http import StreamingHttpResponse
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import ensure_csrf_cookie
+from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -293,12 +294,10 @@ class PasswordChangeView(CsrfProtectedAPIView):
 
 
 class ExportView(APIView):
-    @extend_schema(responses={(200, "application/json"): dict})
+    @extend_schema(responses={(200, "application/zip"): OpenApiTypes.BINARY})
     def get(self, request):
         profile = _me(request)
-        response = StreamingHttpResponse(
-            export.iter_export(profile), content_type="application/json"
-        )
+        response = StreamingHttpResponse(export.iter_zip(profile), content_type="application/zip")
         response["Content-Disposition"] = f'attachment; filename="{export.filename()}"'
         return response
 

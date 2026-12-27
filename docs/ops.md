@@ -957,3 +957,61 @@ No migration; no stored row changes.
 | Save, then Undo within 10 seconds | the expense is gone and the balance is as before. The other person's phone may already have shown the push |
 | Android, installed app: hold the icon | "Add expense" is in the menu and opens the form in the group you opened last. It can take a few days, or a new install, to appear |
 | iPhone: hold the icon | no such entry; iOS does not support it |
+
+## Production checks after deploying ticket 070 (expected values)
+
+One migration, `ledger 0022`: a new, empty table. The deploy creates a new volume by itself. **Do the first row within a month.**
+
+| Check | Expected |
+|---|---|
+| Cloudflare → R2 → bucket → Settings → Object lifecycle rules | the 30-day rule has the prefix `sharelo-`. Until then R2 drops receipts after 30 days, and the next night copies them again |
+| `sudo docker volume ls`, look for `receipts` | one volume ending in `_receipts` |
+| iPhone and Android: add an expense with "Take photo", held sideways | the photo is upright in the expense and full screen; pinching zooms. **Not testable here**: no real camera |
+| iPhone: "Choose files" → a photo taken outdoors; download it again from the expense and look at its details in Photos | no map |
+| The full address of that photo in a private browser window | `not_found` |
+| `sudo $COMPOSE exec cron /app/deploy/backup.sh`, then `sudo $COMPOSE exec cron /app/deploy/verify-backup.sh` | the first ends in `2 receipts, 2 new`, the second in `OK: … 2 receipts, …` |
+| After the next deploy: the same photo | still opens |
+| `df -h /var/lib/docker` | 1,000 receipts take about 0.75 GB, twice (app and backup). With less than 2 GB free the app refuses new files |
+| The next morning: `https://$SHARELO_HOST/admin/health/` | `run_daily` ran today, and no line about files that no expense names |
+
+### Memory with two large photos at once (070, not measured before the release)
+
+Kamran accepted 070 without this number (#111), so it is measured here, once. The app itself sends small JPEGs, about 94 MB in one process.
+Only somebody who writes to the API directly can send a large WebP, the heaviest kind, so this check does the same. Use Chrome on a computer.
+
+1. On the server: `sudo docker stats`. Note `MEM USAGE` of the `backend` container, and leave it running.
+2. In the app: add an expense called `memory test` in a group. Stay on that group's page and open the browser's console (F12).
+3. Paste this. It makes a picture of 16 megapixels and uploads it twice at the same time:
+   ```js
+   {
+     const group = location.pathname.split("/")[2];
+     const c = Object.assign(document.createElement("canvas"), { width: 4600, height: 3450 });
+     const ctx = c.getContext("2d");
+     for (let i = 0; i < 5000; i++) {
+       ctx.fillStyle = `hsl(${Math.random() * 360} 80% 50%)`;
+       ctx.fillRect(Math.random() * 4600, Math.random() * 3450, 200, 200);
+     }
+     const photo = await new Promise((done) => c.toBlob(done, "image/webp", 0.8));
+     const list = await (await fetch(`/api/groups/${group}/expenses/?q=memory+test`)).json();
+     const token = document.cookie.match(/csrftoken=([^;]+)/)[1];
+     const send = () => {
+       const body = new FormData();
+       body.append("file", photo, "photo");
+       body.append("upload_id", crypto.randomUUID());
+       return fetch(`/api/groups/${group}/expenses/${list.results[0].id}/receipts/`, { method: "POST", headers: { "X-CSRFToken": token }, body });
+     };
+     console.log(photo.type, photo.size, (await Promise.all([send(), send()])).map((r) => r.status));
+   }
+   ```
+4. Paste it once more: the first time, one worker may have taken both pictures, one after the other. Then delete the expense.
+
+| Check | Expected |
+|---|---|
+| The console, both times | `image/webp`, a size under 10485760, and `[201, 201]` |
+| Highest `MEM USAGE` of `backend` | less than 800 MB above the number before. About 500 MB is an **estimate** from one 50-megapixel picture (831 MB), not a measurement |
+| `sudo $COMPOSE logs --since 15m backend`, look for `SIGKILL` | nothing. `Worker … was sent SIGKILL! Perhaps out of memory?` means the server is too small for it |
+
+If it is more, or a worker was killed: open a ticket to lower `MAX_OTHER_PIXELS` in `backend/ledger/services/receipt_images.py`.
+
+**Files that no expense names** come from an upload that was cut off, or from a rollback that restored the database. They are harmless, and
+nothing removes them, on purpose (ADR 028). To see them: `sudo $COMPOSE exec cron ls -l /var/lib/sharelo-receipts`.

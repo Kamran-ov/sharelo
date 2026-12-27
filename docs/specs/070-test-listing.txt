@@ -1,0 +1,476 @@
+Ticket 070, raw test lines (pytest -v, vitest verbose, Playwright list)
+
+tests/test_receipts_private.py::test_a_receipt_opens_only_for_people_who_can_see_its_expense PASSED
+tests/test_receipts_private.py::test_no_photo_keeps_its_location[jpeg exif] PASSED
+tests/test_receipts_private.py::test_no_photo_keeps_its_location[jpeg xmp] PASSED
+tests/test_receipts_private.py::test_no_photo_keeps_its_location[jpeg comment] PASSED
+tests/test_receipts_private.py::test_no_photo_keeps_its_location[jpeg two pictures] PASSED
+tests/test_receipts_private.py::test_no_photo_keeps_its_location[jpeg bytes after the end] PASSED
+tests/test_receipts_private.py::test_no_photo_keeps_its_location[png] PASSED
+tests/test_receipts_private.py::test_no_photo_keeps_its_location[webp] PASSED
+tests/test_receipts.py::test_a_photo_and_a_pdf_are_stored_and_listed_with_the_expense PASSED
+tests/test_receipts.py::test_a_refused_file_leaves_nothing_behind[text] PASSED
+tests/test_receipts.py::test_a_refused_file_leaves_nothing_behind[svg with a script] PASSED
+tests/test_receipts.py::test_a_refused_file_leaves_nothing_behind[html that starts like a gif] PASSED
+tests/test_receipts.py::test_a_refused_file_leaves_nothing_behind[gif] PASSED
+tests/test_receipts.py::test_a_refused_file_leaves_nothing_behind[bmp] PASSED
+tests/test_receipts.py::test_a_refused_file_leaves_nothing_behind[pdf header later in the file] PASSED
+tests/test_receipts.py::test_a_refused_file_leaves_nothing_behind[heic] PASSED
+tests/test_receipts.py::test_an_empty_file_and_a_missing_upload_id_are_refused PASSED
+tests/test_receipts.py::test_a_sideways_photo_is_served_upright PASSED
+tests/test_receipts.py::test_exactly_10_mib_passes_and_one_byte_more_is_413 PASSED
+tests/test_receipts.py::test_a_larger_body_is_413_before_the_view_and_only_this_route_has_room PASSED
+tests/test_receipts.py::test_a_sixth_receipt_is_refused_until_one_is_removed PASSED
+tests/test_receipts.py::test_a_nearly_full_disk_refuses_files PASSED
+tests/test_receipts.py::test_a_database_error_after_the_file_is_written_leaves_no_file PASSED
+tests/test_receipts.py::test_the_same_upload_id_is_stored_once PASSED
+tests/test_receipts.py::test_the_same_upload_id_after_a_removal_is_a_new_upload PASSED
+tests/test_receipts.py::test_an_upload_id_used_elsewhere_reveals_nothing PASSED
+tests/test_receipts.py::test_an_expense_of_another_group_takes_and_shows_no_file PASSED
+tests/test_receipts.py::test_headers_of_a_photo_and_of_a_pdf PASSED
+tests/test_receipts.py::test_a_lost_file_is_a_404_of_its_own_and_logged PASSED
+tests/test_receipts.py::test_the_filter_counts_only_expenses_with_a_live_receipt PASSED
+tests/test_receipts.py::test_group_settings_show_what_the_files_take PASSED
+tests/test_receipts.py::test_a_deleted_expense_hides_its_receipts_at_once PASSED
+tests/test_receipts.py::test_receipts_return_with_a_bank_row_decided_again[resolve] PASSED
+tests/test_receipts.py::test_receipts_return_with_a_bank_row_decided_again[resolve-suggested] PASSED
+tests/test_receipts.py::test_receipts_return_with_a_bank_row_decided_again[resolve-chosen] PASSED
+tests/test_receipts.py::test_receipts_do_not_follow_a_payment_that_was_split_differently PASSED
+tests/test_receipts.py::test_an_expense_comes_back_in_one_place_only PASSED
+tests/test_receipts.py::test_the_guard_sees_a_planted_way_back[e.deleted_at = None] PASSED
+tests/test_receipts.py::test_the_guard_sees_a_planted_way_back[Expense.all_objects.filter(pk=1).update(deleted_at=None)] PASSED
+tests/test_receipts.py::test_the_guard_sees_a_planted_way_back[Expense.all_objects.update(**{'deleted_at': None})] PASSED
+tests/test_receipts.py::test_the_guard_sees_a_planted_way_back[setattr(e, 'deleted_at', None)] PASSED
+tests/test_receipts.py::test_the_guard_sees_a_planted_way_back[Expense.all_objects.update(\n    deleted_at=None,\n)] PASSED
+tests/test_receipts.py::test_files_go_after_30_days_and_not_before[expense] PASSED
+tests/test_receipts.py::test_files_go_after_30_days_and_not_before[receipt] PASSED
+tests/test_receipts.py::test_an_erase_that_stopped_half_way_is_finished_the_next_day PASSED
+tests/test_receipts.py::test_nothing_is_erased_while_a_backup_holds_the_lock PASSED
+tests/test_receipts.py::test_a_file_nobody_names_is_counted_and_never_removed PASSED
+tests/test_receipts.py::test_the_daily_job_erases_and_a_failure_does_not_stop_it PASSED
+tests/test_receipts.py::test_a_purged_group_loses_its_files_and_a_shared_group_keeps_them PASSED
+tests/test_receipts.py::test_every_model_pointing_at_an_expense_has_a_decided_purge PASSED
+tests/test_move_scripts.py::test_package_holds_no_secret PASSED
+tests/test_account_export.py::test_export_contains_only_groups_i_belong_to[2026-01-01] PASSED
+tests/test_account_export.py::test_export_contains_only_groups_i_belong_to[2026-02-28] PASSED
+tests/test_account_export.py::test_export_contains_only_groups_i_belong_to[2028-02-29] PASSED
+tests/test_account_export.py::test_export_contains_only_groups_i_belong_to[2026-03-01] PASSED
+tests/test_account_export.py::test_export_contains_only_groups_i_belong_to[2026-03-31] PASSED
+tests/test_account_export.py::test_export_contains_only_groups_i_belong_to[2026-12-31] PASSED
+tests/test_account_export.py::test_export_contains_only_groups_i_belong_to[2026-11-29] PASSED
+tests/test_account_export.py::test_export_contains_no_other_users_email[2026-01-01] PASSED
+tests/test_account_export.py::test_export_contains_no_other_users_email[2026-02-28] PASSED
+tests/test_account_export.py::test_export_contains_no_other_users_email[2028-02-29] PASSED
+tests/test_account_export.py::test_export_contains_no_other_users_email[2026-03-01] PASSED
+tests/test_account_export.py::test_export_contains_no_other_users_email[2026-03-31] PASSED
+tests/test_account_export.py::test_export_contains_no_other_users_email[2026-12-31] PASSED
+tests/test_account_export.py::test_export_contains_no_other_users_email[2026-11-29] PASSED
+tests/test_account_export.py::test_export_includes_only_expenses_and_settlements_that_involve_me[2026-01-01] PASSED
+tests/test_account_export.py::test_export_includes_only_expenses_and_settlements_that_involve_me[2026-02-28] PASSED
+tests/test_account_export.py::test_export_includes_only_expenses_and_settlements_that_involve_me[2028-02-29] PASSED
+tests/test_account_export.py::test_export_includes_only_expenses_and_settlements_that_involve_me[2026-03-01] PASSED
+tests/test_account_export.py::test_export_includes_only_expenses_and_settlements_that_involve_me[2026-03-31] PASSED
+tests/test_account_export.py::test_export_includes_only_expenses_and_settlements_that_involve_me[2026-12-31] PASSED
+tests/test_account_export.py::test_export_includes_only_expenses_and_settlements_that_involve_me[2026-11-29] PASSED
+tests/test_account_export.py::test_export_members_are_display_names_only[2026-01-01] PASSED
+tests/test_account_export.py::test_export_members_are_display_names_only[2026-02-28] PASSED
+tests/test_account_export.py::test_export_members_are_display_names_only[2028-02-29] PASSED
+tests/test_account_export.py::test_export_members_are_display_names_only[2026-03-01] PASSED
+tests/test_account_export.py::test_export_members_are_display_names_only[2026-03-31] PASSED
+tests/test_account_export.py::test_export_members_are_display_names_only[2026-12-31] PASSED
+tests/test_account_export.py::test_export_members_are_display_names_only[2026-11-29] PASSED
+tests/test_account_export.py::test_export_money_is_integer_cents[2026-01-01] PASSED
+tests/test_account_export.py::test_export_money_is_integer_cents[2026-02-28] PASSED
+tests/test_account_export.py::test_export_money_is_integer_cents[2028-02-29] PASSED
+tests/test_account_export.py::test_export_money_is_integer_cents[2026-03-01] PASSED
+tests/test_account_export.py::test_export_money_is_integer_cents[2026-03-31] PASSED
+tests/test_account_export.py::test_export_money_is_integer_cents[2026-12-31] PASSED
+tests/test_account_export.py::test_export_money_is_integer_cents[2026-11-29] PASSED
+tests/test_account_export.py::test_export_is_an_attachment_named_by_rome_date[2026-01-01] PASSED
+tests/test_account_export.py::test_export_is_an_attachment_named_by_rome_date[2026-02-28] PASSED
+tests/test_account_export.py::test_export_is_an_attachment_named_by_rome_date[2028-02-29] PASSED
+tests/test_account_export.py::test_export_is_an_attachment_named_by_rome_date[2026-03-01] PASSED
+tests/test_account_export.py::test_export_is_an_attachment_named_by_rome_date[2026-03-31] PASSED
+tests/test_account_export.py::test_export_is_an_attachment_named_by_rome_date[2026-12-31] PASSED
+tests/test_account_export.py::test_export_is_an_attachment_named_by_rome_date[2026-11-29] PASSED
+tests/test_account_export.py::test_export_needs_a_signed_in_profile[2026-01-01] PASSED
+tests/test_account_export.py::test_export_needs_a_signed_in_profile[2026-02-28] PASSED
+tests/test_account_export.py::test_export_needs_a_signed_in_profile[2028-02-29] PASSED
+tests/test_account_export.py::test_export_needs_a_signed_in_profile[2026-03-01] PASSED
+tests/test_account_export.py::test_export_needs_a_signed_in_profile[2026-03-31] PASSED
+tests/test_account_export.py::test_export_needs_a_signed_in_profile[2026-12-31] PASSED
+tests/test_account_export.py::test_export_needs_a_signed_in_profile[2026-11-29] PASSED
+tests/test_account_export.py::test_export_queries_are_bounded_per_group[2026-01-01] PASSED
+tests/test_account_export.py::test_export_queries_are_bounded_per_group[2026-02-28] PASSED
+tests/test_account_export.py::test_export_queries_are_bounded_per_group[2028-02-29] PASSED
+tests/test_account_export.py::test_export_queries_are_bounded_per_group[2026-03-01] PASSED
+tests/test_account_export.py::test_export_queries_are_bounded_per_group[2026-03-31] PASSED
+tests/test_account_export.py::test_export_queries_are_bounded_per_group[2026-12-31] PASSED
+tests/test_account_export.py::test_export_queries_are_bounded_per_group[2026-11-29] PASSED
+tests/test_account_export.py::test_export_includes_an_equal_rule_i_do_not_pay[2026-01-01] PASSED
+tests/test_account_export.py::test_export_includes_an_equal_rule_i_do_not_pay[2026-02-28] PASSED
+tests/test_account_export.py::test_export_includes_an_equal_rule_i_do_not_pay[2028-02-29] PASSED
+tests/test_account_export.py::test_export_includes_an_equal_rule_i_do_not_pay[2026-03-01] PASSED
+tests/test_account_export.py::test_export_includes_an_equal_rule_i_do_not_pay[2026-03-31] PASSED
+tests/test_account_export.py::test_export_includes_an_equal_rule_i_do_not_pay[2026-12-31] PASSED
+tests/test_account_export.py::test_export_includes_an_equal_rule_i_do_not_pay[2026-11-29] PASSED
+tests/test_account_export.py::test_export_leaves_out_a_shares_rule_that_excludes_me[2026-01-01] PASSED
+tests/test_account_export.py::test_export_leaves_out_a_shares_rule_that_excludes_me[2026-02-28] PASSED
+tests/test_account_export.py::test_export_leaves_out_a_shares_rule_that_excludes_me[2028-02-29] PASSED
+tests/test_account_export.py::test_export_leaves_out_a_shares_rule_that_excludes_me[2026-03-01] PASSED
+tests/test_account_export.py::test_export_leaves_out_a_shares_rule_that_excludes_me[2026-03-31] PASSED
+tests/test_account_export.py::test_export_leaves_out_a_shares_rule_that_excludes_me[2026-12-31] PASSED
+tests/test_account_export.py::test_export_leaves_out_a_shares_rule_that_excludes_me[2026-11-29] PASSED
+tests/test_account_export.py::test_export_lists_my_bank_formats_and_nobody_elses[2026-01-01] PASSED
+tests/test_account_export.py::test_export_lists_my_bank_formats_and_nobody_elses[2026-02-28] PASSED
+tests/test_account_export.py::test_export_lists_my_bank_formats_and_nobody_elses[2028-02-29] PASSED
+tests/test_account_export.py::test_export_lists_my_bank_formats_and_nobody_elses[2026-03-01] PASSED
+tests/test_account_export.py::test_export_lists_my_bank_formats_and_nobody_elses[2026-03-31] PASSED
+tests/test_account_export.py::test_export_lists_my_bank_formats_and_nobody_elses[2026-12-31] PASSED
+tests/test_account_export.py::test_export_lists_my_bank_formats_and_nobody_elses[2026-11-29] PASSED
+tests/test_account_export.py::test_export_holds_the_receipts_of_the_expenses_that_involve_me[2026-01-01] PASSED
+tests/test_account_export.py::test_export_holds_the_receipts_of_the_expenses_that_involve_me[2026-02-28] PASSED
+tests/test_account_export.py::test_export_holds_the_receipts_of_the_expenses_that_involve_me[2028-02-29] PASSED
+tests/test_account_export.py::test_export_holds_the_receipts_of_the_expenses_that_involve_me[2026-03-01] PASSED
+tests/test_account_export.py::test_export_holds_the_receipts_of_the_expenses_that_involve_me[2026-03-31] PASSED
+tests/test_account_export.py::test_export_holds_the_receipts_of_the_expenses_that_involve_me[2026-12-31] PASSED
+tests/test_account_export.py::test_export_holds_the_receipts_of_the_expenses_that_involve_me[2026-11-29] PASSED
+tests/test_security_headers.py::test_every_kind_of_answer_carries_the_policy[/] PASSED
+tests/test_security_headers.py::test_every_kind_of_answer_carries_the_policy[/sw.js] PASSED
+tests/test_security_headers.py::test_every_kind_of_answer_carries_the_policy[/g/1/expenses] PASSED
+tests/test_security_headers.py::test_every_kind_of_answer_carries_the_policy[/api/me] PASSED
+tests/test_security_headers.py::test_every_kind_of_answer_carries_the_policy[/admin/login/] PASSED
+tests/test_security_headers.py::test_api_answers_are_never_stored_and_other_caching_is_untouched PASSED
+tests/test_security_headers.py::test_docs_page_exists_only_in_development PASSED
+tests/test_deploy_scripts.py::test_backup_writes_a_dated_custom_format_dump PASSED
+tests/test_deploy_scripts.py::test_backup_fails_when_rclone_copy_fails PASSED
+tests/test_deploy_scripts.py::test_backup_copies_to_remote_when_set PASSED
+tests/test_deploy_scripts.py::test_backup_skips_rclone_when_remote_unset PASSED
+tests/test_deploy_scripts.py::test_backup_keeps_only_the_newest_14_dumps PASSED
+tests/test_deploy_scripts.py::test_backup_keeps_all_when_fewer_than_14 PASSED
+tests/test_deploy_scripts.py::test_backup_predeploy_writes_predeploy_dump PASSED
+tests/test_deploy_scripts.py::test_nightly_backup_leaves_predeploy_dump_alone PASSED
+tests/test_deploy_scripts.py::test_backup_pings_start_and_success PASSED
+tests/test_deploy_scripts.py::test_backup_succeeds_when_ping_url_unreachable PASSED
+tests/test_deploy_scripts.py::test_backup_ping_that_hangs_is_bounded PASSED
+tests/test_deploy_scripts.py::test_backup_does_not_ping_when_url_empty PASSED
+tests/test_receipts.py::TestRaces::test_two_uploads_at_once_never_make_six PASSED
+tests/test_receipts.py::TestRaces::test_the_same_upload_twice_at_once_is_one_receipt PASSED
+tests/test_receipts.py::TestRaces::test_restore_and_erase_at_once_leave_no_row_without_its_file PASSED
+tests/test_receipt_backups.py::test_a_backup_with_all_its_files_is_ok PASSED
+tests/test_receipt_backups.py::test_the_check_reports_a_missing_receipt_file[the backup-missing] PASSED
+tests/test_receipt_backups.py::test_the_check_reports_a_missing_receipt_file[the backup-cut] PASSED
+tests/test_receipt_backups.py::test_the_check_reports_a_missing_receipt_file[the backup-changed] PASSED
+tests/test_receipt_backups.py::test_the_check_reports_a_missing_receipt_file[the app's folder-missing] PASSED
+tests/test_receipt_backups.py::test_the_check_reports_a_missing_receipt_file[the app's folder-cut] PASSED
+tests/test_receipt_backups.py::test_the_check_reports_a_missing_receipt_file[the app's folder-changed] PASSED
+tests/test_receipt_backups.py::test_a_receipt_added_after_the_backup_is_not_an_error PASSED
+tests/test_receipt_backups.py::test_a_backup_from_before_receipts_counts_as_none PASSED
+tests/test_receipt_backups.py::test_a_second_backup_copies_only_what_is_new PASSED
+tests/test_receipt_backups.py::test_a_copy_goes_only_when_no_kept_backup_names_it PASSED
+tests/test_receipt_backups.py::test_nothing_is_pruned_while_a_backup_has_no_figures PASSED
+tests/test_receipt_backups.py::test_a_foreign_file_in_the_folder_is_never_pruned PASSED
+tests/test_receipt_backups.py::test_a_missing_file_fails_the_nightly_run_but_keeps_the_dump PASSED
+tests/test_receipt_backups.py::test_a_missing_file_does_not_stop_a_deploy PASSED
+tests/test_receipt_backups.py::test_without_figures_every_file_is_copied PASSED
+tests/test_receipt_backups.py::test_copies_go_to_the_remote_and_erased_ones_are_removed_by_name PASSED
+tests/test_receipt_backups.py::test_the_backup_holds_the_lock_the_daily_job_needs PASSED
+tests/test_receipt_backups.py::test_a_missing_folder_setting_never_costs_the_dump PASSED
+tests/test_receipt_backups.py::test_restore_brings_missing_files_and_replaces_none PASSED
+tests/test_receipt_backups.py::test_restore_never_brings_a_damaged_copy PASSED
+tests/test_receipt_backups.py::test_a_name_that_is_not_ours_is_refused[../../etc/passwd] PASSED
+tests/test_receipt_backups.py::test_a_name_that_is_not_ours_is_refused[/etc/passwd] PASSED
+tests/test_receipt_backups.py::test_a_name_that_is_not_ours_is_refused[.lock] PASSED
+tests/test_receipt_backups.py::test_a_name_that_is_not_ours_is_refused[a.jpg] PASSED
+tests/test_receipt_backups.py::test_list_prints_exactly_the_named_files PASSED
+tests/test_deploy_scripts.py::test_backup_then_restore_round_trip_preserves_expenses_and_balances PASSED
+tests/test_deploy_scripts.py::test_restore_refuses_a_database_that_already_has_tables PASSED
+tests/test_receipt_images.py::test_long_side_shrinks_to_2000_but_short_side_never_below_1000[4032-3024-2000-1500] PASSED
+tests/test_receipt_images.py::test_long_side_shrinks_to_2000_but_short_side_never_below_1000[3024-4032-1500-2000] PASSED
+tests/test_receipt_images.py::test_long_side_shrinks_to_2000_but_short_side_never_below_1000[1000-5000-1000-5000] PASSED
+tests/test_receipt_images.py::test_long_side_shrinks_to_2000_but_short_side_never_below_1000[3000-9000-1000-3000] PASSED
+tests/test_receipt_images.py::test_long_side_shrinks_to_2000_but_short_side_never_below_1000[9000-3000-3000-1000] PASSED
+tests/test_receipt_images.py::test_long_side_shrinks_to_2000_but_short_side_never_below_1000[800-600-800-600] PASSED
+tests/test_receipt_images.py::test_long_side_shrinks_to_2000_but_short_side_never_below_1000[2000-1500-2000-1500] PASSED
+tests/test_receipt_images.py::test_long_side_shrinks_to_2000_but_short_side_never_below_1000[2001-1500-2000-1499] PASSED
+tests/test_receipt_images.py::test_long_side_shrinks_to_2000_but_short_side_never_below_1000[6000-3000-2000-1000] PASSED
+tests/test_receipt_images.py::test_long_side_shrinks_to_2000_but_short_side_never_below_1000[6000-2999-2001-1000] PASSED
+tests/test_receipt_images.py::test_long_side_shrinks_to_2000_but_short_side_never_below_1000[300-9000-300-9000] PASSED
+tests/test_receipt_images.py::test_a_stored_photo_has_the_size_of_the_rule PASSED
+tests/test_receipt_images.py::test_every_direction_comes_out_upright[1-None] PASSED
+tests/test_receipt_images.py::test_every_direction_comes_out_upright[2-0] PASSED
+tests/test_receipt_images.py::test_every_direction_comes_out_upright[3-3] PASSED
+tests/test_receipt_images.py::test_every_direction_comes_out_upright[4-1] PASSED
+tests/test_receipt_images.py::test_every_direction_comes_out_upright[5-5] PASSED
+tests/test_receipt_images.py::test_every_direction_comes_out_upright[6-2] PASSED
+tests/test_receipt_images.py::test_every_direction_comes_out_upright[7-6] PASSED
+tests/test_receipt_images.py::test_every_direction_comes_out_upright[8-4] PASSED
+tests/test_receipt_images.py::test_transparent_parts_become_white PASSED
+tests/test_receipt_images.py::test_a_16_bit_picture_keeps_its_greys PASSED
+tests/test_receipt_images.py::test_other_colour_models_are_read[1] PASSED
+tests/test_receipt_images.py::test_other_colour_models_are_read[L] PASSED
+tests/test_receipt_images.py::test_other_colour_models_are_read[P] PASSED
+tests/test_receipt_images.py::test_other_colour_models_are_read[CMYK] PASSED
+tests/test_receipt_images.py::test_preview_is_small_and_keeps_a_narrow_receipt_readable PASSED
+tests/test_receipt_images.py::test_photos_are_recognised_by_content[jpeg exif] PASSED
+tests/test_receipt_images.py::test_photos_are_recognised_by_content[jpeg xmp] PASSED
+tests/test_receipt_images.py::test_photos_are_recognised_by_content[jpeg comment] PASSED
+tests/test_receipt_images.py::test_photos_are_recognised_by_content[jpeg two pictures] PASSED
+tests/test_receipt_images.py::test_photos_are_recognised_by_content[jpeg bytes after the end] PASSED
+tests/test_receipt_images.py::test_photos_are_recognised_by_content[png] PASSED
+tests/test_receipt_images.py::test_photos_are_recognised_by_content[webp] PASSED
+tests/test_receipt_images.py::test_a_pdf_is_recognised_and_a_cut_off_one_refused PASSED
+tests/test_receipt_images.py::test_everything_else_is_refused[text] PASSED
+tests/test_receipt_images.py::test_everything_else_is_refused[svg with a script] PASSED
+tests/test_receipt_images.py::test_everything_else_is_refused[html that starts like a gif] PASSED
+tests/test_receipt_images.py::test_everything_else_is_refused[gif] PASSED
+tests/test_receipt_images.py::test_everything_else_is_refused[bmp] PASSED
+tests/test_receipt_images.py::test_everything_else_is_refused[pdf header later in the file] PASSED
+tests/test_receipt_images.py::test_everything_else_is_refused[heic] PASSED
+tests/test_receipt_images.py::test_an_iphone_photo_gets_its_own_sentence PASSED
+tests/test_receipt_images.py::test_a_broken_photo_is_refused[cut jpeg] PASSED
+tests/test_receipt_images.py::test_a_broken_photo_is_refused[cut png] PASSED
+tests/test_receipt_images.py::test_a_broken_photo_is_refused[jpeg start only] PASSED
+tests/test_receipt_images.py::test_a_broken_photo_is_refused[png signature only] PASSED
+tests/test_receipt_images.py::test_pictures_up_to_the_pixel_limit_are_read PASSED
+tests/test_receipt_images.py::test_too_many_megapixels_are_refused_before_decoding[10000-5001-JPEG-50] PASSED
+tests/test_receipt_images.py::test_too_many_megapixels_are_refused_before_decoding[4000-4001-PNG-16] PASSED
+tests/test_receipt_images.py::test_too_many_megapixels_are_refused_before_decoding[4000-4001-WEBP-16] PASSED
+tests/test_receipt_images.py::test_too_many_megapixels_are_refused_before_decoding[20000-20000-PNG-50] PASSED
+tests/test_move_scripts.py::test_move_out_order PASSED
+tests/test_move_scripts.py::test_package_holds_dump_figures_and_commit PASSED
+tests/test_move_scripts.py::test_move_out_starts_everything_again_when_a_step_fails[backup.sh] PASSED
+tests/test_move_scripts.py::test_move_out_starts_everything_again_when_a_step_fails[verify-backup.sh] PASSED
+tests/test_move_scripts.py::test_move_out_starts_everything_again_when_a_step_fails[pack] PASSED
+tests/test_move_scripts.py::test_move_out_checks_before_it_stops_anything[backend\ncron\n-db container is not] PASSED
+tests/test_move_scripts.py::test_move_out_checks_before_it_stops_anything[db\nbackend\n-cron container is not] PASSED
+tests/test_move_scripts.py::test_undo_brings_the_old_server_back PASSED
+tests/test_move_scripts.py::test_undo_does_nothing_on_a_server_that_was_not_moved PASSED
+tests/test_move_scripts.py::test_a_second_move_out_is_refused PASSED
+tests/test_move_scripts.py::test_autodeploy_update_and_registration_do_nothing_while_held[out] PASSED
+tests/test_move_scripts.py::test_autodeploy_update_and_registration_do_nothing_while_held[prepared] PASSED
+tests/test_move_scripts.py::test_autodeploy_update_and_registration_do_nothing_while_held[restored] PASSED
+tests/test_move_scripts.py::test_package_holds_exactly_the_receipts_the_backup_names[0] PASSED
+tests/test_move_scripts.py::test_package_holds_exactly_the_receipts_the_backup_names[2] PASSED
+tests/test_move_scripts.py::test_a_list_with_another_name_in_it_is_refused[../rclone.conf] PASSED
+tests/test_move_scripts.py::test_a_list_with_another_name_in_it_is_refused[receipts/x.jpg] PASSED
+tests/test_move_scripts.py::test_a_list_with_another_name_in_it_is_refused[Pulling cron] PASSED
+tests/test_move_scripts.py::test_move_out_counts_the_receipt_files_in_the_free_space[0-0] PASSED
+tests/test_move_scripts.py::test_move_out_counts_the_receipt_files_in_the_free_space[1000000000000000000-1] PASSED
+tests/test_move_scripts.py::test_move_out_counts_the_receipt_files_in_the_free_space[-1] PASSED
+tests/test_move_scripts.py::test_move_in_puts_the_receipts_in_place_before_the_check PASSED
+tests/test_move_scripts.py::test_move_in_starts_nothing_when_a_receipt_is_missing PASSED
+tests/test_move_scripts.py::test_prepare_builds_and_starts_nothing PASSED
+tests/test_move_scripts.py::test_prepare_refuses_a_server_that_already_runs PASSED
+tests/test_move_scripts.py::test_move_in_order PASSED
+tests/test_move_scripts.py::test_move_in_builds_the_version_of_the_package PASSED
+tests/test_move_scripts.py::test_move_in_refuses_a_wrong_sha256 PASSED
+tests/test_move_scripts.py::test_move_in_refuses_a_missing_or_example_value[change0-SECRET_KEY is empty] PASSED
+tests/test_move_scripts.py::test_move_in_refuses_a_missing_or_example_value[change1-TUNNEL_TOKEN is empty] PASSED
+tests/test_move_scripts.py::test_move_in_refuses_a_missing_or_example_value[change2-SHARELO_HOST is empty or the example] PASSED
+tests/test_move_scripts.py::test_move_in_refuses_a_database_with_tables PASSED
+tests/test_move_scripts.py::test_move_in_refuses_a_package_naming_other_files PASSED
+tests/test_move_scripts.py::test_move_in_stops_before_migrate_when_the_check_fails PASSED
+tests/test_move_scripts.py::test_go_live_starts_the_tunnel_after_530 PASSED
+tests/test_move_scripts.py::test_go_live_refuses_while_the_old_server_answers[200] PASSED
+tests/test_move_scripts.py::test_go_live_refuses_while_the_old_server_answers[301] PASSED
+tests/test_move_scripts.py::test_go_live_refuses_while_the_old_server_answers[404] PASSED
+tests/test_move_scripts.py::test_go_live_refuses_while_the_old_server_answers[502] PASSED
+tests/test_move_scripts.py::test_go_live_refuses_while_the_old_server_answers[503] PASSED
+tests/test_move_scripts.py::test_go_live_refuses_when_nothing_answers PASSED
+tests/test_move_scripts.py::test_move_rehearsal_refuses_outside_ci[out] PASSED
+tests/test_move_scripts.py::test_move_rehearsal_refuses_outside_ci[in] PASSED
+tests/test_move_scripts.py::test_guide_names_every_secret_that_is_not_in_the_package PASSED
+tests/test_move_scripts.py::test_guide_commands_exist PASSED
+tests/test_security_headers.py::test_a_body_over_the_limit_is_413_before_anything_reads_it PASSED
+tests/test_security_headers.py::test_a_body_up_to_the_limit_goes_on[5242880] PASSED
+tests/test_security_headers.py::test_a_body_up_to_the_limit_goes_on[2097152] PASSED
+tests/test_security_headers.py::test_a_body_up_to_the_limit_goes_on[0] PASSED
+tests/test_security_headers.py::test_a_body_up_to_the_limit_goes_on[] PASSED
+tests/test_security_headers.py::test_a_body_up_to_the_limit_goes_on[x] PASSED
+tests/test_security_headers.py::test_through_gunicorn_a_chunked_body_reaches_no_view PASSED
+tests/test_security_headers.py::test_slow_uploads_do_not_keep_the_app_from_answering PASSED
+tests/test_security_headers.py::test_redact_hides_the_secret_and_keeps_the_rest[Internal Server Error: /api/join/AbC-12_x/claim-/join/[hidden]] PASSED
+tests/test_security_headers.py::test_redact_hides_the_secret_and_keeps_the_rest[GET /reset/MQ/dk48ph-971ecee4-/reset/[hidden]] PASSED
+tests/test_security_headers.py::test_redact_hides_the_secret_and_keeps_the_rest[https://x.test/verify/eyJwIjo:1abc:sig.-/verify/[hidden]] PASSED
+tests/test_security_headers.py::test_redact_hides_the_secret_and_keeps_the_rest[/confirm-email/eyJwIjo:1abc-/confirm-email/[hidden]] PASSED
+tests/test_security_headers.py::test_redact_hides_the_secret_and_keeps_the_rest[Key (username)=(ann.b+c@example.co.uk) already exists-(username)=([hidden])] PASSED
+tests/test_security_headers.py::test_redact_hides_the_secret_and_keeps_the_rest[Cookie: sessionid=abc123; csrftoken=def456-sessionid=[hidden]; csrftoken=[hidden]] PASSED
+tests/test_security_headers.py::test_redact_hides_the_secret_and_keeps_the_rest[{'X-Splitwise-Key': 'k-secret'}-'X-Splitwise-Key': '[hidden]] PASSED
+tests/test_security_headers.py::test_redact_hides_the_secret_and_keeps_the_rest[Authorization: Bearer k-secret-Authorization: [hidden]] PASSED
+tests/test_security_headers.py::test_redact_leaves_an_ordinary_line_alone[conflict IntegrityError sqlstate=23505 constraint=uniq_member_group_profile] PASSED
+tests/test_security_headers.py::test_redact_leaves_an_ordinary_line_alone[recurring rule 12 failed] PASSED
+tests/test_security_headers.py::test_redact_leaves_an_ordinary_line_alone[/api/groups/12/expenses/] PASSED
+tests/test_security_headers.py::test_redact_leaves_an_ordinary_line_alone[push to fcm.googleapis.com failed: HTTP 500] PASSED
+tests/test_security_headers.py::test_redact_hides_the_configured_keys PASSED
+tests/test_security_headers.py::test_formatter_covers_the_traceback PASSED
+tests/test_security_headers.py::test_a_500_in_production_is_logged_once_with_its_traceback_and_no_address PASSED
+tests/test_security_headers.py::test_without_a_brevo_key_a_server_says_only_that_a_mail_was_not_sent PASSED
+tests/test_prod_settings.py::test_check_deploy_has_no_warnings_with_prod_env PASSED
+tests/test_prod_settings.py::test_check_deploy_reports_warnings_without_https PASSED
+tests/test_prod_settings.py::test_cookie_secure_follows_https_flag[1-True True] PASSED
+tests/test_prod_settings.py::test_cookie_secure_follows_https_flag[-False False] PASSED
+tests/test_prod_settings.py::test_production_refuses_to_boot_without_a_receipts_folder PASSED
+tests/test_prod_settings.py::test_no_silenced_checks PASSED
+tests/test_prod_settings.py::test_crontab_runs_run_daily_0600_notifications_0800_and_backup_0330 PASSED
+tests/test_prod_settings.py::test_compose_prod_declares_expected_services PASSED
+tests/test_prod_settings.py::test_cron_runs_only_in_compose PASSED
+tests/test_prod_settings.py::test_prod_settings_do_not_use_md5_hasher PASSED
+tests/test_prod_settings.py::test_pytest_settings_use_md5_hasher PASSED
+tests/test_prod_settings.py::test_compose_backend_mounts_repo_root_and_frontend_only_frontend PASSED
+tests/test_prod_settings.py::test_frontend_test_script_never_watches PASSED
+tests/test_prod_settings.py::test_forwarded_https_request_is_not_redirected PASSED
+tests/test_prod_settings.py::test_plain_http_request_is_redirected_under_https PASSED
+tests/test_prod_settings.py::test_time_zone_comes_from_env PASSED
+tests/test_prod_settings.py::test_time_zone_defaults_to_utc PASSED
+tests/test_prod_settings.py::test_unknown_time_zone_refuses_to_boot PASSED
+tests/test_deploy_scripts.py::test_restore_refuses_an_empty_or_unreadable_file[] PASSED
+tests/test_deploy_scripts.py::test_restore_refuses_an_empty_or_unreadable_file[not a dump at all\n] PASSED
+tests/test_deploy_scripts.py::test_backup_fails_when_pg_dump_fails PASSED
+tests/test_deploy_scripts.py::test_backup_refuses_empty_database_url PASSED
+tests/test_deploy_scripts.py::test_autodeploy_does_nothing_when_no_new_commit PASSED
+tests/test_deploy_scripts.py::test_autodeploy_backs_up_then_updates_on_new_commit PASSED
+tests/test_deploy_scripts.py::test_autodeploy_rolls_back_when_the_database_health_check_fails PASSED
+tests/test_deploy_scripts.py::test_autodeploy_rolls_back_and_logs_reason_when_health_check_fails PASSED
+tests/test_deploy_scripts.py::test_autodeploy_rolls_back_when_update_fails PASSED
+tests/test_deploy_scripts.py::test_autodeploy_logs_when_rollback_also_fails PASSED
+tests/test_deploy_scripts.py::test_autodeploy_does_not_retry_a_commit_that_already_failed PASSED
+tests/test_deploy_scripts.py::test_autodeploy_deploys_the_next_commit_after_a_failed_one PASSED
+tests/test_deploy_scripts.py::test_autodeploy_skips_deploy_when_backup_fails PASSED
+tests/test_deploy_scripts.py::test_autodeploy_names_a_cron_container_that_is_not_running[restarting\n-restarting] PASSED
+tests/test_deploy_scripts.py::test_autodeploy_names_a_cron_container_that_is_not_running[exited\n-exited] PASSED
+tests/test_deploy_scripts.py::test_autodeploy_names_a_cron_container_that_is_not_running[-missing] PASSED
+tests/test_deploy_scripts.py::test_autodeploy_reports_unknown_cron_state_when_ps_fails PASSED
+tests/test_deploy_scripts.py::test_autodeploy_asks_cron_state_only_after_a_failed_backup PASSED
+tests/test_deploy_scripts.py::test_autodeploy_exits_immediately_while_lock_is_held PASSED
+tests/test_deploy_scripts.py::test_update_refuses_while_lock_is_held PASSED
+tests/test_deploy_scripts.py::test_autodeploy_does_nothing_when_disabled PASSED
+tests/test_deploy_scripts.py::test_autodeploy_logs_failed_fetch PASSED
+tests/test_deploy_scripts.py::test_update_never_removes_volumes PASSED
+tests/test_deploy_scripts.py::test_deploy_scripts_pass_shellcheck PASSED
+tests/test_deploy_scripts.py::test_shellcheck_reports_a_bad_script PASSED
+tests/test_deploy_scripts.py::test_deploy_scripts_have_no_unbounded_loops PASSED
+tests/test_deploy_scripts.py::test_loop_check_catches_a_loop PASSED
+tests/test_deploy_scripts.py::test_server_compose_publishes_no_host_port PASSED
+tests/test_deploy_scripts.py::test_app_and_cron_share_one_receipts_volume PASSED
+tests/test_deploy_scripts.py::test_a_slow_upload_does_not_take_a_whole_worker PASSED
+tests/test_deploy_scripts.py::test_laptop_compose_still_publishes_8000 PASSED
+tests/test_deploy_scripts.py::test_cloudflared_reads_tunnel_token_from_env PASSED
+tests/test_deploy_scripts.py::test_server_compose_refuses_missing_tunnel_token PASSED
+tests/test_deploy_scripts.py::test_server_compose_derives_hosts_from_sharelo_host PASSED
+tests/test_deploy_scripts.py::test_cron_image_builds_supercronic_per_arch PASSED
+tests/test_deploy_scripts.py::test_cron_image_starts_supercronic_by_absolute_path PASSED
+tests/test_deploy_scripts.py::test_cron_service_runs_under_init PASSED
+tests/test_deploy_scripts.py::test_systemd_timer_runs_autodeploy_every_10_minutes PASSED
+tests/test_deploy_scripts.py::test_server_env_example_names_every_key_compose_requires PASSED
+tests/test_deploy_scripts.py::test_rollback_restores_predeploy_dump_when_release_applied_migrations PASSED
+tests/test_deploy_scripts.py::test_rollback_refuses_a_predeploy_dump_from_an_earlier_deploy PASSED
+tests/test_deploy_scripts.py::test_rollback_refuses_when_predeploy_marker_missing PASSED
+tests/test_deploy_scripts.py::test_rollback_does_not_restore_when_no_migrations_were_applied PASSED
+tests/test_deploy_scripts.py::test_rollback_restores_when_migration_state_is_unknown PASSED
+tests/test_deploy_scripts.py::test_rollback_puts_db_back_when_restore_fails PASSED
+tests/test_deploy_scripts.py::test_rollback_skips_restore_when_predeploy_dump_unreadable PASSED
+tests/test_deploy_scripts.py::test_autodeploy_takes_a_predeploy_backup PASSED
+tests/test_deploy_scripts.py::test_rollback_db_names_match_compose PASSED
+tests/test_deploy_scripts.py::test_predeploy_backup_removes_old_dump_when_pg_dump_fails PASSED
+tests/test_deploy_scripts.py::test_backup_pings_fail_with_reason PASSED
+tests/test_deploy_scripts.py::test_backup_pings_fail_when_database_url_missing PASSED
+tests/test_deploy_scripts.py::test_autodeploy_pings_start_and_success_when_it_deploys PASSED
+tests/test_deploy_scripts.py::test_autodeploy_pings_fail_on_rollback PASSED
+tests/test_deploy_scripts.py::test_autodeploy_pings_fail_when_backup_fails PASSED
+tests/test_deploy_scripts.py::test_autodeploy_does_not_ping_when_nothing_to_deploy PASSED
+tests/test_deploy_scripts.py::test_autodeploy_deploy_succeeds_when_ping_fails PASSED
+tests/test_deploy_scripts.py::test_server_compose_limits_every_service_log PASSED
+tests/test_deploy_scripts.py::test_laptop_compose_logging_unchanged PASSED
+tests/test_deploy_scripts.py::test_server_compose_sets_rome_time_zone PASSED
+tests/test_deploy_scripts.py::test_server_compose_passes_ping_urls_to_cron PASSED
+tests/test_deploy_scripts.py::test_server_compose_trusts_cf_header PASSED
+tests/test_deploy_scripts.py::test_laptop_compose_does_not_trust_cf_header PASSED
+tests/test_deploy_scripts.py::test_server_compose_passes_registration_open PASSED
+tests/test_deploy_scripts.py::test_server_compose_registration_closed_when_unset PASSED
+tests/test_deploy_scripts.py::test_server_compose_passes_google_client_id PASSED
+tests/test_deploy_scripts.py::test_app_image_installs_tzdata PASSED
+tests/test_deploy_scripts.py::test_cron_smoke_refuses_outside_ci PASSED
+======================= 391 passed in 243.80s (0:04:03) ========================
+
+✓ src/lib/receiptImage.test.ts > 4032 x 3024 becomes 2000 x 1500, as on the server
+✓ src/lib/receiptImage.test.ts > 3024 x 4032 becomes 1500 x 2000, as on the server
+✓ src/lib/receiptImage.test.ts > 1000 x 5000 becomes 1000 x 5000, as on the server
+✓ src/lib/receiptImage.test.ts > 3000 x 9000 becomes 1000 x 3000, as on the server
+✓ src/lib/receiptImage.test.ts > 9000 x 3000 becomes 3000 x 1000, as on the server
+✓ src/lib/receiptImage.test.ts > 800 x 600 becomes 800 x 600, as on the server
+✓ src/lib/receiptImage.test.ts > 2000 x 1500 becomes 2000 x 1500, as on the server
+✓ src/lib/receiptImage.test.ts > 2001 x 1500 becomes 2000 x 1499, as on the server
+✓ src/lib/receiptImage.test.ts > 6000 x 3000 becomes 2000 x 1000, as on the server
+✓ src/lib/receiptImage.test.ts > 6000 x 2999 becomes 2001 x 1000, as on the server
+✓ src/lib/receiptImage.test.ts > 300 x 9000 becomes 300 x 9000, as on the server
+✓ src/lib/receiptImage.test.ts > files are told apart by their first bytes
+✓ src/lib/receiptImage.test.ts > a photo is drawn again, a PDF goes as it is
+✓ src/lib/receiptImage.test.ts > a file that cannot be added says why
+✓ src/lib/receiptImage.test.ts > the limit counts the file that is sent: the PDF, or the photo after it was made smaller
+✓ src/lib/receiptImage.test.ts > sizes read like sizes
+✓ guard/design.test.tsx > one token file > test_app_tokens_are_identical_to_design_tokens
+✓ guard/design.test.tsx > one token file > test_the_dark_block_is_read_apart_from_the_light_one
+✓ guard/design.test.tsx > one token file > test_paper_is_always_light
+✓ guard/design.test.tsx > one token file > test_generated_brand_assets_are_current
+✓ guard/design.test.tsx > one token file > test_icons_are_the_sizes_the_manifest_declares
+✓ guard/design.test.tsx > guard: no brand literal outside tokens.css > test_no_colour_or_font_literal_outside_tokens
+✓ guard/design.test.tsx > guard: no brand literal outside tokens.css > test_no_tailwind_default_palette_or_dark_variant_classes
+✓ guard/design.test.tsx > guard: no brand literal outside tokens.css > test_scanner_flags_hex_and_passes_the_token_form
+✓ guard/design.test.tsx > guard: no brand literal outside tokens.css > test_scanner_flags_rgb_and_passes_the_token_form
+✓ guard/design.test.tsx > guard: no brand literal outside tokens.css > test_scanner_flags_font name_and_passes_the_token_form
+✓ guard/design.test.tsx > guard: no brand literal outside tokens.css > test_scanner_flags_font-family value_and_passes_the_token_form
+✓ guard/design.test.tsx > guard: no brand literal outside tokens.css > test_scanner_flags_fontFamily value_and_passes_the_token_form
+✓ guard/design.test.tsx > guard: no brand literal outside tokens.css > test_scanner_flags_palette class_and_passes_the_token_form
+✓ guard/design.test.tsx > guard: no brand literal outside tokens.css > test_scanner_flags_neutral shade_and_passes_the_token_form
+✓ guard/design.test.tsx > guard: no brand literal outside tokens.css > test_scanner_flags_ring-offset_and_passes_the_token_form
+✓ guard/design.test.tsx > guard: no brand literal outside tokens.css > test_scanner_flags_dark variant_and_passes_the_token_form
+✓ guard/design.test.tsx > guard: no brand literal outside tokens.css > test_scanner_flags_named in brackets_and_passes_the_token_form
+✓ guard/design.test.tsx > guard: no brand literal outside tokens.css > test_scanner_flags_named in brackets 2_and_passes_the_token_form
+✓ guard/design.test.tsx > guard: no brand literal outside tokens.css > test_scanner_flags_style object_and_passes_the_token_form
+✓ guard/design.test.tsx > guard: no brand literal outside tokens.css > test_scanner_flags_canvas_and_passes_the_token_form
+✓ guard/design.test.tsx > guard: no brand literal outside tokens.css > test_scanner_flags_svg attribute_and_passes_the_token_form
+✓ guard/design.test.tsx > guard: no brand literal outside tokens.css > test_scanner_flags_css named_and_passes_the_token_form
+✓ guard/design.test.tsx > guard: no brand literal outside tokens.css > test_scanner_flags_css keywords_and_passes_the_token_form
+✓ guard/design.test.tsx > guard: no brand literal outside tokens.css > test_font_face_declarations_are_the_only_family_names_allowed_in_fonts_css
+✓ guard/design.test.tsx > contrast from tokens.css > test_text_tokens_meet_4_5_contrast_on_their_surfaces (light)
+✓ guard/design.test.tsx > contrast from tokens.css > test_text_tokens_meet_4_5_contrast_on_their_surfaces (dark)
+✓ guard/design.test.tsx > contrast from tokens.css > test_pairs_the_app_avoids_are_still_below_4_5
+✓ guard/design.test.tsx > contrast from tokens.css > test_contrast_threshold_is_applied
+✓ guard/design.test.tsx > logo > test_logo_component_matches_both_logo_files
+✓ guard/design.test.tsx > logo > test_logo_wordmark_is_text_lower_case
+✓ guard/design.test.tsx > components > test_amount_always_renders_its_words
+✓ guard/design.test.tsx > components > test_segmented_marks_selected_with_aria
+✓ src/receipts.test.tsx > Save sends the expense first, then each file with an id of its own
+✓ src/receipts.test.tsx > a refused Save keeps the files in the form, and nothing was uploaded
+✓ src/receipts.test.tsx > Save and add another sends the files and empties the form
+✓ src/receipts.test.tsx > a sixth file is refused with a sentence, five stay
+✓ src/receipts.test.tsx > a file that cannot be read says why and does not stay
+✓ src/receipts.test.tsx > Retry sends the same upload id again
+✓ src/receipts.test.tsx > one failed file does not hold up the next, and Discard ends it
+✓ src/receipts.test.tsx > a refusal that would come again offers no Retry
+✓ src/receipts.test.tsx > an expense that is gone takes its uploads with it, silently
+✓ src/receipts.test.tsx > leaving the page asks only while something is on its way
+✓ src/receipts.test.tsx > Undo stops what still waits for the expense
+✓ src/receipts.test.tsx > a pasted picture is added, pasted text goes into the field
+✓ src/receipts.test.tsx > a file dropped on the panel is added; beside it nothing happens, and the page stays
+✓ src/receipts.test.tsx > a stored receipt is removed after a question, without Save
+✓ src/receipts.test.tsx > a file added to a stored expense is sent at once and stays in the open form
+✓ src/receipts.test.tsx > an expense with several payers shows its receipts too
+✓ src/receipts.test.tsx > a PDF is a download; photos open full screen, one after the other, and Esc closes only the photo
+✓ src/receipts.test.tsx > zoom has a floor and a ceiling, a wheel and buttons
+✓ src/receipts.test.tsx > the paperclip stands only on rows with a receipt
+✓ src/receipts.test.tsx > the filter is receipt=1 in the page's address and has_receipt=1 for the API, with a chip
+✓ src/receipts.test.tsx > group settings say what the files take
+Tests  69 passed (69)
+
+  ✓  128 [phone] › e2e/receipts.spec.ts:36:1 › test_a_photo_taken_sideways_is_shown_upright (3.7s)
+  ✓  129 [phone] › e2e/receipts.spec.ts:51:1 › test_what_the_browser_sends_holds_no_place (3.2s)
+  ✓  131 [phone] › e2e/receipts.spec.ts:128:1 › test_an_upload_that_fails_once_is_retried_and_stored_once (3.5s)
+  ✓  130 [phone] › e2e/receipts.spec.ts:72:1 › test_receipts_from_adding_to_removing (5.0s)
+  ✓  132 [phone] › e2e/receipts.spec.ts:156:1 › test_the_address_of_a_receipt_opens_nothing_without_access (4.0s)
+  ✓  232 [desktop] › e2e/desktop-receipts.spec.ts:27:1 › test_a_photo_taken_sideways_is_shown_upright_desktop (3.5s)
+  ✓  233 [desktop] › e2e/desktop-receipts.spec.ts:40:1 › test_drop_paste_filter_view_and_remove (5.0s)
+  ✓  234 [desktop] › e2e/desktop-receipts.spec.ts:88:1 › test_a_failed_upload_can_be_retried_desktop (3.2s)
+  269 passed (5.8m)
+make e2e: 364 s

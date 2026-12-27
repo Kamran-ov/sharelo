@@ -3,6 +3,7 @@ import { useState, type ReactNode } from "react";
 import type { CategoryDefaults, CategoryNode, ExpenseRow, GroupDetail } from "../api";
 import CategoryPicker from "../components/CategoryPicker";
 import { LastTimeNote, QuickLineField, WhoHowPicker } from "../components/QuickAdd";
+import { NewReceipts, StoredReceipts, type FormFile } from "../components/Receipts";
 import Sheet from "../components/Sheet";
 import { Button, ErrorText, INPUT, LoadFailure, SEG_TRACK, SEG_TRACK_WRAP, segItem } from "../components/ui";
 import { exactSum, type FormValues } from "../lib/expenseBody";
@@ -19,6 +20,7 @@ interface Props {
   defaults: CategoryDefaults;
   editing?: ExpenseRow;
   draft?: FormValues;
+  draftFiles?: FormFile[];
   /** 069 "Add again": the expense whose values the new one starts with. */
   copyOf?: ExpenseRow;
   error?: string | null;
@@ -33,8 +35,8 @@ interface Props {
 
 export type { SheetSubmit } from "./expenseForm";
 
-export default function ExpenseSheet({ group, tree, defaults, editing, draft, copyOf, error, busy, onSubmit, onDelete, onAddAgain, notice, onClose }: Props) {
-  const form = useExpenseForm({ group, tree, defaults, editing, draft, copyOf, onSubmit });
+export default function ExpenseSheet({ group, tree, defaults, editing, draft, draftFiles, copyOf, error, busy, onSubmit, onDelete, onAddAgain, notice, onClose }: Props) {
+  const form = useExpenseForm({ group, tree, defaults, editing, draft, draftFiles, copyOf, onSubmit });
   const { v, set, ids, two, solo, nameOf, otherName, counts, codes, categoryName, foreign, cents, lookup, rateQuery, noRate, preview, valid, multiPayer } = form;
   const [picking, setPicking] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -56,6 +58,9 @@ export default function ExpenseSheet({ group, tree, defaults, editing, draft, co
         <p role="note" className="mb-4 rounded-md bg-sunken p-3 text-sm">
           multiple payers — edit not supported yet
         </p>
+        <div className="mb-6">
+          <StoredReceipts groupId={group.id} row={editing} />
+        </div>
         <DeleteBlock confirm={confirmDelete} setConfirm={setConfirmDelete} onDelete={onDelete} />
       </Sheet>
     );
@@ -109,6 +114,8 @@ export default function ExpenseSheet({ group, tree, defaults, editing, draft, co
           <span className="text-sm text-muted">Date</span>
           <input type="date" className={input} value={v.date} onChange={(e) => set({ date: e.target.value })} />
         </label>
+
+        {editing ? <StoredReceipts groupId={group.id} row={editing} /> : <NewReceipts form={form.receipts} />}
 
         <details open={v.mode !== "none"} className="rounded-card border border-line bg-card px-4 py-1">
           <summary className="min-h-11 cursor-pointer font-medium leading-[2.75rem]">More</summary>

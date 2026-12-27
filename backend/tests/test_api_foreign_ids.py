@@ -398,6 +398,8 @@ NOT_AN_ID = {
     "header_row",
     "expected_expenses",
     "our_paid",
+    "has_receipt",
+    "download",
 }
 # Fields whose foreign id has its own test, with the pair that works.
 ELSEWHERE = {
