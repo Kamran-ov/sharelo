@@ -1,7 +1,7 @@
 ---
 id: 071
 title: Budgets — per year, per person, and a warning in time
-status: in-review
+status: done
 risk: normal
 depends_on: [070]
 pr: 112
