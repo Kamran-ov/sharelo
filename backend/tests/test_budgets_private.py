@@ -230,7 +230,10 @@ def test_an_owner_without_this_home_shows_and_hears_nothing(w, push, how):
     assert notifications.send_budget_alerts(TODAY) == 0
     if how == "other main group":
         groups.set_main_group(w.b, w.life)  # and back: ADR 016, budgets stay with the group
-        assert person_rows(w, w.a) == {w.b.id}
+    else:
+        w.life.refresh_from_db()  # the link was replaced; Bea is invited again, as her Home
+        groups.join_group_by_token(w.life.share_token, "Bea again", profile=w.b, as_main=True)
+    assert person_rows(w, w.a) == {w.b.id}
 
 
 def test_a_deleted_account_takes_its_personal_budgets_along(w):

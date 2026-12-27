@@ -326,12 +326,17 @@ def _budget_alerts_for(main: Group, month: datetime.date, today: datetime.date) 
             status = alert.status
             yearly = status.period == BudgetPeriod.YEARLY
             base = f"budget:{status.budget_id}:{status.period_from:{'%Y' if yearly else '%Y-%m'}}"
-            warning = f"{base}:warning"
+            warning, over = f"{base}:warning", f"{base}:over"
             message = budget_message(main, status)
             if alert.level == "over":
                 # Claims warning too: straight past 100 % is one alert, and a dip back to
-                # warning later in the month sends nothing.
-                sends.append((viewer.id, f"{base}:over", warning, message))
+                # warning later in the period sends nothing.
+                sends.append((viewer.id, over, warning, message))
+            elif status.state == "over":
+                # A late import made it over; only "almost used" may be announced (071). The text
+                # says over, as the screen does, so it claims over too: said once per period.
+                # Whoever had the warning already gets nothing, and keeps "over" for later.
+                sends.append((viewer.id, warning, over, message))
             else:
                 sends.append((viewer.id, warning, "", message))
     return sum(

@@ -484,6 +484,60 @@ def test_a_real_crossing_after_a_late_import_sends_one_with_the_real_figures(sol
     assert solo.alerts(push, D(2026, 12, 7)) == []
 
 
+def test_over_is_announced_once_when_a_late_import_got_there_first(solo, push):
+    """The whole sequence in one month: the screen is over because of a late import, the alert
+    state follows step by step. One push in total, and it says "over"."""
+    from accounts.models import NotificationSent
+
+    device(solo.p, "phone")
+    budget = solo.budget(40000, D(2026, 11, 1), carry_over=True)
+    solo.spend(40000, D(2026, 11, 7))
+    solo.spend(10000, D(2026, 11, 8), entered=D(2026, 12, 3))  # late: carried is −100.00
+    solo.spend(33000, D(2026, 12, 4))  # 330 of 300: over; of 400 without the late one: 82 %
+    sent = solo.alerts(push, D(2026, 12, 5))
+    assert sent == [
+        "Food and drink › Groceries is over budget by 30.00"
+        " (limit 400.00, −100.00 carried from November)"
+    ]
+    solo.spend(9000, D(2026, 12, 6))  # 420.00: now over without the late one too
+    sent += solo.alerts(push, D(2026, 12, 7))
+    sent += solo.alerts(push, D(2026, 12, 8))
+    assert len(sent) == 1
+    keys = set(NotificationSent.objects.values_list("key", flat=True))
+    assert keys == {f"budget:{budget.id}:2026-12:over", f"budget:{budget.id}:2026-12:warning"}
+
+
+def test_almost_used_then_over_are_two_also_with_a_late_import_between(solo, push):
+    """The import alone says nothing, and does not use up the "over" that comes later."""
+    device(solo.p, "phone")
+    solo.budget(40000, D(2026, 11, 1), carry_over=True)
+    solo.spend(40000, D(2026, 11, 7))
+    solo.spend(33000, D(2026, 12, 3))
+    sent = solo.alerts(push, D(2026, 12, 4))
+    solo.spend(10000, D(2026, 11, 8), entered=D(2026, 12, 5))
+    sent += solo.alerts(push, D(2026, 12, 6))
+    assert sent == ["Food and drink › Groceries: 82% of 400.00 used"]
+    solo.spend(9000, D(2026, 12, 7))
+    sent += solo.alerts(push, D(2026, 12, 8)) + solo.alerts(push, D(2026, 12, 9))
+    assert len(sent) == 2 and "is over budget by 120.00" in sent[1]
+
+
+@pytest.mark.parametrize("state", ["warning", "over"])
+def test_a_claim_from_before_the_deploy_still_counts(solo, push, state):
+    """033 wrote `budget:<id>:<YYYY-MM>:<state>`; another key would repeat last week's push."""
+    from accounts.models import NotificationSent
+
+    device(solo.p, "phone")
+    budget = solo.budget(40000, D(2026, 11, 1))
+    solo.spend(33000 if state == "warning" else 41000, D(2026, 11, 7))
+    old = NotificationSent.objects.create(
+        profile=solo.p, key=f"budget:{budget.id}:2026-11:{state}", created_at=at(D(2026, 11, 8))
+    )
+    assert solo.alerts(push, D(2026, 11, 9)) == []
+    old.delete()
+    assert len(solo.alerts(push, D(2026, 11, 10))) == 1
+
+
 def test_a_late_import_alone_never_turns_almost_used_into_over(solo, push):
     """The other direction: the real state is higher than the alert state, which was sent."""
     device(solo.p, "phone")
