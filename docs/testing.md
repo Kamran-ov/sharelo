@@ -255,7 +255,7 @@ fails the self-test. It prints one `selftest: <step> ok` line per step (about 35
 |---|---|---|
 | `detect` | always | `scripts/ci_paths.py` classifies the changed paths (PR: base…head; push: before…sha; `workflow_dispatch`: the `paths` input) into `docs_only`, `images`, `selftest`; fails if git fails or an output is missing |
 | `backend` | not docs-only | `make install-backend PIP_FLAGS=--no-deps`, `make lint-backend`, `make test-backend` (coverage) |
-| `frontend` | not docs-only | `make install-frontend`, `make lint-frontend`, `make test-frontend` (coverage), `make frontend-build` |
+| `frontend` | not docs-only | `make install-frontend`, `make lint-frontend`, `make test-frontend` (coverage), `make frontend-build` (also checks that the offline start is complete: `scripts/check-shell.mjs`, 073) |
 | `docs` | docs-only PR | `make test-docs` (`pytest -m reads_docs`) |
 | `selftest` | Makefile, `scripts/`, workflows, test settings/plugins, requirements, `package*.json`, `tsconfig*`, `vite.config.ts`; every push to develop/main | `make selftest` |
 | `images` | `Dockerfile*`, `deploy/`, `compose*.yml`, requirements, `package*.json`, `vite.config.ts`, workflows, `scripts/cron-smoke.sh`, `scripts/move-rehearsal.sh`, `scripts/move_rehearsal_app.py`; always on `main` | multi-arch `docker buildx` |

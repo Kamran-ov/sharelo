@@ -43,6 +43,8 @@ Every input becomes the same kind of expense record, so balances and analytics n
 
 **Adding an expense (two taps)**
 
+- Works without internet, in every group opened on this device before. The expense waits on the device, marked "Waiting to send", and goes out when the app is open and online. It arrives once, or stays with
+  the reason. Balances and Insights then show the last known figures with their time; waiting expenses are not in them.
 - One line is enough: `12.50 mercato`, also with a currency (`20 gbp taxi`) and `today` or `yesterday`. The fields below show how it was read. When two numbers could be the amount, the app asks.
 - A description used before brings back its category and split.
 - "Who and how" is one tap: Split equally, Only me, Only Bea, I paid all for Bea, or "Bea paid, split". With three or more people: the first two.

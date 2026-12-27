@@ -1046,3 +1046,18 @@ month. The amounts on the page are right (ADR 029).
 | Insights → Home → Compare people → Export table | the sheet People has the same amounts as the cards |
 
 If everything lands in one column in your Excel, export again with the other separator.
+
+## Production checks after deploying ticket 073 (expected values)
+
+The phone gets the new version the second time it opens the app after the deploy. Do the checks with the installed app.
+
+| Check | Expected |
+|---|---|
+| Open Home once. Flight mode on, close the app completely, open it again | the list is there, "No connection" on top, "As of" with the time you were last online |
+| Still in flight mode: add `12.50 test` and `20 gbp test` in Home, both *Split equally*; look at Balances | two rows "Waiting to send"; the **same** balance as before, "2 waiting expenses are not counted here" |
+| Flight mode off, app in front | within 30 seconds both rows are gone. The group has exactly **2** more expenses, and your balance moved by exactly your partner's share of 12.50 plus their share of the GBP expense's EUR amount |
+| `sudo $COMPOSE exec db psql -U sharelo -c "SELECT count(*), count(DISTINCT external_id) FROM ledger_expense WHERE external_id LIKE 'app:%'"` | two equal numbers |
+| Delete both test expenses. In a desktop browser: sign in, open Home, sign out, then developer tools → Application → IndexedDB → `sharelo` | `waiting` and `reads` have 0 rows |
+
+**On the iPhone, use the app from the home screen.** Safari clears websites that were not opened for 7 days, and with them expenses that still wait. The installed app and Safari
+do not share their data.
