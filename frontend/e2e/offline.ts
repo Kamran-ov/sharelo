@@ -219,3 +219,12 @@ export async function dumpStorage(page: Page): Promise<string> {
     return out.join("\n");
   });
 }
+
+/** Screenshots of 073, light and dark. */
+export async function shots(page: Page, name: string) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await page.screenshot({ path: path.resolve(process.cwd(), "../docs/screenshots/073", `${name}-${colorScheme}.png`) });
+  }
+  await page.emulateMedia({ colorScheme: "light" });
+}

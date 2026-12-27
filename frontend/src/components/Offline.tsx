@@ -119,6 +119,13 @@ export function ConnectionWatch() {
     };
   }, [qc]);
 
+  // Whoever signs in may have rows waiting here from a session that ended.
+  const { data: me } = useMe();
+  const who = me?.profile?.id ?? me?.guest_memberships.join();
+  useEffect(() => {
+    if (who && snapshot().rows.length > 0) void flush();
+  }, [who]);
+
   const closeSent = useCallback(() => setSent(0), []);
   const closeNote = useCallback(() => setNote(null), []);
   if (note) return <Toast key={note} message={note} onDone={closeNote} />;

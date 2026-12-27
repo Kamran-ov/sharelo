@@ -41,6 +41,8 @@ export function useKeepGroup(id: number | undefined) {
     keep(categoriesKey(id), `/categories/?group=${id}`);
     keep(["defaults", id], `/groups/${id}/category-defaults/`);
     keep(["descriptions", id], `/groups/${id}/descriptions/`);
+    // The home-screen shortcut and Fix ask which groups there are.
+    keep(["groups"], "/groups/");
   }, [id, client]);
 }
 

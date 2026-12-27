@@ -61,15 +61,16 @@ export function WaitingBlock({ groupId, className = "" }: { groupId?: number; cl
   const hint = rows.some((r) => r.state === "waiting" && !busy.has(r.id));
   return (
     <section aria-label="Waiting to send" className={className}>
-      <h2 className="px-1 pb-2 font-heading text-md font-semibold">Waiting to send</h2>
+      <h2 className="px-1 pb-2 font-heading text-md font-semibold">{rows.every((r) => r.state === "refused") ? "Not sent" : "Waiting to send"}</h2>
       <List>
         {rows.map((r) => {
           const refused = r.state === "refused";
           return (
-            <li key={r.id} data-testid="waiting-row" data-state={r.state} className={refused ? "border-l-4 border-l-danger" : undefined}>
-              <button type="button" className="w-full text-left" disabled={busy.has(r.id) || r.state === "deleting"} onClick={() => setOpen(r.id)}>
+            <li key={r.id} data-testid="waiting-row" data-state={r.state}>
+              <button type="button" className={`w-full text-left ${refused ? "border-l-4 border-danger" : ""}`} disabled={busy.has(r.id) || r.state === "deleting"} onClick={() => setOpen(r.id)}>
                 <ListRow
                   icon={refused || r.state === "error" ? "warning" : "arrowUp"}
+                  tile={refused ? "bg-danger-soft" : null}
                   title={r.values.description.trim()}
                   meta={
                     <>

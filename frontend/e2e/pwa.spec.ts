@@ -1,6 +1,4 @@
 import { readFileSync } from "node:fs";
-import http from "node:http";
-import type { Socket } from "node:net";
 import path from "node:path";
 
 import type { Page } from "@playwright/test";
@@ -8,6 +6,7 @@ import type { Page } from "@playwright/test";
 import { lightToken } from "../src/lib/designTokens";
 import { expect, test } from "./fixtures";
 import { HOME, loginAsFixtureUser, resetFixture, shot, worker } from "./helpers";
+import { Device, openOnline } from "./offline";
 import { backendPort } from "../playwright.config";
 
 // Runs in the `served` project: the worker's Django serves the built SPA itself, no vite preview.
@@ -75,56 +74,30 @@ test("test_service_worker_registers", async ({ page }) => {
   expect(scope).toMatch(/\/$/);
 });
 
-// context.setOffline() does not reach the service worker's own fetches in Chromium, so the worker
-// would still get the shell from the server. Going offline here means the origin really stops answering:
-// the browser talks to a forwarding proxy, and "offline" is closing it.
-function startProxy(port: number, target: number): Promise<{ stop: () => Promise<void> }> {
-  const sockets = new Set<Socket>();
-  const server = http.createServer((req, res) => {
-    const upstream = http.request(
-      { host: "localhost", port: target, path: req.url, method: req.method, headers: req.headers },
-      (up) => {
-        res.writeHead(up.statusCode ?? 502, up.headers);
-        up.pipe(res);
-      },
-    );
-    upstream.on("error", () => res.destroy());
-    req.pipe(upstream);
-  });
-  server.on("connection", (socket) => {
-    sockets.add(socket);
-    socket.on("close", () => sockets.delete(socket));
-  });
-  return new Promise((resolve) =>
-    server.listen(port, "localhost", () =>
-      resolve({
-        stop: () =>
-          new Promise<void>((done) => {
-            sockets.forEach((socket) => socket.destroy());
-            server.close(() => done());
-          }),
-      }),
-    ),
-  );
-}
-
-test("test_offline_reload_shows_offline_page", async ({ browser }, testInfo) => {
-  // A per-worker proxy port, so parallel workers never collide (034).
-  const proxyPort = 8300 + worker();
-  const proxy = await startProxy(proxyPort, backendPort(worker()));
-  const context = await browser.newContext({ baseURL: `http://localhost:${proxyPort}`, viewport: { width: 390, height: 844 } });
-  const page = await context.newPage();
-  await loginAsFixtureUser(page);
-  await page.goto(`/g/${HOME}/expenses`);
-  await serviceWorkerControlsPage(page);
-  await proxy.stop();
-  for (const url of ["/", `/g/${HOME}/expenses`]) {
-    await page.goto(url);
+// 073: a page load offline opens the app from the kept shell (offline.spec.ts goes on from there). Only addresses that are not
+// the app's still get offline.html.
+test("test_offline_reload_opens_the_app_and_admin_shows_offline_page", async ({}, testInfo) => {
+  const device = new Device(2);
+  await device.line.up();
+  try {
+    const page = await device.open();
+    await openOnline(page);
+    await device.line.down();
+    for (const url of ["/", `/g/${HOME}/expenses`]) {
+      await page.goto(url);
+      await expect(page).toHaveTitle(/^sharelo$/i);
+      await expect(page.getByTestId("offline-bar")).toBeVisible();
+      await expect(page.getByText("Home", { exact: true }).first()).toBeVisible();
+    }
+    await page.goto("/add"); // the home-screen shortcut
+    await expect(page.getByLabel("In one line")).toBeVisible();
+    await page.goto("/admin/");
     await expect(page).toHaveTitle("Offline — Sharelo");
     await expect(page.getByText("needs a connection")).toBeVisible();
+    await snap(page, testInfo);
+  } finally {
+    await device.throwAway();
   }
-  await snap(page, testInfo);
-  await context.close();
 });
 
 test("test_api_responses_are_not_kept_in_cache_storage", async ({ page }) => {
@@ -143,7 +116,10 @@ test("test_api_responses_are_not_kept_in_cache_storage", async ({ page }) => {
   });
   expect(cached.length).toBeGreaterThan(0);
   expect(cached.filter((u) => u.startsWith("/api/"))).toEqual([]);
-  expect(cached.filter((u) => u === "/index.html" || u === "/")).toEqual([]);
+  // The shell is there, the same file for everybody, and no page as it was loaded.
+  expect(cached.filter((u) => u === "/index.html" || u === "/" || u.startsWith("/g/") || u === "/login")).toEqual(["/index.html"]);
+  const shell = await page.evaluate(async () => (await (await caches.match("/index.html", { ignoreSearch: true }))!.text()));
+  for (const mine of ["Alice", "a@example.com", "Rome trip"]) expect(shell).not.toContain(mine);
 });
 
 test("test_unknown_api_path_is_not_the_spa_shell_e2e", async ({ page, request }, testInfo) => {
