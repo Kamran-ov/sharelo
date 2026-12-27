@@ -11,6 +11,7 @@ from ledger.errors import LedgerError
 from ledger.models import BudgetLimit, Expense
 from ledger.services import analytics_report, notifications
 from ledger.services.budgets import (
+    alerts,
     budget_status,
     create_budget,
     delete_budget,
@@ -552,3 +553,8 @@ def test_three_years_of_carry_over_are_one_read(solo):
     count = queries(lambda: budget_status(solo.home, D(2026, 12, 1), today, viewer=solo.p))
     assert solo.row(D(2026, 12, 1), today).carried_cents == 36 * 1000
     assert count == 4  # budgets, limits, cells from 1 December 2023 on, links
+    # The warnings read a second time, and only when a carried budget is near its limit.
+    calm = queries(lambda: alerts(solo.home, D(2026, 12, 1), today, viewer=solo.p))
+    solo.spend(40000, D(2026, 12, 6))  # 790.00 of 760.00
+    near = queries(lambda: alerts(solo.home, D(2026, 12, 1), today, viewer=solo.p))
+    assert (calm, near) == (4, 8)
