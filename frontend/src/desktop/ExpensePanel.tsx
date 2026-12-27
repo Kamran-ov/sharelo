@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 
 
 import type { CategoryDefaults, CategoryNode, ExpenseRow, GroupDetail } from "../api";
 import { Button, ErrorText, LoadFailure, segItem } from "../components/ui";
+import { useNeedsInternet } from "../components/Offline";
+import { shortDay } from "../lib/dates";
 import type { FormValues } from "../lib/expenseBody";
 import { exactSum } from "../lib/expenseBody";
 import { formatMoney } from "../lib/money";
@@ -31,8 +33,8 @@ export default function ExpensePanel({
   draft,
   draftFiles,
   copyOf,
-  error,
-  busy,
+  error: failure,
+  busy: working,
   onSubmit,
   onDelete,
   onAddAgain,
@@ -41,12 +43,13 @@ export default function ExpensePanel({
   before,
   after,
   focusField,
+  waiting = false,
 }: {
   group: GroupDetail;
   tree: CategoryNode[];
   defaults: CategoryDefaults;
   editing?: ExpenseRow;
-  draft?: FormValues;
+  draft?: Partial<FormValues>;
   draftFiles?: FormFile[];
   /** 069 "Add again": the expense whose values the new one starts with. */
   copyOf?: ExpenseRow;
@@ -64,9 +67,16 @@ export default function ExpensePanel({
   after?: ReactNode;
   /** 057: a table cell that cannot edit in place opens the panel at this field. */
   focusField?: "payer" | "split";
+  /** 073: an expense that waits on this device. All fields as for a new one, plus Delete. */
+  waiting?: boolean;
 }) {
+  // 073: only a new expense can wait; changing a stored one needs the server.
+  const needsInternet = useNeedsInternet();
+  const blocked = editing ? needsInternet : null;
+  const error = failure ?? blocked;
+  const busy = working || blocked !== null;
   const form = useExpenseForm({ group, tree, defaults, editing, draft, draftFiles, copyOf, onSubmit });
-  const { v, set, ids, two, solo, nameOf, otherName, foreign, cents, lookup, rateQuery, noRate, preview, codes, valid, multiPayer } = form;
+  const { v, set, ids, two, solo, nameOf, otherName, foreign, cents, lookup, rateQuery, noRate, later, preview, codes, valid, multiPayer } = form;
   const [confirmDelete, setConfirmDelete] = useState(false);
   const payerRef = useRef<HTMLSelectElement>(null);
   const splitRef = useRef<HTMLFieldSetElement>(null);
@@ -76,7 +86,7 @@ export default function ExpensePanel({
     target.scrollIntoView?.({ block: "center" });
     target.focus();
   }, [focusField]);
-  const title = editing ? "Edit expense" : "Add expense";
+  const title = waiting ? "Waiting expense" : editing ? "Edit expense" : "Add expense";
 
   const save = () => {
     if (!busy) void form.submit();
@@ -90,11 +100,11 @@ export default function ExpensePanel({
 
   const deleteDialog = confirmDelete && onDelete && (
     <Dialog title="Delete this expense?" confirmLabel="Delete for good" danger busy={busy} onConfirm={onDelete} onCancel={() => setConfirmDelete(false)}>
-      {editing?.description}
+      {editing?.description ?? v.description}
     </Dialog>
   );
-  const deleteButton = editing && onDelete && (
-    <Button variant="danger" onClick={() => setConfirmDelete(true)}>
+  const deleteButton = (editing || waiting) && onDelete && (
+    <Button variant="danger" disabled={blocked !== null} onClick={() => setConfirmDelete(true)}>
       Delete
     </Button>
   );
@@ -134,7 +144,7 @@ export default function ExpensePanel({
         <span className="flex shrink-0 flex-wrap justify-end gap-2">
           {deleteButton}
           {editing && onAddAgain && <Button onClick={onAddAgain}>Add again</Button>}
-          {!editing && (
+          {!editing && !waiting && (
             <Button className="min-h-10" disabled={!valid || busy} onClick={() => void form.submit(true)}>
               Save and add another
             </Button>
@@ -160,7 +170,7 @@ export default function ExpensePanel({
       >
         {notice && <div className="col-span-2">{notice}</div>}
         {before && <div className="col-span-2">{before}</div>}
-        {!editing && (
+        {!editing && !waiting && (
           <div className="col-span-2">
             <QuickLineField form={form} className={FIELD} />
           </div>
@@ -196,10 +206,10 @@ export default function ExpensePanel({
         </label>
         {foreign && cents !== null && (
           <p className="col-span-2 text-sm text-muted" data-testid="converted">
-            {preview !== null ? `≈ ${formatMoney(preview)} ${group.currency}` : lookup && rateQuery.isPending ? "Looking up the rate…" : ""}
+            {later ? `Converted when it is sent, at the rate of ${shortDay(v.date)}.` : preview !== null ? `≈ ${formatMoney(preview)} ${group.currency}` : lookup && rateQuery.isPending ? "Looking up the rate…" : ""}
           </p>
         )}
-        {foreign && rateQuery.isError && !noRate && !editing && (
+        {foreign && rateQuery.isError && !noRate && !later && !editing && (
           <LoadFailure className="col-span-2" label="the exchange rate" error={rateQuery.error} retrying={rateQuery.isFetching} onRetry={() => void rateQuery.refetch()} />
         )}
         {foreign && noRate && !editing && (

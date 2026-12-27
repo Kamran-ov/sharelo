@@ -12,7 +12,7 @@ import Sheet from "../components/Sheet";
 import { Button, Card, ErrorText, Field, LoadingBlock, QueryState } from "../components/ui";
 import { mainGroupSentence } from "../lib/mainPrompt";
 import { confirmWordTyped, deleteSummary, errorText, passwordMismatch, setLoginNotice, type DeletePreview } from "../lib/account";
-import { currentSubscription, keepThisDevice } from "../lib/push";
+import { currentSubscription, keepThisDevice, forgetThisPerson } from "../lib/push";
 
 type Profile = NonNullable<Me["profile"]>;
 
@@ -207,6 +207,7 @@ export function DeleteAccountForm({ profile, googleEnabled }: { profile: Profile
       } catch {
         // no worker / already gone
       }
+      await forgetThisPerson();
       setLoginNotice("Your account was deleted.");
       // A /api/me fetch still in flight from before the delete would land afterwards with the
       // signed-in body and send the sign-in page on to /groups (seen in CI).

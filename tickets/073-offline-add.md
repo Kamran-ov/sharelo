@@ -1,10 +1,10 @@
 ---
 id: 073
 title: Add expenses without internet
-status: ready
+status: done
 risk: normal
 depends_on: [072]
-pr:
+pr: 115
 ---
 
 ## Goal

@@ -13,6 +13,7 @@ with the built app, and a seeded database. Never against the live address.
 | Sign-in, reset, links, what a new password ends | `tests/test_sign_in_limits.py` |
 | Uploads: size, rows, columns, zip bombs, long cells, memory | `tests/test_file_limits.py`, `tests/test_security_headers.py` |
 | Headers, logs, production settings | `tests/test_security_headers.py`, `e2e/security.spec.ts` |
+| What stays in the browser (073, ADR 030) | `e2e/offline.spec.ts` and `desktop-offline.spec.ts` search every browser storage for marker words after signing out, as a member, as a guest, after deleting the account, and with an answer still on its way; `frontend/guard/saved-reads.test.ts`: a new GET address without a decision fails |
 | Formula cells in exports | `tests/test_spreadsheet_cells.py`: a CSV or XLSX writer without `safe_cell` fails; `tests/test_exports.py`: formula-like names and texts in real files (072) |
 | Queries that grow with rows | `tests/test_query_counts.py` |
 | Dependencies | `pip-audit -r backend/requirements.txt`, `npm audit` in `frontend/` (by hand) |

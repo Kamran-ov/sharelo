@@ -191,7 +191,10 @@ export type LoadableQuery<T> = {
 
 /** A 4xx from our API says why; anything else (5xx, network) gets the plain sentence only. */
 export function failureDetail(error: unknown): string | null {
-  return error instanceof ApiError && error.status >= 400 && error.status < 500 && error.detail ? error.detail : null;
+  if (!(error instanceof ApiError) || !error.detail) return null;
+  // 073: a page that was never opened with a connection says so.
+  if (error.status === 0) return /needs internet/.test(error.detail) ? error.detail : null;
+  return error.status >= 400 && error.status < 500 ? error.detail : null;
 }
 
 /** "Could not load …" with Retry. Never an empty state: a failed fetch is not "nothing here" (038). */

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError, type ExpenseRow } from "../api";
 import { ACCEPT, fileSize, MAX_PER_EXPENSE, prepareReceipt, type Prepared } from "../lib/receiptImage";
 import { discardUpload, receiptUrl, removeReceipt, retryUpload, sendReceipts, useReceipts, useUploads, type ChosenFile, type Receipt, type Upload, type WithReceipts } from "../lib/receiptUploads";
+import { newId } from "../lib/newId";
 import Icon from "./Icon";
 import ReceiptViewer, { type ViewerPhoto } from "./ReceiptViewer";
 import { Button, ErrorText } from "./ui";
@@ -12,15 +13,6 @@ import { Button, ErrorText } from "./ui";
 
 const words = (e: unknown) => (e instanceof Error && e.message ? e.message : "This file cannot be read.");
 const FULL = `An expense can have ${MAX_PER_EXPENSE} receipts at most.`;
-
-/** A random UUID (version 4). `crypto.randomUUID` exists only on https and localhost. */
-function newId(): string {
-  const b = crypto.getRandomValues(new Uint8Array(16));
-  b[6] = (b[6] & 0x0f) | 0x40;
-  b[8] = (b[8] & 0x3f) | 0x80;
-  const hex = [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
-  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
-}
 
 /** After an upload or a removal: every expense list, and the group's storage figure. */
 export function useReceiptRefresh(): () => Promise<unknown> {

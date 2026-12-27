@@ -4,6 +4,7 @@ import { useLocation, useOutletContext } from "react-router-dom";
 
 import { api, ApiError, type CategoryNode, type GroupDetail, type RuleOut } from "../api";
 import { FoundFailure, NotRecurring, Suggestions, Tracked, YearlyTotal } from "../components/FoundPayments";
+import { NeedsInternet, useNeedsInternet } from "../components/Offline";
 import { Button, ErrorText, Fab, IconTile, LoadFailure, SectionTitle } from "../components/ui";
 import { formatMoney } from "../lib/money";
 import { describeRule } from "../lib/recurrence";
@@ -27,7 +28,9 @@ export default function Recurring() {
   const [confirm, setConfirm] = useState<Confirm>(null);
   const [sheetError, setSheetError] = useState<string | null>(null);
   const [rowError, setRowError] = useState<{ id: number; text: string } | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [working, setBusy] = useState(false);
+  const blocked = useNeedsInternet();
+  const busy = working || blocked !== null;
   const base = `/groups/${group.id}/recurring`;
 
   const rulesQuery = useQuery({ queryKey: ["rules", group.id], queryFn: () => api<RuleOut[]>("GET", `${base}/`) });
@@ -85,6 +88,7 @@ export default function Recurring() {
 
   return (
     <section className="px-5 pb-4">
+      <NeedsInternet what="Changing recurring expenses" className="mb-3" />
       <YearlyTotal subs={subs} />
       <FoundFailure subs={subs} className="mt-2" />
       <Suggestions subs={subs} currency={group.currency} onRule={openDraft} />
@@ -179,7 +183,7 @@ export default function Recurring() {
           editing={sheet.kind === "edit" ? sheet.rule : undefined}
           draft={sheet.kind === "draft" ? sheet.draft : undefined}
           warning={sheet.kind === "draft" && sheet.byBank ? BANK_WARNING : undefined}
-          error={sheetError}
+          error={sheetError ?? blocked}
           busy={busy}
           onSubmit={save}
           onClose={() => setSheet(null)}

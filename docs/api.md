@@ -49,7 +49,7 @@ check a password carry the `auth` throttle. Rules live in `accounts/services/acc
 | `invalid_credentials`, `google_invalid`, `not_authenticated` | 401 |
 | `csrf_failed`, `forbidden` | 403 |
 | `not_found` | 404 (also what a non-member gets for a group: existence is not revealed) |
-| `conflict`, `budget_exists`, `duplicate_rule`, `member_already_claimed`, `import_conflict`, `delete_preview_stale` | 409 (`conflict`: two writers raced; try again) |
+| `conflict`, `client_id_used` (073), `budget_exists`, `duplicate_rule`, `member_already_claimed`, `import_conflict`, `delete_preview_stale` | 409 (`conflict`: two writers raced; try again) |
 | `throttled` | 429 |
 | `email_send_failed` | 502 |
 | `google_disabled` | 503 |
@@ -175,6 +175,16 @@ combining it with `preset` is 400 `invalid_request`.
 | `percentage` | `percent_payer` (integer 0–100, two members) or `basis_points {member: bp}` | same |
 | `exact` | `cents {member: cents}` | same |
 | `shares` | `shares {member: n}` | same |
+
+### Once per id (ticket 073, ADR 030)
+
+`client_id` (optional, a UUID made on the device) makes a POST safe to repeat:
+
+- The same id again in the same group answers **200** with the stored expense, and nothing is written or pushed. The id is looked up before the rest of the body is checked, so this also holds when the
+  category or the people have changed since. An expense that was edited meanwhile comes back edited; a deleted one stays deleted.
+- An id used in another group: 409 `client_id_used`. Not a UUID: 400. A refused body does not use up its id. PATCH ignores the field.
+- `DELETE groups/{id}/expenses/by-client-id/{uuid}/` (uuid in lower case) soft-deletes the expense that id made in this group. 204 also when there is none, or when the id belongs to another group (which
+  is then untouched): the device asks this when an answer got lost and the person changed or deleted the expense.
 
 ## Changing an expense (PATCH)
 

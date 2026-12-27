@@ -8,7 +8,12 @@ import "./styles/theme.css";
 import "./styles/print.css";
 
 const queryClient = new QueryClient({
-  defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
+  defaultOptions: {
+    // "always": by default a query waits for the browser to say "online" and never asks, so it would never reach the
+    // answer kept on the device (073).
+    queries: { retry: false, refetchOnWindowFocus: false, networkMode: "always" },
+    mutations: { networkMode: "always" },
+  },
 });
 
 ReactDOM.createRoot(document.getElementById("root")!).render(

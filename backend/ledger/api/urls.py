@@ -20,6 +20,10 @@ urlpatterns = [
     path("groups/<int:group_id>/expenses/", views.ExpenseListView.as_view()),
     path("groups/<int:group_id>/expenses/export/", export_views.GroupExpenseExportView.as_view()),
     path("groups/<int:group_id>/expenses/bulk/", views.ExpenseBulkView.as_view()),
+    path(
+        "groups/<int:group_id>/expenses/by-client-id/<uuid:client_id>/",
+        views.ExpenseByClientIdView.as_view(),
+    ),
     path("groups/<int:group_id>/expenses/<int:eid>/", views.ExpenseDetailView.as_view()),
     path(
         "groups/<int:group_id>/expenses/<int:eid>/receipts/",

@@ -8,6 +8,7 @@ import { localToday } from "../lib/dates";
 import { fold, plainSplit, resolveLayers, sameText, touch, typedSince, type Copied, type Layers } from "../lib/formLayers";
 import { centsToInput, convertWithRate, parseAmount } from "../lib/money";
 import { useFormFiles, type FormFile } from "../components/Receipts";
+import { isNoConnection, useOnline } from "../lib/connection";
 import { detectPreset, otherOf, whoFromDefault } from "../lib/presets";
 import { parseQuickLine } from "../lib/quickLine";
 import { CURRENCIES } from "./Groups";
@@ -75,7 +76,7 @@ export interface ExpenseFormInput {
   defaults: CategoryDefaults;
   editing?: ExpenseRow;
   /** Values typed in a form that was refused: all of them count as set by hand. */
-  draft?: FormValues;
+  draft?: Partial<FormValues>;
   /** 070: the files of a form that was refused. */
   draftFiles?: FormFile[];
   copyOf?: ExpenseRow;
@@ -176,6 +177,10 @@ export function useExpenseForm({ group, tree, defaults, editing, draft, draftFil
   });
   const noRate = rateQuery.error instanceof ApiError && rateQuery.error.code === "no_rate";
   const manual = parseRate(v.manualRate);
+  // 073: without a connection the server converts when the expense arrives, at the rate of its date.
+  const online = useOnline();
+  const unreachable = rateQuery.error instanceof ApiError && isNoConnection(rateQuery.error.status, rateQuery.error.code);
+  const later = lookup && !rateQuery.data && !noRate && (!online || unreachable);
   const rate = storedRate ?? (lookup && rateQuery.data ? rateQuery.data.rate : noRate && !editing ? manual : null);
   const preview = foreign && cents !== null && rate ? convertWithRate(cents, rate) : null;
 
@@ -187,7 +192,7 @@ export function useExpenseForm({ group, tree, defaults, editing, draft, draftFil
 
   const exactOk = v.mode !== "exact" || (cents !== null && exactSum(v, group) === cents);
   const subsetOk = v.mode !== "subset" || v.subset.length > 0;
-  const rateOk = !foreign || editing !== undefined || rate !== null;
+  const rateOk = !foreign || editing !== undefined || rate !== null || later;
   const valid = cents !== null && v.description.trim() !== "" && exactOk && subsetOk && rateOk && v.category > 0;
   const multiPayer = (editing?.payers.length ?? 0) > 1;
 
@@ -239,6 +244,8 @@ export function useExpenseForm({ group, tree, defaults, editing, draft, draftFil
     lookup,
     rateQuery,
     noRate,
+    /** 073: no connection, so there is no preview; the server converts. */
+    later,
     preview,
     pickCategory,
     /** 069: the one-line field, how it was read, and what came from last time. */

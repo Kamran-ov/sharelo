@@ -7,7 +7,7 @@ import { useMe } from "../auth";
 import Toast, { UNDO_MS } from "../components/Toast";
 import { useAddRequest } from "../pages/AddShortcut";
 import { stopUploads } from "../lib/receiptUploads";
-import { useExpenseActions } from "../pages/useExpenseActions";
+import { keptText, useExpenseActions } from "../pages/useExpenseActions";
 import { AddAgainProvider } from "./addAgain";
 import AddExpensePanel from "./AddExpensePanel";
 import ShortcutList from "./ShortcutList";
@@ -104,6 +104,7 @@ export default function DesktopShell() {
   const [adding, setAdding] = useState<{ groupId: number | null; copyOf?: ExpenseRow } | null>(null);
   const [help, setHelp] = useState(false);
   const [saved, setSaved] = useState<Saved | null>(null);
+  const [kept, setKept] = useState<{ n: number; text: string } | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const opener = useRef<HTMLElement | null>(null);
 
@@ -131,7 +132,8 @@ export default function DesktopShell() {
   }, !help);
 
   const clearSaved = useCallback(() => setSaved(null), []);
-  const toast = (inline: boolean) => saved && <SavedToast key={saved.row.id} saved={saved} inline={inline} onDone={clearSaved} />;
+  const clearKept = useCallback(() => setKept(null), []);
+  const toast = (inline: boolean) => kept ? <Toast key={kept.n} message={kept.text} inline={inline} onDone={clearKept} /> : saved && <SavedToast key={saved.row.id} saved={saved} inline={inline} onDone={clearSaved} />;
 
   const toggle = () => {
     setCollapsed((c) => {
@@ -176,7 +178,12 @@ export default function DesktopShell() {
           onClose={closeAdd}
           onSaved={(row, group, another) => {
             if (!another) closeAdd();
+            setKept(null);
             setSaved({ row, group, until: Date.now() + UNDO_MS });
+          }}
+          onWaits={(description, another) => {
+            if (!another) closeAdd();
+            setKept({ n: Date.now(), text: keptText(description) });
           }}
         />
       )}

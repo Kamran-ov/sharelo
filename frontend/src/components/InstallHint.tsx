@@ -8,7 +8,7 @@ export function isIosSafari(userAgent: string): boolean {
   return /iphone|ipad|ipod/i.test(userAgent) && !/crios|fxios|edgios/i.test(userAgent);
 }
 
-function isStandalone(): boolean {
+export function isStandalone(): boolean {
   const iosFlag = (navigator as Navigator & { standalone?: boolean }).standalone === true;
   return iosFlag || (window.matchMedia?.("(display-mode: standalone)").matches ?? false);
 }

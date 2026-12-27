@@ -781,6 +781,7 @@ ID_LETTERS = (
     ("<str:token>", "{t}"),
     ("<int:eid>", "{e}"),
     ("<uuid:public_id>", "{x}"),
+    ("<uuid:client_id>", "{k}"),
     ("<int:rid>", "{r}"),
     ("<int:aid>", "{a}"),
     ("<int:did>", "{d}"),

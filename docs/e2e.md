@@ -111,3 +111,13 @@ Splitwise API, a real 429 from it, and a Cloudflare 524 (vitest covers its messa
   the picker and the row keeps "Vet"; Bea sees it. Screenshots light/dark under
   `docs/screenshots/058/`. Notifications moved to `/settings` (`notifications.spec.ts`).
 
+## Offline (ticket 073)
+
+`offline.spec.ts` (phone) and `desktop-offline.spec.ts`, with the kit `e2e/offline.ts`:
+
+- `context.setOffline()` does not reach the service worker's own requests in Chromium. So each test has a `Device`: a browser with its own profile folder (closing it is a real close) that talks to
+  Django through a small proxy, `Line`. `line.down()` closes the proxy, `line.break(...)` loses an answer after the server has finished, answers 500 or 502, or holds a request.
+- `Server.as(email)` asks Django directly, past the proxy: what the server really has.
+- After `line.up()` the app finds the server by itself within 30 seconds; `backOnline()` also fires the browser's `online` event, so the other tests need not wait.
+- `dumpStorage()` reads every IndexedDB store, Cache Storage and both storages as text. A test that looks for "nothing left" must first show that the same search finds the marker words before.
+- Not covered: a real iPhone, a real change between networks, a full disk (vitest only).

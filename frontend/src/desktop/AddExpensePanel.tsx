@@ -12,6 +12,8 @@ import ExpensePanel from "./ExpensePanel";
 import SidePanel from "./ui/SidePanel";
 import { useCategories } from "../lib/categories";
 
+/** 073: it waits on this device; there is nothing to undo on the server yet. */
+export type OnWaits = (description: string, another: boolean) => void;
 export type OnSaved = (row: ExpenseRow, group: GroupDetail, another: boolean) => void;
 
 /** Main group first, then by name: the order of the sidebar and of every group choice (052). */
@@ -41,6 +43,7 @@ function Loaded({
   notice,
   onClose,
   onSaved,
+  onWaits,
 }: {
   group: GroupDetail;
   choice?: React.ReactNode;
@@ -48,6 +51,7 @@ function Loaded({
   notice?: React.ReactNode;
   onClose: () => void;
   onSaved: OnSaved;
+  onWaits: OnWaits;
 }) {
   const tree = useCategories(group.id);
   const defaults = useQuery({ queryKey: ["defaults", group.id], queryFn: () => api<CategoryDefaults>("GET", `/groups/${group.id}/category-defaults/`) });
@@ -55,7 +59,7 @@ function Loaded({
   const refreshReceipts = useReceiptRefresh();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [reopen, setReopen] = useState<{ draft: FormValues; files: FormFile[]; n: number } | null>(null);
+  const [reopen, setReopen] = useState<{ draft: Partial<FormValues>; files: FormFile[]; n: number } | null>(null);
 
   const failed = [tree, defaults].find((q) => q.isError);
   if (failed) {
@@ -91,8 +95,12 @@ function Loaded({
       onSubmit={async (s) => {
         setBusy(true);
         try {
-          const row = await actions.create(s.body);
+          const row = await actions.create(s);
           setError(null);
+          if (!row) {
+            onWaits(s.values.description.trim(), s.another);
+            return true;
+          }
           // First the notice (its 10 seconds start now, 069 §7), then the lists.
           onSaved(row, group, s.another);
           sendReceipts({ groupId: group.id, expenseId: row.id, description: row.description, refresh: refreshReceipts }, s.files);
@@ -122,6 +130,7 @@ export default function AddExpensePanel({
   notice,
   onClose,
   onSaved,
+  onWaits = () => undefined,
 }: {
   groupId: number | null;
   /** 069 "Add again". */
@@ -130,6 +139,7 @@ export default function AddExpensePanel({
   notice?: React.ReactNode;
   onClose: () => void;
   onSaved: OnSaved;
+  onWaits?: OnWaits;
 }) {
   const groups = useQuery({ queryKey: ["groups"], queryFn: () => api<GroupSummary[]>("GET", "/groups/"), enabled: groupId === null });
   const ordered = orderGroups(groups.data ?? []);
@@ -172,5 +182,5 @@ export default function AddExpensePanel({
       </SidePanel>
     );
   }
-  return <Loaded group={group.data} choice={choice} copyOf={copyOf} notice={notice} onClose={onClose} onSaved={onSaved} />;
+  return <Loaded group={group.data} choice={choice} copyOf={copyOf} notice={notice} onClose={onClose} onSaved={onSaved} onWaits={onWaits} />;
 }

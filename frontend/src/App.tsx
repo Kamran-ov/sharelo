@@ -1,7 +1,10 @@
-import { Navigate, Outlet, Route, Routes } from "react-router-dom";
+import type { ReactNode } from "react";
+import { Navigate, Outlet, Route, Routes, useOutletContext } from "react-router-dom";
 
-import { RequireAccess } from "./auth";
+import type { GroupDetail } from "./api";
+import { RequireAccess, useMe } from "./auth";
 import InstallHint from "./components/InstallHint";
+import { ConnectionWatch, LastKnown, OfflineBar, OnlineOnly } from "./components/Offline";
 import { UploadNotices } from "./components/Receipts";
 import DesktopGroupFrame from "./desktop/DesktopGroupFrame";
 import DesktopShell from "./desktop/DesktopShell";
@@ -48,12 +51,27 @@ import YearReview from "./pages/YearReview";
 const PHONE_ROOT = "mx-auto min-h-dvh w-full max-w-[480px] bg-ground text-ink";
 const DESKTOP_ROOT = "min-h-dvh w-full bg-ground text-ink";
 
+/** 073: every Insights page says how old its figures are and what is not in them. The main group's page can show Home, so there
+ *  the waiting expenses of all groups count. */
+function WithInsightsNote({ children }: { children: ReactNode }) {
+  const group = useOutletContext<GroupDetail>();
+  const main = useMe().data?.profile?.main_group_id === group.id;
+  return (
+    <>
+      <LastKnown className="px-6 pb-2" groupId={main ? null : group.id} reads={[`/groups/${group.id}/analytics/`, "/home/analytics/"]} />
+      {children}
+    </>
+  );
+}
+
 export default function App() {
   const desktop = useIsDesktop();
   return (
     <div className={desktop ? DESKTOP_ROOT : PHONE_ROOT} data-layout={desktop ? "desktop" : "phone"}>
       <InstallHint />
       <UploadNotices />
+      <ConnectionWatch />
+      <OfflineBar />
       <Routes>
         <Route element={desktop ? <AuthFrame /> : <Outlet />}>
           <Route path="/login" element={<Login />} />
@@ -73,17 +91,17 @@ export default function App() {
             <Route path="/settings/bank-formats" element={desktop ? <Navigate to="/settings?section=bank-formats" replace /> : <BankFormatsSettings />} />
             <Route path="/settings/bank-formats/new" element={<BankFormatEditPage />} />
             <Route path="/settings/bank-formats/:fid" element={<BankFormatEditPage />} />
-            <Route path="/import" element={<ImportPage desktop={desktop} />} />
+            <Route path="/import" element={<OnlineOnly what="Importing"><ImportPage desktop={desktop} /></OnlineOnly>} />
             <Route path="/import/splitwise" element={<LegacyImportRedirect kind="splitwise-api" />} />
             <Route path="/g/:id" element={desktop ? <DesktopGroupFrame /> : <GroupShell />}>
               <Route index element={<Navigate to="expenses" replace />} />
               <Route path="expenses" element={desktop ? <DesktopExpenses /> : <Expenses />} />
-              <Route path="bank-import" element={desktop ? <DesktopBankImport /> : <BankImport />} />
+              <Route path="bank-import" element={<OnlineOnly what="Importing">{desktop ? <DesktopBankImport /> : <BankImport />}</OnlineOnly>} />
               <Route path="balances" element={desktop ? <DesktopBalances /> : <Balances />} />
-              <Route path="insights" element={desktop ? <DesktopInsights /> : <Insights />} />
-              <Route path="insights/year" element={desktop ? <DesktopYearReview /> : <YearReview />} />
-              <Route path="insights/category/:cat" element={desktop ? <CategoryDrillDownRedirect /> : <InsightsCategory />} />
-              <Route path="insights/trip/:trip" element={desktop ? <TripDrillDownRedirect /> : <InsightsTrip />} />
+              <Route path="insights" element={<WithInsightsNote>{desktop ? <DesktopInsights /> : <Insights />}</WithInsightsNote>} />
+              <Route path="insights/year" element={<WithInsightsNote>{desktop ? <DesktopYearReview /> : <YearReview />}</WithInsightsNote>} />
+              <Route path="insights/category/:cat" element={desktop ? <CategoryDrillDownRedirect /> : <WithInsightsNote><InsightsCategory /></WithInsightsNote>} />
+              <Route path="insights/trip/:trip" element={desktop ? <TripDrillDownRedirect /> : <WithInsightsNote><InsightsTrip /></WithInsightsNote>} />
               <Route path="recurring" element={desktop ? <DesktopRecurring /> : <Recurring />} />
               <Route path="settings" element={desktop ? <DesktopSettings /> : <Settings />} />
               <Route path="splitwise-import" element={<LegacyImportRedirect kind="splitwise-csv" />} />

@@ -6,7 +6,7 @@ import { api, type Balances, type Schemas, type CategoryDefaults, type ExpenseRo
 import Icon from "../components/Icon";
 import { ReceiptMark, useReceiptRefresh, type FormFile } from "../components/Receipts";
 import { sendReceipts, stopUploads } from "../lib/receiptUploads";
-import Toast, { UNDO_MS } from "../components/Toast";
+import Toast, { NOTICE_MS, UNDO_MS } from "../components/Toast";
 import { Amount, Button, Card, Fab, List, ListRow, LoadFailure, type Tone } from "../components/ui";
 import { topCardParts } from "../lib/balances";
 import { localToday, monthKey, monthLabel } from "../lib/dates";
@@ -22,7 +22,9 @@ import FilterSheet from "./FilterSheet";
 import ExpensePanel from "../desktop/ExpensePanel";
 import { useIsDesktop } from "../desktop/useIsDesktop";
 import { useAddRequest } from "./AddShortcut";
-import { errorText, useExpenseActions } from "./useExpenseActions";
+import { errorText, keptText, useExpenseActions } from "./useExpenseActions";
+import { LastKnown } from "../components/Offline";
+import { WaitingBlock } from "../components/Waiting";
 import { useExpenseList, type AnyRow } from "./useExpenseList";
 import { importPath } from "../lib/importRoute";
 import { categoryStyle } from "../lib/categories";
@@ -104,7 +106,7 @@ export default function Expenses() {
   const group = useOutletContext<GroupDetail>();
   const [sheet, setSheet] = useState<SheetState>(null);
   const [pending, setPending] = useState<Pending[]>([]);
-  const [toast, setToast] = useState<{ id: number; message: string; until: number } | null>(null);
+  const [toast, setToast] = useState<{ id: number; message: string; until: number; plain?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
   const counter = useRef(0);
@@ -171,8 +173,12 @@ export default function Expenses() {
   const addAnother = async (s: SheetSubmit): Promise<boolean> => {
     setBusy(true);
     try {
-      const row = await actions.create(s.body);
+      const row = await actions.create(s);
       setSheet((cur) => (cur?.kind === "add" ? { ...cur, error: null } : cur));
+      if (!row) {
+        setToast({ id: -++counter.current, message: keptText(s.values.description.trim()), until: Date.now() + NOTICE_MS, plain: true });
+        return true;
+      }
       void saved(row, s.files);
       return true;
     } catch (e) {
@@ -206,8 +212,8 @@ export default function Expenses() {
     setSheet(null);
     setShield(true);
     try {
-      const row = await actions.create(s.body);
-      await saved(row, s.files);
+      const row = await actions.create(s);
+      if (row) await saved(row, s.files);
     } catch (e) {
       const back = await actions.reopenAfter(values, e);
       setRefused((r) => [...r, { ...back, draftFiles: s.files }]);
@@ -260,7 +266,7 @@ export default function Expenses() {
   };
   const closeToast = useCallback(() => setToast(null), []);
   // Inside an open form the notice sits above the fields, so it never covers Save.
-  const notice = (inline: boolean) => toast && <Toast key={toast.id} message={toast.message} until={toast.until} inline={inline} onUndo={() => void undo()} onDone={closeToast} />;
+  const notice = (inline: boolean) => toast && <Toast key={toast.id} message={toast.message} until={toast.until} inline={inline} onUndo={toast.plain ? undefined : () => void undo()} onDone={closeToast} />;
 
   type Item = { pending: Pending } | { row: AnyRow };
   // 057: month headers only under a date sort; any other sort keeps the server's order in one
@@ -283,6 +289,8 @@ export default function Expenses() {
     <section className="px-5 pb-4">
       {solo && spent.data && <SpentHero cents={spent.data.total_cents ?? 0} currency={spent.data.currency} />}
       {!solo && balances.data && group.my_member_id !== null && <Hero data={balances.data} me={group.my_member_id} name={memberName} />}
+      <LastKnown className="mt-2" groupId={group.id} reads={[solo ? `${base}/analytics/?by=member` : `${base}/balances/`]} />
+      <WaitingBlock className="pt-4" groupId={group.id} />
       <Link to={`/g/${group.id}/bank-import`} className="mt-3 flex min-h-11 items-center justify-between gap-2 rounded-md border border-line bg-card px-4 text-sm font-medium">
         <span className="flex items-center gap-2">
           <Icon name="upload" size={18} />

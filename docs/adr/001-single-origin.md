@@ -12,5 +12,5 @@ one container to run on a laptop and behind a tunnel; the service worker's scope
 **Rejected.** An nginx container in front: a second image and config for no behaviour we need yet.
 Revisit at the hosting step if a CDN is wanted.
 
-**Consequences.** Navigations are never answered from cache (the shell is not precached); `/api/` is never
-cached, so no authenticated response survives logout. Offline shows `offline.html` and nothing else.
+**Consequences.** Replaced by [ADR 030](030-offline-adding.md) (ticket 073): offline the app starts from the precached shell. Still true: page
+loads go to the network first, and the service worker's cache never holds an `/api/` answer.

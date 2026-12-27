@@ -304,3 +304,9 @@ under the rules.
 "Export" stands in the header of Expenses, "Export table" on Compare people (right of the switches) and in the header of Year in review, left of Share. All
 three are `components/ExportButton.tsx`, the phone's component too: it opens the SidePanel here and a Sheet there. The desktop always downloads; only the phone
 offers the share sheet. A refusal is said in the panel under the button. The panel's first line is the count and total of the list as it is filtered.
+
+## Without a connection (073)
+
+One line on top of the page says that there is no connection. "Waiting to send" stands between the header and the filters of Expenses, as a list and not as table rows: its rows have no id, sort or
+selection yet. Clicking one opens the SidePanel "Waiting expense", the add panel with all fields and Delete. The groups page has one button for the waiting expenses of all groups. Both layouts use
+`components/Waiting.tsx` and `components/Offline.tsx`. What needs the server is off and says "This needs internet" beside its button.

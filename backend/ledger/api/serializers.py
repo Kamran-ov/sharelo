@@ -162,6 +162,20 @@ class ExpenseWriteSerializer(serializers.Serializer):
         return attrs
 
 
+class ExpenseCreateSerializer(ExpenseWriteSerializer):
+    client_id = serializers.UUIDField(
+        required=False,
+        help_text="made on the device; the same id again answers 200 with the first expense",
+    )
+
+
+class ClientIdSerializer(serializers.Serializer):
+    """Read on its own, before the rest of the body: a repeat is answered even when its category
+    or its people have changed since."""
+
+    client_id = serializers.UUIDField(required=False)
+
+
 class ExpenseBulkSerializer(serializers.Serializer):
     ids = serializers.ListField(
         child=StrictInt(min_value=0), min_length=1, max_length=500, help_text="expense ids"
