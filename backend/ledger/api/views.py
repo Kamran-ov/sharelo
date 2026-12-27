@@ -507,15 +507,40 @@ class ExpenseListView(GroupScopedView):
             }
         )
 
-    @extend_schema(request=sz.ExpenseWriteSerializer, responses={201: sz.ExpenseOutSerializer})
+    @extend_schema(
+        request=sz.ExpenseCreateSerializer,
+        responses={201: sz.ExpenseOutSerializer, 200: sz.ExpenseOutSerializer},
+    )
     def post(self, request, group_id):
+        sent = sz.ClientIdSerializer(data=request.data)
+        sent.is_valid(raise_exception=True)
+        client_id = sent.validated_data.get("client_id")
+        if client_id is not None:
+            known = expenses.find_by_client_id(self.group, client_id)
+            if known is not None:
+                return Response(_expense_body(known))
         solo = groups.check_solo_body(self.group, _keys(request), groups.SOLO_SPLIT_KEYS)
-        data = sz.ExpenseWriteSerializer(data=request.data, context={"solo": solo is not None})
+        data = sz.ExpenseCreateSerializer(data=request.data, context={"solo": solo is not None})
         data.is_valid(raise_exception=True)
-        categories.require_usable(self.household, data.validated_data["category"])
-        expense = _create_expense(self.group, data.validated_data, solo)
-        notifications.notify_expense_added(expense, self.me)
-        return Response(_expense_body(expense), status=201)
+        d = data.validated_data
+        categories.require_usable(self.household, d["category"])
+        expense, is_new = expenses.create_once(
+            self.group,
+            client_id,
+            lambda external_id: _create_expense(self.group, d, solo, external_id),
+        )
+        if is_new:
+            notifications.notify_expense_added(expense, self.me)
+        return Response(_expense_body(expense), status=201 if is_new else 200)
+
+
+class ExpenseByClientIdView(GroupScopedView):
+    """Takes back an expense whose answer got lost (073). 204 also when it never arrived."""
+
+    @extend_schema(responses={204: None})
+    def delete(self, request, group_id, client_id):
+        expenses.delete_by_client_id(self.group, client_id)
+        return Response(status=204)
 
 
 class ExpenseBulkView(GroupScopedView):
@@ -571,13 +596,16 @@ def _keys(request) -> list[str]:
     return list(request.data.keys()) if hasattr(request.data, "keys") else []
 
 
-def _create_expense(group: Group, d: dict[str, Any], solo: Member | None = None) -> Expense:
+def _create_expense(
+    group: Group, d: dict[str, Any], solo: Member | None = None, external_id: str | None = None
+) -> Expense:
     common: dict[str, Any] = {
         "description": d["description"],
         "currency": group.currency,
         "date": d["date"],
         "category": d["category"],
         "notes": d.get("notes", ""),
+        "external_id": external_id,
         **{k: d[k] for k in _ORIGINAL_KEYS if k in d},
     }
     if "payers" in d:

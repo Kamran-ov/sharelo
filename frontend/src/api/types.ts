@@ -1035,6 +1035,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/groups/{group_id}/expenses/by-client-id/{client_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * @description Every `groups/<group_id>/...` view derives from this; it is the only membership check.
+         *
+         *     CSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.
+         *     A missing group and a non-member get the same 404 so existence is not revealed.
+         */
+        delete: operations["groups_expenses_by_client_id_destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/groups/{group_id}/expenses/export/": {
         parameters: {
             query?: never;
@@ -2618,6 +2640,35 @@ export interface components {
             /** @description with delete */
             deleted?: number;
         };
+        ExpenseCreate: {
+            description: string;
+            amount_cents?: number;
+            /** Format: date */
+            date: string;
+            category: number;
+            payer_member?: number;
+            preset?: string;
+            params?: {
+                [key: string]: unknown;
+            };
+            original_currency?: string;
+            original_amount_cents?: number;
+            /** Format: decimal */
+            rate_used?: string;
+            payers?: {
+                [key: string]: number;
+            };
+            splits?: {
+                [key: string]: number;
+            };
+            split_type?: components["schemas"]["SplitTypeEnum"];
+            notes?: string;
+            /**
+             * Format: uuid
+             * @description made on the device; the same id again answers 200 with the first expense
+             */
+            client_id?: string;
+        };
         ExpenseOut: {
             readonly id: number;
             description: string;
@@ -2648,30 +2699,6 @@ export interface components {
             };
             summary: components["schemas"]["SearchSummary"];
             results: components["schemas"]["ExpenseOut"][];
-        };
-        ExpenseWrite: {
-            description: string;
-            amount_cents?: number;
-            /** Format: date */
-            date: string;
-            category: number;
-            payer_member?: number;
-            preset?: string;
-            params?: {
-                [key: string]: unknown;
-            };
-            original_currency?: string;
-            original_amount_cents?: number;
-            /** Format: decimal */
-            rate_used?: string;
-            payers?: {
-                [key: string]: number;
-            };
-            splits?: {
-                [key: string]: number;
-            };
-            split_type?: components["schemas"]["SplitTypeEnum"];
-            notes?: string;
         };
         FormatRef: {
             id: number;
@@ -5899,12 +5926,20 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ExpenseWrite"];
-                "application/x-www-form-urlencoded": components["schemas"]["ExpenseWrite"];
-                "multipart/form-data": components["schemas"]["ExpenseWrite"];
+                "application/json": components["schemas"]["ExpenseCreate"];
+                "application/x-www-form-urlencoded": components["schemas"]["ExpenseCreate"];
+                "multipart/form-data": components["schemas"]["ExpenseCreate"];
             };
         };
         responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseOut"];
+                };
+            };
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -6073,6 +6108,27 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ExpenseBulkResult"];
                 };
+            };
+        };
+    };
+    groups_expenses_by_client_id_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                client_id: string;
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

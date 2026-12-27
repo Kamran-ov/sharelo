@@ -43,6 +43,8 @@ ROUTES = [
     ("groups/{g}/expenses/", "POST", lambda w: {}, 400, 400),
     ("groups/{g}/expenses/{e}/", "PATCH", lambda w: {"description": "x"}, 200, 200),
     ("groups/{g}/expenses/{e}/", "DELETE", None, 204, 204),
+    # 073: {k} is an id made on a device; an unknown one is 204 too.
+    ("groups/{g}/expenses/by-client-id/{k}/", "DELETE", None, 204, 204),
     # 070: {x} is a receipt of the expense. JSON instead of a file: past the membership check.
     ("groups/{g}/expenses/{e}/receipts/", "POST", lambda w: {}, 415, 415),
     ("groups/{g}/expenses/{e}/receipts/{x}/", "GET", None, 200, 200),
@@ -184,6 +186,7 @@ def rome_ids(world):
         "g": rome.id,
         "e": expense.id,
         "x": str(receipt.public_id),
+        "k": "0b8f8a52-3f0e-4a57-9d0e-6f3a2f6f1c11",
         "r": rule.id,
         "s": settlement.id,
         "b": batch.id,
@@ -248,6 +251,7 @@ def test_route_table_covers_every_group_url():
             .replace("<int:group_id>", "{g}")
             .replace("<int:eid>", "{e}")
             .replace("<uuid:public_id>", "{x}")
+            .replace("<uuid:client_id>", "{k}")
             .replace("<int:rid>", "{r}")
             .replace("<int:mid>", "{p}")
             .replace("<int:aid>", "{a}")

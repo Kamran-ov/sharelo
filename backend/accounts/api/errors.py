@@ -23,6 +23,8 @@ STATUS = {
     "file_already_uploaded": 409,
     "conflict": 409,
     "budget_exists": 409,
+    # 073: the device's id made an expense in another group.
+    "client_id_used": 409,
     "duplicate_rule": 409,
     "member_already_claimed": 409,
     # Two tabs or two people deciding one bank row (040): the second never adds an expense.

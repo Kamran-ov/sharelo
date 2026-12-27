@@ -3192,17 +3192,17 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/ExpenseWrite"
+                                "$ref": "#/components/schemas/ExpenseCreate"
                             }
                         },
                         "application/x-www-form-urlencoded": {
                             "schema": {
-                                "$ref": "#/components/schemas/ExpenseWrite"
+                                "$ref": "#/components/schemas/ExpenseCreate"
                             }
                         },
                         "multipart/form-data": {
                             "schema": {
-                                "$ref": "#/components/schemas/ExpenseWrite"
+                                "$ref": "#/components/schemas/ExpenseCreate"
                             }
                         }
                     },
@@ -3216,6 +3216,16 @@
                 ],
                 "responses": {
                     "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ExpenseOut"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "200": {
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -3575,6 +3585,45 @@
                             }
                         },
                         "description": ""
+                    }
+                }
+            }
+        },
+        "/api/groups/{group_id}/expenses/by-client-id/{client_id}/": {
+            "delete": {
+                "operationId": "groups_expenses_by_client_id_destroy",
+                "description": "Takes back an expense whose answer got lost (073). 204 also when it never arrived.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "client_id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No response body"
                     }
                 }
             }
@@ -9252,6 +9301,85 @@
                     }
                 }
             },
+            "ExpenseCreate": {
+                "type": "object",
+                "properties": {
+                    "description": {
+                        "type": "string",
+                        "maxLength": 300
+                    },
+                    "amount_cents": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": -2147483648
+                    },
+                    "date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "category": {
+                        "type": "integer"
+                    },
+                    "payer_member": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": -2147483648
+                    },
+                    "preset": {
+                        "type": "string"
+                    },
+                    "params": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    },
+                    "original_currency": {
+                        "type": "string",
+                        "pattern": "^[A-Z]{3}$"
+                    },
+                    "original_amount_cents": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": -2147483648
+                    },
+                    "rate_used": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,10}(?:\\.\\d{0,8})?$"
+                    },
+                    "payers": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "integer",
+                            "maximum": 2147483647,
+                            "minimum": -2147483648
+                        }
+                    },
+                    "splits": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "integer",
+                            "maximum": 2147483647,
+                            "minimum": -2147483648
+                        }
+                    },
+                    "split_type": {
+                        "$ref": "#/components/schemas/SplitTypeEnum"
+                    },
+                    "notes": {
+                        "type": "string"
+                    },
+                    "client_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "made on the device; the same id again answers 200 with the first expense"
+                    }
+                },
+                "required": [
+                    "category",
+                    "date",
+                    "description"
+                ]
+            },
             "ExpenseOut": {
                 "type": "object",
                 "properties": {
@@ -9378,80 +9506,6 @@
                     "page",
                     "results",
                     "summary"
-                ]
-            },
-            "ExpenseWrite": {
-                "type": "object",
-                "properties": {
-                    "description": {
-                        "type": "string",
-                        "maxLength": 300
-                    },
-                    "amount_cents": {
-                        "type": "integer",
-                        "maximum": 2147483647,
-                        "minimum": -2147483648
-                    },
-                    "date": {
-                        "type": "string",
-                        "format": "date"
-                    },
-                    "category": {
-                        "type": "integer"
-                    },
-                    "payer_member": {
-                        "type": "integer",
-                        "maximum": 2147483647,
-                        "minimum": -2147483648
-                    },
-                    "preset": {
-                        "type": "string"
-                    },
-                    "params": {
-                        "type": "object",
-                        "additionalProperties": {}
-                    },
-                    "original_currency": {
-                        "type": "string",
-                        "pattern": "^[A-Z]{3}$"
-                    },
-                    "original_amount_cents": {
-                        "type": "integer",
-                        "maximum": 2147483647,
-                        "minimum": -2147483648
-                    },
-                    "rate_used": {
-                        "type": "string",
-                        "format": "decimal",
-                        "pattern": "^-?\\d{0,10}(?:\\.\\d{0,8})?$"
-                    },
-                    "payers": {
-                        "type": "object",
-                        "additionalProperties": {
-                            "type": "integer",
-                            "maximum": 2147483647,
-                            "minimum": -2147483648
-                        }
-                    },
-                    "splits": {
-                        "type": "object",
-                        "additionalProperties": {
-                            "type": "integer",
-                            "maximum": 2147483647,
-                            "minimum": -2147483648
-                        }
-                    },
-                    "split_type": {
-                        "$ref": "#/components/schemas/SplitTypeEnum"
-                    },
-                    "notes": {
-                        "type": "string"
-                    }
-                },
-                "required": [
-                    "category",
-                    "date",
-                    "description"
                 ]
             },
             "FormatRef": {
