@@ -4,7 +4,7 @@ title: Add expenses without internet
 status: in-review
 risk: normal
 depends_on: [072]
-pr:
+pr: 115
 ---
 
 ## Goal
