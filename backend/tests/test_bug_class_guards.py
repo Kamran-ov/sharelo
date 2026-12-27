@@ -236,6 +236,10 @@ ALLOWED_DATETIME_RANGES = {
         "ledger/services/group_list.py",
         "Q(created_at__gt=hidden_ref) | Q(deleted_at__gt=hidden_ref)",
     ): "056: a datetime vs the stored hidden_at datetime, no date involved",
+    (
+        "ledger/services/analytics.py",
+        'entered_month=TruncMonth("expense__created_at", output_field=DateField()),',
+    ): "071: truncated in the server's zone (Rome); the edge is tested in test_ledger_budgets_071",
 }
 
 

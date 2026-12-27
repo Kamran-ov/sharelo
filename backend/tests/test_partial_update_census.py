@@ -141,6 +141,9 @@ class Ctx:
             params={"basis_points": {self.a.id: 6000, self.b.id: 4000}},
         )
         self.budget = budgets.create_budget(world.home, world.groceries, 40000, world.a, TODAY)
+        self.my_budget = budgets.create_budget(
+            world.home, world.groceries, 41000, world.a, TODAY, personal=True, carry_over=True
+        )
         from tests.test_api_bank_formats import read
         from tests.test_importers_bank_formats import INTESA
 
@@ -184,11 +187,17 @@ def _row_snapshot(model, pk) -> dict:
     )
 
 
-def _budget_snapshot(c: Ctx) -> dict:
-    out = model_to_dict(Budget.all_objects.get(pk=c.budget.pk), exclude=["id"])
-    out["limits"] = sorted(
-        (str(x.valid_from), x.amount_cents) for x in BudgetLimit.objects.filter(budget=c.budget)
-    )
+def _budget_obj(c: Ctx, target: str) -> Budget:
+    return c.my_budget if target == "mine" else c.budget
+
+
+def _budget_snapshot(c: Ctx, target: str) -> dict:
+    budget = _budget_obj(c, target)
+    out = model_to_dict(Budget.all_objects.get(pk=budget.pk), exclude=["id"])
+    # One entry per column, so a change of one cannot hide a change of the other (071).
+    rows = BudgetLimit.objects.filter(budget=budget)
+    for name in ("amount_cents", "carry_over"):
+        out[f"limits.{name}"] = sorted((str(x.valid_from), getattr(x, name)) for x in rows)
     return out
 
 
@@ -465,11 +474,34 @@ BUDGET = Entry(
     "groups/{g}/budgets/{u}/",
     "PATCH",
     sz.BudgetUpdateSerializer,
-    lambda c, t: f"/api/groups/{c.w.home.id}/budgets/{c.budget.id}/",
-    lambda c, t: _budget_snapshot(c),
-    lambda client, c, t: _list_row(client, f"/api/groups/{c.w.home.id}/budgets/", c.budget.id),
-    [Row(("amount_cents",), lambda c: {"amount_cents": 50000}, F("limits"))],
-    echoed=("amount_cents",),
+    lambda c, t: f"/api/groups/{c.w.home.id}/budgets/{_budget_obj(c, t).id}/",
+    _budget_snapshot,
+    lambda client, c, t: _list_row(
+        client, f"/api/groups/{c.w.home.id}/budgets/", _budget_obj(c, t).id
+    ),
+    [
+        Row(("amount_cents",), lambda c: {"amount_cents": 50000}, F("limits.amount_cents")),
+        # The other way round too: carry over is on here and an amount must not switch it off.
+        Row(
+            ("amount_cents",),
+            lambda c: {"amount_cents": 50000},
+            F("limits.amount_cents"),
+            target="mine",
+            note="carried",
+        ),
+        Row(("carry_over",), lambda c: {"carry_over": True}, F("limits.carry_over")),
+        Row(("visible_to_others",), lambda c: {"visible_to_others": True}, target="mine"),
+        Row(
+            ("visible_to_others",),
+            lambda c: {"visible_to_others": True},
+            status=400,
+            code="not_personal",
+            companion=lambda c: {"amount_cents": 50000},
+            companion_derived=F("limits.amount_cents"),
+            note="whole group",
+        ),
+    ],
+    echoed=("amount_cents", "carry_over", "visible_to_others"),
 )
 
 SHOP_RULE = Entry(
@@ -1059,6 +1091,17 @@ def shapes(world, ctx, api_a):
         splits={w.member(w.a, home).id: 300, w.member(w.b, home).id: 300},
         split_type="equal",
     )
+    # Two months back, so September is a full month for the budget suggestion (071).
+    expenses.create_expense_from_preset(
+        home,
+        preset="personal",
+        payer_id=w.member(w.a, home).id,
+        description="Bread",
+        amount_cents=300,
+        currency="EUR",
+        date=datetime.date(2026, 8, 3),
+        category=w.groceries,
+    )
     month = (TODAY.replace(day=1).isoformat(), TODAY.isoformat())
     gets = [
         ("/api/groups/{group_id}/balances/", f"/api/groups/{rome.id}/balances/"),
@@ -1078,6 +1121,10 @@ def shapes(world, ctx, api_a):
             f"/api/groups/{home.id}/budgets/status/?month=2026-10",
         ),
         ("/api/groups/{group_id}/budgets/", f"/api/groups/{home.id}/budgets/"),
+        (
+            "/api/groups/{group_id}/budgets/suggestion/",
+            f"/api/groups/{home.id}/budgets/suggestion/?category={w.groceries.id}",
+        ),
         ("/api/groups/{group_id}/expenses/", f"/api/groups/{rome.id}/expenses/"),
         ("/api/groups/{group_id}/recurring/", f"/api/groups/{rome.id}/recurring/"),
         ("/api/groups/{group_id}/shop-rules/", f"/api/groups/{rome.id}/shop-rules/"),

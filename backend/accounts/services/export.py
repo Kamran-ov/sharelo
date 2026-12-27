@@ -190,17 +190,26 @@ def _rules(group: Group, me: Member, member_ids: list[int], labels: dict[int, st
     ]
 
 
-def _budgets(group: Group, labels: dict[int, str]) -> list[dict]:
+def _budgets(group: Group, profile: Profile, labels: dict[int, str]) -> list[dict]:
+    """The whole group's and my own; never another person's, also when they share it (071)."""
     rows = (
         Budget.objects.filter(group=group)
+        .filter(Q(owner=None) | Q(owner=profile))
         .prefetch_related(Prefetch("limits", queryset=BudgetLimit.objects.order_by("valid_from")))
         .order_by("id")
     )
     return [
         {
             "category": labels.get(b.category_id, ""),
+            "period": b.period,
+            "personal": b.owner_id is not None,
+            "visible_to_others": b.visible_to_others,
             "limits": [
-                {"valid_from": lim.valid_from.isoformat(), "amount_cents": lim.amount_cents}
+                {
+                    "valid_from": lim.valid_from.isoformat(),
+                    "amount_cents": lim.amount_cents,
+                    "carry_over": lim.carry_over,
+                }
                 for lim in b.limits.all()
             ],
         }
@@ -224,7 +233,7 @@ def _group_part(
         "expenses": _expenses(group, me, labels, files),
         "settlements": _settlements(group, me),
         "recurring_rules": _rules(group, me, member_ids, labels),
-        "budgets": _budgets(group, labels),
+        "budgets": _budgets(group, profile, labels),
     }
 
 

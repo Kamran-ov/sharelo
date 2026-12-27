@@ -81,7 +81,7 @@ class PushSubscription(models.Model):
 
 class NotificationSent(models.Model):
     """The only idempotence guard for scheduled pushes: one row per (profile, key), claimed
-    before sending. Keys: `weekly:<ISO year>-W<ww>`, `budget:<id>:<YYYY-MM>:warning|over`,
+    before sending. Keys: `weekly:<ISO year>-W<ww>`, `budget:<id>:<YYYY-MM or YYYY>:warning|over`,
     `price:<answer id>:<old>:<new>:<YYYY-MM>` (066)."""
 
     profile = models.ForeignKey(Profile, on_delete=models.CASCADE, related_name="+")
