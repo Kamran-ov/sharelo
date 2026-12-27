@@ -554,7 +554,7 @@ different "spent" on the same budget.
 
 They apply to every `by`. `by=day` keeps the group's span; `by=trip` keeps the trip's own dates (only
 `cents` follow the person); `by=top_merchants` still needs a household share for a visit;
-`by=subscriptions` with `paid` gives a rule's whole yearly amount to its payer. Budgets take none.
+`by=subscriptions` with `paid` gives a rule's whole yearly amount to its payer. `budgets/status/` takes none: its rows name their person (071).
 
 In a group the Spent of everyone equals the Paid of everyone. In Home they can differ: a guest may
 have paid for the household, or the household for a guest.
@@ -713,36 +713,46 @@ same SQL fold. The shop key is computed in Python (`merchants.merchant_key`: cas
 the two folds can disagree on a few letters ("ß" is "ss" for the key but stays "ß" for the
 search, "ø" likewise); each side compares like with like, so each filter is self-consistent.
 
-## Budgets (ticket 029)
+## Budgets (tickets 029 and 071)
 
-Monthly limits per category on a **main group** (Home). Every route requires a profile whose
-`main_group_id` is `{id}`: a guest session gets 401 `not_authenticated`, any other group (a trip,
-another household) 404 `not_found`, as Home analytics do.
+Limits per category on a **main group** (Home), monthly or yearly, of the whole group or of one person. Every route requires a
+profile whose `main_group_id` is `{id}`: a guest session gets 401 `not_authenticated`, any other group (a trip, another household) 404
+`not_found`, as Home analytics do.
 
 | Route | Body / params | Answer |
 |---|---|---|
-| `GET groups/{id}/budgets/` | | live budgets `[{id, category, category_label, level, amount_cents}]`, `amount_cents` = this month's limit |
-| `POST groups/{id}/budgets/` | `{category, amount_cents}` (JSON integers) | 201 with the row; 400 `invalid_category` (unknown id), `invalid_amount` (≤ 0), `budget_exists` (a live budget on that category) |
-| `PATCH groups/{id}/budgets/{bid}/` | `{amount_cents}` | 200 with the row; 404 for a deleted or foreign `bid` |
-| `DELETE groups/{id}/budgets/{bid}/` | | 204 (soft delete); 404 for a deleted or foreign `bid` |
-| `GET groups/{id}/budgets/status/` | `month=YYYY-MM` (default: this Rome month) | `{currency, month, rows}`; 400 `invalid_month` |
+| `GET groups/{id}/budgets/` | | the live budgets the caller may see: `[{id, category, category_label, level, amount_cents, period, person_id, person_name, mine, visible_to_others, carry_over}]`; `amount_cents` = this month's or year's limit; `person_id` (a profile id) null = the whole group's |
+| `POST groups/{id}/budgets/` | `{category, amount_cents}`, optional `period` (`monthly` \| `yearly`), `person` (`group` \| `me`, never an id), `carry_over`, `visible_to_others` | 201 with the row; 400 `invalid_category`, `invalid_amount` (≤ 0), `carry_over_monthly_only`, `not_personal` (visibility on a whole-group budget); 409 `budget_exists` (same category, period and person) |
+| `PATCH groups/{id}/budgets/{bid}/` | any of `amount_cents`, `carry_over`, `visible_to_others` | 200 with the row; the same refusals; `{}` → 400 `invalid_request` |
+| `DELETE groups/{id}/budgets/{bid}/` | | 204 (soft delete) |
+| `GET groups/{id}/budgets/status/` | `month=YYYY-MM` (default: this Rome month): its monthly budgets and the yearly ones of its year; or `year=YYYY`: the yearly ones only | `{currency, month, year, rows}` (`month` null with `year=`); 400 `invalid_month`, `invalid_parameter` (bad year, or both) |
+| `GET groups/{id}/budgets/suggestion/` | `category` (required), `person=group\|me`, `period` | `{currency, months: [{month, cents}], average_cents, suggested_cents}` |
 
-A status row: `budget_id`, `category_id`, `category_label` ("Food and drink › Groceries" for a
-child), `level`, `limit_cents`, `spent_cents`, `remaining_cents` (negative when over),
-`over_by_cents` (≥ 0), `percent_tenths` (spent / limit in tenths of a percent, floored),
-`state`, `projected_cents` (027's half-even projection; null unless the month is the current one),
-`projected_over`.
+**Who sees what (ADR 029).** Whole-group budgets: everyone whose Home this is, and everyone may change them. A personal budget: its owner; others
+only while `visible_to_others`, and then a change answers 403 `not_your_budget`. A hidden one answers exactly like an id that does
+not exist (404). A personal budget whose owner no longer has this group as Home is shown to nobody.
+
+A status row has the fields of the list row plus `budget_id`, `category_id`, `period_from`, `period_to`, `limit_cents`, `carried_cents`, `available_cents`,
+`spent_cents`, `remaining_cents` (negative when over), `over_by_cents` (≥ 0), `percent_tenths` (spent / available in tenths of a percent, floored; null when
+nothing is available), `state`, `projected_cents` (027's half-even projection; the current month of a monthly budget only), `projected_over`,
+`year_passed_tenths`, `expected_cents`, `ahead_cents` (the current year of a yearly budget only).
 
 - **Spent** is the Insights figure with trips spread: our shares (profiles of the main group, never
   guests) plus every active-linked trip, each (date, member, category) cell converted at its date.
-  A level-1 budget counts its own category and its children. Nothing is stored.
-- **State** (integers only): `over` when spent > limit; `warning` when spent × 100 ≥ limit × 80
+  A level-1 budget counts its own category and its children. A personal budget counts its owner's shares: Insights with that
+  `person`. Always through the CALLER's Home. Nothing is stored.
+- **State** (integers only), against `available_cents`: `over` when spent > available; `warning` when spent × 100 ≥ available × 80
   (exactly 80.00 % and exactly 100.00 % are both `warning`); otherwise `ok`.
-- **History:** limits are `BudgetLimit` rows with `valid_from` = the 1st of the Rome month the
-  change was made in; month M uses the latest row with `valid_from ≤ M`, so changing a limit in
-  December leaves November as it was. Two changes in one month keep one row. A deletion applies
-  from the Rome month it is made in: earlier months still show the budget; the category can then
-  get a new budget.
+- **Carry over** (monthly only): `available = limit + carried`, and `carried` = what the month before left (+) or overspent (−), its own
+  carried amount included. 0 in the month it is switched on; null when it is off or the month before is not finished.
+- **Pace:** `expected = limit × days passed (today included) / days in the year`, half-even; `ahead = spent − expected`.
+- **History:** limit and carry over are `BudgetLimit` rows with `valid_from` = the 1st of the Rome month the
+  change was made in, for a yearly budget 1 January of that year; a period uses the latest row that is not later. So changing a limit in
+  December leaves November as it was. Two changes in one period keep one row. A deletion applies
+  from the period it is made in: earlier ones still show the budget; the category can then
+  get a new budget. `visible_to_others` has no history.
+- **Suggestion:** the average of the last six full months, counted as the budget would be; up to and including the month of Home's first
+  expense nothing is full. Yearly: the sum × 12 / months, divided once. Both amounts are null without full months or spending.
 
 ## Push notifications (ticket 033)
 
@@ -766,8 +776,10 @@ Push payload `{title, body, url, tag}`; `url` is always a same-origin path:
   `"Cyd recorded: "` when a third member recorded it), url `/g/{id}/balances`; payer and receiver,
   except whoever recorded it;
 - budget alert: `"Food and drink › Groceries: 82% of 400.00 used"` / `"… is over budget by 12.30"`,
-  url `/g/{main}/insights`; once per (person, budget, month, state), and going straight over
-  sends only the over alert;
+  url `/g/{main}/insights`; once per (person, budget, month or year, state), and going straight over
+  sends only the over alert. 071: `"Your budget, …"` for a personal one, sent to its owner only; `"… of 2,400.00 for 2026 used"` for a yearly
+  one; with a carried amount `"… (limit 400.00, −62.35 carried from November)"`. Expenses entered after the month they are dated in had ended never
+  cause one, nor does a carried overspend before anything is spent in the month (ADR 029);
 - price change of a tracked payment (066): `"Netflix: 11.99 → 13.99 since November, +24.00 a year"`, url
   `/g/{id}/recurring#sub-{s}`; people with a share in the newest payment or who paid it, once each, and only
   when the expense was entered after tracking began and in the last 7 days;
@@ -1095,7 +1107,7 @@ Household categories: own ones belong to the caller's main group (ADR 018). Rule
 - `icon` ∈ `tag cart food home car bolt ticket heart paw gift plane book`, `color` ∈ `cat-1`…`cat-8`
   (tokens `--category-1…8`); blank = derived (the parent's, else the pre-058 icon).
 - `GET categories/{c}/merge/?into=<t>` → `{expenses, rules, shop_rules, memories, defaults,
-  budget: "move"|"drop"|null, left_out: [{group_id, name, expenses, shared_with}],
+  budget: "move"|"drop"|"mixed"|null, left_out: [{group_id, name, expenses, shared_with}],
   source_after: "archived"|"hidden"}`. `POST categories/{c}/merge/` `{into, expected_expenses}` →
   `{moved_expenses, rules, shop_rules, memories, defaults, budget}`; a count that changed → 409
   `merge_preview_stale` with `data.expenses`, nothing written. The source must have no children,

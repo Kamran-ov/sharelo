@@ -11,6 +11,10 @@ const group = { id: 7, name: "Home", currency: "EUR", is_main: true, my_member_i
 const ME = { authenticated: true, profile: { id: 1, display_name: "Ann", main_group_id: 7 }, guest_memberships: [] };
 const report = { currency: "EUR", from: "2026-11-01", to: "2026-11-30", total_cents: 50000, projection_cents: null, per_month_cents: null, rows: [{ key: "20", label: "Food and drink", cents: 50000, compare_cents: 0, diff_cents: 50000 }], changes: [] };
 const statusRow = (over: object) => ({
+  period: "monthly",
+  period_from: "2026-11-01",
+  period_to: "2026-11-30",
+  person_id: null,
   budget_id: 1,
   category_id: 21,
   category_label: "Food and drink › Groceries",
@@ -124,12 +128,13 @@ test("test_budgets_card_absent_without_budgets", async () => {
   expect(screen.queryByRole("region", { name: "Budgets" })).toBeNull();
 });
 
-test("test_budgets_card_absent_in_year_view", async () => {
-  const calls = mockApi(insightsRoutes(STATUS));
+// 071: the year view asks for that year's yearly budgets; before, it asked for none and showed none.
+test("test_year_view_shows_only_the_yearly_budgets_it_asked_for", async () => {
+  const calls = mockApi(insightsRoutes({ currency: "EUR", month: null, year: 2026, rows: [] }));
   renderAt("/g/7/insights?view=year&period=2026", <div />);
   await screen.findByTestId("hero-total");
   expect(screen.queryByRole("region", { name: "Budgets" })).toBeNull();
-  expect(calls.some((c) => c.path.includes("/budgets/"))).toBe(false);
+  await waitFor(() => expect(calls.filter((c) => c.path.includes("/budgets/")).map((c) => c.path)).toEqual(["/groups/7/budgets/status/?year=2026"]));
 });
 
 test("test_category_page_shows_its_bar_only_when_it_has_a_budget", async () => {
@@ -217,4 +222,65 @@ test("test_editing_one_limit_sends_only_it_and_the_other_budget_survives_the_ref
   await waitFor(() => expect(calls.filter((c) => c.method === "PATCH")).toEqual([{ method: "PATCH", path: "/groups/7/budgets/5/", body: { amount_cents: 45050 } }]));
   await waitFor(() => expect(screen.getAllByTestId("budget")[0]).toHaveTextContent("450.50 a month"));
   expect(screen.getAllByTestId("budget")[1]).toHaveTextContent("Food and drink › Dining out · 150.00 a month");
+});
+
+// ---- 071 ----
+
+test("test_suggest_fills_the_limit_and_saves_nothing", async () => {
+  const suggestion = { currency: "EUR", months: [{ month: "2026-10", cents: 31280 }], average_cents: 31280, suggested_cents: 31280 };
+  const base = settingsRoutes([]);
+  const calls = mockApi((method, path) => (path.includes("/budgets/suggestion/") ? { body: suggestion } : base(method, path)));
+  renderAt("/g/7/settings", <BudgetSettings group={group} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Add budget" }));
+  expect(screen.getByRole("button", { name: "Suggest a limit" })).toBeDisabled(); // no category yet
+  fireEvent.change(screen.getByLabelText("Budget category"), { target: { value: "21" } });
+  fireEvent.change(screen.getByLabelText("For"), { target: { value: "me" } });
+  fireEvent.click(screen.getByRole("button", { name: "Suggest a limit" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Use 312.80" }));
+  expect(calls.find((c) => c.path.includes("suggestion"))?.path).toBe("/groups/7/budgets/suggestion/?category=21&person=me&period=monthly");
+  expect(screen.getByLabelText("Monthly limit")).toHaveValue("312.80");
+  expect(calls.some((c) => c.method === "POST")).toBe(false);
+  // Another question: the old answer goes away.
+  fireEvent.change(screen.getByLabelText("Period"), { target: { value: "yearly" } });
+  expect(screen.queryByTestId("budget-suggestion")).toBeNull();
+  expect(screen.queryByLabelText("Carry over what is left or overspent")).toBeNull();
+  fireEvent.click(screen.getByLabelText("Others in Home can see it"));
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(calls.find((c) => c.method === "POST")?.body).toEqual({ category: 21, amount_cents: 31280, period: "yearly", person: "me", visible_to_others: true }));
+});
+
+test("test_a_failed_suggestion_is_said_and_the_form_still_saves", async () => {
+  const base = settingsRoutes([]);
+  const calls = mockApi((method, path) => (path.includes("/budgets/suggestion/") ? { status: 500, body: { code: "x", detail: "broken" } } : base(method, path)));
+  renderAt("/g/7/settings", <BudgetSettings group={group} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Add budget" }));
+  fireEvent.change(screen.getByLabelText("Budget category"), { target: { value: "21" } });
+  fireEvent.click(screen.getByRole("button", { name: "Suggest a limit" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("broken");
+  fireEvent.change(screen.getByLabelText("Monthly limit"), { target: { value: "5" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(calls.some((c) => c.method === "POST")).toBe(true));
+});
+
+test("test_a_home_of_one_person_is_not_asked_for_whom", async () => {
+  mockApi(settingsRoutes([]));
+  renderAt("/g/7/settings", <BudgetSettings group={{ ...group, is_solo: true }} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Add budget" }));
+  expect(screen.queryByLabelText("For")).toBeNull();
+  expect(screen.getByLabelText("Period")).toBeInTheDocument();
+});
+
+test("test_a_budget_shared_with_me_has_no_edit_or_delete", async () => {
+  const shared = { ...BUDGET, id: 8, period: "monthly", person_id: 2, person_name: "Bea", mine: false, visible_to_others: true };
+  const mine = { ...BUDGET, id: 9, period: "yearly", person_id: 1, person_name: "Ann", mine: true, visible_to_others: false };
+  const calls = mockApi(settingsRoutes([shared, mine]));
+  renderAt("/g/7/settings", <BudgetSettings group={group} />);
+  const rows = await screen.findAllByTestId("budget");
+  expect(rows.map((r) => within(r).queryByRole("button", { name: "Edit" }) !== null)).toEqual([true, false]);
+  expect(rows.map((r) => within(r).queryByRole("button", { name: "Delete" }) !== null)).toEqual([true, false]);
+  expect(rows[0]).toHaveTextContent("400.00 a year");
+  fireEvent.click(within(rows[0]).getByRole("button", { name: "Edit" }));
+  fireEvent.click(screen.getByLabelText("Others in Home can see it"));
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(calls.find((c) => c.method === "PATCH")).toMatchObject({ path: "/groups/7/budgets/9/", body: { visible_to_others: true } }));
 });

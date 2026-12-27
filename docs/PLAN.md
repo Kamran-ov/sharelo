@@ -65,6 +65,12 @@ Every input becomes the same kind of expense record, so balances and analytics n
 - A daily job creates the expense when it's due.
 - A recurring page lets you edit the amount, pause, or skip one occurrence.
 
+**Budgets**
+
+- A limit per category, monthly or yearly, for the whole Home or only for me. My own budgets are private unless I share them.
+- A monthly budget can carry over what is left or overspent; limit and carried amount are shown apart.
+- The app suggests a limit from the last six full months, and warns by push at 80% and when the limit is passed.
+
 **Bank import (Revolut, Wise first)**
 
 - Upload the month's CSV; already-imported rows are skipped automatically.

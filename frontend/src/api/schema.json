@@ -2476,6 +2476,14 @@
                             "type": "string"
                         },
                         "description": "YYYY-MM; default this month"
+                    },
+                    {
+                        "in": "query",
+                        "name": "year",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "only the yearly budgets of that year"
                     }
                 ],
                 "tags": [
@@ -2493,6 +2501,75 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/BudgetStatus"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/groups/{group_id}/budgets/suggestion/": {
+            "get": {
+                "operationId": "groups_budgets_suggestion_retrieve",
+                "description": "Budgets live on a main group; only a profile whose Home this is may read or change them.\n\nA guest session is 401 (`require_profile`); any other group answers 404, the same as Home\nanalytics for a profile without Home.",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "category",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "period",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "monthly",
+                                "yearly"
+                            ]
+                        },
+                        "description": "default monthly"
+                    },
+                    {
+                        "in": "query",
+                        "name": "person",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "group",
+                                "me"
+                            ]
+                        },
+                        "description": "default group"
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BudgetSuggestion"
                                 }
                             }
                         },
@@ -7196,14 +7273,37 @@
             "BudgetEnum": {
                 "enum": [
                     "move",
-                    "drop"
+                    "drop",
+                    "mixed"
                 ],
                 "type": "string",
-                "description": "* `move` - move\n* `drop` - drop"
+                "description": "* `move` - move\n* `drop` - drop\n* `mixed` - mixed"
             },
             "BudgetOut": {
                 "type": "object",
                 "properties": {
+                    "period": {
+                        "$ref": "#/components/schemas/PeriodEnum"
+                    },
+                    "person_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "null: the whole group's"
+                    },
+                    "person_name": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "mine": {
+                        "type": "boolean",
+                        "description": "my own personal budget"
+                    },
+                    "visible_to_others": {
+                        "type": "boolean"
+                    },
+                    "carry_over": {
+                        "type": "boolean"
+                    },
                     "id": {
                         "type": "integer"
                     },
@@ -7218,15 +7318,21 @@
                     },
                     "amount_cents": {
                         "type": "integer",
-                        "description": "the limit in effect this month"
+                        "description": "the limit in effect this month or year"
                     }
                 },
                 "required": [
                     "amount_cents",
+                    "carry_over",
                     "category",
                     "category_label",
                     "id",
-                    "level"
+                    "level",
+                    "mine",
+                    "period",
+                    "person_id",
+                    "person_name",
+                    "visible_to_others"
                 ]
             },
             "BudgetStatus": {
@@ -7236,7 +7342,12 @@
                         "type": "string"
                     },
                     "month": {
-                        "type": "string"
+                        "type": "string",
+                        "nullable": true,
+                        "description": "null when a year was asked for"
+                    },
+                    "year": {
+                        "type": "integer"
                     },
                     "rows": {
                         "type": "array",
@@ -7248,12 +7359,66 @@
                 "required": [
                     "currency",
                     "month",
-                    "rows"
+                    "rows",
+                    "year"
                 ]
             },
             "BudgetStatusRow": {
                 "type": "object",
                 "properties": {
+                    "period": {
+                        "$ref": "#/components/schemas/PeriodEnum"
+                    },
+                    "person_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "null: the whole group's"
+                    },
+                    "person_name": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "mine": {
+                        "type": "boolean",
+                        "description": "my own personal budget"
+                    },
+                    "visible_to_others": {
+                        "type": "boolean"
+                    },
+                    "carry_over": {
+                        "type": "boolean"
+                    },
+                    "period_from": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "period_to": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "carried_cents": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "left (+) or overspent (−) before; null when nothing can carry"
+                    },
+                    "available_cents": {
+                        "type": "integer",
+                        "description": "limit + carried"
+                    },
+                    "year_passed_tenths": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "tenths of %; the current year of a yearly budget only"
+                    },
+                    "expected_cents": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "ahead_cents": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "spent − expected so far"
+                    },
                     "budget_id": {
                         "type": "integer"
                     },
@@ -7280,7 +7445,8 @@
                     },
                     "percent_tenths": {
                         "type": "integer",
-                        "description": "spent / limit in tenths of %, floored"
+                        "nullable": true,
+                        "description": "spent / available in tenths of %, floored; null: none available"
                     },
                     "state": {
                         "$ref": "#/components/schemas/StateEnum"
@@ -7294,18 +7460,77 @@
                     }
                 },
                 "required": [
+                    "ahead_cents",
+                    "available_cents",
                     "budget_id",
+                    "carried_cents",
+                    "carry_over",
                     "category_id",
                     "category_label",
+                    "expected_cents",
                     "level",
                     "limit_cents",
+                    "mine",
                     "over_by_cents",
                     "percent_tenths",
+                    "period",
+                    "period_from",
+                    "period_to",
+                    "person_id",
+                    "person_name",
                     "projected_cents",
                     "projected_over",
                     "remaining_cents",
                     "spent_cents",
-                    "state"
+                    "state",
+                    "visible_to_others",
+                    "year_passed_tenths"
+                ]
+            },
+            "BudgetSuggestion": {
+                "type": "object",
+                "properties": {
+                    "currency": {
+                        "type": "string"
+                    },
+                    "months": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/BudgetSuggestionMonth"
+                        }
+                    },
+                    "average_cents": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "a month"
+                    },
+                    "suggested_cents": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "for the period asked for; yearly = 12 months"
+                    }
+                },
+                "required": [
+                    "average_cents",
+                    "currency",
+                    "months",
+                    "suggested_cents"
+                ]
+            },
+            "BudgetSuggestionMonth": {
+                "type": "object",
+                "properties": {
+                    "month": {
+                        "type": "string",
+                        "description": "YYYY-MM"
+                    },
+                    "cents": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "cents",
+                    "month"
                 ]
             },
             "BudgetWrite": {
@@ -7320,6 +7545,29 @@
                         "type": "integer",
                         "maximum": 2147483647,
                         "minimum": -2147483648
+                    },
+                    "period": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/PeriodEnum"
+                            }
+                        ],
+                        "default": "monthly"
+                    },
+                    "person": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/PersonEnum"
+                            }
+                        ],
+                        "default": "group"
+                    },
+                    "carry_over": {
+                        "type": "boolean",
+                        "default": false
+                    },
+                    "visible_to_others": {
+                        "type": "boolean"
                     }
                 },
                 "required": [
@@ -9274,6 +9522,7 @@
                     },
                     "budget": {
                         "nullable": true,
+                        "description": "only budgets the caller can see (071)\n\n* `move` - move\n* `drop` - drop\n* `mixed` - mixed",
                         "oneOf": [
                             {
                                 "$ref": "#/components/schemas/BudgetEnum"
@@ -9343,6 +9592,7 @@
                     },
                     "budget": {
                         "nullable": true,
+                        "description": "only budgets the caller can see (071)\n\n* `move` - move\n* `drop` - drop\n* `mixed` - mixed",
                         "oneOf": [
                             {
                                 "$ref": "#/components/schemas/BudgetEnum"
@@ -9548,6 +9798,12 @@
                         "type": "integer",
                         "maximum": 2147483647,
                         "minimum": -2147483648
+                    },
+                    "carry_over": {
+                        "type": "boolean"
+                    },
+                    "visible_to_others": {
+                        "type": "boolean"
                     }
                 }
             },
@@ -10177,6 +10433,14 @@
                     "people"
                 ]
             },
+            "PeriodEnum": {
+                "enum": [
+                    "monthly",
+                    "yearly"
+                ],
+                "type": "string",
+                "description": "* `monthly` - monthly\n* `yearly` - yearly"
+            },
             "PersonCents": {
                 "type": "object",
                 "properties": {
@@ -10191,6 +10455,14 @@
                     "cents",
                     "person"
                 ]
+            },
+            "PersonEnum": {
+                "enum": [
+                    "group",
+                    "me"
+                ],
+                "type": "string",
+                "description": "* `group` - group\n* `me` - me"
             },
             "PersonFigure": {
                 "type": "object",

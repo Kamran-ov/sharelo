@@ -139,7 +139,7 @@ export interface MergeSummary {
   shop_rules: number;
   memories: number;
   defaults: number;
-  budget: "move" | "drop" | null;
+  budget: "move" | "drop" | "mixed" | null;
   left_out: { group_id: number; name: string; expenses: number; shared_with: string[] }[];
   source_after: "archived" | "hidden";
 }
@@ -158,6 +158,7 @@ export function mergeLines(p: MergeSummary, from: string, to: string): string[] 
   if (also.length) out.push(`Also moves ${also.join(", ")}.`);
   if (p.budget === "move") out.push(`The budget on ${from} moves to ${to}.`);
   if (p.budget === "drop") out.push(`The budget on ${from} is removed; ${to} keeps its own budget.`);
+  if (p.budget === "mixed") out.push(`The budgets on ${from} move to ${to}, except where ${to} already has one like it: that one stays.`);
   for (const g of p.left_out) {
     out.push(`Not changed: ${g.name}, ${plural(g.expenses, "expense")} (shared with ${g.shared_with.join(", ")}). They stay on ${from}, which will be ${p.source_after}.`);
   }

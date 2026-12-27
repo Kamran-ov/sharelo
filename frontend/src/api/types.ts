@@ -806,6 +806,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/groups/{group_id}/budgets/suggestion/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Budgets live on a main group; only a profile whose Home this is may read or change them.
+         *
+         *     A guest session is 401 (`require_profile`); any other group answers 404, the same as Home
+         *     analytics for a profile without Home.
+         */
+        get: operations["groups_budgets_suggestion_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/groups/{group_id}/category-defaults/": {
         parameters: {
             query?: never;
@@ -2161,23 +2183,55 @@ export interface components {
         /**
          * @description * `move` - move
          *     * `drop` - drop
+         *     * `mixed` - mixed
          * @enum {string}
          */
-        BudgetEnum: "move" | "drop";
+        BudgetEnum: "move" | "drop" | "mixed";
         BudgetOut: {
+            period: components["schemas"]["PeriodEnum"];
+            /** @description null: the whole group's */
+            person_id: number | null;
+            person_name: string | null;
+            /** @description my own personal budget */
+            mine: boolean;
+            visible_to_others: boolean;
+            carry_over: boolean;
             id: number;
             category: number;
             category_label: string;
             level: number;
-            /** @description the limit in effect this month */
+            /** @description the limit in effect this month or year */
             amount_cents: number;
         };
         BudgetStatus: {
             currency: string;
-            month: string;
+            /** @description null when a year was asked for */
+            month: string | null;
+            year: number;
             rows: components["schemas"]["BudgetStatusRow"][];
         };
         BudgetStatusRow: {
+            period: components["schemas"]["PeriodEnum"];
+            /** @description null: the whole group's */
+            person_id: number | null;
+            person_name: string | null;
+            /** @description my own personal budget */
+            mine: boolean;
+            visible_to_others: boolean;
+            carry_over: boolean;
+            /** Format: date */
+            period_from: string;
+            /** Format: date */
+            period_to: string;
+            /** @description left (+) or overspent (−) before; null when nothing can carry */
+            carried_cents: number | null;
+            /** @description limit + carried */
+            available_cents: number;
+            /** @description tenths of %; the current year of a yearly budget only */
+            year_passed_tenths: number | null;
+            expected_cents: number | null;
+            /** @description spent − expected so far */
+            ahead_cents: number | null;
             budget_id: number;
             category_id: number;
             category_label: string;
@@ -2186,15 +2240,35 @@ export interface components {
             spent_cents: number;
             remaining_cents: number;
             over_by_cents: number;
-            /** @description spent / limit in tenths of %, floored */
-            percent_tenths: number;
+            /** @description spent / available in tenths of %, floored; null: none available */
+            percent_tenths: number | null;
             state: components["schemas"]["StateEnum"];
             projected_cents: number | null;
             projected_over: boolean;
         };
+        BudgetSuggestion: {
+            currency: string;
+            months: components["schemas"]["BudgetSuggestionMonth"][];
+            /** @description a month */
+            average_cents: number | null;
+            /** @description for the period asked for; yearly = 12 months */
+            suggested_cents: number | null;
+        };
+        BudgetSuggestionMonth: {
+            /** @description YYYY-MM */
+            month: string;
+            cents: number;
+        };
         BudgetWrite: {
             category: number;
             amount_cents: number;
+            /** @default monthly */
+            period: components["schemas"]["PeriodEnum"];
+            /** @default group */
+            person: components["schemas"]["PersonEnum"];
+            /** @default false */
+            carry_over: boolean;
+            visible_to_others?: boolean;
         };
         BulkCreated: {
             row: number;
@@ -2797,6 +2871,13 @@ export interface components {
             shop_rules: number;
             memories: number;
             defaults: number;
+            /**
+             * @description only budgets the caller can see (071)
+             *
+             *     * `move` - move
+             *     * `drop` - drop
+             *     * `mixed` - mixed
+             */
             budget: (components["schemas"]["BudgetEnum"] | components["schemas"]["NullEnum"]) | null;
             left_out: components["schemas"]["MergeLeftOut"][];
             source_after: components["schemas"]["SourceAfterEnum"];
@@ -2811,6 +2892,13 @@ export interface components {
             shop_rules: number;
             memories: number;
             defaults: number;
+            /**
+             * @description only budgets the caller can see (071)
+             *
+             *     * `move` - move
+             *     * `drop` - drop
+             *     * `mixed` - mixed
+             */
             budget: (components["schemas"]["BudgetEnum"] | components["schemas"]["NullEnum"]) | null;
         };
         MissingRates: {
@@ -2882,6 +2970,8 @@ export interface components {
         };
         PatchedBudgetUpdate: {
             amount_cents?: number;
+            carry_over?: boolean;
+            visible_to_others?: boolean;
         };
         PatchedCategoryPatch: {
             name?: string;
@@ -3068,10 +3158,22 @@ export interface components {
             key: string;
             people: components["schemas"]["PersonCents"][];
         };
+        /**
+         * @description * `monthly` - monthly
+         *     * `yearly` - yearly
+         * @enum {string}
+         */
+        PeriodEnum: "monthly" | "yearly";
         PersonCents: {
             person: number;
             cents: number;
         };
+        /**
+         * @description * `group` - group
+         *     * `me` - me
+         * @enum {string}
+         */
+        PersonEnum: "group" | "me";
         PersonFigure: {
             /** @description member id (group) or profile id (Home) */
             person: number;
@@ -5412,6 +5514,8 @@ export interface operations {
             query?: {
                 /** @description YYYY-MM; default this month */
                 month?: string;
+                /** @description only the yearly budgets of that year */
+                year?: number;
             };
             header?: never;
             path: {
@@ -5427,6 +5531,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BudgetStatus"];
+                };
+            };
+        };
+    };
+    groups_budgets_suggestion_retrieve: {
+        parameters: {
+            query: {
+                category: number;
+                /** @description default monthly */
+                period?: "monthly" | "yearly";
+                /** @description default group */
+                person?: "group" | "me";
+            };
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetSuggestion"];
                 };
             };
         };

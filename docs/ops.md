@@ -309,7 +309,7 @@ start (the deploy rolls back and `deploy.log` says why).
 
 What is sent: an expense someone else adds through the app (not imports, bank review or
 recurring rules), a payment involving you that someone else records, budget alerts (80 % and
-over, once each per budget per month) and the Monday summary (off by default). The cron line
+over, once each per budget per month or year; a personal budget's only to its owner) and the Monday summary (off by default). The cron line
 `0 8 * * * python manage.py send_notifications` sends the scheduled ones at 08:00 Rome.
 
 ### How to tell it works (expected values)
@@ -1015,3 +1015,22 @@ If it is more, or a worker was killed: open a ticket to lower `MAX_OTHER_PIXELS`
 
 **Files that no expense names** come from an upload that was cut off, or from a rollback that restored the database. They are harmless, and
 nothing removes them, on purpose (ADR 028). To see them: `sudo $COMPOSE exec cron ls -l /var/lib/sharelo-receipts`.
+
+## Production checks after deploying ticket 071 (expected values)
+
+**Before the deploy**, open Insights → Home → Month and note every budget row of this month and the last two. Also run this and note the two numbers:
+
+```
+sudo $COMPOSE exec backend python manage.py shell -c "from ledger.models import Budget as B, BudgetLimit as L; print(B.all_objects.count(), L.objects.count())"
+```
+
+| Check | Expected |
+|---|---|
+| The same three months in Insights after the deploy | every row with the same amounts, to the cent |
+| `sudo $COMPOSE exec backend python manage.py shell -c "from ledger.models import Budget as B, BudgetLimit as L; print(B.all_objects.count(), L.objects.count(), B.all_objects.exclude(owner=None).count(), B.all_objects.filter(period='yearly').count(), L.objects.filter(carry_over=True).count())"` | your two numbers, then `0 0 0` |
+| Settings → Budgets → Add: a category you used this month, *Only me*, 1.00, *Others can see it* off. On your partner's phone open Settings → Budgets, and Insights with you chosen | not there; "No budgets to show for <you>." unless you share another one |
+| The next morning after 08:00 | one push on your phone, "Your budget, … is over budget by …"; none on your partner's. Then delete the budget |
+| Settings → Budgets → Add → Groceries → *Suggest a limit* | each month equals the Groceries bar of that month in Insights (trips: spread, Everyone) and the average is their sum / number of months |
+
+**Good to know:** if you import each month's bank file in the following month, a budget that carries over can warn late, or not at all, after an overspent
+month. The amounts on the page are right (ADR 029).

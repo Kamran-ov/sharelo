@@ -219,6 +219,15 @@ describe("editable settings tables (055 §3)", () => {
     fireEvent.keyDown(input, { key: "Enter" });
   }
 
+  it("a carry over tick shows at once, and goes back when saving fails", async () => {
+    renderApp("/g/1/settings?section=budgets", routes({ "PATCH /groups/1/budgets/5/": () => ({ status: 409, json: { code: "conflict", detail: "try again" } }) }));
+    const box = await screen.findByRole("checkbox", { name: "Carry over: Food and drink › Groceries" });
+    fireEvent.click(box);
+    expect(box).toBeChecked();
+    expect(await screen.findByText("try again")).toBeInTheDocument();
+    expect(box).not.toBeChecked();
+  });
+
   it("a budget limit edited inline sends amount_cents", async () => {
     const calls = renderApp("/g/1/settings?section=budgets", routes());
     await editLimit("450");

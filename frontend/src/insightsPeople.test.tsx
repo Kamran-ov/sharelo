@@ -121,10 +121,13 @@ describe.each([
     expect(screen.getAllByText(/paid by Ann/).length).toBeGreaterThan(0);
   });
 
-  test("test_budgets_are_hidden_with_a_reason_for_a_person_and_shown_for_everyone", async () => {
+  test("test_a_person_shows_their_budgets_never_the_groups_and_paid_hides_them", async () => {
     renderAt(`/g/7/insights?${MONTH}&scope=home&person=71`, desktop);
-    expect(await screen.findByTestId("budgets-hidden")).toHaveTextContent("Budgets are set for the whole group");
+    // 071: the group's budget is not this person's figure, so it is still not shown here.
+    expect(await screen.findByTestId("budgets-none")).toHaveTextContent("You have no budgets of your own. Add one in Settings");
     expect(screen.queryByRole("region", { name: "Budgets" })).toBeNull();
+    await press("Person", "Bea");
+    expect(await screen.findByText("No budgets to show for Bea.")).toBeInTheDocument();
     await press("Person", "Everyone");
     expect(await screen.findByRole("region", { name: "Budgets" })).toBeInTheDocument();
     expect(screen.queryByTestId("budgets-hidden")).toBeNull();
