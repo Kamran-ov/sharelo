@@ -249,7 +249,8 @@ def test_an_expense_with_an_id_behaves_like_a_typed_one(world, api_a):
     batch = ImportBatch.objects.create(group=world.home, source="bank", label="x")
     row = PendingBankRow.objects.create(
         group=world.home,
-        batch=batch,
+        import_batch=batch,
+        raw={},
         uploaded_by=ann,
         source="bank",
         external_id="bk:1:a",
