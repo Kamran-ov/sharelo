@@ -1,9 +1,9 @@
 ---
 id: 074
 title: New major versions of the test and build tools
-status: draft
+status: ready
 risk: normal
-depends_on: [067]
+depends_on: [076]
 pr:
 ---
 
