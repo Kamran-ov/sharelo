@@ -21,7 +21,9 @@ import { useCategories } from "../lib/categories";
 type SheetState = { kind: "add" } | { kind: "draft"; draft: RuleLike; source: RuleSource; byBank: boolean } | { kind: "edit"; rule: RuleLike } | null;
 type Confirm = { id: number; kind: "skip" | "delete" } | null;
 
-const errorText = (e: unknown) => (e instanceof ApiError ? serverMessage(e.code, e.detail) || e.code : "Something went wrong");
+// 076: this refusal is a sentence for the person, so its code stays out.
+const errorText = (e: unknown) =>
+  !(e instanceof ApiError) ? "Something went wrong" : e.code === "rule_needs_ended_member" ? serverMessage(e.code, e.detail) : e.detail || e.code;
 const small = "min-h-11 rounded-md border border-line bg-card px-3 text-sm font-medium";
 
 export default function Recurring() {

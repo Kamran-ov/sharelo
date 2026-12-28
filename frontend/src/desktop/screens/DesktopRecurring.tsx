@@ -31,7 +31,9 @@ type PanelState = { kind: "add" } | { kind: "draft"; draft: RuleLike; source: Ru
 type Confirm = { rule: RuleLike; kind: "skip" | "delete" } | null;
 type Status = "Active" | "Paused" | "Ended";
 
-const errorText = (e: unknown) => (e instanceof ApiError ? serverMessage(e.code, e.detail) || e.code : "Something went wrong");
+// 076: this refusal is a sentence for the person, so its code stays out.
+const errorText = (e: unknown) =>
+  !(e instanceof ApiError) ? "Something went wrong" : e.code === "rule_needs_ended_member" ? serverMessage(e.code, e.detail) : e.detail || e.code;
 const ACTION = "min-h-8 rounded-sm border border-line bg-card px-2 text-xs font-medium hover:bg-sunken disabled:opacity-50";
 
 /** Ended = no occurrence left before its end date; the server stops generating then (014). */
