@@ -1,6 +1,6 @@
-# Ticket 076, run at 2d46687
+# Ticket 076, run at d08f9e4 (the commit after it adds only this file)
 
-## pytest -v, every test file this ticket touched
+## pytest -v, every test file this ticket touched: the parallel pass, then the serial pass
 tests/test_after_ending_access.py::test_a_category_default_naming_an_ended_person_rests_until_undo PASSED
 tests/test_after_ending_access.py::test_a_deleted_accounts_name_is_free_only_after_end_and_undo PASSED
 tests/test_after_ending_access.py::test_a_guest_session_from_before_the_end_stays_closed_after_undo PASSED
@@ -37,6 +37,7 @@ tests/test_after_ending_access.py::test_the_guard_sees_a_planted_read PASSED
 tests/test_after_ending_access.py::test_the_last_person_with_an_account_stays PASSED
 tests/test_after_ending_access.py::test_the_query_in_the_runbook_counts_what_the_daily_job_pauses PASSED
 tests/test_after_ending_access.py::test_two_people_leaving_at_once_leave_one_account_behind PASSED
+tests/test_after_ending_access.py::test_undo_brings_a_rule_back_but_not_a_learned_shop_that_was_used_meanwhile PASSED
 tests/test_after_ending_access.py::test_what_was_used_last_time_is_suggested_without_the_ended_person PASSED
 tests/test_after_ending_access.py::test_who_may_give_access_back PASSED
 tests/test_after_ending_access.py::test_with_one_person_left_new_expenses_are_theirs_and_the_old_debt_is_settled PASSED
@@ -1311,8 +1312,45 @@ tests/test_partial_update_census.py::test_save_response_matches_declared_shape[P
 tests/test_partial_update_census.py::test_save_response_matches_declared_shape[POST groups/{g}/recurring/{r}/skip (no body)] PASSED
 tests/test_partial_update_census.py::test_save_response_matches_declared_shape[PUT groups/{g}/category-defaults/ preset+params] PASSED
 tests/test_partial_update_census.py::test_save_response_matches_declared_shape[PUT groups/{g}/category-defaults/ preset] PASSED
-============================ 1309 passed in 36.13s =============================
-====================== 1 passed, 1309 deselected in 4.33s ======================
+tests/test_query_counts.py::test_a_rule_saved_during_a_bulk_import_counts_for_the_rows_after_it PASSED
+tests/test_query_counts.py::test_balances_need_the_same_number_of_queries_for_more_members PASSED
+tests/test_query_counts.py::test_bulk_decisions_take_at_most_20_queries_a_row[resolve-chosen] PASSED
+tests/test_query_counts.py::test_bulk_decisions_take_at_most_20_queries_a_row[resolve-suggested] PASSED
+tests/test_query_counts.py::test_the_group_detail_needs_exactly_these_queries[0-0] PASSED
+tests/test_query_counts.py::test_the_group_detail_needs_exactly_these_queries[1-1] PASSED
+tests/test_query_counts.py::test_the_group_detail_needs_exactly_these_queries[4-1] PASSED
+tests/test_query_counts.py::test_three_times_the_rows_need_the_same_number_of_queries[groups/] PASSED
+tests/test_query_counts.py::test_three_times_the_rows_need_the_same_number_of_queries[groups/{home}/analytics/?by=category&from=2026-01-01&to=2026-12-31] PASSED
+tests/test_query_counts.py::test_three_times_the_rows_need_the_same_number_of_queries[groups/{home}/analytics/?by=fixed_flexible&from=2026-01-01&to=2026-12-31] PASSED
+tests/test_query_counts.py::test_three_times_the_rows_need_the_same_number_of_queries[groups/{home}/analytics/?by=month&from=2026-01-01&to=2026-12-31] PASSED
+tests/test_query_counts.py::test_three_times_the_rows_need_the_same_number_of_queries[groups/{home}/analytics/?by=top_expenses&from=2026-01-01&to=2026-12-31] PASSED
+tests/test_query_counts.py::test_three_times_the_rows_need_the_same_number_of_queries[groups/{home}/analytics/?by=top_merchants&from=2026-01-01&to=2026-12-31] PASSED
+tests/test_query_counts.py::test_three_times_the_rows_need_the_same_number_of_queries[groups/{home}/analytics/?by=year&from=2026-01-01&to=2026-12-31] PASSED
+tests/test_query_counts.py::test_three_times_the_rows_need_the_same_number_of_queries[groups/{home}/analytics/people/?from=2026-01-01&to=2026-12-31] PASSED
+tests/test_query_counts.py::test_three_times_the_rows_need_the_same_number_of_queries[groups/{home}/analytics/year/?year=2026] PASSED
+tests/test_query_counts.py::test_three_times_the_rows_need_the_same_number_of_queries[groups/{home}/balances/] PASSED
+tests/test_query_counts.py::test_three_times_the_rows_need_the_same_number_of_queries[groups/{home}/bank-rows/?state=possibly_added] PASSED
+tests/test_query_counts.py::test_three_times_the_rows_need_the_same_number_of_queries[groups/{home}/bank-rows/] PASSED
+tests/test_query_counts.py::test_three_times_the_rows_need_the_same_number_of_queries[groups/{home}/expenses/?has_receipt=1] PASSED
+tests/test_query_counts.py::test_three_times_the_rows_need_the_same_number_of_queries[groups/{home}/expenses/?sort=payer&q=shop] PASSED
+tests/test_query_counts.py::test_three_times_the_rows_need_the_same_number_of_queries[groups/{home}/expenses/] PASSED
+tests/test_query_counts.py::test_three_times_the_rows_need_the_same_number_of_queries[groups/{home}/expenses/export/] PASSED
+tests/test_query_counts.py::test_three_times_the_rows_need_the_same_number_of_queries[groups/{home}/subscriptions/] PASSED
+tests/test_query_counts.py::test_three_times_the_rows_need_the_same_number_of_queries[groups/{home}/summary/] PASSED
+tests/test_query_counts.py::test_three_times_the_rows_need_the_same_number_of_queries[home/analytics/?by=category&from=2026-01-01&to=2026-12-31] PASSED
+tests/test_query_counts.py::test_three_times_the_rows_need_the_same_number_of_queries[home/analytics/?by=fixed_flexible&from=2026-01-01&to=2026-12-31] PASSED
+tests/test_query_counts.py::test_three_times_the_rows_need_the_same_number_of_queries[home/analytics/?by=month&from=2026-01-01&to=2026-12-31] PASSED
+tests/test_query_counts.py::test_three_times_the_rows_need_the_same_number_of_queries[home/analytics/?by=top_expenses&from=2026-01-01&to=2026-12-31] PASSED
+tests/test_query_counts.py::test_three_times_the_rows_need_the_same_number_of_queries[home/analytics/?by=top_merchants&from=2026-01-01&to=2026-12-31] PASSED
+tests/test_query_counts.py::test_three_times_the_rows_need_the_same_number_of_queries[home/analytics/?by=trip&from=2026-01-01&to=2026-12-31] PASSED
+tests/test_query_counts.py::test_three_times_the_rows_need_the_same_number_of_queries[home/analytics/?by=year&from=2026-01-01&to=2026-12-31] PASSED
+tests/test_query_counts.py::test_three_times_the_rows_need_the_same_number_of_queries[home/analytics/people/?from=2026-01-01&to=2026-12-31] PASSED
+tests/test_query_counts.py::test_three_times_the_rows_need_the_same_number_of_queries[home/analytics/people/export/?from=2026-01-01&to=2026-12-31] PASSED
+tests/test_query_counts.py::test_three_times_the_rows_need_the_same_number_of_queries[home/analytics/year/?year=2026] PASSED
+tests/test_query_counts.py::test_three_times_the_rows_need_the_same_number_of_queries[home/expenses/?sort=-amount] PASSED
+tests/test_query_counts.py::test_three_times_the_rows_need_the_same_number_of_queries[home/expenses/export/?file=csv&payments=1] PASSED
+============================ 1347 passed in 40.00s =============================
+====================== 1 passed, 1347 deselected in 4.59s ======================
 
 ## vitest, every test file this ticket touched
  ✓ src/lib/outbox.test.ts > a save online returns the expense and leaves nothing behind
@@ -1403,12 +1441,4 @@ tests/test_partial_update_census.py::test_save_response_matches_declared_shape[P
  Test Files  98 passed (98)
       Tests  1318 passed (1318)
 
-## Playwright, the specs of this ticket and the one it changed
-  ✓  2 [phone] › e2e/after-ending-access.spec.ts:36:1 › test_leaving_with_an_open_balance_warns_and_the_balance_stays (4.8s)
-  ✓  1 [phone] › e2e/after-ending-access.spec.ts:8:1 › test_after_undo_the_person_is_back_under_the_old_name_with_the_old_balance (5.0s)
-  ✓  4 [phone] › e2e/recurring.spec.ts:54:1 › test_skip_on_paused_rule_shows_api_error_inline (3.3s)
-  ✓  3 [phone] › e2e/after-ending-access.spec.ts:59:1 › test_a_rule_of_an_ended_person_asks_for_somebody_else_and_resumes (4.0s)
-  ✓  5 [desktop] › e2e/desktop-after-ending-access.spec.ts:8:1 › test_desktop_after_undo_the_person_is_back_under_the_old_name_with_the_old_balance (4.9s)
-  ✓  6 [desktop] › e2e/desktop-after-ending-access.spec.ts:33:1 › test_desktop_leave_and_a_new_expense_is_for_those_who_are_left (4.3s)
-  ✓  7 [desktop] › e2e/desktop-security.spec.ts:6:1 › test_desktop_replace_link_and_end_access (3.7s)
-  7 passed (22.5s)
+Playwright: both summary lines are in the pull request.
