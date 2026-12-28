@@ -299,8 +299,8 @@ test("test_phone_failed_save_is_in_the_sticky_bar_even_with_nothing_ticked", asy
   renderPhone(cardsBody([phoneRow(1)]), { "POST /groups/1/bank-rows/drafts": () => ({ status: 500, json: { code: "server_error", detail: "The server is down" } }) });
   await screen.findAllByTestId("bank-row");
   fireEvent.click(tick("SHOP 1"));
-  const bar = await screen.findByRole("region", { name: "Import ticked rows" }, { timeout: 2000 });
-  await waitFor(() => expect(within(bar).getByRole("alert")).toHaveTextContent("Not saved: The server is down"), { timeout: 2000 });
+  const bar = await screen.findByRole("region", { name: "Import ticked rows" });
+  await waitFor(() => expect(within(bar).getByRole("alert")).toHaveTextContent("Not saved: The server is down"));
   expect(within(bar).queryByTestId("import-chosen")).toBeNull();
 });
 

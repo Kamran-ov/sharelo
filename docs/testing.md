@@ -99,7 +99,8 @@ frontend reads must contain the local `make e2e` summary line (CLAUDE.md Definit
   the matrix, tests run with `TIME_ZONE=UTC` (`settings_test`). Use `calendar_today` (the
   frozen date) in a marked test instead of reading the clock again.
 - **Frontend unit:** `src/lib/<module>.test.ts` next to the module. Keep logic in `lib/` so it
-  is testable without a browser.
+  is testable without a browser. `findBy…` and `waitFor` wait up to 5 s, and a test may take 20 s;
+  both limits are in `src/setupTests.ts` (077), so do not give a single wait a shorter one.
 - **e2e:** `frontend/e2e/<area>.spec.ts`; import `test`/`expect` from `./fixtures` (never from
   `@playwright/test`), start with `test.beforeEach(() => resetFixture())`, assert only data
   your own test created or the fixture seeds. Never hard-code a port: use `baseURL`
