@@ -13,7 +13,8 @@ with the built app, and a seeded database. Never against the live address.
 | Sign-in, reset, links, what a new password ends | `tests/test_sign_in_limits.py` |
 | Uploads: size, rows, columns, zip bombs, long cells, memory | `tests/test_file_limits.py`, `tests/test_security_headers.py` |
 | Headers, logs, production settings | `tests/test_security_headers.py`, `e2e/security.spec.ts` |
-| Formula cells in exports | `tests/test_spreadsheet_cells.py`: a CSV or XLSX writer without `safe_cell` fails |
+| What stays in the browser (073, ADR 030) | `e2e/offline.spec.ts` and `desktop-offline.spec.ts` search every browser storage for marker words after signing out, as a member, as a guest, after deleting the account, and with an answer still on its way; `frontend/guard/saved-reads.test.ts`: a new GET address without a decision fails |
+| Formula cells in exports | `tests/test_spreadsheet_cells.py`: a CSV or XLSX writer without `safe_cell` fails; `tests/test_exports.py`: formula-like names and texts in real files (072) |
 | Queries that grow with rows | `tests/test_query_counts.py` |
 | Dependencies | `pip-audit -r backend/requirements.txt`, `npm audit` in `frontend/` (by hand) |
 
@@ -46,6 +47,9 @@ with the built app, and a seeded database. Never against the live address.
 | 23 | Low | A rule, shop rule or default split could be saved with a share for somebody outside the group, and then failed on every use. Found by the new id test | fixed in `split_for_preset` |
 
 Nothing that is left lets somebody read or change another person's data.
+
+**Ticket 070** added the first uploaded files that are kept. `tests/test_receipts_private.py` asks for a receipt's full address
+signed out, as an outsider and as every kind of former member. The limits and their reasons are in `docs/adr/028-receipt-files.md`.
 
 ## Speed
 
@@ -90,5 +94,7 @@ each: median (lowest-highest) in ms, and queries.
   over the work each row needs. The page sends at most 500 rows at a time, far below the 100 s after which Cloudflare cuts.
 - **Home** makes 1-5 queries per linked group (94 for 40 groups, about 300 ms). Left.
 - **Account export** is a streamed download, under 2 s for 10,000 expenses. Left.
+- **Export of a list (072)**, 10,000 expenses of Home and 8 trips, over HTTP: XLSX 4.5 s, CSV 2.1 s; two XLSX at once 8.5 s each. A worker grew from 94 to
+  176 MB for one and to 257 MB for two at once. That is why one file holds at most 20,000 expenses.
 - Memory of the worker that reads a file (88 MB before it): the 25 KB file **619 → 97 MB**; the largest allowed table,
   20,000 rows with a cell in column 200, 133 → 132 MB.

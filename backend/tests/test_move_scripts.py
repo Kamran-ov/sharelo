@@ -30,6 +30,7 @@ class Mover:
         self.backups.mkdir()
         self.hold = server.state / "move-hold"
         self.answers = {"--status running --services": RUNNING, "FROM pg_tables": "0\n"}
+        self.answers["du -sb"] = "0\t/var/lib/sharelo-receipts\n"
         said = f"backup: /var/backups/sharelo/{NAME}.dump (4 bytes)\n"
         self.answers["cron /app/deploy/backup\\.sh"] = said
         server.write_env(AUTODEPLOY="1", **SECRETS)
@@ -105,7 +106,7 @@ def test_package_holds_dump_figures_and_commit(mover):
     with tarfile.open(mover.package()) as tar:
         assert sorted(tar.getnames()) == ["move.txt", f"{NAME}.dump", f"{NAME}.json"]
         text = tar.extractfile("move.txt").read().decode()
-    assert text == f"format=1\ncommit={mover.server.head()}\nname={NAME}\n"
+    assert text == f"format=2\ncommit={mover.server.head()}\nname={NAME}\n"
 
 
 @pytest.mark.parametrize("step", ["backup.sh", "verify-backup.sh", "pack"])
@@ -197,14 +198,72 @@ def test_autodeploy_update_and_registration_do_nothing_while_held(mover, state):
 # ---- move in ----
 
 
-def make_package(mover, commit: str | None = None, extra: str = "") -> Path:
+RECEIPTS = {f"receipts/{'0' * 8}-0000-0000-0000-{n:012d}.jpg": b"photo %d" % n for n in (1, 2)}
+
+
+@pytest.mark.parametrize("count", [0, 2])
+def test_package_holds_exactly_the_receipts_the_backup_names(mover, count):
+    (mover.backups / "receipts").mkdir()
+    named = dict(list(RECEIPTS.items())[:count])
+    for name, data in {**RECEIPTS, "receipts/unnamed.txt": b"x"}.items():
+        (mover.backups / name).write_bytes(data)
+    listed = "".join(f"{Path(n).name}\n" for n in named)
+    mover.answers["receipt_files list"] = listed
+    result = mover.out()
+    assert result.returncode == 0, result.stderr
+    with tarfile.open(mover.package()) as tar:
+        got = {m.name: tar.extractfile(m).read() for m in tar if m.name.startswith("receipts")}
+    assert got == named
+
+
+@pytest.mark.parametrize("line", ["../rclone.conf", "receipts/x.jpg", "Pulling cron"])
+def test_a_list_with_another_name_in_it_is_refused(mover, line):
+    (mover.backups / "rclone.conf").write_text("secret")
+    mover.answers["receipt_files list"] = f"{line}\n"
+    result = mover.out()
+    assert result.returncode == 1 and "not readable" in result.stderr
+    assert mover.steps()[-1] == "start all" and not mover.hold.exists()
+
+
+@pytest.mark.parametrize(("size", "code"), [("0", 0), (str(10**18), 1), ("", 1)])
+def test_move_out_counts_the_receipt_files_in_the_free_space(mover, size, code):
+    mover.answers["du -sb"] = f"{size}\t/var/lib/sharelo-receipts\n"
+    result = mover.out()
+    assert result.returncode == code, result.stderr
+    if code:
+        assert mover.steps() == []
+
+
+def test_move_in_puts_the_receipts_in_place_before_the_check(mover):
+    path = make_package(mover, number=2, more=RECEIPTS)
+    result = mover.into(str(path), sha(path))
+    assert result.returncode == 0, result.stderr
+    for name, data in RECEIPTS.items():
+        assert (mover.backups / "move-in" / name).read_bytes() == data
+    ran = [c for c in mover.server.calls_list() if " cron " in c]
+    assert [
+        w for c in ran for w in ("restore.sh", "receipt_files restore", "--in-place") if w in c
+    ][:3] == ["restore.sh", "receipt_files restore", "--in-place"]
+
+
+def test_move_in_starts_nothing_when_a_receipt_is_missing(mover):
+    path = make_package(mover, number=2)
+    result = mover.into(str(path), sha(path), FAIL_DOCKER="receipt_files restore")
+    assert result.returncode == 1 and "receipt files are not complete" in result.stderr
+    assert mover.steps() == ["start db", "restore"]
+
+
+def make_package(
+    mover, commit: str | None = None, extra: str = "", number: int = 1, more: dict | None = None
+) -> Path:
     path = mover.tmp / "arrived.tar"
-    move = f"format=1\ncommit={commit or mover.server.head()}\nname={NAME}\n{extra}"
+    move = f"format={number}\ncommit={commit or mover.server.head()}\nname={NAME}\n{extra}"
     with tarfile.open(path, "w") as tar:
         for name, data in {
             f"{NAME}.dump": b"dump",
             f"{NAME}.json": b"{}",
             "move.txt": move.encode(),
+            **(more or {}),
         }.items():
             info = tarfile.TarInfo(name)
             info.size = len(data)

@@ -271,13 +271,13 @@ def _request_queries(world, **params) -> int:
 def test_query_count_does_not_grow_with_rows(sw):
     params = {"q": "farmacia", **YEAR_2025}
     # session, user, group, profile, member (access, 5) + count/total, our share, page rows,
-    # payers, splits, month totals (6)
+    # payers, splits, receipts (070), month totals (7)
     assert len(ids(listing(sw, **params))) == 1
-    assert _request_queries(sw, **params) == 11
+    assert _request_queries(sw, **params) == 12
     for i in range(39):
         sw.spend(f"Farmacia {i}", 100, D(2025, 6, 1) + datetime.timedelta(days=i))
     assert len(ids(listing(sw, **params))) == 40
-    assert _request_queries(sw, **params) == 11
+    assert _request_queries(sw, **params) == 12
 
 
 def _plan(qs) -> str:
@@ -465,12 +465,12 @@ def test_home_search_query_count_steps_per_foreign_currency(db):
         )
 
     trip("New York", "USD")
-    # 13 = session, user, profile, main group, links (5)
+    # 14 = session, user, profile, main group, links (5)
     #    + foreign rows (1) + one rates read per foreign currency (1 here: USD)
     #    + local count/total (1) + our-share cells (1) + page rows (1) + payers (1)
-    #    + splits (1) + month totals (1)
+    #    + splits (1) + receipts (1, 070) + month totals (1)
     base = _home_queries(ann)
-    assert base == 13
+    assert base == 14
     trip("Boston", "USD")
     assert _home_queries(ann) == base  # a second USD trip: no new rates read
     trip("London", "GBP")

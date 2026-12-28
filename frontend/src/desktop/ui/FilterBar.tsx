@@ -8,7 +8,7 @@ const FIELD = "h-9 min-w-0 rounded-sm border border-line bg-card px-2 text-sm te
 
 /** True when any filter is set, the top-bar search text (`q`, 059) included: Clear all clears it too. */
 export function anyFilter(f: Filters): boolean {
-  return Boolean(f.q || f.from || f.to || f.category !== undefined || f.payer !== undefined || f.shareOf !== undefined || f.kind || f.group !== undefined || f.ourPaid || f.min !== undefined || f.max !== undefined || f.splitTypes?.length);
+  return Boolean(f.q || f.from || f.to || f.category !== undefined || f.payer !== undefined || f.shareOf !== undefined || f.kind || f.group !== undefined || f.ourPaid || f.min !== undefined || f.max !== undefined || f.splitTypes?.length || f.hasReceipt);
 }
 
 /** 057: the split-type multi-select (any of the ticked types; none ticked = any). */
@@ -117,6 +117,10 @@ export default function FilterBar({
             </>
           )}
           <SplitSelect value={value.splitTypes ?? []} onChange={(splitTypes) => set({ splitTypes })} />
+          <label className="flex h-9 items-center gap-2 text-sm text-ink">
+            <input type="checkbox" className="size-4" checked={!!value.hasReceipt} onChange={(e) => set({ hasReceipt: e.target.checked || undefined })} />
+            Has receipt
+          </label>
         </>
       )}
       {anyFilter(value) && (

@@ -309,7 +309,7 @@ start (the deploy rolls back and `deploy.log` says why).
 
 What is sent: an expense someone else adds through the app (not imports, bank review or
 recurring rules), a payment involving you that someone else records, budget alerts (80 % and
-over, once each per budget per month) and the Monday summary (off by default). The cron line
+over, once each per budget per month or year; a personal budget's only to its owner) and the Monday summary (off by default). The cron line
 `0 8 * * * python manage.py send_notifications` sends the scheduled ones at 08:00 Rome.
 
 ### How to tell it works (expected values)
@@ -944,3 +944,120 @@ morning's push says that the check has never run.
 | `https://$SHARELO_HOST/admin/health/` as Kamran | `verify_backup` OK today; alarms go to at least 1 device |
 | `sudo $COMPOSE exec cron python manage.py watch_backups` | `0 problems; newest backup …; pushes sent: 0` |
 | The next Sunday after 07:30: `tail /var/log/sharelo/verify.log` | a new entry ending in `OK: …` |
+
+## Production checks after deploying ticket 069 (expected values)
+
+No migration; no stored row changes.
+
+| Check | Expected |
+|---|---|
+| On a real iPhone and a real Android phone: open the group, tap + | the cursor is in "In one line" and the keyboard is up. **Not testable here**: Playwright has no soft keyboard |
+| Type `12.50` and a shop you use often | its category and split appear, with "from last time" below the buttons |
+| Type `7 days pass 20` | "Which is the amount?" with 7.00 and 20.00; Save is off |
+| Save, then Undo within 10 seconds | the expense is gone and the balance is as before. The other person's phone may already have shown the push |
+| Android, installed app: hold the icon | "Add expense" is in the menu and opens the form in the group you opened last. It can take a few days, or a new install, to appear |
+| iPhone: hold the icon | no such entry; iOS does not support it |
+
+## Production checks after deploying ticket 070 (expected values)
+
+One migration, `ledger 0022`: a new, empty table. The deploy creates a new volume by itself. **Do the first row within a month.**
+
+| Check | Expected |
+|---|---|
+| Cloudflare → R2 → bucket → Settings → Object lifecycle rules | the 30-day rule has the prefix `sharelo-`. Until then R2 drops receipts after 30 days, and the next night copies them again |
+| `sudo docker volume ls`, look for `receipts` | one volume ending in `_receipts` |
+| iPhone and Android: add an expense with "Take photo", held sideways | the photo is upright in the expense and full screen; pinching zooms. **Not testable here**: no real camera |
+| iPhone: "Choose files" → a photo taken outdoors; download it again from the expense and look at its details in Photos | no map |
+| The full address of that photo in a private browser window | `not_found` |
+| `sudo $COMPOSE exec cron /app/deploy/backup.sh`, then `sudo $COMPOSE exec cron /app/deploy/verify-backup.sh` | the first ends in `2 receipts, 2 new`, the second in `OK: … 2 receipts, …` |
+| After the next deploy: the same photo | still opens |
+| `df -h /var/lib/docker` | 1,000 receipts take about 0.75 GB, twice (app and backup). With less than 2 GB free the app refuses new files |
+| The next morning: `https://$SHARELO_HOST/admin/health/` | `run_daily` ran today, and no line about files that no expense names |
+
+### Memory with two large photos at once (070, not measured before the release)
+
+Kamran accepted 070 without this number (#111), so it is measured here, once. The app itself sends small JPEGs, about 94 MB in one process.
+Only somebody who writes to the API directly can send a large WebP, the heaviest kind, so this check does the same. Use Chrome on a computer.
+
+1. On the server: `sudo docker stats`. Note `MEM USAGE` of the `backend` container, and leave it running.
+2. In the app: add an expense called `memory test` in a group. Stay on that group's page and open the browser's console (F12).
+3. Paste this. It makes a picture of 16 megapixels and uploads it twice at the same time:
+   ```js
+   {
+     const group = location.pathname.split("/")[2];
+     const c = Object.assign(document.createElement("canvas"), { width: 4600, height: 3450 });
+     const ctx = c.getContext("2d");
+     for (let i = 0; i < 5000; i++) {
+       ctx.fillStyle = `hsl(${Math.random() * 360} 80% 50%)`;
+       ctx.fillRect(Math.random() * 4600, Math.random() * 3450, 200, 200);
+     }
+     const photo = await new Promise((done) => c.toBlob(done, "image/webp", 0.8));
+     const list = await (await fetch(`/api/groups/${group}/expenses/?q=memory+test`)).json();
+     const token = document.cookie.match(/csrftoken=([^;]+)/)[1];
+     const send = () => {
+       const body = new FormData();
+       body.append("file", photo, "photo");
+       body.append("upload_id", crypto.randomUUID());
+       return fetch(`/api/groups/${group}/expenses/${list.results[0].id}/receipts/`, { method: "POST", headers: { "X-CSRFToken": token }, body });
+     };
+     console.log(photo.type, photo.size, (await Promise.all([send(), send()])).map((r) => r.status));
+   }
+   ```
+4. Paste it once more: the first time, one worker may have taken both pictures, one after the other. Then delete the expense.
+
+| Check | Expected |
+|---|---|
+| The console, both times | `image/webp`, a size under 10485760, and `[201, 201]` |
+| Highest `MEM USAGE` of `backend` | less than 800 MB above the number before. About 500 MB is an **estimate** from one 50-megapixel picture (831 MB), not a measurement |
+| `sudo $COMPOSE logs --since 15m backend`, look for `SIGKILL` | nothing. `Worker … was sent SIGKILL! Perhaps out of memory?` means the server is too small for it |
+
+If it is more, or a worker was killed: open a ticket to lower `MAX_OTHER_PIXELS` in `backend/ledger/services/receipt_images.py`.
+
+**Files that no expense names** come from an upload that was cut off, or from a rollback that restored the database. They are harmless, and
+nothing removes them, on purpose (ADR 028). To see them: `sudo $COMPOSE exec cron ls -l /var/lib/sharelo-receipts`.
+
+## Production checks after deploying ticket 071 (expected values)
+
+**Before the deploy**, open Insights → Home → Month and note every budget row of this month and the last two. Also run this and note the two numbers:
+
+```
+sudo $COMPOSE exec backend python manage.py shell -c "from ledger.models import Budget as B, BudgetLimit as L; print(B.all_objects.count(), L.objects.count())"
+```
+
+| Check | Expected |
+|---|---|
+| The same three months in Insights after the deploy | every row with the same amounts, to the cent |
+| `sudo $COMPOSE exec backend python manage.py shell -c "from ledger.models import Budget as B, BudgetLimit as L; print(B.all_objects.count(), L.objects.count(), B.all_objects.exclude(owner=None).count(), B.all_objects.filter(period='yearly').count(), L.objects.filter(carry_over=True).count())"` | your two numbers, then `0 0 0` |
+| Settings → Budgets → Add: a category you used this month, *Only me*, 1.00, *Others can see it* off. On your partner's phone open Settings → Budgets, and Insights with you chosen | not there; "No budgets to show for <you>." unless you share another one |
+| The next morning after 08:00 | one push on your phone, "Your budget, … is over budget by …"; none on your partner's. Then delete the budget |
+| Settings → Budgets → Add → Groceries → *Suggest a limit* | each month equals the Groceries bar of that month in Insights (trips: spread, Everyone) and the average is their sum / number of months |
+
+**Good to know:** if you import each month's bank file in the following month, a budget that carries over can warn late, or not at all, after an overspent
+month. The amounts on the page are right (ADR 029).
+
+## Production checks after deploying ticket 072 (expected values)
+
+| Check | Expected |
+|---|---|
+| Main group → Expenses → last month → Export → Excel | rows of the sheet Expenses without the header = the number of expenses in the result line; the sum of Amount = its total, to the cent |
+| The same with *Include linked trips* | the sum of "Amount in EUR" = the total on the page |
+| The whole group, no filter: Export → CSV → Semicolon, *Include payments* on. Open it in your Excel | amounts are numbers, "à" and "è" are right. Sum of "Paid: <you>" − sum of your own column = your figure on Balances, to the cent (positive: you get money back) |
+| On the iPhone: Export → Excel | the share sheet opens; "Save to Files" gives a file that opens. If it downloads instead, that is fine too: the phone did not allow sharing after the wait |
+| Insights → Home → Compare people → Export table | the sheet People has the same amounts as the cards |
+
+If everything lands in one column in your Excel, export again with the other separator.
+
+## Production checks after deploying ticket 073 (expected values)
+
+The phone gets the new version the second time it opens the app after the deploy. Do the checks with the installed app.
+
+| Check | Expected |
+|---|---|
+| Open Home once. Flight mode on, close the app completely, open it again | the list is there, "No connection" on top, "As of" with the time you were last online |
+| Still in flight mode: add `12.50 test` and `20 gbp test` in Home, both *Split equally*; look at Balances | two rows "Waiting to send"; the **same** balance as before, "2 waiting expenses are not counted here" |
+| Flight mode off, app in front | within 30 seconds both rows are gone. The group has exactly **2** more expenses, and your balance moved by exactly your partner's share of 12.50 plus their share of the GBP expense's EUR amount |
+| `sudo $COMPOSE exec db psql -U sharelo -c "SELECT count(*), count(DISTINCT external_id) FROM ledger_expense WHERE external_id LIKE 'app:%'"` | two equal numbers |
+| Delete both test expenses. In a desktop browser: sign in, open Home, sign out, then developer tools → Application → IndexedDB → `sharelo` | `waiting` and `reads` have 0 rows |
+
+**On the iPhone, use the app from the home screen.** Safari clears websites that were not opened for 7 days, and with them expenses that still wait. The installed app and Safari
+do not share their data.

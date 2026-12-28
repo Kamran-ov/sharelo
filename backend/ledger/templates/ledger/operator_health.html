@@ -38,5 +38,8 @@
     </tr>
     {% endfor %}
   </table>
+  {% if unknown_files %}
+  <p>{{ unknown_files }} receipt file{{ unknown_files|pluralize }} that no expense names. Nothing removes them; see docs/ops.md.</p>
+  {% endif %}
 </body>
 </html>

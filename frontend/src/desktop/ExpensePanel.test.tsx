@@ -18,7 +18,7 @@ const NO_RATE: Routes = { "GET /groups/1/rate/": () => ({ status: 404, json: { c
 
 function show(ui: UI, group: GroupDetail, editing?: ExpenseRow) {
   const onSubmit = vi.fn<(s: SheetSubmit) => void>();
-  const props = { group, recent: [], tree, defaults: {}, editing, onSubmit, onClose: () => {} };
+  const props = { group, tree, defaults: {}, editing, onSubmit, onClose: () => {} };
   render(<QueryClientProvider client={client()}>{ui === "phone" ? <ExpenseSheet {...props} /> : <ExpensePanel {...props} />}</QueryClientProvider>);
   return onSubmit;
 }
@@ -52,7 +52,7 @@ interface Case {
 const CASES: Case[] = [
   { name: "equal", group: THREE, fill: (ui) => (drive.amount("42.10"), drive.description("Pizza"), drive.split(ui, "Equal among everyone")) },
   { name: "equal (two people, 50/50)", group: TWO, fill: (ui) => (drive.amount("42.10"), drive.description("Pizza"), drive.split(ui, "50/50")) },
-  { name: "personal", group: TWO, fill: (ui) => (drive.amount("12.00"), drive.description("Book"), drive.split(ui, "Only me")) },
+  { name: "personal", group: TWO, fill: (ui) => (drive.amount("12.00"), drive.description("Book"), drive.split(ui, "Payer only")) },
   { name: "full_for_other", group: TWO, fill: (ui) => (drive.amount("30.00"), drive.description("Gift"), drive.split(ui, "All Bea")) },
   {
     name: "percentage",
@@ -129,7 +129,7 @@ const CASES: Case[] = [
     fill: (ui) => {
       drive.amount("50.00");
       drive.description("Rent December");
-      drive.split(ui, "Only me");
+      drive.split(ui, "Payer only");
     },
   },
 ];
@@ -158,8 +158,8 @@ test("test_every_field_visible_at_once", () => {
   show("panel", TWO);
   for (const label of [/^Amount/, "Currency", "Description", "Category", "Date", "Who paid"]) expect(screen.getByLabelText(label)).toBeVisible();
   const split = screen.getByRole("group", { name: "Split type" });
-  expect(within(split).getAllByRole("button").map((b) => b.textContent)).toEqual(["50/50", "Only me", "All Bea", "Custom %", "Exact amounts", "Shares", "Equal among some"]);
-  expect(screen.queryByText("Advanced")).toBeNull();
+  expect(within(split).getAllByRole("button").map((b) => b.textContent)).toEqual(["50/50", "Payer only", "All Bea", "Custom %", "Exact amounts", "Shares", "Equal among some"]);
+  expect(screen.queryByText("More")).toBeNull();
 });
 
 test("test_ctrl_enter_saves", async () => {
@@ -208,6 +208,8 @@ function panelRoutes(extra: Routes = {}): Routes {
     "GET /groups/2/": () => ({ json: makeGroup({ id: 2, name: "Alps trip", currency: "CHF", is_main: false }) }),
     "GET /categories/": () => ({ json: tree }),
     "GET /groups/1/category-defaults/": () => ({ json: {} }),
+    "GET /groups/1/descriptions/": () => ({ json: [] }),
+    "GET /groups/2/descriptions/": () => ({ json: [] }),
     "GET /groups/2/category-defaults/": () => ({ json: {} }),
     "GET /groups/1/expenses/": () => ({ json: { count: 0, page: 1, month_totals: {}, results: [] } }),
     "GET /groups/2/expenses/": () => ({ json: { count: 0, page: 1, month_totals: {}, results: [] } }),

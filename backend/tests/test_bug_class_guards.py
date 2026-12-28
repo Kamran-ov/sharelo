@@ -178,6 +178,7 @@ ALLOWED_MONEY_READERS = {
     "importers/splitwise/importer.py": "import check: nets of its own source only",
     "importers/splitwise/csv_import.py": "import check: nets of its own source only",
     "ledger/api/serializers.py": "field lists of the payer/split rows",
+    "ledger/services/exports.py": "a list's file (072): the rows' own Paid and Share, apart",
     "accounts/services/export.py": "export dump of the rows, no arithmetic",
 }
 MONEY_FIELDS = ("paid_cents", "owed_cents")
@@ -224,6 +225,11 @@ ALLOWED_DATETIME_RANGES = {
         "recent = EmailRequest.objects.filter(",
     ): "067: a datetime vs a datetime window (now − 1 h), no date involved",
     (
+        "ledger/services/receipts.py",
+        "return Q(expense__isnull=True) | Q(deleted_at__lte=limit) | "
+        "Q(expense__deleted_at__lte=limit)",
+    ): "070: a datetime vs a datetime window (now − 30 days), no date involved",
+    (
         "accounts/services/account.py",
         "for s in Session.objects.filter(expire_date__gt=timezone.now()).iterator()",
     ): "a datetime vs now()",
@@ -231,6 +237,10 @@ ALLOWED_DATETIME_RANGES = {
         "ledger/services/group_list.py",
         "Q(created_at__gt=hidden_ref) | Q(deleted_at__gt=hidden_ref)",
     ): "056: a datetime vs the stored hidden_at datetime, no date involved",
+    (
+        "ledger/services/analytics.py",
+        'entered_month=TruncMonth("expense__created_at", output_field=DateField()),',
+    ): "071: truncated in the server's zone (Rome); the edge is tested in test_ledger_budgets_071",
 }
 
 

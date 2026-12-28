@@ -130,6 +130,7 @@ function soloRoutes(rows: ExpenseRow[], group: () => GroupDetail = () => solo, e
   return [
     ...extra,
     ["GET /me", () => ({ json: { authenticated: true, profile: { main_group_id: 1 }, guest_memberships: [] } })],
+    ["GET /groups/1/descriptions/", () => ({ json: [] })],
     ["GET /categories/", () => ({ json: tree })],
     ["GET /groups/1/category-defaults/", () => ({ json: { "12": { preset: "equal", params: {} } } })],
     ["GET /groups/1/expenses/", () => ({ json: { count: rows.length, page: 1, month_totals: {}, summary: { count: rows.length, total_cents: 0, our_share_cents: 0 }, results: rows } })],

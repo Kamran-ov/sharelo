@@ -4,11 +4,14 @@ import { Link, useLocation, useOutletContext } from "react-router-dom";
 
 import { api, type Balances, type Schemas, type CategoryDefaults, type ExpenseRow, type GroupDetail, type ReviewList } from "../api";
 import Icon from "../components/Icon";
-import Toast from "../components/Toast";
+import { ReceiptMark, useReceiptRefresh, type FormFile } from "../components/Receipts";
+import { sendReceipts, stopUploads } from "../lib/receiptUploads";
+import Toast, { NOTICE_MS, UNDO_MS } from "../components/Toast";
 import { Amount, Button, Card, Fab, List, ListRow, LoadFailure, type Tone } from "../components/ui";
 import { topCardParts } from "../lib/balances";
 import { localToday, monthKey, monthLabel } from "../lib/dates";
-import { chips, fromSearch, personFigures, resultLine, withoutChip } from "../lib/expenseFilters";
+import ExportButton from "../components/ExportButton";
+import { chips, exportLine, fromSearch, personFigures, resultLine, withoutChip } from "../lib/expenseFilters";
 import { shareText } from "../lib/expenseRows";
 import type { FormValues } from "../lib/expenseBody";
 import { formatMoney, parseAmount } from "../lib/money";
@@ -18,7 +21,10 @@ import { columnOf } from "../lib/expenseSort";
 import FilterSheet from "./FilterSheet";
 import ExpensePanel from "../desktop/ExpensePanel";
 import { useIsDesktop } from "../desktop/useIsDesktop";
-import { errorText, useExpenseActions } from "./useExpenseActions";
+import { useAddRequest } from "./AddShortcut";
+import { errorText, keptText, useExpenseActions } from "./useExpenseActions";
+import { LastKnown } from "../components/Offline";
+import { WaitingBlock } from "../components/Waiting";
 import { useExpenseList, type AnyRow } from "./useExpenseList";
 import { importPath } from "../lib/importRoute";
 import { categoryStyle } from "../lib/categories";
@@ -33,7 +39,7 @@ interface Pending {
   preview: number | null;
 }
 
-type SheetState = { kind: "add"; draft?: FormValues; error?: string | null } | { kind: "edit"; row: ExpenseRow } | null;
+type SheetState = { kind: "add"; n: number; draft?: FormValues; draftFiles?: FormFile[]; copyOf?: ExpenseRow; error?: string | null } | { kind: "edit"; row: ExpenseRow } | null;
 
 export { shareText };
 
@@ -91,19 +97,22 @@ function SpentHero({ cents, currency }: { cents: number; currency: string }) {
   );
 }
 
+/** Longer than any double tap, too short to notice. */
+const SHIELD_MS = 400;
+
 export { SOLO_JOINED } from "./useExpenseActions";
 
 export default function Expenses() {
   const group = useOutletContext<GroupDetail>();
   const [sheet, setSheet] = useState<SheetState>(null);
   const [pending, setPending] = useState<Pending[]>([]);
-  const [toast, setToast] = useState<{ id: number; message: string } | null>(null);
+  const [toast, setToast] = useState<{ id: number; message: string; until: number; plain?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
   const counter = useRef(0);
   const base = `/groups/${group.id}`;
   // 032: the URL is the filter state (search field, Filters sheet, chips, Insights links).
-  const { me, canIncludeTrips, search, filters, filtered, setFilters, sort, applyFiltersAndSort, home, currency, list, tree, categoryName, parentName, memberName, personName, rows, firstPage, totals, summary } = useExpenseList(group);
+  const { me, canIncludeTrips, search, filters, filtered, setFilters, sort, applyFiltersAndSort, home, currency, list, tree, categoryName, parentName, memberName, personName, rows, totals, summary, source } = useExpenseList(group);
   const [filterSheet, setFilterSheet] = useState(false);
   const [text, setText] = useState(filters.q ?? "");
   const urlQ = filters.q ?? "";
@@ -139,9 +148,61 @@ export default function Expenses() {
   );
 
   const actions = useExpenseActions(group, defaults.data);
+  const refreshReceipts = useReceiptRefresh();
   const { refresh } = actions;
 
+  const openAdd = (state: { draft?: FormValues; draftFiles?: FormFile[]; copyOf?: ExpenseRow; error?: string | null } = {}) => setSheet({ kind: "add", n: ++counter.current, ...state });
+  useAddRequest(() => openAdd());
+  // An add that failed while another form is open waits for it to close: neither text gets lost.
+  const [refused, setRefused] = useState<{ draft: FormValues; draftFiles: FormFile[]; error: string }[]>([]);
+  useEffect(() => {
+    const [next, ...rest] = refused;
+    if (sheet || !next) return;
+    openAdd(next);
+    setRefused(rest);
+  }, [sheet, refused]);
+
+  /** The 10 seconds start here, when the server has given the expense its id (069 §7). */
+  const saved = (row: ExpenseRow, files: FormFile[]) => {
+    setToast({ id: row.id, message: `Saved ${row.description}`, until: Date.now() + UNDO_MS });
+    sendReceipts({ groupId: group.id, expenseId: row.id, description: row.description, refresh: refreshReceipts }, files);
+    return refresh();
+  };
+
+  /** "Save and add another": the form waits for the answer and stays, emptied or as it was. */
+  const addAnother = async (s: SheetSubmit): Promise<boolean> => {
+    setBusy(true);
+    try {
+      const row = await actions.create(s);
+      setSheet((cur) => (cur?.kind === "add" ? { ...cur, error: null } : cur));
+      if (!row) {
+        setToast({ id: -++counter.current, message: keptText(s.values.description.trim()), until: Date.now() + NOTICE_MS, plain: true });
+        return true;
+      }
+      void saved(row, s.files);
+      return true;
+    } catch (e) {
+      const next = await actions.reopenAfter(s.values, e);
+      if (next.draft === s.values) setSheet((cur) => (cur?.kind === "add" ? { ...cur, error: next.error } : cur));
+      else openAdd({ ...next, draftFiles: s.files }); // the group changed under the form (036)
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Save sits where the page has its bottom navigation. The second tap of a double tap would land there,
+  // leave the page and take Undo with it, so taps do nothing for a moment after the form closes. The shield lies above
+  // the page and its navigation (z-10) and below the notice (z-30): Undo always answers.
+  const [shield, setShield] = useState(false);
+  useEffect(() => {
+    if (!shield) return;
+    const timer = setTimeout(() => setShield(false), SHIELD_MS);
+    return () => clearTimeout(timer);
+  }, [shield]);
+
   const add = async (s: SheetSubmit) => {
+    if (s.another) return addAnother(s);
     const tempId = -++counter.current;
     const { values } = s;
     setPending((p) => [
@@ -149,12 +210,13 @@ export default function Expenses() {
       ...p,
     ]);
     setSheet(null);
+    setShield(true);
     try {
-      const row = await actions.create(s.body);
-      setToast({ id: row.id, message: "Saved" });
-      await refresh();
+      const row = await actions.create(s);
+      if (row) await saved(row, s.files);
     } catch (e) {
-      setSheet({ kind: "add", ...(await actions.reopenAfter(values, e)) });
+      const back = await actions.reopenAfter(values, e);
+      setRefused((r) => [...r, { ...back, draftFiles: s.files }]);
     } finally {
       setPending((p) => p.filter((x) => x.tempId !== tempId));
     }
@@ -191,16 +253,20 @@ export default function Expenses() {
     if (!toast) return;
     const { id } = toast;
     setToast(null);
+    setSheet((cur) => (cur?.kind === "edit" && cur.row.id === id ? null : cur));
+    stopUploads(id);
     try {
       await actions.destroy(id);
     } catch {
       // The expense still stands: say so and offer Undo again.
-      setToast({ id, message: "Could not undo" });
+      setToast({ id, message: "Could not undo", until: Date.now() + UNDO_MS });
       return;
     }
     await refresh();
   };
   const closeToast = useCallback(() => setToast(null), []);
+  // Inside an open form the notice sits above the fields, so it never covers Save.
+  const notice = (inline: boolean) => toast && <Toast key={toast.id} message={toast.message} until={toast.until} inline={inline} onUndo={toast.plain ? undefined : () => void undo()} onDone={closeToast} />;
 
   type Item = { pending: Pending } | { row: AnyRow };
   // 057: month headers only under a date sort; any other sort keeps the server's order in one
@@ -216,7 +282,6 @@ export default function Expenses() {
 
   const open = (row: ExpenseRow) => {
     setEditError(null);
-    setToast(null); // the toast would sit on top of the sheet's Save button
     setSheet({ kind: "edit", row });
   };
 
@@ -224,6 +289,8 @@ export default function Expenses() {
     <section className="px-5 pb-4">
       {solo && spent.data && <SpentHero cents={spent.data.total_cents ?? 0} currency={spent.data.currency} />}
       {!solo && balances.data && group.my_member_id !== null && <Hero data={balances.data} me={group.my_member_id} name={memberName} />}
+      <LastKnown className="mt-2" groupId={group.id} reads={[solo ? `${base}/analytics/?by=member` : `${base}/balances/`]} />
+      <WaitingBlock className="pt-4" groupId={group.id} />
       <Link to={`/g/${group.id}/bank-import`} className="mt-3 flex min-h-11 items-center justify-between gap-2 rounded-md border border-line bg-card px-4 text-sm font-medium">
         <span className="flex items-center gap-2">
           <Icon name="upload" size={18} />
@@ -247,6 +314,7 @@ export default function Expenses() {
         <Button onClick={() => setFilterSheet(true)} disabled={!tree.data}>
           Filters
         </Button>
+        <ExportButton compact source={source} what={summary ? exportLine(summary, currency) : ""} disabled={!summary?.count} payments={!solo} />
       </div>
       {activeChips.length > 0 && (
         <ul className="mt-3 flex flex-wrap gap-2" aria-label="Active filters">
@@ -327,7 +395,8 @@ export default function Expenses() {
                               {" · "}
                               {formatMoney(item.row.amount_cents)} {item.row.currency}
                             </>
-                          )}
+                          )}{" "}
+                          <ReceiptMark row={item.row} />
                         </>
                       }
                       right={<span className="text-sm font-semibold">{formatMoney(item.row.home_amount_cents ?? item.row.amount_cents)} {group.currency}</span>}
@@ -365,7 +434,8 @@ export default function Expenses() {
                                 {" · "}
                                 {formatMoney(item.row.original_amount_cents)} {item.row.original_currency}
                               </>
-                            )}
+                            )}{" "}
+                            <ReceiptMark row={item.row} />
                           </>
                         }
                         right={
@@ -396,23 +466,23 @@ export default function Expenses() {
           <Fab
             label="Add expense"
             disabled={!tree.data || !defaults.data}
-            onClick={() => {
-              setToast(null);
-              setSheet({ kind: "add" });
-            }}
+            onClick={() => openAdd()}
           />
         </div>
       )}
 
       {sheet && tree.data && defaults.data && (
         <Form
-          key={sheet.kind === "edit" ? sheet.row.id : "add"}
+          key={sheet.kind === "edit" ? sheet.row.id : `add-${sheet.n}`}
           group={group}
-          recent={firstPage ?? []}
           tree={tree.data}
           defaults={defaults.data}
           editing={sheet.kind === "edit" ? sheet.row : undefined}
           draft={sheet.kind === "add" ? sheet.draft : undefined}
+          draftFiles={sheet.kind === "add" ? sheet.draftFiles : undefined}
+          copyOf={sheet.kind === "add" ? sheet.copyOf : undefined}
+          notice={notice(true)}
+          onAddAgain={sheet.kind === "edit" ? () => openAdd({ copyOf: sheet.row }) : undefined}
           error={sheet.kind === "add" ? sheet.error : editError}
           busy={busy}
           onSubmit={(s) => (sheet.kind === "edit" ? edit(sheet.row, s) : add(s))}
@@ -437,7 +507,8 @@ export default function Expenses() {
           onClose={() => setFilterSheet(false)}
         />
       )}
-      {toast && <Toast message={toast.message} onUndo={undo} onDone={closeToast} />}
+      {!sheet && notice(false)}
+      {shield && <div className="fixed inset-0 z-20" data-testid="tap-shield" aria-hidden="true" />}
     </section>
   );
 }

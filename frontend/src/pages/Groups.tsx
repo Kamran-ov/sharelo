@@ -6,6 +6,7 @@ import { api, ApiError, type GroupDetail, type GroupListRow } from "../api";
 import { meKey, useMe } from "../auth";
 import { activeFilterCount, hasFilters, NO_FILTERS, openKey, organise, yearOptions, type Sort } from "../lib/groupList";
 import { signOut } from "../lib/push";
+import { useAskBeforeSignOut, WaitingSummary } from "../components/Waiting";
 import { GroupTags, SectionHeading, SectionToggle } from "../components/groupList";
 import Logo from "../components/Logo";
 import { Button, Card, ErrorText, INPUT, LoadFailure, SEG_TRACK, segItem } from "../components/ui";
@@ -161,6 +162,7 @@ export default function Groups() {
       navigate("/login", { replace: true });
     },
   });
+  const leaving = useAskBeforeSignOut(() => logout.mutate());
   const signedIn = me?.authenticated ?? false;
   const rows = groups.data ?? [];
   const parts = organise(rows, filters, sort);
@@ -179,13 +181,14 @@ export default function Groups() {
         <button
           className="min-h-11 shrink-0 px-2 text-sm text-muted underline disabled:opacity-50"
           disabled={logout.isPending}
-          onClick={() => (me && !me.authenticated ? setGuestSignOut(true) : logout.mutate())}
+          onClick={() => (me && !me.authenticated ? setGuestSignOut(true) : leaving.ask())}
         >
           {logout.isPending ? "Signing out…" : "Sign out"}
         </button>
         </span>
       </header>
       {logout.isError && <ErrorText className="text-right">Could not sign out: {logout.error instanceof Error ? logout.error.message : "try again"}.</ErrorText>}
+      <WaitingSummary />
       {groups.isPending && <p className="text-muted">Loading…</p>}
       {groups.isError && <LoadFailure label="your groups" error={groups.error} retrying={groups.isFetching} onRetry={() => void groups.refetch()} />}
       {rows.length > 0 && (
@@ -293,6 +296,7 @@ export default function Groups() {
       {filterSheet && (
         <GroupFilterSheet filters={filters} years={yearOptions(rows)} shown={shown} onChange={setFilters} onClose={() => setFilterSheet(false)} />
       )}
+      {leaving.question}
       {guestSignOut && <GuestSignOutSheet onClose={() => setGuestSignOut(false)} />}
       {sheet && (
         <NewGroupSheet

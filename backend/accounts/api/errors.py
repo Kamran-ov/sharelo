@@ -23,6 +23,8 @@ STATUS = {
     "file_already_uploaded": 409,
     "conflict": 409,
     "budget_exists": 409,
+    # 073: the device's id made an expense in another group.
+    "client_id_used": 409,
     "duplicate_rule": 409,
     "member_already_claimed": 409,
     # Two tabs or two people deciding one bank row (040): the second never adds an expense.
@@ -42,6 +44,8 @@ STATUS = {
     # End access (067): nobody uses the name; the person took their place before you.
     "no_access_to_end": 409,
     "joined_earlier": 403,
+    # A partner's personal budget that they let you see (071); a hidden one is 404.
+    "not_your_budget": 403,
     # Household categories (058): a sibling with the same folded name; a merge whose count moved.
     "category_name_taken": 409,
     "merge_preview_stale": 409,
@@ -51,6 +55,10 @@ STATUS = {
     "splitwise_unavailable": 502,
     # 048: Splitwise itself refused (403); an upstream refusal, not "not allowed in Sharelo".
     "splitwise_forbidden": 502,
+    # Receipts (070). 404: the row is there, its file is not.
+    "receipt_file_missing": 404,
+    "too_many_receipts": 409,
+    "storage_full": 507,
 }
 
 log = logging.getLogger("sharelo.api.errors")
@@ -117,7 +125,8 @@ def _database_error(exc: Exception) -> Response | None:
 
 def handler(exc, context):
     if isinstance(exc, LedgerError):
-        return Response(error_body(exc.code, str(exc), exc.data), status=STATUS.get(exc.code, 400))
+        status = exc.status or STATUS.get(exc.code, 400)
+        return Response(error_body(exc.code, str(exc), exc.data), status=status)
     db = _database_error(exc)
     if db is not None:
         return db

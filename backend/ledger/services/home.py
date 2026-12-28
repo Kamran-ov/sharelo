@@ -146,10 +146,18 @@ def own_cells(
     profiles_only: bool,
     category: int | None = None,
     lens: Lens = EVERYONE,
+    on_time: bool = False,
 ) -> list[Cell]:
     """One group's own cells in its own currency: no conversion, so no rounding."""
     rows = analytics.rows_in_range(
-        group, date_from, date_to, None, profiles_only, category=category, lens=lens
+        group,
+        date_from,
+        date_to,
+        None,
+        profiles_only,
+        category=category,
+        lens=lens,
+        on_time=on_time,
     )
     return [Cell(group.id, *row) for row in cell_rows(rows)]
 
@@ -183,6 +191,7 @@ def trip_cells(
     category: int | None = None,
     recurring: bool | None = None,
     lens: Lens = EVERYONE,
+    on_time: bool = False,
 ) -> tuple[list[Cell], list[LinkedTrip]]:
     def read() -> tuple[list[Cell], list[LinkedTrip]]:
         return _read_trip_cells(
@@ -194,12 +203,13 @@ def trip_cells(
             category=category,
             recurring=recurring,
             lens=lens,
+            on_time=on_time,
         )
 
     reads = _reads.get()
     if reads is None:
         return read()
-    same = (main_group.id, viewer.id, only_group_id, category, recurring)
+    same = (main_group.id, viewer.id, only_group_id, category, recurring, on_time)
     everyone = dataclasses.replace(lens, profile=None)
     for kept_lens in (lens, everyone):
         for f, t, cells, trips in reads.get((*same, kept_lens), []):
@@ -226,6 +236,7 @@ def _read_trip_cells(
     category: int | None = None,
     recurring: bool | None = None,
     lens: Lens = EVERYONE,
+    on_time: bool = False,
 ) -> tuple[list[Cell], list[LinkedTrip]]:
     by_group: dict[int, list[int]] = {}
     trips: dict[int, LinkedTrip] = {}
@@ -247,6 +258,7 @@ def _read_trip_cells(
                 category=category,
                 recurring=recurring,
                 lens=lens,
+                on_time=on_time,
             ).filter(member__profile_id__in=profile_ids)
         )
         if not rows:
@@ -267,6 +279,22 @@ def _read_trip_cells(
                 )
             )
     return cells, list(trips.values())
+
+
+def home_cells(
+    main_group: Group,
+    date_from: datetime.date,
+    date_to: datetime.date,
+    *,
+    viewer: Profile,
+    on_time: bool = False,
+) -> list[Cell]:
+    """Every cell of the viewer's Home with trips spread: summed per category they are
+    `home_spending_by_category(..., "spread")`, and per person the same with that person's lens.
+    For callers that need many such sums from one read (071: budgets)."""
+    own = own_cells(main_group, date_from, date_to, profiles_only=True, on_time=on_time)
+    trips, _ = trip_cells(main_group, date_from, date_to, viewer=viewer, on_time=on_time)
+    return own + trips
 
 
 def _filtered_cells(

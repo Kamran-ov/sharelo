@@ -5,6 +5,7 @@ import { type GroupDetail, type GroupKind, type GroupListRow } from "../../api";
 import { useMe } from "../../auth";
 import { GroupTags, SectionHeading, SectionToggle } from "../../components/groupList";
 import { Amount, Button, ErrorText } from "../../components/ui";
+import { WaitingSummary } from "../../components/Waiting";
 import { hasFilters, KIND_LABEL, NO_FILTERS, openKey, organise, yearOptions, type GroupFilters, type Sort, type Status } from "../../lib/groupList";
 import { formatMoney } from "../../lib/money";
 import { NewGroupFields, useNewGroupForm, type Kind } from "../../pages/Groups";
@@ -199,6 +200,7 @@ export default function DesktopGroups() {
           )}
         </div>
       </div>
+      <WaitingSummary />
       {signedIn && me?.profile && groups.isSuccess && rows.length === 0 && (
         <div className="flex flex-wrap items-center gap-3 rounded-card border border-line bg-card p-4" data-testid="groups-empty">
           <p className="min-w-0 flex-1">No groups yet. Bring your history from Splitwise, or start a new group.</p>

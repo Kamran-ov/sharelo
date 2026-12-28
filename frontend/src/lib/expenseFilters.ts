@@ -37,6 +37,7 @@ export interface Filters {
   kind?: "personal" | "shared"; // exactly one person has a share / more than one
   group?: number; // Home list only: this one group's rows
   ourPaid?: boolean; // Home list only: paid by the household
+  hasReceipt?: boolean; // 070: `receipt=1` in the page's address, `has_receipt=1` for the API; both on purpose
 }
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -73,6 +74,7 @@ export function fromSearch(p: URLSearchParams): Filters {
   if (shareOf !== undefined) f.shareOf = shareOf;
   const kind = p.get("kind");
   if (kind === "personal" || kind === "shared") f.kind = kind;
+  if (p.get("receipt") === "1") f.hasReceipt = true;
   if (f.home) {
     const group = int(p.get("group"));
     if (group !== undefined) f.group = group;
@@ -84,6 +86,10 @@ export function fromSearch(p: URLSearchParams): Filters {
 /** The page URL's query (everything, including the shop label and the Home switch). */
 export function toSearch(f: Filters): URLSearchParams {
   const p = apiParams(f);
+  if (f.hasReceipt) {
+    p.delete("has_receipt");
+    p.set("receipt", "1");
+  }
   if (f.merchant && f.shop) p.set("shop", f.shop);
   if (f.home) p.set("home", "1");
   return p;
@@ -104,6 +110,7 @@ export function apiParams(f: Filters): URLSearchParams {
   if (f.splitTypes?.length) p.set("split_type", f.splitTypes.join(","));
   if (f.shareOf !== undefined) p.set("share_of", String(f.shareOf));
   if (f.kind) p.set("kind", f.kind);
+  if (f.hasReceipt) p.set("has_receipt", "1");
   if (f.home && f.group !== undefined) p.set("group", String(f.group));
   if (f.home && f.ourPaid) p.set("our_paid", "1");
   return p;
@@ -189,6 +196,7 @@ export function chips(f: Filters, names: ChipNames, today: string): FilterChip[]
   if (f.splitTypes?.length) out.push({ key: "split", label: `Split: ${f.splitTypes.map((t) => SPLIT_TYPE_LABELS[t]).join(", ")}`, remove: ["splitTypes"] });
   if (f.shareOf !== undefined) out.push({ key: "share", label: `Share of ${names.payer(f.shareOf) ?? "?"}`, remove: ["shareOf"] });
   if (f.kind) out.push({ key: "kind", label: KIND_CHIP[f.kind], remove: ["kind"] });
+  if (f.hasReceipt) out.push({ key: "receipt", label: "Has receipt", remove: ["hasReceipt"] });
   if (f.home && f.ourPaid) out.push({ key: "our_paid", label: "Paid by us", remove: ["ourPaid"] });
   if (f.home && f.group !== undefined) out.push({ key: "group", label: `Only ${names.group?.(f.group) ?? "one group"}`, remove: ["group"] });
   if (f.home) out.push({ key: "home", label: "With linked trips", remove: ["home", "group", "ourPaid"] });
@@ -236,6 +244,11 @@ export function resultLine(s: SearchSummary, solo = false, figures: { label: str
   const n = s.count === 1 ? "1 expense" : `${s.count} expenses`;
   if (figures.length > 0) return [n, ...figures.map((p) => `${p.label} ${formatMoney(p.cents)}`), `of ${formatMoney(s.total_cents)} in total`].join(" · ");
   return `${n} · ${formatMoney(s.total_cents)} · ${solo ? "my spending" : "our share"} ${formatMoney(s.our_share_cents)}`;
+}
+
+/** 072: what the exported file will hold: the count and total of the list as it is filtered now. */
+export function exportLine(s: SearchSummary, currency: string): string {
+  return `${s.count === 1 ? "1 expense" : `${s.count.toLocaleString("en-US")} expenses`} · ${formatMoney(s.total_cents)} ${currency}, as listed`;
 }
 
 /** Insights → the main group's list with the same category and period. Trips spread into

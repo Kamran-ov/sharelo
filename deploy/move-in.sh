@@ -38,7 +38,7 @@ prepare() {
 }
 
 restore() {
-  local package=$1 sum=$2 folder commit name tables dump
+  local package=$1 sum=$2 folder commit name tables dump format
   [ -f "$package" ] || die "$package does not exist"
   [ "$(sha256sum "$package" | cut -d' ' -f1)" = "$sum" ] ||
     die "the SHA-256 of $package is not the one given; copy it again"
@@ -51,11 +51,17 @@ restore() {
   folder="$HOST_BACKUP_DIR/move-in"
   mkdir -p "$folder"
   tar -xf "$package" -C "$folder" --no-same-owner move.txt
-  grep -qx 'format=1' "$folder/move.txt" || die "the package has an unknown format"
+  format=$(sed -n 's/^format=//p' "$folder/move.txt")
+  # 1: from before the receipt photos (ticket 070), so there are none in it.
+  case "$format" in 1 | 2) ;; *) die "the package has an unknown format" ;; esac
   commit=$(sed -n 's/^commit=\([0-9a-f]\{40\}\)$/\1/p' "$folder/move.txt")
   name=$(sed -n 's/^name=\(sharelo-[0-9-]\{10\}\)$/\1/p' "$folder/move.txt")
   if [ -z "$commit" ] || [ -z "$name" ]; then die "the package does not say what it holds"; fi
   tar -xf "$package" -C "$folder" --no-same-owner "$name.dump" "$name.json"
+  mkdir -p "$folder/receipts"
+  if tar -tf "$package" | grep '^receipts/' >"$folder/names"; then
+    tar -xf "$package" -C "$folder" --no-same-owner --files-from "$folder/names"
+  fi
 
   "${COMPOSE[@]}" up -d --wait db
   tables=$("${COMPOSE[@]}" exec -T db psql -U "$DB_USER" -d "$DB_NAME" --set=ON_ERROR_STOP=1 -tA \
@@ -73,6 +79,10 @@ restore() {
   say "Restoring"
   dump="$CONTAINER_BACKUP_DIR/move-in/$name.dump"
   "${COMPOSE[@]}" run --rm -T --no-deps cron /app/deploy/restore.sh "$dump"
+  # Never replaces a file, so a second try after a stop half-way is fine.
+  "${COMPOSE[@]}" run --rm -T --no-deps cron python manage.py receipt_files restore \
+    --figures "${dump%.dump}.json" --folder "$CONTAINER_BACKUP_DIR/move-in/receipts" ||
+    die "the receipt files are not complete; nothing was started. Copy the package again"
   say "Comparing with the figures of the old server"
   # Before migrate: from here on the copy must still be exactly what was packed.
   "${COMPOSE[@]}" run --rm -T --no-deps cron /app/deploy/verify-backup.sh --in-place "$dump" ||

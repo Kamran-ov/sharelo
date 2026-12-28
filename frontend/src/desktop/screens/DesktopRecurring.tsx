@@ -4,6 +4,7 @@ import { useLocation, useOutletContext } from "react-router-dom";
 
 import { api, ApiError, type CategoryNode, type GroupDetail, type RecurringStatus, type RuleOut } from "../../api";
 import { useServerZone } from "../../auth";
+import { NeedsInternet, useNeedsInternet } from "../../components/Offline";
 import { Button, ErrorText } from "../../components/ui";
 import { dateInZone, localToday } from "../../lib/dates";
 import { inlineAmountBlock } from "../../lib/inlineAmount";
@@ -49,7 +50,9 @@ export default function DesktopRecurring() {
   const [panelError, setPanelError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<Confirm>(null);
   const [rowError, setRowError] = useState<{ id: number; text: string } | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [working, setBusy] = useState(false);
+  const blocked = useNeedsInternet();
+  const busy = working || blocked !== null;
 
   const rulesQuery = useQuery({ queryKey: ["rules", group.id], queryFn: () => api<RuleOut[]>("GET", `${base}/`) });
   const treeQuery = useCategories(group.id);
@@ -202,6 +205,7 @@ export default function DesktopRecurring() {
 
   return (
     <section data-desktop-screen="recurring" className="flex flex-col gap-4">
+      <NeedsInternet what="Changing recurring expenses" />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-heading text-xl font-semibold">Recurring expenses</h1>
@@ -253,7 +257,7 @@ export default function DesktopRecurring() {
           editing={panel.kind === "edit" ? panel.rule : undefined}
           draft={panel.kind === "draft" ? panel.draft : undefined}
           warning={panel.kind === "draft" && panel.byBank ? BANK_WARNING : undefined}
-          error={panelError}
+          error={panelError ?? blocked}
           busy={busy}
           onSubmit={save}
           onClose={() => setPanel(null)}

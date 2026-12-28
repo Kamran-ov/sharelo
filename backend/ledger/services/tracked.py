@@ -25,14 +25,13 @@ from ledger.models import (
     PaymentCadence,
     RecurringRule,
     Source,
-    SplitType,
     SubscriptionAnswer,
 )
 from ledger.services import recurring
 from ledger.services import recurring_finder as finder
+from ledger.services.descriptions import split_of
 from ledger.services.merchants import merchant_key
 from ledger.services.recurring_finder import Anchor, Payment, Series
-from ledger.services.splits import split_for_preset
 
 BANK_SOURCES = (Source.BANK, Source.REVOLUT, Source.WISE)
 # "Arrives with your bank import" when one of this many newest payments did.
@@ -254,37 +253,6 @@ def _bank_ids(ids: Collection[int]) -> set[int]:
     return {*imported.values_list("id", flat=True), *linked.values_list("expense_id", flat=True)}
 
 
-def _split_of(
-    expense: Expense, member_ids: list[int], memory: MerchantMemory | None
-) -> tuple[int, str, dict[str, Any]]:
-    """(payer, split_type, params) that reproduce the expense's shares to the cent. An expense
-    does not keep its params, so they come from the shop's memory, a round percentage, or the
-    exact shares, whichever gives the same cents."""
-    owed = {s.member_id: s.owed_cents for s in expense.splits.all() if s.owed_cents}
-    payer = max(expense.payers.all(), key=lambda p: (p.paid_cents, -p.member_id)).member_id
-    tries: list[tuple[str, dict[str, Any]]] = [
-        (SplitType.PERSONAL.value, {}),
-        (SplitType.EQUAL.value, {}),
-    ]
-    if memory is not None:
-        tries.append((memory.preset, dict(memory.params)))
-    if len(member_ids) == 2:
-        tries.append((SplitType.FULL_FOR_OTHER.value, {}))
-        other = next(m for m in member_ids if m != payer)
-        tries += [
-            (SplitType.PERCENTAGE.value, {"basis_points": {str(payer): bp, str(other): 10000 - bp}})
-            for bp in range(500, 10000, 500)
-        ]
-    for preset, params in tries:
-        try:
-            shares = split_for_preset(preset, expense.amount_cents, member_ids, payer, params)
-        except LedgerError:
-            continue
-        if {m: c for m, c in shares.items() if c} == owed:
-            return payer, preset, params
-    return payer, SplitType.EXACT.value, {"cents": {str(m): c for m, c in sorted(owed.items())}}
-
-
 def _rule_draft(
     series: Series,
     expense: Expense,
@@ -295,7 +263,7 @@ def _rule_draft(
     """The rule form's first values; None for weekly, which rules cannot do."""
     if series.frequency == PaymentCadence.WEEKLY:
         return None
-    payer, split_type, params = _split_of(expense, member_ids, memory)
+    payer, split_type, params = split_of(expense, member_ids, memory)
     month, day = finder.usual_day(series)
     yearly = series.frequency == PaymentCadence.YEARLY
     shape = RecurringRule(

@@ -57,7 +57,7 @@ test("test_pets_vet_offered_in_add_expense_shown_in_insights_then_archived", asy
   await page.getByRole("button", { name: /Uncategorized › General/ }).click();
   await page.getByRole("tab", { name: "Pets" }).click();
   await page.getByRole("option", { name: "Vet" }).click();
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByTestId("expense-row").filter({ hasText: "Vet visit" })).toContainText("Vet");
 
   await page.goto(`/g/${HOME}/insights`);

@@ -1,4 +1,6 @@
 import datetime
+import io
+import uuid
 from pathlib import Path
 
 import pytest
@@ -7,8 +9,9 @@ from rest_framework.test import APIClient
 
 from importers.banks import own_names, shop_rules
 from ledger.models import Category, Expense, ImportBatch, RecurringRule, SubscriptionAnswer
-from ledger.services import balances, budgets, expenses, merchants, recurring
+from ledger.services import balances, budgets, expenses, merchants, receipts, recurring
 from tests.bank_formats_kit import make_format, stage
+from tests.receipts_kit import photo
 
 pytestmark = pytest.mark.django_db
 
@@ -36,11 +39,19 @@ ROUTES = [
     ("groups/{g}/category-defaults/", "GET", None, 200, 200),
     ("groups/{g}/category-defaults/", "PUT", lambda w: {}, 200, 200),
     ("groups/{g}/expenses/", "GET", None, 200, 200),
+    ("groups/{g}/expenses/export/", "GET", None, 200, 200),
     ("groups/{g}/expenses/", "POST", lambda w: {}, 400, 400),
     ("groups/{g}/expenses/{e}/", "PATCH", lambda w: {"description": "x"}, 200, 200),
     ("groups/{g}/expenses/{e}/", "DELETE", None, 204, 204),
+    # 073: {k} is an id made on a device; an unknown one is 204 too.
+    ("groups/{g}/expenses/by-client-id/{k}/", "DELETE", None, 204, 204),
+    # 070: {x} is a receipt of the expense. JSON instead of a file: past the membership check.
+    ("groups/{g}/expenses/{e}/receipts/", "POST", lambda w: {}, 415, 415),
+    ("groups/{g}/expenses/{e}/receipts/{x}/", "GET", None, 200, 200),
+    ("groups/{g}/expenses/{e}/receipts/{x}/", "DELETE", None, 204, 204),
     # 053: an empty body is refused by the serializer, past the membership check.
     ("groups/{g}/expenses/bulk/", "POST", lambda w: {}, 400, 400),
+    ("groups/{g}/descriptions/", "GET", None, 200, 200),
     ("groups/{g}/rate/", "GET", None, 400, 400),
     ("groups/{g}/balances/", "GET", None, 200, 200),
     ("groups/{g}/summary/", "GET", None, 200, 200),
@@ -48,6 +59,8 @@ ROUTES = [
     ("groups/{g}/analytics/people/", "GET", None, 200, 200),
     # 400: the world's group is shorter than 60 days, which only a member is told (065).
     ("groups/{g}/analytics/year/", "GET", None, 400, 400),
+    ("groups/{g}/analytics/people/export/", "GET", None, 200, 200),
+    ("groups/{g}/analytics/year/export/", "GET", None, 400, 400),
     ("groups/{g}/settlements/", "GET", None, 200, 200),
     ("groups/{g}/settlements/", "POST", lambda w: {}, 400, 400),
     ("groups/{g}/settlements/{s}/", "DELETE", None, 204, 204),
@@ -95,6 +108,7 @@ ROUTES = [
     ("groups/{g}/budgets/", "GET", None, 401, 404),
     ("groups/{g}/budgets/", "POST", lambda w: {}, 401, 404),
     ("groups/{g}/budgets/status/", "GET", None, 401, 404),
+    ("groups/{g}/budgets/suggestion/", "GET", None, 401, 404),
     ("groups/{g}/budgets/{u}/", "PATCH", lambda w: {"amount_cents": 1}, 401, 404),
     ("groups/{g}/budgets/{u}/", "DELETE", None, 401, 404),
     # Splitwise CSV import (035) rewrites the group's balances: a profile member only.
@@ -119,6 +133,8 @@ def rome_ids(world):
         splits={a_rome.id: 500, b_rome.id: 500},
         split_type="equal",
     )
+    raw = photo()
+    receipt, _ = receipts.add_receipt(rome, expense.id, io.BytesIO(raw), len(raw), uuid.uuid4())
     rule = recurring.create_rule(
         rome,
         description="Rent",
@@ -169,6 +185,8 @@ def rome_ids(world):
         "u": budget.id,
         "g": rome.id,
         "e": expense.id,
+        "x": str(receipt.public_id),
+        "k": "0b8f8a52-3f0e-4a57-9d0e-6f3a2f6f1c11",
         "r": rule.id,
         "s": settlement.id,
         "b": batch.id,
@@ -232,6 +250,8 @@ def test_route_table_covers_every_group_url():
             route.removeprefix("api/")
             .replace("<int:group_id>", "{g}")
             .replace("<int:eid>", "{e}")
+            .replace("<uuid:public_id>", "{x}")
+            .replace("<uuid:client_id>", "{k}")
             .replace("<int:rid>", "{r}")
             .replace("<int:mid>", "{p}")
             .replace("<int:aid>", "{a}")
@@ -300,6 +320,9 @@ NON_GROUP_ROUTES = [
     ("home/analytics/people/", "GET", 401, 401, 200),
     ("home/analytics/year/", "GET", 401, 401, 200),
     ("home/expenses/", "GET", 401, 401, 200),
+    ("home/expenses/export/", "GET", 401, 401, 200),
+    ("home/analytics/people/export/", "GET", 401, 401, 200),
+    ("home/analytics/year/export/", "GET", 401, 401, 200),
     ("home/analytics/trip/{g}/", "GET", 401, 401, 200),
     # Splitwise API import (046): profile only; signed in without a key header = 400.
     ("splitwise/groups/", "POST", 401, 401, 400),

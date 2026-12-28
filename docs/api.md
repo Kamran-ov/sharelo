@@ -37,7 +37,7 @@ check a password carry the `auth` throttle. Rules live in `accounts/services/acc
 | `POST account/email` | `{new_email, password}` | **200 `{}`**; mails a link `/confirm-email/<token>` to the NEW address (signed, 1 hour). If the new address already has an account, that inbox gets "This address already has a Sharelo account" instead and the answer is the same 200. 400 `google_account` (no usable password: the email follows Google), `invalid_email`, `email_unchanged`, `wrong_password`; 429 `throttled` (its own 5/hour budget per address and per client address, kind `change`); 502 `email_send_failed` |
 | `POST auth/email-change/confirm` | `{token}` | **200 `{email}`**: username and email become the new address, `email_verified` true; the OLD address gets a notice (a failed notice never undoes the change). Not idempotent: 400 `email_change_link_invalid` when tampered, older than 1 hour, already used, or any other change applied since (the link carries `Profile.email_changed_at`); 400 `email_taken` when the address got its own account meanwhile. Pending reset and verify links of the old address stop working |
 | `POST account/password` | `{current_password, new_password}` | **200 `{}`**; this session stays signed in, every other session ends; 400 `wrong_password`, `weak_password`, `no_password` (Google-only account: use Forgot password to add one). "New password twice" is checked in the form only |
-| `GET account/export` | — | `application/json` attachment `sharelo-export-<Rome date>.json`, streamed one group at a time: `{format: "sharelo-export/1", exported_at, profile: {display_name, email, created_at, email_verified, main_group_id, notifications}, groups: [{id, name, currency, created_at, is_main, my_member_id, members: [{id, display_name}], expenses, settlements, recurring_rules, budgets}]}`. Groups = those with a member holding my profile. Expenses: live ones where my member pays or has a split (payers/splits listed, money in integer cents, `rate_used` a string or null, `category` "Parent › Child"); settlements from or to my member; rules I pay or have a share in; every live budget of the group. Never another person's email, share tokens or device data |
+| `GET account/export` | — | `application/zip` attachment `sharelo-export-<Rome date>.zip` (070), streamed. It holds the receipts of the exported expenses as `receipts/<expense id>-<n>.jpg` or `.pdf` (each expense lists `receipts: [{kind, file}]`, `file` null when it is lost), and `sharelo-export.json`: `{format: "sharelo-export/2", exported_at, profile: {display_name, email, created_at, email_verified, main_group_id, notifications}, groups: [{id, name, currency, created_at, is_main, my_member_id, members: [{id, display_name}], expenses, settlements, recurring_rules, budgets}]}`. Groups = those with a member holding my profile. Expenses: live ones where my member pays or has a split (payers/splits listed, money in integer cents, `rate_used` a string or null, `category` "Parent › Child"); settlements from or to my member; rules I pay or have a share in; every live budget of the group. Never another person's email, share tokens or device data |
 | `GET account/delete` | — | `{solo_groups: [{id, name, expense_count}], shared_group_count}`; solo = exactly one member (036), so a group with me and a placeholder is shared |
 | `POST account/delete` | `{confirm: "delete", password? \| id_token?, solo_group_ids}` | **200** with the signed-out `/api/me` body. In one transaction: my solo groups are hard-deleted with all their rows; my members everywhere else keep their name, payers, splits and settlements and become guests nobody can claim; my pending bank rows become `skipped`; my sessions, devices, links and notification claims go; the user row is deleted (the address can register again, empty). 400 `confirm_mismatch` (not "delete", case and spaces ignored), `wrong_password`, `google_reauth_required` (Google-only account without `id_token`), `google_mismatch` (token of another Google account); 401 `google_invalid`; 409 `delete_preview_stale` when `solo_group_ids` is not exactly the current solo set |
 
@@ -49,7 +49,7 @@ check a password carry the `auth` throttle. Rules live in `accounts/services/acc
 | `invalid_credentials`, `google_invalid`, `not_authenticated` | 401 |
 | `csrf_failed`, `forbidden` | 403 |
 | `not_found` | 404 (also what a non-member gets for a group: existence is not revealed) |
-| `conflict`, `budget_exists`, `duplicate_rule`, `member_already_claimed`, `import_conflict`, `delete_preview_stale` | 409 (`conflict`: two writers raced; try again) |
+| `conflict`, `client_id_used` (073), `budget_exists`, `duplicate_rule`, `member_already_claimed`, `import_conflict`, `delete_preview_stale` | 409 (`conflict`: two writers raced; try again) |
 | `throttled` | 429 |
 | `email_send_failed` | 502 |
 | `google_disabled` | 503 |
@@ -140,6 +140,9 @@ need the CSRF token (see above), guests included.
 | `categories/` | GET | two-level tree |
 | `groups/{id}/category-defaults/` | GET, PUT | PUT replaces the whole set: `{"<category id>": {preset, params}}`; `half` is stored and returned as `equal`; the OpenAPI schema declares this object (it said "array" before 039) |
 | `groups/{id}/expenses/` | GET, POST | list: `from`, `to`, `category` (id or parent id), `member`, `merchant` (031, see Analytics › Subscriptions and top shops), `page`; 50 per page, newest first; a page past the end is 404; the page carries `month_totals` (`"YYYY-MM"` → cents, `amount_cents` summed over the whole filtered set for the months on the page, `personal` rows included, computed by `services.expenses.month_totals`); every expense row carries `recurring_rule` (the rule id for an expense a recurring rule created, else `null`) |
+| `groups/{id}/expenses/{e}/receipts/` | POST | (070, ADR 028) multipart `file` (one photo or PDF) and `upload_id` (a UUID made on the device for this file). 201 `{id, kind: photo or pdf, bytes, width, height}`; 200 with the stored one when this expense has a live receipt with that `upload_id`. The file may have 10,485,760 bytes and the whole body 10,551,296, else 413 `file_too_large`. 400 `file_type_not_supported` (by content), `file_damaged`, `image_too_large` (50 megapixels for JPEG, 16 for PNG and WebP); 409 `too_many_receipts` (5); 507 `storage_full` |
+| `groups/{id}/expenses/{e}/receipts/{uuid}/` | GET, DELETE | the file: `image/jpeg`, or `application/pdf`, always as an attachment. `size=preview` (photos only); `download=1` gives a photo a name. 404 for everybody who cannot see the expense, and for a deleted expense; 404 `receipt_file_missing` when only the file is gone. DELETE hides it (204); it is erased 30 days later |
+| `groups/{id}/descriptions/` | GET | what each description was last filed as (069, ADR 027): `[{description, category, split: {preset, params} or null, payer, last_date}]`, newest use first, one row per shop key, at most 200, read from the group's live expenses. `?text=` → the 0 or 1 row of that text's key, however old; without an expense the bank memory (030) answers, with `payer` and `last_date` null. `category` null: this person's pickers do not offer it. `split` null: only exact cents would repeat it. Presets are in service form (`equal`, `personal`, `full_for_other` always with `other_id`, `percentage` with `basis_points`, `shares`). Blank or over 300 characters → 400 `invalid_parameter` |
 | `groups/{id}/rate/` | GET | `?currency=USD&date=YYYY-MM-DD` → `{currency, date, rate, source}` (group units per 1 foreign unit, string; `source` of the expense currency's rate: `ecb`, `secondary`, `manual` or `fixed`, 049); 400 `no_rate` when there is none within 7 days; 400 `invalid_request` for the group's own currency; preview only, the POST stays the authority |
 | `groups/{id}/expenses/{eid}/` | PATCH, DELETE | DELETE is soft and idempotent (204) |
 | `groups/{id}/balances/` | GET | `nets`, `transfers` (`from_member` pays `to_member`; each carries `to_profile`, the creditor's profile id or null for a guest, and `can_move_to_home`, a display hint that is true only for the debtor's own session when the group is not their main group, both members have profiles, both profiles share that main group and the currencies match; `move-to-home` stays the authority), per-member `paid/owed_share/net` |
@@ -172,6 +175,16 @@ combining it with `preset` is 400 `invalid_request`.
 | `percentage` | `percent_payer` (integer 0–100, two members) or `basis_points {member: bp}` | same |
 | `exact` | `cents {member: cents}` | same |
 | `shares` | `shares {member: n}` | same |
+
+### Once per id (ticket 073, ADR 030)
+
+`client_id` (optional, a UUID made on the device) makes a POST safe to repeat:
+
+- The same id again in the same group answers **200** with the stored expense, and nothing is written or pushed. The id is looked up before the rest of the body is checked, so this also holds when the
+  category or the people have changed since. An expense that was edited meanwhile comes back edited; a deleted one stays deleted.
+- An id used in another group: 409 `client_id_used`. Not a UUID: 400. A refused body does not use up its id. PATCH ignores the field.
+- `DELETE groups/{id}/expenses/by-client-id/{uuid}/` (uuid in lower case) soft-deletes the expense that id made in this group. 204 also when there is none, or when the id belongs to another group (which
+  is then untouched): the device asks this when an answer got lost and the person changed or deleted the expense.
 
 ## Changing an expense (PATCH)
 
@@ -470,7 +483,7 @@ Uncategorized › General. `resolve` accepts `description` (≤ 300; blank → 4
 
 `GET groups/{id}/merchants/[?text=…]` → live memories `{id, merchant_key, description, category,
 category_name, preset, params, times_used, last_used_at}` by most used; with `text`, the one for
-that text's key (0 or 1 rows; the new-expense sheet uses it to pre-select a category).
+that text's key (0 or 1 rows; since 069 the add form reads `descriptions/` instead).
 `DELETE groups/{id}/merchants/{m}/` → 204 (Forget, soft). `POST groups/{id}/merchants/{m}/make-rule`
 → 201 shop rule with `match_text` = the key; errors as shop rules (`invalid_params` when the
 stored split no longer fits the members). Any member of the group.
@@ -551,7 +564,7 @@ different "spent" on the same budget.
 
 They apply to every `by`. `by=day` keeps the group's span; `by=trip` keeps the trip's own dates (only
 `cents` follow the person); `by=top_merchants` still needs a household share for a visit;
-`by=subscriptions` with `paid` gives a rule's whole yearly amount to its payer. Budgets take none.
+`by=subscriptions` with `paid` gives a rule's whole yearly amount to its payer. `budgets/status/` takes none: its rows name their person (071).
 
 In a group the Spent of everyone equals the Paid of everyone. In Home they can differ: a guest may
 have paid for the household, or the household for a guest.
@@ -666,6 +679,7 @@ rule and the answer in one transaction. Refusals write nothing:
 | `member` | paid or owes (unchanged) |
 | `min_amount`, `max_amount` | **integer cents**, inclusive, on `amount_cents` (group currency); min > max → 400 `invalid_range` |
 | `source` | `manual`, `bank` (= revolut + wise), `splitwise`, `recurring`; anything else → 400 `invalid_source` |
+| `has_receipt` | (070) `1` = only expenses with a photo or PDF. The page's own address says `receipt=1`; the two names differ on purpose |
 | `split_type` | (057) comma-separated split types, any of them: `split_type=equal,personal`; values from `equal`, `personal`, `full_for_other`, `percentage`, `exact`, `shares`; blank parts ignored (empty = no filter); anything else → 400 `invalid_parameter` naming `split_type` |
 | `sort` | (053, every column 057) `±date` (default `-date`), `±amount`, `±description`, `±category`, `±payer`, `±share`, `±split`, `±source` (`-x` = descending); ties by id in the same direction, so pages never overlap; anything else → 400 `invalid_parameter`. Text sorts fold case and accents (`public.sharelo_fold`) then the raw text ("Émile" before "Zoe"); `category` = the label "Parent › Child" (a level-1 category before its children); `payer` = the single payer's name, rows with several payers after every single payer (ascending); `share` = the viewer's member's owed cents (0 when none); `split`/`source` = the stored enum string. Home `amount` sorts by `home_amount_cents`; Home refuses `payer` and `share` (400 `invalid_parameter`: those cells are blank for linked-trip rows) |
 
@@ -709,36 +723,77 @@ same SQL fold. The shop key is computed in Python (`merchants.merchant_key`: cas
 the two folds can disagree on a few letters ("ß" is "ss" for the key but stays "ß" for the
 search, "ø" likewise); each side compares like with like, so each filter is self-consistent.
 
-## Budgets (ticket 029)
+## Export as CSV or Excel (ticket 072)
 
-Monthly limits per category on a **main group** (Home). Every route requires a profile whose
-`main_group_id` is `{id}`: a guest session gets 401 `not_authenticated`, any other group (a trip,
-another household) 404 `not_found`, as Home analytics do.
+| Route | Who | Query |
+|---|---|---|
+| `GET groups/{id}/expenses/export/` | whoever can read the list, guests too | every filter of `GET groups/{id}/expenses/` and `sort`, no `page` |
+| `GET home/expenses/export/` | as `home/expenses/` | every filter of `home/expenses/` and `sort` |
+| `GET groups/{id}/analytics/people/export/`, `home/analytics/people/export/` | as the report | the report's; `category` adds that category's table instead of the main ones; `over_from`, `over_to` = the range of the chart (default `from`, `to`) |
+| `GET groups/{id}/analytics/year/export/`, `home/analytics/year/export/` | as the report | the report's |
+
+All take `file` = `xlsx` (default) or `csv`, and `separator` = `comma` (default) or `semicolon`. The lists also take `payments` = `0` or `1`.
+`separator` and `payments` change a CSV only. The parameter is not called `format`: DRF uses that name itself. The answer is an attachment
+`sharelo-<group>[-compare|-year-<year>]-<Rome date>.<xlsx|csv>`; an error is the usual JSON. Above 20,000 expenses: 400 `export_too_large`.
+
+**Rows** are exactly those of the list with the same query, in its order, read at one moment. Columns: Date, Description, Category, Sub-category, Amount,
+Currency, Original amount, Original currency, Rate (these three only for a foreign expense), Paid by, Split, one column per member with their share, Notes, Source.
+The Home list adds Group and "Amount in <Home currency>" (`home_amount_cents`); shares stay in the row's own currency and add up to Amount. In
+Home a person has one column in all groups: the household under its main-group names, others as "Zoe (Oslo)", from their newest membership in the
+listed groups. Categories have their name whoever owns them.
+
+**XLSX:** sheets Expenses, Totals and Payments (none in a solo group), real dates and numbers. A text that looks like a formula stays
+exactly as typed: its cell is a text with Excel's `quotePrefix`. **CSV:** UTF-8 with a BOM. A text like `=1+1` gets a leading `'`, which the reader sees:
+a CSV has no other way to say "text". `semicolon` also writes decimal commas.
+
+**Payments** are those of the listed groups between `from` and `to`; the other filters do not apply. With `payments=1` a CSV starts with a Type
+column (`expense`, `payment`), has a "Paid: <name>" column per person before the shares, and lists the payments after the last expense: the amount is
+in the payer's Paid column and in the receiver's share column. So over an unfiltered group file, the sum of "Paid: Ann" minus the sum of "Ann" is Ann's balance. In a Home
+file each row adds up the same way, but the columns hold several currencies, so sum them per Currency; a payment has no amount in the Home currency.
+
+**Reports:** the tables of the page with their amounts, one sheet each, in a CSV below each other under their titles. No percentages. Year in review has every
+category, not only the six on the page, and no figure of the year before when the page does not compare.
+
+## Budgets (tickets 029 and 071)
+
+Limits per category on a **main group** (Home), monthly or yearly, of the whole group or of one person. Every route requires a
+profile whose `main_group_id` is `{id}`: a guest session gets 401 `not_authenticated`, any other group (a trip, another household) 404
+`not_found`, as Home analytics do.
 
 | Route | Body / params | Answer |
 |---|---|---|
-| `GET groups/{id}/budgets/` | | live budgets `[{id, category, category_label, level, amount_cents}]`, `amount_cents` = this month's limit |
-| `POST groups/{id}/budgets/` | `{category, amount_cents}` (JSON integers) | 201 with the row; 400 `invalid_category` (unknown id), `invalid_amount` (≤ 0), `budget_exists` (a live budget on that category) |
-| `PATCH groups/{id}/budgets/{bid}/` | `{amount_cents}` | 200 with the row; 404 for a deleted or foreign `bid` |
-| `DELETE groups/{id}/budgets/{bid}/` | | 204 (soft delete); 404 for a deleted or foreign `bid` |
-| `GET groups/{id}/budgets/status/` | `month=YYYY-MM` (default: this Rome month) | `{currency, month, rows}`; 400 `invalid_month` |
+| `GET groups/{id}/budgets/` | | the live budgets the caller may see: `[{id, category, category_label, level, amount_cents, period, person_id, person_name, mine, visible_to_others, carry_over}]`; `amount_cents` = this month's or year's limit; `person_id` (a profile id) null = the whole group's |
+| `POST groups/{id}/budgets/` | `{category, amount_cents}`, optional `period` (`monthly` \| `yearly`), `person` (`group` \| `me`, never an id), `carry_over`, `visible_to_others` | 201 with the row; 400 `invalid_category`, `invalid_amount` (≤ 0), `carry_over_monthly_only`, `not_personal` (visibility on a whole-group budget); 409 `budget_exists` (same category, period and person) |
+| `PATCH groups/{id}/budgets/{bid}/` | any of `amount_cents`, `carry_over`, `visible_to_others` | 200 with the row; the same refusals; `{}` → 400 `invalid_request` |
+| `DELETE groups/{id}/budgets/{bid}/` | | 204 (soft delete) |
+| `GET groups/{id}/budgets/status/` | `month=YYYY-MM` (default: this Rome month): its monthly budgets and the yearly ones of its year; or `year=YYYY`: the yearly ones only | `{currency, month, year, rows}` (`month` null with `year=`); 400 `invalid_month`, `invalid_parameter` (bad year, or both) |
+| `GET groups/{id}/budgets/suggestion/` | `category` (required), `person=group\|me`, `period` | `{currency, months: [{month, cents}], average_cents, suggested_cents}` |
 
-A status row: `budget_id`, `category_id`, `category_label` ("Food and drink › Groceries" for a
-child), `level`, `limit_cents`, `spent_cents`, `remaining_cents` (negative when over),
-`over_by_cents` (≥ 0), `percent_tenths` (spent / limit in tenths of a percent, floored),
-`state`, `projected_cents` (027's half-even projection; null unless the month is the current one),
-`projected_over`.
+**Who sees what (ADR 029).** Whole-group budgets: everyone whose Home this is, and everyone may change them. A personal budget: its owner; others
+only while `visible_to_others`, and then a change answers 403 `not_your_budget`. A hidden one answers exactly like an id that does
+not exist (404). A personal budget whose owner no longer has this group as Home is shown to nobody.
+
+A status row has the fields of the list row plus `budget_id`, `category_id`, `period_from`, `period_to`, `limit_cents`, `carried_cents`, `available_cents`,
+`spent_cents`, `remaining_cents` (negative when over), `over_by_cents` (≥ 0), `percent_tenths` (spent / available in tenths of a percent, floored; null when
+nothing is available), `state`, `projected_cents` (027's half-even projection; the current month of a monthly budget only), `projected_over`,
+`year_passed_tenths`, `expected_cents`, `ahead_cents` (the current year of a yearly budget only).
 
 - **Spent** is the Insights figure with trips spread: our shares (profiles of the main group, never
   guests) plus every active-linked trip, each (date, member, category) cell converted at its date.
-  A level-1 budget counts its own category and its children. Nothing is stored.
-- **State** (integers only): `over` when spent > limit; `warning` when spent × 100 ≥ limit × 80
+  A level-1 budget counts its own category and its children. A personal budget counts its owner's shares: Insights with that
+  `person`. Always through the CALLER's Home. Nothing is stored.
+- **State** (integers only), against `available_cents`: `over` when spent > available; `warning` when spent × 100 ≥ available × 80
   (exactly 80.00 % and exactly 100.00 % are both `warning`); otherwise `ok`.
-- **History:** limits are `BudgetLimit` rows with `valid_from` = the 1st of the Rome month the
-  change was made in; month M uses the latest row with `valid_from ≤ M`, so changing a limit in
-  December leaves November as it was. Two changes in one month keep one row. A deletion applies
-  from the Rome month it is made in: earlier months still show the budget; the category can then
-  get a new budget.
+- **Carry over** (monthly only): `available = limit + carried`, and `carried` = what the month before left (+) or overspent (−), its own
+  carried amount included. 0 in the month it is switched on; null when it is off or the month before is not finished.
+- **Pace:** `expected = limit × days passed (today included) / days in the year`, half-even; `ahead = spent − expected`.
+- **History:** limit and carry over are `BudgetLimit` rows with `valid_from` = the 1st of the Rome month the
+  change was made in, for a yearly budget 1 January of that year; a period uses the latest row that is not later. So changing a limit in
+  December leaves November as it was. Two changes in one period keep one row. A deletion applies
+  from the period it is made in: earlier ones still show the budget; the category can then
+  get a new budget. `visible_to_others` has no history.
+- **Suggestion:** the average of the last six full months, counted as the budget would be; up to and including the month of Home's first
+  expense nothing is full. Yearly: the sum × 12 / months, divided once. Both amounts are null without full months or spending.
 
 ## Push notifications (ticket 033)
 
@@ -762,8 +817,10 @@ Push payload `{title, body, url, tag}`; `url` is always a same-origin path:
   `"Cyd recorded: "` when a third member recorded it), url `/g/{id}/balances`; payer and receiver,
   except whoever recorded it;
 - budget alert: `"Food and drink › Groceries: 82% of 400.00 used"` / `"… is over budget by 12.30"`,
-  url `/g/{main}/insights`; once per (person, budget, month, state), and going straight over
-  sends only the over alert;
+  url `/g/{main}/insights`; once per (person, budget, month or year, state), and going straight over
+  sends only the over alert. 071: `"Your budget, …"` for a personal one, sent to its owner only; `"… of 2,400.00 for 2026 used"` for a yearly
+  one; with a carried amount `"… (limit 400.00, −62.35 carried from November)"`. Expenses entered after the month they are dated in had ended never
+  cause one, nor does a carried overspend before anything is spent in the month (ADR 029);
 - price change of a tracked payment (066): `"Netflix: 11.99 → 13.99 since November, +24.00 a year"`, url
   `/g/{id}/recurring#sub-{s}`; people with a share in the newest payment or who paid it, once each, and only
   when the expense was entered after tracking began and in the last 7 days;
@@ -1091,7 +1148,7 @@ Household categories: own ones belong to the caller's main group (ADR 018). Rule
 - `icon` ∈ `tag cart food home car bolt ticket heart paw gift plane book`, `color` ∈ `cat-1`…`cat-8`
   (tokens `--category-1…8`); blank = derived (the parent's, else the pre-058 icon).
 - `GET categories/{c}/merge/?into=<t>` → `{expenses, rules, shop_rules, memories, defaults,
-  budget: "move"|"drop"|null, left_out: [{group_id, name, expenses, shared_with}],
+  budget: "move"|"drop"|"mixed"|null, left_out: [{group_id, name, expenses, shared_with}],
   source_after: "archived"|"hidden"}`. `POST categories/{c}/merge/` `{into, expected_expenses}` →
   `{moved_expenses, rules, shop_rules, memories, defaults, budget}`; a count that changed → 409
   `merge_preview_stale` with `data.expenses`, nothing written. The source must have no children,

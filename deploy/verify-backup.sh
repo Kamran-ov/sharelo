@@ -129,9 +129,12 @@ fi
 [ -f "${file%.dump}.json" ] || fail "$(basename "$file") has no figures file next to it; take a new backup"
 compare --dump "$file"
 
+if [ -z "${RECEIPTS_DIR:-}" ]; then
+  fail "RECEIPTS_DIR is missing or empty"
+fi
 if [ "$mode" = in-place ]; then
   python "$manage" db_figures --out "$work/restored.json" || fail "the restored copy cannot be read"
-  compare --restored "$work/restored.json"
+  compare --restored "$work/restored.json" --live-receipts "$RECEIPTS_DIR"
   exit 0
 fi
 
@@ -171,9 +174,13 @@ if ! DATABASE_URL="$copy_url" "$here/restore.sh" "$file" >"$work/restore" 2>&1; 
 fi
 DATABASE_URL="$copy_url" python "$manage" db_figures --out "$work/restored.json" ||
   fail "the restored copy cannot be read"
+# The daily job erases receipt files only with this lock; without it one could go between the
+# figures and the look at the folder.
+mkdir -p "$RECEIPTS_DIR"
+exec 7>"$RECEIPTS_DIR/.lock"
+flock -w 600 7 || fail "the receipts are in use by another job"
 python "$manage" db_figures --out "$work/live.json" || fail "the live database cannot be read"
-if [ "$mode" = exact ]; then
-  compare --restored "$work/restored.json" --live "$work/live.json" --exact
-else
-  compare --restored "$work/restored.json" --live "$work/live.json"
-fi
+set -- --restored "$work/restored.json" --live "$work/live.json"
+set -- "$@" --backup-receipts "$dir/receipts" --live-receipts "$RECEIPTS_DIR"
+[ "$mode" != exact ] || set -- "$@" --exact
+compare "$@"

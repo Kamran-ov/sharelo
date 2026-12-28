@@ -1,4 +1,3 @@
-import dataclasses
 import datetime
 from typing import Any
 
@@ -14,6 +13,7 @@ from rest_framework.response import Response
 
 from accounts.api.csrf import CsrfProtectedAPIView
 from accounts.api.throttles import LinkThrottle
+from accounts.models import Profile
 from accounts.services.access import add_guest_member, guest_ids, member_for, remember_invite
 from ledger.api import serializers as sz
 from ledger.api.access import GroupScopedView, profile_of, require_profile
@@ -21,6 +21,7 @@ from ledger.api.presets import to_service_preset
 from ledger.errors import LedgerError
 from ledger.models import (
     Budget,
+    BudgetPeriod,
     Category,
     CategoryDefault,
     Expense,
@@ -29,6 +30,7 @@ from ledger.models import (
     Group,
     GroupLink,
     Member,
+    Receipt,
     RecurringRule,
     Settlement,
     SplitType,
@@ -38,12 +40,14 @@ from ledger.services import (
     balances,
     budgets,
     categories,
+    descriptions,
     expenses,
     group_list,
     groups,
     notifications,
     people,
     rates,
+    receipts,
     recurring,
     search,
     subscriptions,
@@ -83,6 +87,7 @@ def _group_detail(request, group: Group, me: Member | None) -> dict:
             for m in group.members.order_by("id")
         ],
         "my_member_id": me.id if me else None,
+        "receipt_storage": vars(receipts.storage(group)),
     }
 
 
@@ -385,15 +390,16 @@ _FILTER_PARAMS = (
 
 
 def _filters(
-    request, sorts: tuple[str, ...] = search.SORTS, *, home: bool = False
+    request, sorts: tuple[str, ...] = search.SORTS, *, home: bool = False, paged: bool = True
 ) -> tuple[search.ExpenseFilters, int, str]:
     """The query string as `ExpenseFilters`, the page and the sort; all filter rules live in the
     service."""
     raw = request.query_params
     sort = params_.choice_param(raw, "sort", sorts, default="-date")
     assert sort is not None
+    unread = {k for k, read in (("group", home), ("page", paged)) if not read}
     q = sz.ExpenseQuerySerializer(
-        data={k: raw[src] for k, src in _FILTER_PARAMS if (home or k != "group") and src in raw}
+        data={k: raw[src] for k, src in _FILTER_PARAMS if k not in unread and src in raw}
     )
     q.is_valid(raise_exception=True)
     d = q.validated_data
@@ -412,6 +418,7 @@ def _filters(
         share_of=d.get("share_of"),
         kind=_kind(raw),
         group=d.get("group"),
+        has_receipt=params_.choice_param(raw, "has_receipt", ("0", "1"), default="0") == "1",
         our_paid=home and params_.choice_param(raw, "our_paid", ("0", "1"), default="0") == "1",
     )
     return filters, d.get("page", 1), sort
@@ -439,6 +446,7 @@ _LIST_PARAMS = [
         description="comma-separated split types (equal,personal,…); any of them (057)",
     ),
     _KIND_PARAM,
+    OpenApiParameter("has_receipt", int, enum=[0, 1], description="1: with a photo or PDF (070)"),
     OpenApiParameter("page", int),
 ]
 
@@ -460,6 +468,7 @@ def _with_rows(qs):
     return qs.prefetch_related(
         Prefetch("payers", queryset=ExpensePayer.objects.order_by("id")),
         Prefetch("splits", queryset=ExpenseSplit.objects.order_by("id")),
+        Prefetch("receipts", queryset=Receipt.objects.order_by("id")),
     )
 
 
@@ -475,56 +484,63 @@ class ExpenseListView(GroupScopedView):
     )
     def get(self, request, group_id):
         filters, page, sort = _filters(request)
-        unbounded = search.filter_expenses(
-            Expense.objects.filter(group=self.group), filters, amounts=False
-        )
-        if filters.payer is not None:
-            search.check_member(self.group, "payer", filters.payer)
-            unbounded = search.payer_filter(unbounded, [filters.payer])
-        if filters.share_of is not None:
-            search.check_member(self.group, "share_of", filters.share_of)
-            unbounded = search.share_filter(unbounded, Member.objects.filter(pk=filters.share_of))
-        qs = search.amount_filter(unbounded, filters)
         profile = profile_of(request)
-        found = search.summary(
-            qs,
-            search.household(profile.main_group_id if profile else None, self.me),
-            unbounded,
-            search.amount_q(filters),
+        found = search.group_search(
+            self.group,
+            filters,
+            page,
+            PAGE_SIZE,
+            _with_rows,
+            sort,
+            me=self.me,
+            main_group_id=profile.main_group_id if profile else None,
         )
-        if filters.share_of is not None:
-            owed = search.member_cents(qs, "spent", filters.share_of)
-            found = dataclasses.replace(found, share_of_cents=owed)
-        if filters.payer is not None:
-            paid = search.member_cents(qs, "paid", filters.payer)
-            found = dataclasses.replace(found, payer_cents=paid)
-        if page > 1 and (page - 1) * PAGE_SIZE >= found.count:
-            raise exceptions.NotFound("no such page")
-        rows = list(
-            search.order_rows(_with_rows(qs), sort, self.me.id if self.me else None)[
-                (page - 1) * PAGE_SIZE : page * PAGE_SIZE
-            ]
-        )
+        rows = found.rows
         months = {r.date.strftime("%Y-%m") for r in rows}
         return Response(
             {
-                "count": found.count,
+                "count": found.summary.count,
                 "page": page,
-                "month_totals": expenses.month_totals(qs, months),
-                "summary": vars(found),
+                "month_totals": expenses.month_totals(found.matched, months),
+                "summary": vars(found.summary),
                 "results": sz.ExpenseOutSerializer(rows, many=True).data,
             }
         )
 
-    @extend_schema(request=sz.ExpenseWriteSerializer, responses={201: sz.ExpenseOutSerializer})
+    @extend_schema(
+        request=sz.ExpenseCreateSerializer,
+        responses={201: sz.ExpenseOutSerializer, 200: sz.ExpenseOutSerializer},
+    )
     def post(self, request, group_id):
+        sent = sz.ClientIdSerializer(data=request.data)
+        sent.is_valid(raise_exception=True)
+        client_id = sent.validated_data.get("client_id")
+        if client_id is not None:
+            known = expenses.find_by_client_id(self.group, client_id)
+            if known is not None:
+                return Response(_expense_body(known))
         solo = groups.check_solo_body(self.group, _keys(request), groups.SOLO_SPLIT_KEYS)
-        data = sz.ExpenseWriteSerializer(data=request.data, context={"solo": solo is not None})
+        data = sz.ExpenseCreateSerializer(data=request.data, context={"solo": solo is not None})
         data.is_valid(raise_exception=True)
-        categories.require_usable(self.household, data.validated_data["category"])
-        expense = _create_expense(self.group, data.validated_data, solo)
-        notifications.notify_expense_added(expense, self.me)
-        return Response(_expense_body(expense), status=201)
+        d = data.validated_data
+        categories.require_usable(self.household, d["category"])
+        expense, is_new = expenses.create_once(
+            self.group,
+            client_id,
+            lambda external_id: _create_expense(self.group, d, solo, external_id),
+        )
+        if is_new:
+            notifications.notify_expense_added(expense, self.me)
+        return Response(_expense_body(expense), status=201 if is_new else 200)
+
+
+class ExpenseByClientIdView(GroupScopedView):
+    """Takes back an expense whose answer got lost (073). 204 also when it never arrived."""
+
+    @extend_schema(responses={204: None})
+    def delete(self, request, group_id, client_id):
+        expenses.delete_by_client_id(self.group, client_id)
+        return Response(status=204)
 
 
 class ExpenseBulkView(GroupScopedView):
@@ -539,6 +555,19 @@ class ExpenseBulkView(GroupScopedView):
             categories.require_usable(self.household, d["category"])
         n = expenses.bulk_update(self.group, d["ids"], d["action"], d.get("category"))
         return Response({"updated": n} if d["action"] == "set_category" else {"deleted": n})
+
+
+class DescriptionListView(GroupScopedView):
+    """What each description was last filed as (069): the add form's chips and suggestions."""
+
+    @extend_schema(
+        parameters=[OpenApiParameter("text", str, description="only this text's shop key")],
+        responses=sz.DescribedSerializer(many=True),
+    )
+    def get(self, request, group_id):
+        text = params_.text_param(request.query_params, "text", max_length=300)
+        rows = descriptions.last_used(self.group, self.household, text=text)
+        return Response(sz.DescribedSerializer(rows, many=True).data)
 
 
 class RateView(GroupScopedView):
@@ -567,13 +596,16 @@ def _keys(request) -> list[str]:
     return list(request.data.keys()) if hasattr(request.data, "keys") else []
 
 
-def _create_expense(group: Group, d: dict[str, Any], solo: Member | None = None) -> Expense:
+def _create_expense(
+    group: Group, d: dict[str, Any], solo: Member | None = None, external_id: str | None = None
+) -> Expense:
     common: dict[str, Any] = {
         "description": d["description"],
         "currency": group.currency,
         "date": d["date"],
         "category": d["category"],
         "notes": d.get("notes", ""),
+        "external_id": external_id,
         **{k: d[k] for k in _ORIGINAL_KEYS if k in d},
     }
     if "payers" in d:
@@ -1182,6 +1214,17 @@ class HomeYearReviewView(CsrfProtectedAPIView):
         return Response(sz.YearReviewSerializer(report).data)
 
 
+def _home_filters(
+    request, main_group: Group, *, paged: bool = True
+) -> tuple[search.ExpenseFilters, int, str]:
+    filters, page, sort = _filters(request, search.HOME_SORTS, home=True, paged=paged)
+    for name in ("payer", "share_of"):
+        who = getattr(filters, name)
+        if who is not None and not Member.objects.filter(group=main_group, profile_id=who).exists():
+            raise LedgerError("invalid_member", f"{name}={who}: not a profile of this Home")
+    return filters, page, sort
+
+
 class HomeExpenseListView(CsrfProtectedAPIView):
     """Search across Home and its linked trips (032); a guest is 401, no Home is 404."""
 
@@ -1200,14 +1243,7 @@ class HomeExpenseListView(CsrfProtectedAPIView):
     )
     def get(self, request):
         main_group = _home_group(request)
-        filters, page, sort = _filters(request, search.HOME_SORTS, home=True)
-        for name in ("payer", "share_of"):
-            who = getattr(filters, name)
-            if (
-                who is not None
-                and not Member.objects.filter(group=main_group, profile_id=who).exists()
-            ):
-                raise LedgerError("invalid_member", f"{name}={who}: not a profile of this Home")
+        filters, page, sort = _home_filters(request, main_group)
         found = search.home_search(
             main_group, filters, page, PAGE_SIZE, _with_rows, sort, viewer=require_profile(request)
         )
@@ -1237,74 +1273,145 @@ class BudgetScopedView(GroupScopedView):
         if self.profile.main_group_id != self.group.id:
             raise LedgerError("not_found")
 
-    def budget(self, bid: int) -> Budget:
-        found = Budget.objects.filter(group=self.group, pk=bid).select_related("category").first()
-        if found is None:
-            raise LedgerError("not_found")
-        return found
+    def category(self, category_id: int) -> Category:
+        category = Category.objects.filter(pk=category_id).first()
+        if category is None:
+            raise LedgerError("invalid_category", "unknown category")
+        categories.require_usable(self.household, category)
+        return category
+
+    def row(self, budget: Budget) -> dict:
+        return next(r for r in _budget_rows(self.group, self.profile) if r["id"] == budget.id)
 
 
-def _budget_rows(group: Group) -> list[dict]:
-    return [
-        {
-            "id": item.budget.id,
-            "category": item.budget.category_id,
-            "category_label": budgets.label(item.budget.category),
-            "level": 2 if item.budget.category.parent_id else 1,
-            "amount_cents": item.limit_cents,
-        }
-        for item in budgets.budgets_for_month(group, today())
-    ]
+def _budget_row(item: budgets.PeriodBudget, names: dict[int, str], viewer: Profile) -> dict:
+    b = item.budget
+    return {
+        "id": b.id,
+        "category": b.category_id,
+        "category_label": budgets.label(b.category),
+        "level": 2 if b.category.parent_id else 1,
+        "amount_cents": item.limit_cents,
+        "period": b.period,
+        "person_id": b.owner_id,
+        "person_name": names.get(b.owner_id) if b.owner_id else None,
+        "mine": b.owner_id == viewer.id,
+        "visible_to_others": b.visible_to_others,
+        "carry_over": item.carry_over,
+    }
+
+
+def _budget_rows(group: Group, viewer: Profile) -> list[dict]:
+    items = budgets.live_budgets(budgets.visible(group, viewer), today())
+    names = budgets.names(group, items)
+    rows = [_budget_row(item, names, viewer) for item in items]
+    return sorted(rows, key=lambda r: (r["category_label"], r["id"]))
 
 
 class BudgetListView(BudgetScopedView):
     @extend_schema(responses=sz.BudgetOutSerializer(many=True))
     def get(self, request, group_id):
-        rows = sorted(_budget_rows(self.group), key=lambda r: (r["category_label"], r["id"]))
+        rows = _budget_rows(self.group, self.profile)
         return Response(sz.BudgetOutSerializer(rows, many=True).data)
 
     @extend_schema(request=sz.BudgetWriteSerializer, responses={201: sz.BudgetOutSerializer})
     def post(self, request, group_id):
-        data = sz.BudgetWriteSerializer(data=request.data)
-        data.is_valid(raise_exception=True)
-        category = Category.objects.filter(pk=data.validated_data["category"]).first()
-        if category is None:
-            raise LedgerError("invalid_category", "unknown category")
-        categories.require_usable(self.household, category)
+        body = sz.BudgetWriteSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        d = body.validated_data
         budget = budgets.create_budget(
-            self.group, category, data.validated_data["amount_cents"], self.profile, today()
+            self.group,
+            self.category(d["category"]),
+            d["amount_cents"],
+            self.profile,
+            today(),
+            period=d["period"],
+            personal=d["person"] == "me",
+            carry_over=d["carry_over"],
+            visible_to_others=d.get("visible_to_others"),
         )
-        row = next(r for r in _budget_rows(self.group) if r["id"] == budget.id)
-        return Response(sz.BudgetOutSerializer(row).data, status=201)
+        return Response(sz.BudgetOutSerializer(self.row(budget)).data, status=201)
 
 
 class BudgetDetailView(BudgetScopedView):
     @extend_schema(request=sz.BudgetUpdateSerializer, responses=sz.BudgetOutSerializer)
     def patch(self, request, group_id, bid):
-        budget = self.budget(bid)
-        data = sz.BudgetUpdateSerializer(data=request.data)
-        data.is_valid(raise_exception=True)
-        budgets.update_budget(budget, data.validated_data["amount_cents"], today())
-        row = next(r for r in _budget_rows(self.group) if r["id"] == budget.id)
-        return Response(sz.BudgetOutSerializer(row).data)
+        budget = budgets.find(self.group, self.profile, bid)
+        body = sz.BudgetUpdateSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        d = dict(body.validated_data)
+        if not d:
+            raise LedgerError("invalid_request", "nothing to change")
+        budgets.update_budget(budget, d.pop("amount_cents", None), today(), **d)
+        return Response(sz.BudgetOutSerializer(self.row(budget)).data)
 
     @extend_schema(responses={204: None})
     def delete(self, request, group_id, bid):
-        budgets.delete_budget(self.budget(bid))
+        budgets.delete_budget(budgets.find(self.group, self.profile, bid))
         return Response(status=204)
 
 
 class BudgetStatusView(BudgetScopedView):
     @extend_schema(
-        parameters=[OpenApiParameter("month", str, description="YYYY-MM; default this month")],
+        parameters=[
+            OpenApiParameter("month", str, description="YYYY-MM; default this month"),
+            OpenApiParameter("year", int, description="only the yearly budgets of that year"),
+        ],
         responses=sz.BudgetStatusSerializer,
     )
     def get(self, request, group_id):
-        month = params_.month_param(request.query_params, default=today().replace(day=1))
-        rows = budgets.budget_status(self.group, month, today(), viewer=self.profile)
+        query = request.query_params
+        year = params_.int_param(query, "year", min_value=1900, max_value=2999)
+        if year is not None and "month" in query:
+            raise LedgerError("invalid_parameter", "month or year, not both")
+        month = None
+        if year is None:
+            month = params_.month_param(query, default=today().replace(day=1))
+            year = month.year
+            rows = budgets.budget_status(self.group, month, today(), viewer=self.profile)
+        else:
+            rows = budgets.year_status(self.group, year, today(), viewer=self.profile)
         body = {
             "currency": self.group.currency,
-            "month": f"{month.year:04d}-{month.month:02d}",
+            "month": f"{month.year:04d}-{month.month:02d}" if month else None,
+            "year": year,
             "rows": [r.__dict__ for r in rows],
         }
         return Response(sz.BudgetStatusSerializer(body).data)
+
+
+class BudgetSuggestionView(BudgetScopedView):
+    @extend_schema(
+        parameters=[
+            OpenApiParameter("category", int, required=True),
+            OpenApiParameter("person", str, enum=["group", "me"], description="default group"),
+            OpenApiParameter(
+                "period", str, enum=BudgetPeriod.values, description="default monthly"
+            ),
+        ],
+        responses=sz.BudgetSuggestionSerializer,
+    )
+    def get(self, request, group_id):
+        query = request.query_params
+        category = params_.int_param(query, "category", min_value=0)
+        if category is None:
+            raise LedgerError("invalid_parameter", "category: required")
+        person = params_.choice_param(query, "person", ("group", "me"), default="group")
+        period = params_.choice_param(
+            query, "period", tuple(BudgetPeriod.values), default=BudgetPeriod.MONTHLY
+        )
+        found = budgets.suggest(
+            self.group,
+            self.category(category),
+            self.profile,
+            today(),
+            personal=person == "me",
+            period=period,
+        )
+        body = {
+            "currency": self.group.currency,
+            "months": [{"month": f"{m:%Y-%m}", "cents": c} for m, c in found.months],
+            "average_cents": found.average_cents,
+            "suggested_cents": found.suggested_cents,
+        }
+        return Response(sz.BudgetSuggestionSerializer(body).data)

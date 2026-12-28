@@ -28,6 +28,8 @@ export const DESKTOP_ROUTES: DesktopRoute[] = [
   { path: "/verify/:token", kind: "screen", screen: "auth", auth: "public", url: "/verify/x", shot: "verify" },
   { path: "/confirm-email/:token", kind: "screen", screen: "auth", auth: "public", url: "/confirm-email/x", shot: "confirm-email" },
   { path: "/groups", kind: "screen", screen: "groups", auth: "signed-in", url: "/groups", shot: "groups" },
+  // 069: the home-screen shortcut; the shell then opens its add panel.
+  { path: "/add", kind: "redirect", lands: `/g/${E2E_HOME}/expenses$`, auth: "signed-in", url: "/add" },
   // 058: the app's Settings and Import; the account and the old Splitwise URLs redirect into them.
   { path: "/account", kind: "redirect", lands: "/settings\\?section=account$", auth: "signed-in", url: "/account" },
   { path: "/settings", kind: "screen", screen: "settings", auth: "signed-in", url: "/settings", shot: "app-settings" },

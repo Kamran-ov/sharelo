@@ -106,20 +106,6 @@ export function shareFor(
   return { kind: splitType === "personal" ? "personal" : "settled" };
 }
 
-/** Distinct latest descriptions (case-insensitive), newest first, each with its own category. */
-export function descriptionSuggestions<T extends { description: string; category: number }>(rows: T[], max = 20) {
-  const seen = new Set<string>();
-  const out: { description: string; category: number }[] = [];
-  for (const r of rows) {
-    const key = r.description.trim().toLowerCase();
-    if (!key || seen.has(key)) continue;
-    seen.add(key);
-    out.push({ description: r.description, category: r.category });
-    if (out.length === max) break;
-  }
-  return out;
-}
-
 /** child category ids ordered by use count (desc), ties and unused by seed order (the input order). */
 export function orderByUse<T extends { id: number }>(children: T[], counts: Map<number, number>): T[] {
   return children

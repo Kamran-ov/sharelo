@@ -8,6 +8,7 @@ from django.core.management import call_command
 from ledger.management.commands import e2e_reset
 from ledger.models import Expense, Group
 from ledger.services import groups
+from tests.export_kit import export_text
 from tests.source_scan import BACKEND, backend_sources
 from tests.test_api_splitwise_csv import home_csv, people_of, post
 from tests.test_bug_classes import e2e_db  # noqa: F401  (a fixture)
@@ -18,6 +19,7 @@ READERS = {
     "ledger/api/serializers.py": "declares the field",
     "ledger/api/views.py": "the join page, and the link shown to members",
     "ledger/management/commands/e2e_reset.py": "test data: tokens it set in the same run",
+    "ledger/management/export_seed.py": "test data: joins right after creating",
     "ledger/management/year_review_seed.py": "test data: joins right after creating",
     "ledger/models.py": "the column",
     "ledger/services/groups.py": "join, claim and replace",
@@ -47,7 +49,7 @@ def test_the_account_export_names_the_group_after_a_replace(world, api_a):
     old = world.rome.share_token
     token = groups.replace_share_link(world.rome)
     assert Group.objects.get(pk=world.rome.pk).share_token == token != old
-    export = b"".join(api_a.get("/api/account/export").streaming_content)
+    export = export_text(api_a.get("/api/account/export"))
     assert b'"name": "Rome"' in export
     assert old.encode() not in export and token.encode() not in export
 

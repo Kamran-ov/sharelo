@@ -2,6 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 
 import { api, type GroupDetail, type GroupSummary, type Schemas } from "../api";
 import { useMe } from "../auth";
+import { monthParam } from "../lib/budgets";
+import { periodRange, type AnyPeriod } from "../lib/insights";
 
 export type BudgetStatus = Schemas["BudgetStatus"];
 export type BudgetOut = Schemas["BudgetOut"];
@@ -14,12 +16,22 @@ export function useHomeId(): number | null {
   return me?.authenticated ? (me.profile?.main_group_id ?? null) : null;
 }
 
-export function useBudgetStatus(month: string, enabled = true) {
+/** A month's budgets with its year's (`{month}`), or only a year's (`{year}`). */
+export type BudgetPeriodQuery = { month: string } | { year: number };
+
+/** The query of an Insights period; null for a free range, which has no budgets. */
+export function budgetPeriod(p: AnyPeriod): BudgetPeriodQuery | null {
+  if (p.kind === "month") return { month: monthParam(periodRange(p).from) };
+  return p.kind === "year" ? { year: p.year } : null;
+}
+
+export function useBudgetStatus(period: BudgetPeriodQuery | null, enabled = true) {
   const homeId = useHomeId();
+  const query = period === null ? "" : "month" in period ? `month=${period.month}` : `year=${period.year}`;
   return useQuery({
-    queryKey: [...budgetsKey(homeId ?? 0), "status", month],
-    queryFn: () => api<BudgetStatus>("GET", `/groups/${homeId}/budgets/status/?month=${month}`),
-    enabled: enabled && homeId != null,
+    queryKey: [...budgetsKey(homeId ?? 0), "status", query],
+    queryFn: () => api<BudgetStatus>("GET", `/groups/${homeId}/budgets/status/?${query}`),
+    enabled: enabled && homeId != null && period !== null,
   });
 }
 

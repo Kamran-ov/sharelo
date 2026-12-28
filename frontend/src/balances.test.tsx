@@ -170,7 +170,7 @@ async function settleFully() {
   return calls;
 }
 
-test("test_undo_deletes_the_server_id_within_five_seconds", async () => {
+test("test_undo_deletes_the_server_id_within_ten_seconds", async () => {
   const calls = await settleFully();
   fireEvent.click(screen.getByRole("button", { name: "Undo" }));
   await waitFor(() => expect(calls.some((c) => c.method === "DELETE")).toBe(true));

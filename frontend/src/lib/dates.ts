@@ -4,6 +4,12 @@ export function localToday(now: Date = new Date()): string {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
+/** The calendar day before a YYYY-MM-DD, never "minus 24 hours" (a clock change has 23 or 25). */
+export function dayBefore(date: string): string {
+  const [y, m, d] = date.split("-").map(Number);
+  return localToday(new Date(y, m - 1, d - 1));
+}
+
 /**
  * The calendar date of a server timestamp in `zone` (the server's, `/api/me` `time_zone`), as
  * YYYY-MM-DD. Never the phone's zone and never `iso.slice(0, 10)` (UTC): a run at 00:30 Rome is
@@ -23,4 +29,10 @@ const MONTHS = ["January", "February", "March", "April", "May", "June", "July", 
 export function monthLabel(key: string): string {
   const [year, month] = key.split("-");
   return `${MONTHS[Number(month) - 1]} ${year}`;
+}
+
+/** "2026-12-24" → "24 Dec". */
+export function shortDay(date: string): string {
+  const [, month, day] = date.split("-");
+  return `${Number(day)} ${MONTHS[Number(month) - 1].slice(0, 3)}`;
 }

@@ -1,6 +1,8 @@
 from rest_framework import serializers
 
+from accounts.api.serializers import StrictBooleanField
 from ledger.models import (
+    BudgetPeriod,
     Category,
     Expense,
     ExpensePayer,
@@ -8,6 +10,7 @@ from ledger.models import (
     Frequency,
     GroupKind,
     PaymentCadence,
+    Receipt,
     RecurringRule,
     Settlement,
     SplitType,
@@ -159,6 +162,20 @@ class ExpenseWriteSerializer(serializers.Serializer):
         return attrs
 
 
+class ExpenseCreateSerializer(ExpenseWriteSerializer):
+    client_id = serializers.UUIDField(
+        required=False,
+        help_text="made on the device; the same id again answers 200 with the first expense",
+    )
+
+
+class ClientIdSerializer(serializers.Serializer):
+    """Read on its own, before the rest of the body: a repeat is answered even when its category
+    or its people have changed since."""
+
+    client_id = serializers.UUIDField(required=False)
+
+
 class ExpenseBulkSerializer(serializers.Serializer):
     ids = serializers.ListField(
         child=StrictInt(min_value=0), min_length=1, max_length=500, help_text="expense ids"
@@ -294,10 +311,17 @@ class GroupListRowSerializer(GroupSummarySerializer):
     )
 
 
+class ReceiptStorageSerializer(serializers.Serializer):
+    files = serializers.IntegerField()
+    bytes = serializers.IntegerField()
+    deleted_bytes = serializers.IntegerField(help_text="deleted, erased within 30 days")
+
+
 class GroupDetailSerializer(GroupSummarySerializer):
     share_token = serializers.CharField()
     members = GroupMemberSerializer(many=True)
     my_member_id = serializers.IntegerField()
+    receipt_storage = ReceiptStorageSerializer()
 
 
 class UnclaimedMemberSerializer(serializers.Serializer):
@@ -389,7 +413,11 @@ class MergePreviewSerializer(serializers.Serializer):
     shop_rules = serializers.IntegerField()
     memories = serializers.IntegerField()
     defaults = serializers.IntegerField()
-    budget = serializers.ChoiceField(choices=["move", "drop"], allow_null=True)
+    budget = serializers.ChoiceField(
+        choices=["move", "drop", "mixed"],
+        allow_null=True,
+        help_text="only budgets the caller can see (071)",
+    )
     left_out = MergeLeftOutSerializer(many=True)
     source_after = serializers.ChoiceField(choices=["archived", "hidden"])
 
@@ -405,7 +433,11 @@ class MergeResultSerializer(serializers.Serializer):
     shop_rules = serializers.IntegerField()
     memories = serializers.IntegerField()
     defaults = serializers.IntegerField()
-    budget = serializers.ChoiceField(choices=["move", "drop"], allow_null=True)
+    budget = serializers.ChoiceField(
+        choices=["move", "drop", "mixed"],
+        allow_null=True,
+        help_text="only budgets the caller can see (071)",
+    )
 
 
 # `{"<category id>": {preset, params}}`, as a raw OpenAPI schema: drf-spectacular cannot
@@ -435,9 +467,23 @@ class SplitOutSerializer(serializers.ModelSerializer):
         fields = ["member", "owed_cents"]
 
 
+class ReceiptUploadSerializer(serializers.Serializer):
+    file = serializers.FileField()
+    upload_id = serializers.UUIDField(help_text="made on the device, one for each chosen file")
+
+
+class ReceiptOutSerializer(serializers.ModelSerializer):
+    id = serializers.UUIDField(source="public_id")
+
+    class Meta:
+        model = Receipt
+        fields = ["id", "kind", "bytes", "width", "height"]
+
+
 class ExpenseOutSerializer(serializers.ModelSerializer):
     payers = PayerOutSerializer(many=True)
     splits = SplitOutSerializer(many=True)
+    receipts = ReceiptOutSerializer(many=True)
 
     class Meta:
         model = Expense
@@ -457,6 +503,7 @@ class ExpenseOutSerializer(serializers.ModelSerializer):
             "notes",
             "payers",
             "splits",
+            "receipts",
             "created_at",
         ]
 
@@ -504,6 +551,19 @@ class HomeExpensePageSerializer(serializers.Serializer):
     month_totals = serializers.DictField(child=serializers.IntegerField())
     summary = SearchSummarySerializer()
     results = HomeExpenseOutSerializer(many=True)
+
+
+class DescribedSplitSerializer(serializers.Serializer):
+    preset = serializers.ChoiceField(choices=SplitType.choices)
+    params = serializers.DictField()
+
+
+class DescribedSerializer(serializers.Serializer):
+    description = serializers.CharField()
+    category = serializers.IntegerField(allow_null=True, help_text="null: not offered to you")
+    split = DescribedSplitSerializer(allow_null=True, help_text="null: only exact cents repeat it")
+    payer = serializers.IntegerField(allow_null=True)
+    last_date = serializers.DateField(allow_null=True)
 
 
 class RateOutSerializer(serializers.Serializer):
@@ -905,24 +965,68 @@ YearReviewSerializer = type(
 )
 
 
+BUDGET_PERIODS = BudgetPeriod.values
+
+
 class BudgetWriteSerializer(serializers.Serializer):
     category = StrictInt()
     amount_cents = StrictInt()
+    period = serializers.ChoiceField(choices=BUDGET_PERIODS, default=BudgetPeriod.MONTHLY)
+    # "me", never an id: nobody makes a budget for somebody else (071).
+    person = serializers.ChoiceField(choices=["group", "me"], default="group")
+    carry_over = StrictBooleanField(default=False)
+    visible_to_others = StrictBooleanField(required=False)
 
 
 class BudgetUpdateSerializer(serializers.Serializer):
-    amount_cents = StrictInt()
+    amount_cents = StrictInt(required=False)
+    carry_over = StrictBooleanField(required=False)
+    visible_to_others = StrictBooleanField(required=False)
 
 
-class BudgetOutSerializer(serializers.Serializer):
+class BudgetPersonSerializer(serializers.Serializer):
+    period = serializers.ChoiceField(choices=BUDGET_PERIODS)
+    person_id = serializers.IntegerField(allow_null=True, help_text="null: the whole group's")
+    person_name = serializers.CharField(allow_null=True)
+    mine = serializers.BooleanField(help_text="my own personal budget")
+    visible_to_others = serializers.BooleanField()
+    carry_over = serializers.BooleanField()
+
+
+class BudgetOutSerializer(BudgetPersonSerializer):
     id = serializers.IntegerField()
     category = serializers.IntegerField()
     category_label = serializers.CharField()
     level = serializers.IntegerField()
-    amount_cents = serializers.IntegerField(help_text="the limit in effect this month")
+    amount_cents = serializers.IntegerField(help_text="the limit in effect this month or year")
 
 
-class BudgetStatusRowSerializer(serializers.Serializer):
+class BudgetSuggestionMonthSerializer(serializers.Serializer):
+    month = serializers.CharField(help_text="YYYY-MM")
+    cents = serializers.IntegerField()
+
+
+class BudgetSuggestionSerializer(serializers.Serializer):
+    currency = serializers.CharField()
+    months = BudgetSuggestionMonthSerializer(many=True)
+    average_cents = serializers.IntegerField(allow_null=True, help_text="a month")
+    suggested_cents = serializers.IntegerField(
+        allow_null=True, help_text="for the period asked for; yearly = 12 months"
+    )
+
+
+class BudgetStatusRowSerializer(BudgetPersonSerializer):
+    period_from = serializers.DateField()
+    period_to = serializers.DateField()
+    carried_cents = serializers.IntegerField(
+        allow_null=True, help_text="left (+) or overspent (−) before; null when nothing can carry"
+    )
+    available_cents = serializers.IntegerField(help_text="limit + carried")
+    year_passed_tenths = serializers.IntegerField(
+        allow_null=True, help_text="tenths of %; the current year of a yearly budget only"
+    )
+    expected_cents = serializers.IntegerField(allow_null=True)
+    ahead_cents = serializers.IntegerField(allow_null=True, help_text="spent − expected so far")
     budget_id = serializers.IntegerField()
     category_id = serializers.IntegerField()
     category_label = serializers.CharField()
@@ -931,7 +1035,9 @@ class BudgetStatusRowSerializer(serializers.Serializer):
     spent_cents = serializers.IntegerField()
     remaining_cents = serializers.IntegerField()
     over_by_cents = serializers.IntegerField()
-    percent_tenths = serializers.IntegerField(help_text="spent / limit in tenths of %, floored")
+    percent_tenths = serializers.IntegerField(
+        allow_null=True, help_text="spent / available in tenths of %, floored; null: none available"
+    )
     state = serializers.ChoiceField(choices=["ok", "warning", "over"])
     projected_cents = serializers.IntegerField(allow_null=True)
     projected_over = serializers.BooleanField()
@@ -939,5 +1045,6 @@ class BudgetStatusRowSerializer(serializers.Serializer):
 
 class BudgetStatusSerializer(serializers.Serializer):
     currency = serializers.CharField()
-    month = serializers.CharField()
+    month = serializers.CharField(allow_null=True, help_text="null when a year was asked for")
+    year = serializers.IntegerField()
     rows = BudgetStatusRowSerializer(many=True)

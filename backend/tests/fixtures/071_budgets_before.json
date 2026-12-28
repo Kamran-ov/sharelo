@@ -1,0 +1,159 @@
+{
+ "months": {
+  "2026-10": [
+   {
+    "category_label": "Food and drink",
+    "level": 1,
+    "limit_cents": 50000,
+    "spent_cents": 20000,
+    "remaining_cents": 30000,
+    "over_by_cents": 0,
+    "percent_tenths": 400,
+    "state": "ok",
+    "projected_cents": null,
+    "projected_over": false
+   },
+   {
+    "category_label": "Food and drink › Groceries",
+    "level": 2,
+    "limit_cents": 30000,
+    "spent_cents": 20000,
+    "remaining_cents": 10000,
+    "over_by_cents": 0,
+    "percent_tenths": 666,
+    "state": "ok",
+    "projected_cents": null,
+    "projected_over": false
+   },
+   {
+    "category_label": "Home › Rent",
+    "level": 2,
+    "limit_cents": 100000,
+    "spent_cents": 100000,
+    "remaining_cents": 0,
+    "over_by_cents": 0,
+    "percent_tenths": 1000,
+    "state": "warning",
+    "projected_cents": null,
+    "projected_over": false
+   },
+   {
+    "category_label": "Transportation › Taxi",
+    "level": 2,
+    "limit_cents": 3000,
+    "spent_cents": 4000,
+    "remaining_cents": -1000,
+    "over_by_cents": 1000,
+    "percent_tenths": 1333,
+    "state": "over",
+    "projected_cents": null,
+    "projected_over": false
+   }
+  ],
+  "2026-11": [
+   {
+    "category_label": "Food and drink",
+    "level": 1,
+    "limit_cents": 45000,
+    "spent_cents": 38013,
+    "remaining_cents": 6987,
+    "over_by_cents": 0,
+    "percent_tenths": 844,
+    "state": "warning",
+    "projected_cents": 40728,
+    "projected_over": false
+   },
+   {
+    "category_label": "Food and drink › Groceries",
+    "level": 2,
+    "limit_cents": 30000,
+    "spent_cents": 32013,
+    "remaining_cents": -2013,
+    "over_by_cents": 2013,
+    "percent_tenths": 1067,
+    "state": "over",
+    "projected_cents": 34300,
+    "projected_over": true
+   },
+   {
+    "category_label": "Home › Rent",
+    "level": 2,
+    "limit_cents": 100000,
+    "spent_cents": 100000,
+    "remaining_cents": 0,
+    "over_by_cents": 0,
+    "percent_tenths": 1000,
+    "state": "warning",
+    "projected_cents": 107143,
+    "projected_over": true
+   },
+   {
+    "category_label": "Transportation › Taxi",
+    "level": 2,
+    "limit_cents": 7000,
+    "spent_cents": 0,
+    "remaining_cents": 7000,
+    "over_by_cents": 0,
+    "percent_tenths": 0,
+    "state": "ok",
+    "projected_cents": 0,
+    "projected_over": false
+   }
+  ],
+  "2026-12": [
+   {
+    "category_label": "Food and drink",
+    "level": 1,
+    "limit_cents": 45000,
+    "spent_cents": 0,
+    "remaining_cents": 45000,
+    "over_by_cents": 0,
+    "percent_tenths": 0,
+    "state": "ok",
+    "projected_cents": null,
+    "projected_over": false
+   },
+   {
+    "category_label": "Food and drink › Groceries",
+    "level": 2,
+    "limit_cents": 60000,
+    "spent_cents": 0,
+    "remaining_cents": 60000,
+    "over_by_cents": 0,
+    "percent_tenths": 0,
+    "state": "ok",
+    "projected_cents": null,
+    "projected_over": false
+   },
+   {
+    "category_label": "Home › Rent",
+    "level": 2,
+    "limit_cents": 100000,
+    "spent_cents": 0,
+    "remaining_cents": 100000,
+    "over_by_cents": 0,
+    "percent_tenths": 0,
+    "state": "ok",
+    "projected_cents": null,
+    "projected_over": false
+   },
+   {
+    "category_label": "Transportation › Taxi",
+    "level": 2,
+    "limit_cents": 7000,
+    "spent_cents": 0,
+    "remaining_cents": 7000,
+    "over_by_cents": 0,
+    "percent_tenths": 0,
+    "state": "ok",
+    "projected_cents": null,
+    "projected_over": false
+   }
+  ]
+ },
+ "alerts": [
+  "Budget almost used: Food and drink: 84% of 450.00 used",
+  "Over budget: Food and drink › Groceries is over budget by 20.13",
+  "Budget almost used: Home › Rent: 100% of 1,000.00 used"
+ ]
+}

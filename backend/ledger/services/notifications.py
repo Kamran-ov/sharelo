@@ -19,6 +19,7 @@ from accounts.models import NotificationSent, Profile, PushSubscription
 from accounts.push import webpush
 from ledger.models import (
     Budget,
+    BudgetPeriod,
     Category,
     Expense,
     ExpensePayer,
@@ -217,7 +218,8 @@ def weekly_message(main: Group, today: datetime.date, viewer: Profile) -> Messag
         name = Category.objects.get(pk=key).name
         parts.append(f"most on {name} {format_cents(cents)}")
     # The month of the summarised Sunday: on Monday the 1st, last month is the one that ended.
-    states = Counter(s.state for s in budgets.budget_status(main, sunday, sunday, viewer=viewer))
+    rows = budgets.budget_status(main, sunday, sunday, viewer=viewer)
+    states = Counter(s.state for s in budgets.concerning(rows))
     if states:
         parts.append("budgets: " + ", ".join(f"{states[s]} {w}" for s, w in STATE_WORDS))
     return Message(
@@ -276,14 +278,21 @@ def send_weekly_summaries(today: datetime.date, failures: Failures | None = None
 
 
 def budget_message(main: Group, status: budgets.BudgetStatus) -> Message:
+    """The real figures, as Insights shows them, also when they are announced as a warning."""
+    name = f"Your budget, {status.category_label}" if status.mine else status.category_label
+    year = f" for {status.period_from.year}" if status.period == BudgetPeriod.YEARLY else ""
     if status.state == "over":
         title = "Over budget"
-        body = f"{status.category_label} is over budget by {format_cents(status.over_by_cents)}"
+        body = f"{name} is over budget{year} by {format_cents(status.over_by_cents)}"
     else:
         title = "Budget almost used"
-        body = (
-            f"{status.category_label}: {status.percent_tenths // 10}% of "
-            f"{format_cents(status.limit_cents)} used"
+        share = (status.percent_tenths or 0) // 10
+        body = f"{name}: {share}% of {format_cents(status.available_cents)}{year} used"
+    if status.carried_cents:
+        before = status.period_from - datetime.timedelta(days=1)
+        body += (
+            f" (limit {format_cents(status.limit_cents)}, "
+            f"{signed_cents(status.carried_cents)} carried from {before:%B})"
         )
     return Message(
         title=title, body=body, url=f"/g/{main.id}/insights", tag=f"budget-{status.budget_id}"
@@ -313,16 +322,21 @@ def _budget_alerts_for(main: Group, month: datetime.date, today: datetime.date) 
     # (063): "spent" is that person's Home, which their partner's can differ from.
     sends: list[tuple[int, str, str, Message]] = []
     for viewer in Profile.objects.filter(id__in=wanted).order_by("id"):
-        for status in budgets.budget_status(main, month, today, viewer=viewer):
-            if status.state == "ok":
-                continue
-            base = f"budget:{status.budget_id}:{month:%Y-%m}"
-            warning = f"{base}:warning"
+        for alert in budgets.alerts(main, month, today, viewer=viewer):
+            status = alert.status
+            yearly = status.period == BudgetPeriod.YEARLY
+            base = f"budget:{status.budget_id}:{status.period_from:{'%Y' if yearly else '%Y-%m'}}"
+            warning, over = f"{base}:warning", f"{base}:over"
             message = budget_message(main, status)
-            if status.state == "over":
+            if alert.level == "over":
                 # Claims warning too: straight past 100 % is one alert, and a dip back to
-                # warning later in the month sends nothing.
-                sends.append((viewer.id, f"{base}:over", warning, message))
+                # warning later in the period sends nothing.
+                sends.append((viewer.id, over, warning, message))
+            elif status.state == "over":
+                # A late import made it over; only "almost used" may be announced (071). The text
+                # says over, as the screen does, so it claims over too: said once per period.
+                # Whoever had the warning already gets nothing, and keeps "over" for later.
+                sends.append((viewer.id, warning, over, message))
             else:
                 sends.append((viewer.id, warning, "", message))
     return sum(

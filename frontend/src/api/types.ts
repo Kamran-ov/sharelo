@@ -452,6 +452,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/groups/{group_id}/analytics/people/export/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Every `groups/<group_id>/...` view derives from this; it is the only membership check.
+         *
+         *     CSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.
+         *     A missing group and a non-member get the same 404 so existence is not revealed.
+         */
+        get: operations["groups_analytics_people_export_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/groups/{group_id}/analytics/year/": {
         parameters: {
             query?: never;
@@ -461,6 +483,28 @@ export interface paths {
         };
         /** @description Year in review (065) of one group whose expenses span more than 60 days. */
         get: operations["groups_analytics_year_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{group_id}/analytics/year/export/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Every `groups/<group_id>/...` view derives from this; it is the only membership check.
+         *
+         *     CSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.
+         *     A missing group and a non-member get the same 404 so existence is not revealed.
+         */
+        get: operations["groups_analytics_year_export_retrieve"];
         put?: never;
         post?: never;
         delete?: never;
@@ -806,6 +850,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/groups/{group_id}/budgets/suggestion/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Budgets live on a main group; only a profile whose Home this is may read or change them.
+         *
+         *     A guest session is 401 (`require_profile`); any other group answers 404, the same as Home
+         *     analytics for a profile without Home.
+         */
+        get: operations["groups_budgets_suggestion_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/groups/{group_id}/category-defaults/": {
         parameters: {
             query?: never;
@@ -827,6 +893,23 @@ export interface paths {
          *     A missing group and a non-member get the same 404 so existence is not revealed.
          */
         put: operations["groups_category_defaults_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{group_id}/descriptions/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description What each description was last filed as (069): the add form's chips and suggestions. */
+        get: operations["groups_descriptions_list"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -890,6 +973,51 @@ export interface paths {
         patch: operations["groups_expenses_partial_update"];
         trace?: never;
     };
+    "/api/groups/{group_id}/expenses/{eid}/receipts/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description One photo or PDF, at most 10,485,760 bytes. 200: this `upload_id` is here already, and nothing was added. */
+        post: operations["groups_expenses_receipts_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{group_id}/expenses/{eid}/receipts/{public_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Every `groups/<group_id>/...` view derives from this; it is the only membership check.
+         *
+         *     CSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.
+         *     A missing group and a non-member get the same 404 so existence is not revealed.
+         */
+        get: operations["groups_expenses_receipts_retrieve"];
+        put?: never;
+        post?: never;
+        /**
+         * @description Every `groups/<group_id>/...` view derives from this; it is the only membership check.
+         *
+         *     CSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.
+         *     A missing group and a non-member get the same 404 so existence is not revealed.
+         */
+        delete: operations["groups_expenses_receipts_destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/groups/{group_id}/expenses/bulk/": {
         parameters: {
             query?: never;
@@ -901,6 +1029,45 @@ export interface paths {
         put?: never;
         /** @description Desktop bulk bar (053): one transaction, all or nothing (`expenses.bulk_update`). */
         post: operations["groups_expenses_bulk_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{group_id}/expenses/by-client-id/{client_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * @description Every `groups/<group_id>/...` view derives from this; it is the only membership check.
+         *
+         *     CSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.
+         *     A missing group and a non-member get the same 404 so existence is not revealed.
+         */
+        delete: operations["groups_expenses_by_client_id_destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{group_id}/expenses/export/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The group's filtered list as a file; everyone who can read the list, guests too. */
+        get: operations["groups_expenses_export_retrieve"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1525,6 +1692,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/home/analytics/people/export/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["home_analytics_people_export_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/home/analytics/trip/{group_id}/": {
         parameters: {
             query?: never;
@@ -1558,6 +1741,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/home/analytics/year/export/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["home_analytics_year_export_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/home/expenses/": {
         parameters: {
             query?: never;
@@ -1567,6 +1766,23 @@ export interface paths {
         };
         /** @description Search across Home and its linked trips (032); a guest is 401, no Home is 404. */
         get: operations["home_expenses_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/home/expenses/export/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The Home list (032) as a file; a guest is 401, no Home is 404. */
+        get: operations["home_expenses_export_retrieve"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2099,23 +2315,55 @@ export interface components {
         /**
          * @description * `move` - move
          *     * `drop` - drop
+         *     * `mixed` - mixed
          * @enum {string}
          */
-        BudgetEnum: "move" | "drop";
+        BudgetEnum: "move" | "drop" | "mixed";
         BudgetOut: {
+            period: components["schemas"]["PeriodEnum"];
+            /** @description null: the whole group's */
+            person_id: number | null;
+            person_name: string | null;
+            /** @description my own personal budget */
+            mine: boolean;
+            visible_to_others: boolean;
+            carry_over: boolean;
             id: number;
             category: number;
             category_label: string;
             level: number;
-            /** @description the limit in effect this month */
+            /** @description the limit in effect this month or year */
             amount_cents: number;
         };
         BudgetStatus: {
             currency: string;
-            month: string;
+            /** @description null when a year was asked for */
+            month: string | null;
+            year: number;
             rows: components["schemas"]["BudgetStatusRow"][];
         };
         BudgetStatusRow: {
+            period: components["schemas"]["PeriodEnum"];
+            /** @description null: the whole group's */
+            person_id: number | null;
+            person_name: string | null;
+            /** @description my own personal budget */
+            mine: boolean;
+            visible_to_others: boolean;
+            carry_over: boolean;
+            /** Format: date */
+            period_from: string;
+            /** Format: date */
+            period_to: string;
+            /** @description left (+) or overspent (−) before; null when nothing can carry */
+            carried_cents: number | null;
+            /** @description limit + carried */
+            available_cents: number;
+            /** @description tenths of %; the current year of a yearly budget only */
+            year_passed_tenths: number | null;
+            expected_cents: number | null;
+            /** @description spent − expected so far */
+            ahead_cents: number | null;
             budget_id: number;
             category_id: number;
             category_label: string;
@@ -2124,15 +2372,35 @@ export interface components {
             spent_cents: number;
             remaining_cents: number;
             over_by_cents: number;
-            /** @description spent / limit in tenths of %, floored */
-            percent_tenths: number;
+            /** @description spent / available in tenths of %, floored; null: none available */
+            percent_tenths: number | null;
             state: components["schemas"]["StateEnum"];
             projected_cents: number | null;
             projected_over: boolean;
         };
+        BudgetSuggestion: {
+            currency: string;
+            months: components["schemas"]["BudgetSuggestionMonth"][];
+            /** @description a month */
+            average_cents: number | null;
+            /** @description for the period asked for; yearly = 12 months */
+            suggested_cents: number | null;
+        };
+        BudgetSuggestionMonth: {
+            /** @description YYYY-MM */
+            month: string;
+            cents: number;
+        };
         BudgetWrite: {
             category: number;
             amount_cents: number;
+            /** @default monthly */
+            period: components["schemas"]["PeriodEnum"];
+            /** @default group */
+            person: components["schemas"]["PersonEnum"];
+            /** @default false */
+            carry_over: boolean;
+            visible_to_others?: boolean;
         };
         BulkCreated: {
             row: number;
@@ -2288,6 +2556,22 @@ export interface components {
          * @enum {string}
          */
         DelimiterEnum: "," | ";" | "\t" | "|";
+        Described: {
+            description: string;
+            /** @description null: not offered to you */
+            category: number | null;
+            /** @description null: only exact cents repeat it */
+            split: components["schemas"]["DescribedSplit"] | null;
+            payer: number | null;
+            /** Format: date */
+            last_date: string | null;
+        };
+        DescribedSplit: {
+            preset: components["schemas"]["SplitTypeEnum"];
+            params: {
+                [key: string]: unknown;
+            };
+        };
         /**
          * @description * `out` - Out
          *     * `in` - In
@@ -2356,37 +2640,7 @@ export interface components {
             /** @description with delete */
             deleted?: number;
         };
-        ExpenseOut: {
-            readonly id: number;
-            description: string;
-            amount_cents: number;
-            currency: string;
-            original_amount_cents: number;
-            original_currency: string;
-            /** Format: decimal */
-            rate_used?: string | null;
-            /** Format: date */
-            date: string;
-            category: number;
-            split_type: components["schemas"]["SplitTypeEnum"];
-            source?: components["schemas"]["SourceEnum"];
-            recurring_rule?: number | null;
-            notes?: string;
-            payers: components["schemas"]["PayerOut"][];
-            splits: components["schemas"]["SplitOut"][];
-            /** Format: date-time */
-            readonly created_at: string;
-        };
-        ExpensePage: {
-            count: number;
-            page: number;
-            month_totals: {
-                [key: string]: number;
-            };
-            summary: components["schemas"]["SearchSummary"];
-            results: components["schemas"]["ExpenseOut"][];
-        };
-        ExpenseWrite: {
+        ExpenseCreate: {
             description: string;
             amount_cents?: number;
             /** Format: date */
@@ -2409,6 +2663,42 @@ export interface components {
             };
             split_type?: components["schemas"]["SplitTypeEnum"];
             notes?: string;
+            /**
+             * Format: uuid
+             * @description made on the device; the same id again answers 200 with the first expense
+             */
+            client_id?: string;
+        };
+        ExpenseOut: {
+            readonly id: number;
+            description: string;
+            amount_cents: number;
+            currency: string;
+            original_amount_cents: number;
+            original_currency: string;
+            /** Format: decimal */
+            rate_used?: string | null;
+            /** Format: date */
+            date: string;
+            category: number;
+            split_type: components["schemas"]["SplitTypeEnum"];
+            source?: components["schemas"]["SourceEnum"];
+            recurring_rule?: number | null;
+            notes?: string;
+            payers: components["schemas"]["PayerOut"][];
+            splits: components["schemas"]["SplitOut"][];
+            receipts: components["schemas"]["ReceiptOut"][];
+            /** Format: date-time */
+            readonly created_at: string;
+        };
+        ExpensePage: {
+            count: number;
+            page: number;
+            month_totals: {
+                [key: string]: number;
+            };
+            summary: components["schemas"]["SearchSummary"];
+            results: components["schemas"]["ExpenseOut"][];
         };
         FormatRef: {
             id: number;
@@ -2469,6 +2759,7 @@ export interface components {
             share_token: string;
             members: components["schemas"]["GroupMember"][];
             my_member_id: number;
+            receipt_storage: components["schemas"]["ReceiptStorage"];
         };
         /**
          * @description * `home` - home
@@ -2570,6 +2861,7 @@ export interface components {
             notes?: string;
             payers: components["schemas"]["PayerOut"][];
             splits: components["schemas"]["SplitOut"][];
+            receipts: components["schemas"]["ReceiptOut"][];
             /** Format: date-time */
             readonly created_at: string;
             group_id: number;
@@ -2716,6 +3008,13 @@ export interface components {
             shop_rules: number;
             memories: number;
             defaults: number;
+            /**
+             * @description only budgets the caller can see (071)
+             *
+             *     * `move` - move
+             *     * `drop` - drop
+             *     * `mixed` - mixed
+             */
             budget: (components["schemas"]["BudgetEnum"] | components["schemas"]["NullEnum"]) | null;
             left_out: components["schemas"]["MergeLeftOut"][];
             source_after: components["schemas"]["SourceAfterEnum"];
@@ -2730,6 +3029,13 @@ export interface components {
             shop_rules: number;
             memories: number;
             defaults: number;
+            /**
+             * @description only budgets the caller can see (071)
+             *
+             *     * `move` - move
+             *     * `drop` - drop
+             *     * `mixed` - mixed
+             */
             budget: (components["schemas"]["BudgetEnum"] | components["schemas"]["NullEnum"]) | null;
         };
         MissingRates: {
@@ -2801,6 +3107,8 @@ export interface components {
         };
         PatchedBudgetUpdate: {
             amount_cents?: number;
+            carry_over?: boolean;
+            visible_to_others?: boolean;
         };
         PatchedCategoryPatch: {
             name?: string;
@@ -2987,10 +3295,22 @@ export interface components {
             key: string;
             people: components["schemas"]["PersonCents"][];
         };
+        /**
+         * @description * `monthly` - monthly
+         *     * `yearly` - yearly
+         * @enum {string}
+         */
+        PeriodEnum: "monthly" | "yearly";
         PersonCents: {
             person: number;
             cents: number;
         };
+        /**
+         * @description * `group` - group
+         *     * `me` - me
+         * @enum {string}
+         */
+        PersonEnum: "group" | "me";
         PersonFigure: {
             /** @description member id (group) or profile id (Home) */
             person: number;
@@ -3054,6 +3374,35 @@ export interface components {
          * @enum {string}
          */
         RateOutSourceEnum: "ecb" | "secondary" | "manual" | "fixed";
+        ReceiptOut: {
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["ReceiptOutKindEnum"];
+            bytes: number;
+            width?: number | null;
+            height?: number | null;
+        };
+        /**
+         * @description * `photo` - Photo
+         *     * `pdf` - Pdf
+         * @enum {string}
+         */
+        ReceiptOutKindEnum: "photo" | "pdf";
+        ReceiptStorage: {
+            files: number;
+            bytes: number;
+            /** @description deleted, erased within 30 days */
+            deleted_bytes: number;
+        };
+        ReceiptUpload: {
+            /** Format: uri */
+            file: string;
+            /**
+             * Format: uuid
+             * @description made on the device, one for each chosen file
+             */
+            upload_id: string;
+        };
         RecurringStatus: {
             /** Format: date-time */
             last_run_at: string | null;
@@ -4104,9 +4453,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/zip": string;
                 };
             };
         };
@@ -4860,6 +5207,49 @@ export interface operations {
             };
         };
     };
+    groups_analytics_people_export_retrieve: {
+        parameters: {
+            query?: {
+                /** @description first of the two people compared */
+                a?: number;
+                /** @description second of the two people compared */
+                b?: number;
+                /** @description a level-1 id: its level-2 children */
+                category?: number;
+                /** @description default xlsx (072) */
+                file?: "csv" | "xlsx";
+                /** @description default: first day of this month */
+                from?: string;
+                /** @description personal = exactly one member has a share > 0; default all (063) */
+                kind?: "all" | "personal" | "shared";
+                /** @description the chart's range; default `from` */
+                over_from?: string;
+                /** @description the chart's range; default `to` */
+                over_to?: string;
+                /** @description CSV only; semicolon also writes decimal commas. Default comma */
+                separator?: "comma" | "semicolon";
+                /** @description default: last day of this month */
+                to?: string;
+            };
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                    "text/csv": string;
+                };
+            };
+        };
+    };
     groups_analytics_year_retrieve: {
         parameters: {
             query?: {
@@ -4882,6 +5272,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["YearReview"];
+                };
+            };
+        };
+    };
+    groups_analytics_year_export_retrieve: {
+        parameters: {
+            query?: {
+                /** @description default xlsx (072) */
+                file?: "csv" | "xlsx";
+                /** @description one person's figures (063): a member id in a group, a profile id in Home */
+                person?: number;
+                /** @description CSV only; semicolon also writes decimal commas. Default comma */
+                separator?: "comma" | "semicolon";
+                /** @description default: the newest year with data */
+                year?: number;
+            };
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                    "text/csv": string;
                 };
             };
         };
@@ -5304,6 +5725,8 @@ export interface operations {
             query?: {
                 /** @description YYYY-MM; default this month */
                 month?: string;
+                /** @description only the yearly budgets of that year */
+                year?: number;
             };
             header?: never;
             path: {
@@ -5319,6 +5742,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BudgetStatus"];
+                };
+            };
+        };
+    };
+    groups_budgets_suggestion_retrieve: {
+        parameters: {
+            query: {
+                category: number;
+                /** @description default monthly */
+                period?: "monthly" | "yearly";
+                /** @description default group */
+                person?: "group" | "me";
+            };
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetSuggestion"];
                 };
             };
         };
@@ -5391,12 +5841,38 @@ export interface operations {
             };
         };
     };
+    groups_descriptions_list: {
+        parameters: {
+            query?: {
+                /** @description only this text's shop key */
+                text?: string;
+            };
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Described"][];
+                };
+            };
+        };
+    };
     groups_expenses_retrieve: {
         parameters: {
             query?: {
                 /** @description a level-1 id includes its children */
                 category?: number;
                 from?: string;
+                /** @description 1: with a photo or PDF (070) */
+                has_receipt?: 0 | 1;
                 /** @description personal = exactly one member has a share > 0; default all (063) */
                 kind?: "all" | "personal" | "shared";
                 /** @description integer cents, inclusive */
@@ -5450,12 +5926,20 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ExpenseWrite"];
-                "application/x-www-form-urlencoded": components["schemas"]["ExpenseWrite"];
-                "multipart/form-data": components["schemas"]["ExpenseWrite"];
+                "application/json": components["schemas"]["ExpenseCreate"];
+                "application/x-www-form-urlencoded": components["schemas"]["ExpenseCreate"];
+                "multipart/form-data": components["schemas"]["ExpenseCreate"];
             };
         };
         responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseOut"];
+                };
+            };
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -5515,6 +5999,91 @@ export interface operations {
             };
         };
     };
+    groups_expenses_receipts_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eid: number;
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["ReceiptUpload"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceiptOut"];
+                };
+            };
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceiptOut"];
+                };
+            };
+        };
+    };
+    groups_expenses_receipts_retrieve: {
+        parameters: {
+            query?: {
+                /** @description 1: with a file name */
+                download?: 0 | 1;
+                /** @description a small copy of a photo */
+                size?: "preview";
+            };
+            header?: never;
+            path: {
+                eid: number;
+                group_id: number;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                    "application/pdf": string;
+                };
+            };
+        };
+    };
+    groups_expenses_receipts_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eid: number;
+                group_id: number;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     groups_expenses_bulk_create: {
         parameters: {
             query?: never;
@@ -5538,6 +6107,83 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ExpenseBulkResult"];
+                };
+            };
+        };
+    };
+    groups_expenses_by_client_id_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                client_id: string;
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    groups_expenses_export_retrieve: {
+        parameters: {
+            query?: {
+                /** @description a level-1 id includes its children */
+                category?: number;
+                /** @description default xlsx (072) */
+                file?: "csv" | "xlsx";
+                from?: string;
+                /** @description 1: with a photo or PDF (070) */
+                has_receipt?: 0 | 1;
+                /** @description personal = exactly one member has a share > 0; default all (063) */
+                kind?: "all" | "personal" | "shared";
+                /** @description integer cents, inclusive */
+                max_amount?: number;
+                /** @description paid or owes */
+                member?: number;
+                /** @description a merchant_key: shop expenses with a Home share (Top shops) */
+                merchant?: string;
+                /** @description integer cents, inclusive */
+                min_amount?: number;
+                /** @description a member of this group who paid */
+                payer?: number;
+                /** @description CSV only: 1 adds the payments as rows */
+                payments?: 0 | 1;
+                /** @description every word in description, notes or shop; case/accent-free */
+                q?: string;
+                /** @description CSV only; semicolon also writes decimal commas. Default comma */
+                separator?: "comma" | "semicolon";
+                /** @description a member with a share > 0 (063) */
+                share_of?: number;
+                /** @description default -date; ties by id in the same direction (053, 057) */
+                sort?: "-amount" | "-category" | "-date" | "-description" | "-payer" | "-share" | "-source" | "-split" | "amount" | "category" | "date" | "description" | "payer" | "share" | "source" | "split";
+                source?: "bank" | "manual" | "recurring" | "splitwise";
+                /** @description comma-separated split types (equal,personal,…); any of them (057) */
+                split_type?: string;
+                to?: string;
+            };
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                    "text/csv": string;
                 };
             };
         };
@@ -6388,6 +7034,47 @@ export interface operations {
             };
         };
     };
+    home_analytics_people_export_retrieve: {
+        parameters: {
+            query?: {
+                /** @description first of the two people compared */
+                a?: number;
+                /** @description second of the two people compared */
+                b?: number;
+                /** @description a level-1 id: its level-2 children */
+                category?: number;
+                /** @description default xlsx (072) */
+                file?: "csv" | "xlsx";
+                /** @description default: first day of this month */
+                from?: string;
+                /** @description personal = exactly one member has a share > 0; default all (063) */
+                kind?: "all" | "personal" | "shared";
+                /** @description the chart's range; default `from` */
+                over_from?: string;
+                /** @description the chart's range; default `to` */
+                over_to?: string;
+                /** @description CSV only; semicolon also writes decimal commas. Default comma */
+                separator?: "comma" | "semicolon";
+                /** @description default: last day of this month */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                    "text/csv": string;
+                };
+            };
+        };
+    };
     home_analytics_trip_retrieve: {
         parameters: {
             query?: {
@@ -6448,6 +7135,35 @@ export interface operations {
             };
         };
     };
+    home_analytics_year_export_retrieve: {
+        parameters: {
+            query?: {
+                /** @description default xlsx (072) */
+                file?: "csv" | "xlsx";
+                /** @description one person's figures (063): a member id in a group, a profile id in Home */
+                person?: number;
+                /** @description CSV only; semicolon also writes decimal commas. Default comma */
+                separator?: "comma" | "semicolon";
+                /** @description default: the newest year with data */
+                year?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                    "text/csv": string;
+                };
+            };
+        };
+    };
     home_expenses_retrieve: {
         parameters: {
             query?: {
@@ -6456,6 +7172,8 @@ export interface operations {
                 from?: string;
                 /** @description one group counted in this Home (063) */
                 group?: number;
+                /** @description 1: with a photo or PDF (070) */
+                has_receipt?: 0 | 1;
                 /** @description personal = exactly one member has a share > 0; default all (063) */
                 kind?: "all" | "personal" | "shared";
                 /** @description integer cents, inclusive */
@@ -6494,6 +7212,64 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HomeExpensePage"];
+                };
+            };
+        };
+    };
+    home_expenses_export_retrieve: {
+        parameters: {
+            query?: {
+                /** @description a level-1 id includes its children */
+                category?: number;
+                /** @description default xlsx (072) */
+                file?: "csv" | "xlsx";
+                from?: string;
+                /** @description one group counted in this Home (063) */
+                group?: number;
+                /** @description 1: with a photo or PDF (070) */
+                has_receipt?: 0 | 1;
+                /** @description personal = exactly one member has a share > 0; default all (063) */
+                kind?: "all" | "personal" | "shared";
+                /** @description integer cents, inclusive */
+                max_amount?: number;
+                /** @description paid or owes */
+                member?: number;
+                /** @description a merchant_key: shop expenses with a Home share (Top shops) */
+                merchant?: string;
+                /** @description integer cents, inclusive */
+                min_amount?: number;
+                /** @description 1: paid by the household (063) */
+                our_paid?: 0 | 1;
+                /** @description a profile of this Home who paid */
+                payer?: number;
+                /** @description CSV only: 1 adds the payments as rows */
+                payments?: 0 | 1;
+                /** @description every word in description, notes or shop; case/accent-free */
+                q?: string;
+                /** @description CSV only; semicolon also writes decimal commas. Default comma */
+                separator?: "comma" | "semicolon";
+                /** @description a profile with a share > 0 (063) */
+                share_of?: number;
+                /** @description default -date; ties by id in the same direction (053, 057) */
+                sort?: "-amount" | "-category" | "-date" | "-description" | "-source" | "-split" | "amount" | "category" | "date" | "description" | "source" | "split";
+                source?: "bank" | "manual" | "recurring" | "splitwise";
+                /** @description comma-separated split types (equal,personal,…); any of them (057) */
+                split_type?: string;
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                    "text/csv": string;
                 };
             };
         };

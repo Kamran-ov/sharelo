@@ -1,6 +1,7 @@
 import datetime
 import re
-from collections.abc import Collection, Mapping
+import uuid
+from collections.abc import Callable, Collection, Mapping
 from decimal import Decimal
 from typing import Any
 
@@ -182,6 +183,55 @@ def create_expense(
         # Same transaction: a manual expense for a known shop refreshes its memory (030).
         merchants.learn_from_expense(expense)
     return expense
+
+
+# ---- an id made on the device (073, ADR 030) ----
+
+
+def _client_external_id(client_id: uuid.UUID) -> str:
+    return f"app:{client_id}"
+
+
+def find_by_client_id(group: Group, client_id: uuid.UUID) -> Expense | None:
+    """The expense this id made, a deleted one too: its id stays used, or a repeat after a lost
+    answer would bring back what somebody deleted meanwhile."""
+    found = Expense.all_objects.filter(
+        source=Source.MANUAL, external_id=_client_external_id(client_id)
+    ).first()
+    if found is not None and found.group_id != group.pk:
+        raise LedgerError("client_id_used", "this id belongs to another expense")
+    return found
+
+
+def create_once(
+    group: Group, client_id: uuid.UUID | None, create: Callable[[str | None], Expense]
+) -> tuple[Expense, bool]:
+    """`create(external_id)` unless this id already made an expense; the expense, and whether it is
+    new. Two requests at once both find nothing; the unique constraint lets one of them through
+    and the other reads the winner."""
+    if client_id is None:
+        return create(None), True
+    known = find_by_client_id(group, client_id)
+    if known is not None:
+        return known, False
+    try:
+        return create(_client_external_id(client_id)), True
+    except LedgerError as exc:
+        if exc.code != "duplicate_external_id":
+            raise
+        winner = find_by_client_id(group, client_id)
+        if winner is None:
+            raise
+        return winner, False
+
+
+def delete_by_client_id(group: Group, client_id: uuid.UUID) -> None:
+    """For an expense whose answer got lost: the device cannot know whether it is here."""
+    found = Expense.objects.filter(
+        group=group, source=Source.MANUAL, external_id=_client_external_id(client_id)
+    ).first()
+    if found is not None:
+        delete_expense(found)
 
 
 def update_expense(

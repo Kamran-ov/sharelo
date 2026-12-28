@@ -1,0 +1,10 @@
+{
+  "bodies": {
+    "equal": { "payer_member": "$me", "preset": "half" },
+    "only_me": { "payer_member": "$me", "preset": "personal" },
+    "only_other": { "payer_member": "$other", "preset": "personal" },
+    "all_for_other": { "payer_member": "$me", "preset": "full_for_other", "params": { "other_id": "$other" } },
+    "other_paid_equal": { "payer_member": "$other", "preset": "half" }
+  },
+  "note": "069: payer and split of the five buttons in a two-person group. Compared (never written) by frontend/src/quickAdd.test.tsx; regenerate only with UPDATE_FIXTURES=1."
+}

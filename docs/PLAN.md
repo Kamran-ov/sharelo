@@ -43,12 +43,17 @@ Every input becomes the same kind of expense record, so balances and analytics n
 
 **Adding an expense (two taps)**
 
-- Amount, description, category, date.
-- "Who paid" is one tap: Me or the other person.
-- "Who it's for" is one tap: 50/50, Only payer (personal), All the other, or Custom % with one slider.
-- More people or exact amounts sit under an "Advanced" option.
-- Each category remembers its default split, so Groceries is always 50/50 unless changed.
+- Works without internet, in every group opened on this device before. The expense waits on the device, marked "Waiting to send", and goes out when the app is open and online. It arrives once, or stays with
+  the reason. Balances and Insights then show the last known figures with their time; waiting expenses are not in them.
+- One line is enough: `12.50 mercato`, also with a currency (`20 gbp taxi`) and `today` or `yesterday`. The fields below show how it was read. When two numbers could be the amount, the app asks.
+- A description used before brings back its category and split.
+- "Who and how" is one tap: Split equally, Only me, Only Bea, I paid all for Bea, or "Bea paid, split". With three or more people: the first two.
+- "More" holds who paid, Custom %, exact amounts, shares, equal among some, and the currency.
+- "Save and add another" keeps the date and payer; "Add again" on an expense copies it with today's date; Undo stays for 10 seconds.
+- Each category remembers its default split, used when the description is new.
 - Personal expenses don't affect balances but still count in that person's analytics.
+- Up to 5 receipt photos or PDFs per expense, added at once or later. Only people who can see the expense can open them. The place a
+  photo was taken at is removed. A deleted receipt is erased after 30 days.
 
 **Categories (two levels)**
 
@@ -61,6 +66,12 @@ Every input becomes the same kind of expense record, so balances and analytics n
 - A rule holds amount, payer, split, category, and frequency (monthly on day N, or yearly on a date).
 - A daily job creates the expense when it's due.
 - A recurring page lets you edit the amount, pause, or skip one occurrence.
+
+**Budgets**
+
+- A limit per category, monthly or yearly, for the whole Home or only for me. My own budgets are private unless I share them.
+- A monthly budget can carry over what is left or overspent; limit and carried amount are shown apart.
+- The app suggests a limit from the last six full months, and warns by push at 80% and when the limit is passed.
 
 **Bank import (Revolut, Wise first)**
 
@@ -79,6 +90,11 @@ Every input becomes the same kind of expense record, so balances and analytics n
 - Who owes whom, per group, in the group currency.
 - Recording a payment between people brings balances back to zero.
 - With three or more people, debts are simplified to the fewest transfers.
+
+**Export**
+
+- Any expense list, as filtered and sorted on the screen, as an Excel file or a CSV; also the tables of Compare people and Year in review.
+- Each member has a column with their share. Payments have their own sheet in Excel and can be added to a CSV.
 
 **Analytics**
 
@@ -106,6 +122,7 @@ Expenses are the source of truth: balances are always calculated from them, neve
 | Category default | Default split per category, per group |
 | Recurring rule | Amount, payer, split, category, frequency, next date, paused |
 | Shop rule | Merchant text to category and split |
+| Receipt | Expense, photo or PDF, file name on the server, size, SHA-256 |
 | Import batch | Source, file or API, rows seen, created, skipped |
 | Exchange rate | Date, currency, rate against EUR |
 

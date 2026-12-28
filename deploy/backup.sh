@@ -20,6 +20,9 @@ figures="$dir/sharelo-$day.json"
 figures_partial="$dir/.sharelo-$day.json.partial"
 manage="$here/../manage.py" # /app in the image; backend/ in the repository
 [ -f "$manage" ] || manage="$here/../backend/manage.py"
+# One copy of every receipt photo and PDF the kept backups name (ticket 070).
+receipts="$dir/receipts"
+no_receipts=""
 summary=""
 last_error=""
 
@@ -54,6 +57,16 @@ if [ -n "$predeploy" ]; then
   rm -f "$dir/predeploy.dump" "$dir/predeploy.sha"
 fi
 
+# The daily job erases receipt files only while it holds this lock: none may go between the dump
+# that names it and its copy. Waiting is bounded; the dump is worth more than the lock.
+if [ -n "${RECEIPTS_DIR:-}" ]; then
+  mkdir -p "$RECEIPTS_DIR"
+  exec 7>"$RECEIPTS_DIR/.lock"
+  flock -w 600 7 || echo "backup.sh: the receipts lock is taken; going on without it" >&2
+else
+  no_receipts="RECEIPTS_DIR is missing or empty"
+fi
+
 # Dump and figures in one snapshot. Whatever goes wrong with the figures never costs the backup:
 # exit 3 = the dump is there without them, anything else = dump again without the app.
 no_figures=""
@@ -76,6 +89,23 @@ rm -f "$figures"
 [ -n "$no_figures" ] || mv -f "$figures_partial" "$figures"
 mv -f "$partial" "$file"
 
+# From here the dump is safe, and a problem with a receipt never costs it. What went wrong is said
+# at the end, after everything else is done.
+copied=""
+if [ -z "$no_receipts" ]; then
+  set -- backup --folder "$receipts"
+  [ -n "$no_figures" ] || set -- "$@" --figures "$figures"
+  if ! copied=$(python "$manage" receipt_files "$@"); then
+    if [ -n "$no_figures" ]; then
+      # The app itself does not run. As with the figures: said here, and the weekly check alarms.
+      copied="receipts not copied"
+    else
+      no_receipts="receipt files are missing, damaged or not copied"
+    fi
+  fi
+  exec 7>&-
+fi
+
 if [ -n "$predeploy" ]; then
   { cp "$file" "$dir/.predeploy.dump.partial" && mv -f "$dir/.predeploy.dump.partial" "$dir/predeploy.dump"; } ||
     fail "could not write predeploy.dump"
@@ -89,6 +119,13 @@ fi
 find "$dir" -maxdepth 1 -type f -name 'sharelo-[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9].dump' -print0 |
   sort -rz | tail -zn +"$((keep + 1))" | sed -z 's/^\(.*\)\.dump$/&\x00\1.json/' | xargs -0r rm -f --
 
+# After the old dumps are gone: the copies none of the kept ones names. The names are printed.
+pruned=""
+if [ -z "$no_figures" ]; then
+  pruned=$(python "$manage" receipt_files prune --backups "$dir" --folder "$receipts") ||
+    no_receipts=${no_receipts:-old receipt files could not be removed}
+fi
+
 if [ -n "${BACKUP_REMOTE:-}" ]; then
   rclone copy "$file" "$BACKUP_REMOTE" ||
     fail "rclone copy to $BACKUP_REMOTE failed; local copy kept at $file"
@@ -96,6 +133,20 @@ if [ -n "${BACKUP_REMOTE:-}" ]; then
     rclone copy "$figures" "$BACKUP_REMOTE" ||
       fail "rclone copy to $BACKUP_REMOTE failed; local copy kept at $figures"
   fi
+  if [ -d "$receipts" ]; then
+    rclone copy "$receipts" "$BACKUP_REMOTE/receipts" ||
+      no_receipts=${no_receipts:-rclone copy of the receipts to $BACKUP_REMOTE failed}
+  fi
+  if [ -n "$pruned" ]; then
+    # By name, never "make it the same": an empty folder here must not empty the copy there.
+    printf '%s\n' "$pruned" | rclone delete --files-from - "$BACKUP_REMOTE/receipts" ||
+      echo "backup.sh: erased receipts are still at $BACKUP_REMOTE" >&2
+  fi
 fi
-summary="backup: $file ($(wc -c <"$file") bytes)${BACKUP_REMOTE:+, copied to $BACKUP_REMOTE}$no_figures"
+summary="backup: $file ($(wc -c <"$file") bytes)${BACKUP_REMOTE:+, copied to $BACKUP_REMOTE}${copied:+, $copied}$no_figures"
 echo "$summary"
+if [ -n "$no_receipts" ]; then
+  # Before a deploy only a warning: one lost photo must not stop every release.
+  [ -z "$predeploy" ] || { echo "backup.sh: $no_receipts" >&2; exit 0; }
+  fail "$no_receipts; the database backup is fine"
+fi

@@ -1,17 +1,28 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useParams } from "react-router-dom";
 
 import { api, ApiError, type GroupDetail, type Me } from "../api";
 import { useMe } from "../auth";
 import Icon from "../components/Icon";
 import Logo from "../components/Logo";
+import { WaitingBlock } from "../components/Waiting";
 import { Button, Card, LoadFailure } from "../components/ui";
+import { categoriesKey } from "../lib/categories";
+import { device } from "../lib/deviceStore";
+import { rememberGroup } from "../lib/lastGroup";
 import { dismissPrompt, shouldPromptMain } from "../lib/mainPrompt";
 import AccountSheet from "./AccountSheet";
 import GuestSignOutSheet from "./GuestSignOutSheet";
 
 export const groupKey = (id: string | undefined) => ["group", id] as const;
+
+/** An opened group is the one the home-screen shortcut adds to (069). */
+export function useRememberGroup(id: number | undefined) {
+  useEffect(() => {
+    if (id !== undefined) rememberGroup(id);
+  }, [id]);
+}
 
 export function useGroup(id: string | undefined) {
   return useQuery({
@@ -19,6 +30,20 @@ export function useGroup(id: string | undefined) {
     queryFn: () => api<GroupDetail>("GET", `/groups/${id}/`),
     retry: false,
   });
+}
+
+/** 073: what the add form needs is read when a group opens, on whichever tab, so it works later without a connection. */
+export function useKeepGroup(id: number | undefined) {
+  const client = useQueryClient();
+  useEffect(() => {
+    if (id === undefined || !device()) return;
+    const keep = (queryKey: readonly unknown[], path: string) => void client.prefetchQuery({ queryKey, queryFn: () => api("GET", path), staleTime: 60_000 });
+    keep(categoriesKey(id), `/categories/?group=${id}`);
+    keep(["defaults", id], `/groups/${id}/category-defaults/`);
+    keep(["descriptions", id], `/groups/${id}/descriptions/`);
+    // The home-screen shortcut and Fix ask which groups there are.
+    keep(["groups"], "/groups/");
+  }, [id, client]);
 }
 
 export const TABS = [
@@ -111,6 +136,8 @@ export function MainGroupPrompt({ group, me }: { group: GroupDetail; me: Me }) {
 export default function GroupShell() {
   const { id } = useParams();
   const group = useGroup(id);
+  useRememberGroup(group.data?.id);
+  useKeepGroup(group.data?.id);
   const { data: me } = useMe();
   if (group.isPending) return <p className="p-5 text-muted">Loading…</p>;
   if (group.isError) {
@@ -119,6 +146,7 @@ export default function GroupShell() {
       <main className="space-y-3 p-5">
         <h1 className="font-heading text-xl font-semibold">{missing ? "Group not found" : "Something went wrong"}</h1>
         {!missing && <LoadFailure label="this group" error={group.error} retrying={group.isFetching} onRetry={() => void group.refetch()} />}
+        <WaitingBlock groupId={Number(id)} />
         <Link to="/groups" className="inline-flex min-h-11 items-center font-medium text-primary underline">
           Back to groups
         </Link>

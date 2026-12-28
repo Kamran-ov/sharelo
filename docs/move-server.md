@@ -21,7 +21,7 @@ COMPOSE="docker compose -f compose.prod.yml -f deploy/compose.server.yml"
 
 ## What is not in the package
 
-The package holds the database backup, its figures and the version number. It never holds a secret. These you copy by hand,
+The package holds the database backup, its figures, the receipt photos and PDFs, and the version number. It never holds a secret. These you copy by hand,
 in step 2:
 
 | What | If it is lost or different on the new server |
@@ -101,6 +101,8 @@ sudo deploy/move-in.sh /var/backups/sharelo/move.tar <sha256 from step 4>
 
 Expected: `restored …: <N> expenses`, then the **same `OK:` line as in step 4**, then `== The data is here and the app answers.`
 The tunnel and the daily jobs are still off here.
+
+If it says that the receipt files are not complete: nothing was started. Copy the package again (step 5).
 
 If it says that the restored copy is not what the old server had: nothing was started. Go back (below).
 

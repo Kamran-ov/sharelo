@@ -129,10 +129,10 @@
                 "responses": {
                     "200": {
                         "content": {
-                            "application/json": {
+                            "application/zip": {
                                 "schema": {
-                                    "type": "object",
-                                    "additionalProperties": {}
+                                    "type": "string",
+                                    "format": "binary"
                                 }
                             }
                         },
@@ -1539,6 +1539,147 @@
                 }
             }
         },
+        "/api/groups/{group_id}/analytics/people/export/": {
+            "get": {
+                "operationId": "groups_analytics_people_export_retrieve",
+                "description": "Every `groups/<group_id>/...` view derives from this; it is the only membership check.\n\nCSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.\nA missing group and a non-member get the same 404 so existence is not revealed.",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "a",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "first of the two people compared"
+                    },
+                    {
+                        "in": "query",
+                        "name": "b",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "second of the two people compared"
+                    },
+                    {
+                        "in": "query",
+                        "name": "category",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "a level-1 id: its level-2 children"
+                    },
+                    {
+                        "in": "query",
+                        "name": "file",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "csv",
+                                "xlsx"
+                            ]
+                        },
+                        "description": "default xlsx (072)"
+                    },
+                    {
+                        "in": "query",
+                        "name": "from",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "default: first day of this month"
+                    },
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "kind",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "all",
+                                "personal",
+                                "shared"
+                            ]
+                        },
+                        "description": "personal = exactly one member has a share > 0; default all (063)"
+                    },
+                    {
+                        "in": "query",
+                        "name": "over_from",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "the chart's range; default `from`"
+                    },
+                    {
+                        "in": "query",
+                        "name": "over_to",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "the chart's range; default `to`"
+                    },
+                    {
+                        "in": "query",
+                        "name": "separator",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "comma",
+                                "semicolon"
+                            ]
+                        },
+                        "description": "CSV only; semicolon also writes decimal commas. Default comma"
+                    },
+                    {
+                        "in": "query",
+                        "name": "to",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "default: last day of this month"
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            },
+                            "text/csv": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/groups/{group_id}/analytics/year/": {
             "get": {
                 "operationId": "groups_analytics_year_retrieve",
@@ -1584,6 +1725,90 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/YearReview"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/groups/{group_id}/analytics/year/export/": {
+            "get": {
+                "operationId": "groups_analytics_year_export_retrieve",
+                "description": "Every `groups/<group_id>/...` view derives from this; it is the only membership check.\n\nCSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.\nA missing group and a non-member get the same 404 so existence is not revealed.",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "file",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "csv",
+                                "xlsx"
+                            ]
+                        },
+                        "description": "default xlsx (072)"
+                    },
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "person",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "one person's figures (063): a member id in a group, a profile id in Home"
+                    },
+                    {
+                        "in": "query",
+                        "name": "separator",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "comma",
+                                "semicolon"
+                            ]
+                        },
+                        "description": "CSV only; semicolon also writes decimal commas. Default comma"
+                    },
+                    {
+                        "in": "query",
+                        "name": "year",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "default: the newest year with data"
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            },
+                            "text/csv": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
                                 }
                             }
                         },
@@ -2476,6 +2701,14 @@
                             "type": "string"
                         },
                         "description": "YYYY-MM; default this month"
+                    },
+                    {
+                        "in": "query",
+                        "name": "year",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "only the yearly budgets of that year"
                     }
                 ],
                 "tags": [
@@ -2493,6 +2726,75 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/BudgetStatus"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/groups/{group_id}/budgets/suggestion/": {
+            "get": {
+                "operationId": "groups_budgets_suggestion_retrieve",
+                "description": "Budgets live on a main group; only a profile whose Home this is may read or change them.\n\nA guest session is 401 (`require_profile`); any other group answers 404, the same as Home\nanalytics for a profile without Home.",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "category",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "period",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "monthly",
+                                "yearly"
+                            ]
+                        },
+                        "description": "default monthly"
+                    },
+                    {
+                        "in": "query",
+                        "name": "person",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "group",
+                                "me"
+                            ]
+                        },
+                        "description": "default group"
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BudgetSuggestion"
                                 }
                             }
                         },
@@ -2627,6 +2929,54 @@
                 }
             }
         },
+        "/api/groups/{group_id}/descriptions/": {
+            "get": {
+                "operationId": "groups_descriptions_list",
+                "description": "What each description was last filed as (069): the add form's chips and suggestions.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "text",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "only this text's shop key"
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/Described"
+                                    }
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/groups/{group_id}/expenses/": {
             "get": {
                 "operationId": "groups_expenses_retrieve",
@@ -2655,6 +3005,18 @@
                             "type": "integer"
                         },
                         "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "has_receipt",
+                        "schema": {
+                            "type": "integer",
+                            "enum": [
+                                0,
+                                1
+                            ]
+                        },
+                        "description": "1: with a photo or PDF (070)"
                     },
                     {
                         "in": "query",
@@ -2830,17 +3192,17 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/ExpenseWrite"
+                                "$ref": "#/components/schemas/ExpenseCreate"
                             }
                         },
                         "application/x-www-form-urlencoded": {
                             "schema": {
-                                "$ref": "#/components/schemas/ExpenseWrite"
+                                "$ref": "#/components/schemas/ExpenseCreate"
                             }
                         },
                         "multipart/form-data": {
                             "schema": {
-                                "$ref": "#/components/schemas/ExpenseWrite"
+                                "$ref": "#/components/schemas/ExpenseCreate"
                             }
                         }
                     },
@@ -2854,6 +3216,16 @@
                 ],
                 "responses": {
                     "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ExpenseOut"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "200": {
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -2966,6 +3338,200 @@
                 }
             }
         },
+        "/api/groups/{group_id}/expenses/{eid}/receipts/": {
+            "post": {
+                "operationId": "groups_expenses_receipts_create",
+                "description": "One photo or PDF, at most 10,485,760 bytes. 200: this `upload_id` is here already, and nothing was added.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "eid",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "requestBody": {
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ReceiptUpload"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ReceiptOut"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ReceiptOut"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/groups/{group_id}/expenses/{eid}/receipts/{public_id}/": {
+            "get": {
+                "operationId": "groups_expenses_receipts_retrieve",
+                "description": "Every `groups/<group_id>/...` view derives from this; it is the only membership check.\n\nCSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.\nA missing group and a non-member get the same 404 so existence is not revealed.",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "download",
+                        "schema": {
+                            "type": "integer",
+                            "enum": [
+                                0,
+                                1
+                            ]
+                        },
+                        "description": "1: with a file name"
+                    },
+                    {
+                        "in": "path",
+                        "name": "eid",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "public_id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "size",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "preview"
+                            ]
+                        },
+                        "description": "a small copy of a photo"
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "image/jpeg": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            },
+                            "application/pdf": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
+            "delete": {
+                "operationId": "groups_expenses_receipts_destroy",
+                "description": "Every `groups/<group_id>/...` view derives from this; it is the only membership check.\n\nCSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.\nA missing group and a non-member get the same 404 so existence is not revealed.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "eid",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "public_id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No response body"
+                    }
+                }
+            }
+        },
         "/api/groups/{group_id}/expenses/bulk/": {
             "post": {
                 "operationId": "groups_expenses_bulk_create",
@@ -3015,6 +3581,277 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/ExpenseBulkResult"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/groups/{group_id}/expenses/by-client-id/{client_id}/": {
+            "delete": {
+                "operationId": "groups_expenses_by_client_id_destroy",
+                "description": "Takes back an expense whose answer got lost (073). 204 also when it never arrived.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "client_id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No response body"
+                    }
+                }
+            }
+        },
+        "/api/groups/{group_id}/expenses/export/": {
+            "get": {
+                "operationId": "groups_expenses_export_retrieve",
+                "description": "The group's filtered list as a file; everyone who can read the list, guests too.",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "category",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "a level-1 id includes its children"
+                    },
+                    {
+                        "in": "query",
+                        "name": "file",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "csv",
+                                "xlsx"
+                            ]
+                        },
+                        "description": "default xlsx (072)"
+                    },
+                    {
+                        "in": "query",
+                        "name": "from",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    },
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "has_receipt",
+                        "schema": {
+                            "type": "integer",
+                            "enum": [
+                                0,
+                                1
+                            ]
+                        },
+                        "description": "1: with a photo or PDF (070)"
+                    },
+                    {
+                        "in": "query",
+                        "name": "kind",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "all",
+                                "personal",
+                                "shared"
+                            ]
+                        },
+                        "description": "personal = exactly one member has a share > 0; default all (063)"
+                    },
+                    {
+                        "in": "query",
+                        "name": "max_amount",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "integer cents, inclusive"
+                    },
+                    {
+                        "in": "query",
+                        "name": "member",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "paid or owes"
+                    },
+                    {
+                        "in": "query",
+                        "name": "merchant",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "a merchant_key: shop expenses with a Home share (Top shops)"
+                    },
+                    {
+                        "in": "query",
+                        "name": "min_amount",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "integer cents, inclusive"
+                    },
+                    {
+                        "in": "query",
+                        "name": "payer",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "a member of this group who paid"
+                    },
+                    {
+                        "in": "query",
+                        "name": "payments",
+                        "schema": {
+                            "type": "integer",
+                            "enum": [
+                                0,
+                                1
+                            ]
+                        },
+                        "description": "CSV only: 1 adds the payments as rows"
+                    },
+                    {
+                        "in": "query",
+                        "name": "q",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "every word in description, notes or shop; case/accent-free"
+                    },
+                    {
+                        "in": "query",
+                        "name": "separator",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "comma",
+                                "semicolon"
+                            ]
+                        },
+                        "description": "CSV only; semicolon also writes decimal commas. Default comma"
+                    },
+                    {
+                        "in": "query",
+                        "name": "share_of",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "a member with a share > 0 (063)"
+                    },
+                    {
+                        "in": "query",
+                        "name": "sort",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "-amount",
+                                "-category",
+                                "-date",
+                                "-description",
+                                "-payer",
+                                "-share",
+                                "-source",
+                                "-split",
+                                "amount",
+                                "category",
+                                "date",
+                                "description",
+                                "payer",
+                                "share",
+                                "source",
+                                "split"
+                            ]
+                        },
+                        "description": "default -date; ties by id in the same direction (053, 057)"
+                    },
+                    {
+                        "in": "query",
+                        "name": "source",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "bank",
+                                "manual",
+                                "recurring",
+                                "splitwise"
+                            ]
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "split_type",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "comma-separated split types (equal,personal,…); any of them (057)"
+                    },
+                    {
+                        "in": "query",
+                        "name": "to",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            },
+                            "text/csv": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
                                 }
                             }
                         },
@@ -4782,6 +5619,138 @@
                 }
             }
         },
+        "/api/home/analytics/people/export/": {
+            "get": {
+                "operationId": "home_analytics_people_export_retrieve",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "a",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "first of the two people compared"
+                    },
+                    {
+                        "in": "query",
+                        "name": "b",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "second of the two people compared"
+                    },
+                    {
+                        "in": "query",
+                        "name": "category",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "a level-1 id: its level-2 children"
+                    },
+                    {
+                        "in": "query",
+                        "name": "file",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "csv",
+                                "xlsx"
+                            ]
+                        },
+                        "description": "default xlsx (072)"
+                    },
+                    {
+                        "in": "query",
+                        "name": "from",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "default: first day of this month"
+                    },
+                    {
+                        "in": "query",
+                        "name": "kind",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "all",
+                                "personal",
+                                "shared"
+                            ]
+                        },
+                        "description": "personal = exactly one member has a share > 0; default all (063)"
+                    },
+                    {
+                        "in": "query",
+                        "name": "over_from",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "the chart's range; default `from`"
+                    },
+                    {
+                        "in": "query",
+                        "name": "over_to",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "the chart's range; default `to`"
+                    },
+                    {
+                        "in": "query",
+                        "name": "separator",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "comma",
+                                "semicolon"
+                            ]
+                        },
+                        "description": "CSV only; semicolon also writes decimal commas. Default comma"
+                    },
+                    {
+                        "in": "query",
+                        "name": "to",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "default: last day of this month"
+                    }
+                ],
+                "tags": [
+                    "home"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            },
+                            "text/csv": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/home/analytics/trip/{group_id}/": {
             "get": {
                 "operationId": "home_analytics_trip_retrieve",
@@ -4939,6 +5908,81 @@
                 }
             }
         },
+        "/api/home/analytics/year/export/": {
+            "get": {
+                "operationId": "home_analytics_year_export_retrieve",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "file",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "csv",
+                                "xlsx"
+                            ]
+                        },
+                        "description": "default xlsx (072)"
+                    },
+                    {
+                        "in": "query",
+                        "name": "person",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "one person's figures (063): a member id in a group, a profile id in Home"
+                    },
+                    {
+                        "in": "query",
+                        "name": "separator",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "comma",
+                                "semicolon"
+                            ]
+                        },
+                        "description": "CSV only; semicolon also writes decimal commas. Default comma"
+                    },
+                    {
+                        "in": "query",
+                        "name": "year",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "default: the newest year with data"
+                    }
+                ],
+                "tags": [
+                    "home"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            },
+                            "text/csv": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/home/expenses/": {
             "get": {
                 "operationId": "home_expenses_retrieve",
@@ -4967,6 +6011,18 @@
                             "type": "integer"
                         },
                         "description": "one group counted in this Home (063)"
+                    },
+                    {
+                        "in": "query",
+                        "name": "has_receipt",
+                        "schema": {
+                            "type": "integer",
+                            "enum": [
+                                0,
+                                1
+                            ]
+                        },
+                        "description": "1: with a photo or PDF (070)"
                     },
                     {
                         "in": "query",
@@ -5123,6 +6179,246 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/HomeExpensePage"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/home/expenses/export/": {
+            "get": {
+                "operationId": "home_expenses_export_retrieve",
+                "description": "The Home list (032) as a file; a guest is 401, no Home is 404.",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "category",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "a level-1 id includes its children"
+                    },
+                    {
+                        "in": "query",
+                        "name": "file",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "csv",
+                                "xlsx"
+                            ]
+                        },
+                        "description": "default xlsx (072)"
+                    },
+                    {
+                        "in": "query",
+                        "name": "from",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "group",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "one group counted in this Home (063)"
+                    },
+                    {
+                        "in": "query",
+                        "name": "has_receipt",
+                        "schema": {
+                            "type": "integer",
+                            "enum": [
+                                0,
+                                1
+                            ]
+                        },
+                        "description": "1: with a photo or PDF (070)"
+                    },
+                    {
+                        "in": "query",
+                        "name": "kind",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "all",
+                                "personal",
+                                "shared"
+                            ]
+                        },
+                        "description": "personal = exactly one member has a share > 0; default all (063)"
+                    },
+                    {
+                        "in": "query",
+                        "name": "max_amount",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "integer cents, inclusive"
+                    },
+                    {
+                        "in": "query",
+                        "name": "member",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "paid or owes"
+                    },
+                    {
+                        "in": "query",
+                        "name": "merchant",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "a merchant_key: shop expenses with a Home share (Top shops)"
+                    },
+                    {
+                        "in": "query",
+                        "name": "min_amount",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "integer cents, inclusive"
+                    },
+                    {
+                        "in": "query",
+                        "name": "our_paid",
+                        "schema": {
+                            "type": "integer",
+                            "enum": [
+                                0,
+                                1
+                            ]
+                        },
+                        "description": "1: paid by the household (063)"
+                    },
+                    {
+                        "in": "query",
+                        "name": "payer",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "a profile of this Home who paid"
+                    },
+                    {
+                        "in": "query",
+                        "name": "payments",
+                        "schema": {
+                            "type": "integer",
+                            "enum": [
+                                0,
+                                1
+                            ]
+                        },
+                        "description": "CSV only: 1 adds the payments as rows"
+                    },
+                    {
+                        "in": "query",
+                        "name": "q",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "every word in description, notes or shop; case/accent-free"
+                    },
+                    {
+                        "in": "query",
+                        "name": "separator",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "comma",
+                                "semicolon"
+                            ]
+                        },
+                        "description": "CSV only; semicolon also writes decimal commas. Default comma"
+                    },
+                    {
+                        "in": "query",
+                        "name": "share_of",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "a profile with a share > 0 (063)"
+                    },
+                    {
+                        "in": "query",
+                        "name": "sort",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "-amount",
+                                "-category",
+                                "-date",
+                                "-description",
+                                "-source",
+                                "-split",
+                                "amount",
+                                "category",
+                                "date",
+                                "description",
+                                "source",
+                                "split"
+                            ]
+                        },
+                        "description": "default -date; ties by id in the same direction (053, 057)"
+                    },
+                    {
+                        "in": "query",
+                        "name": "source",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "bank",
+                                "manual",
+                                "recurring",
+                                "splitwise"
+                            ]
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "split_type",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "comma-separated split types (equal,personal,…); any of them (057)"
+                    },
+                    {
+                        "in": "query",
+                        "name": "to",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    }
+                ],
+                "tags": [
+                    "home"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            },
+                            "text/csv": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
                                 }
                             }
                         },
@@ -6930,14 +8226,37 @@
             "BudgetEnum": {
                 "enum": [
                     "move",
-                    "drop"
+                    "drop",
+                    "mixed"
                 ],
                 "type": "string",
-                "description": "* `move` - move\n* `drop` - drop"
+                "description": "* `move` - move\n* `drop` - drop\n* `mixed` - mixed"
             },
             "BudgetOut": {
                 "type": "object",
                 "properties": {
+                    "period": {
+                        "$ref": "#/components/schemas/PeriodEnum"
+                    },
+                    "person_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "null: the whole group's"
+                    },
+                    "person_name": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "mine": {
+                        "type": "boolean",
+                        "description": "my own personal budget"
+                    },
+                    "visible_to_others": {
+                        "type": "boolean"
+                    },
+                    "carry_over": {
+                        "type": "boolean"
+                    },
                     "id": {
                         "type": "integer"
                     },
@@ -6952,15 +8271,21 @@
                     },
                     "amount_cents": {
                         "type": "integer",
-                        "description": "the limit in effect this month"
+                        "description": "the limit in effect this month or year"
                     }
                 },
                 "required": [
                     "amount_cents",
+                    "carry_over",
                     "category",
                     "category_label",
                     "id",
-                    "level"
+                    "level",
+                    "mine",
+                    "period",
+                    "person_id",
+                    "person_name",
+                    "visible_to_others"
                 ]
             },
             "BudgetStatus": {
@@ -6970,7 +8295,12 @@
                         "type": "string"
                     },
                     "month": {
-                        "type": "string"
+                        "type": "string",
+                        "nullable": true,
+                        "description": "null when a year was asked for"
+                    },
+                    "year": {
+                        "type": "integer"
                     },
                     "rows": {
                         "type": "array",
@@ -6982,12 +8312,66 @@
                 "required": [
                     "currency",
                     "month",
-                    "rows"
+                    "rows",
+                    "year"
                 ]
             },
             "BudgetStatusRow": {
                 "type": "object",
                 "properties": {
+                    "period": {
+                        "$ref": "#/components/schemas/PeriodEnum"
+                    },
+                    "person_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "null: the whole group's"
+                    },
+                    "person_name": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "mine": {
+                        "type": "boolean",
+                        "description": "my own personal budget"
+                    },
+                    "visible_to_others": {
+                        "type": "boolean"
+                    },
+                    "carry_over": {
+                        "type": "boolean"
+                    },
+                    "period_from": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "period_to": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "carried_cents": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "left (+) or overspent (−) before; null when nothing can carry"
+                    },
+                    "available_cents": {
+                        "type": "integer",
+                        "description": "limit + carried"
+                    },
+                    "year_passed_tenths": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "tenths of %; the current year of a yearly budget only"
+                    },
+                    "expected_cents": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "ahead_cents": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "spent − expected so far"
+                    },
                     "budget_id": {
                         "type": "integer"
                     },
@@ -7014,7 +8398,8 @@
                     },
                     "percent_tenths": {
                         "type": "integer",
-                        "description": "spent / limit in tenths of %, floored"
+                        "nullable": true,
+                        "description": "spent / available in tenths of %, floored; null: none available"
                     },
                     "state": {
                         "$ref": "#/components/schemas/StateEnum"
@@ -7028,18 +8413,77 @@
                     }
                 },
                 "required": [
+                    "ahead_cents",
+                    "available_cents",
                     "budget_id",
+                    "carried_cents",
+                    "carry_over",
                     "category_id",
                     "category_label",
+                    "expected_cents",
                     "level",
                     "limit_cents",
+                    "mine",
                     "over_by_cents",
                     "percent_tenths",
+                    "period",
+                    "period_from",
+                    "period_to",
+                    "person_id",
+                    "person_name",
                     "projected_cents",
                     "projected_over",
                     "remaining_cents",
                     "spent_cents",
-                    "state"
+                    "state",
+                    "visible_to_others",
+                    "year_passed_tenths"
+                ]
+            },
+            "BudgetSuggestion": {
+                "type": "object",
+                "properties": {
+                    "currency": {
+                        "type": "string"
+                    },
+                    "months": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/BudgetSuggestionMonth"
+                        }
+                    },
+                    "average_cents": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "a month"
+                    },
+                    "suggested_cents": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "for the period asked for; yearly = 12 months"
+                    }
+                },
+                "required": [
+                    "average_cents",
+                    "currency",
+                    "months",
+                    "suggested_cents"
+                ]
+            },
+            "BudgetSuggestionMonth": {
+                "type": "object",
+                "properties": {
+                    "month": {
+                        "type": "string",
+                        "description": "YYYY-MM"
+                    },
+                    "cents": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "cents",
+                    "month"
                 ]
             },
             "BudgetWrite": {
@@ -7054,6 +8498,29 @@
                         "type": "integer",
                         "maximum": 2147483647,
                         "minimum": -2147483648
+                    },
+                    "period": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/PeriodEnum"
+                            }
+                        ],
+                        "default": "monthly"
+                    },
+                    "person": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/PersonEnum"
+                            }
+                        ],
+                        "default": "group"
+                    },
+                    "carry_over": {
+                        "type": "boolean",
+                        "default": false
+                    },
+                    "visible_to_others": {
+                        "type": "boolean"
                     }
                 },
                 "required": [
@@ -7561,6 +9028,60 @@
                 "type": "string",
                 "description": "* `,` - ,\n* `;` - ;\n* `\t` - \t\n* `|` - |"
             },
+            "Described": {
+                "type": "object",
+                "properties": {
+                    "description": {
+                        "type": "string"
+                    },
+                    "category": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "null: not offered to you"
+                    },
+                    "split": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/DescribedSplit"
+                            }
+                        ],
+                        "nullable": true,
+                        "description": "null: only exact cents repeat it"
+                    },
+                    "payer": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "last_date": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "category",
+                    "description",
+                    "last_date",
+                    "payer",
+                    "split"
+                ]
+            },
+            "DescribedSplit": {
+                "type": "object",
+                "properties": {
+                    "preset": {
+                        "$ref": "#/components/schemas/SplitTypeEnum"
+                    },
+                    "params": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                },
+                "required": [
+                    "params",
+                    "preset"
+                ]
+            },
             "DirectionEnum": {
                 "enum": [
                     "out",
@@ -7780,6 +9301,85 @@
                     }
                 }
             },
+            "ExpenseCreate": {
+                "type": "object",
+                "properties": {
+                    "description": {
+                        "type": "string",
+                        "maxLength": 300
+                    },
+                    "amount_cents": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": -2147483648
+                    },
+                    "date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "category": {
+                        "type": "integer"
+                    },
+                    "payer_member": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": -2147483648
+                    },
+                    "preset": {
+                        "type": "string"
+                    },
+                    "params": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    },
+                    "original_currency": {
+                        "type": "string",
+                        "pattern": "^[A-Z]{3}$"
+                    },
+                    "original_amount_cents": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": -2147483648
+                    },
+                    "rate_used": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,10}(?:\\.\\d{0,8})?$"
+                    },
+                    "payers": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "integer",
+                            "maximum": 2147483647,
+                            "minimum": -2147483648
+                        }
+                    },
+                    "splits": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "integer",
+                            "maximum": 2147483647,
+                            "minimum": -2147483648
+                        }
+                    },
+                    "split_type": {
+                        "$ref": "#/components/schemas/SplitTypeEnum"
+                    },
+                    "notes": {
+                        "type": "string"
+                    },
+                    "client_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "made on the device; the same id again answers 200 with the first expense"
+                    }
+                },
+                "required": [
+                    "category",
+                    "date",
+                    "description"
+                ]
+            },
             "ExpenseOut": {
                 "type": "object",
                 "properties": {
@@ -7847,6 +9447,12 @@
                             "$ref": "#/components/schemas/SplitOut"
                         }
                     },
+                    "receipts": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ReceiptOut"
+                        }
+                    },
                     "created_at": {
                         "type": "string",
                         "format": "date-time",
@@ -7864,6 +9470,7 @@
                     "original_amount_cents",
                     "original_currency",
                     "payers",
+                    "receipts",
                     "split_type",
                     "splits"
                 ]
@@ -7899,80 +9506,6 @@
                     "page",
                     "results",
                     "summary"
-                ]
-            },
-            "ExpenseWrite": {
-                "type": "object",
-                "properties": {
-                    "description": {
-                        "type": "string",
-                        "maxLength": 300
-                    },
-                    "amount_cents": {
-                        "type": "integer",
-                        "maximum": 2147483647,
-                        "minimum": -2147483648
-                    },
-                    "date": {
-                        "type": "string",
-                        "format": "date"
-                    },
-                    "category": {
-                        "type": "integer"
-                    },
-                    "payer_member": {
-                        "type": "integer",
-                        "maximum": 2147483647,
-                        "minimum": -2147483648
-                    },
-                    "preset": {
-                        "type": "string"
-                    },
-                    "params": {
-                        "type": "object",
-                        "additionalProperties": {}
-                    },
-                    "original_currency": {
-                        "type": "string",
-                        "pattern": "^[A-Z]{3}$"
-                    },
-                    "original_amount_cents": {
-                        "type": "integer",
-                        "maximum": 2147483647,
-                        "minimum": -2147483648
-                    },
-                    "rate_used": {
-                        "type": "string",
-                        "format": "decimal",
-                        "pattern": "^-?\\d{0,10}(?:\\.\\d{0,8})?$"
-                    },
-                    "payers": {
-                        "type": "object",
-                        "additionalProperties": {
-                            "type": "integer",
-                            "maximum": 2147483647,
-                            "minimum": -2147483648
-                        }
-                    },
-                    "splits": {
-                        "type": "object",
-                        "additionalProperties": {
-                            "type": "integer",
-                            "maximum": 2147483647,
-                            "minimum": -2147483648
-                        }
-                    },
-                    "split_type": {
-                        "$ref": "#/components/schemas/SplitTypeEnum"
-                    },
-                    "notes": {
-                        "type": "string"
-                    }
-                },
-                "required": [
-                    "category",
-                    "date",
-                    "description"
                 ]
             },
             "FormatRef": {
@@ -8154,6 +9687,9 @@
                     },
                     "my_member_id": {
                         "type": "integer"
+                    },
+                    "receipt_storage": {
+                        "$ref": "#/components/schemas/ReceiptStorage"
                     }
                 },
                 "required": [
@@ -8166,6 +9702,7 @@
                     "members",
                     "my_member_id",
                     "name",
+                    "receipt_storage",
                     "share_token"
                 ]
             },
@@ -8429,6 +9966,12 @@
                             "$ref": "#/components/schemas/SplitOut"
                         }
                     },
+                    "receipts": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ReceiptOut"
+                        }
+                    },
                     "created_at": {
                         "type": "string",
                         "format": "date-time",
@@ -8460,6 +10003,7 @@
                     "original_amount_cents",
                     "original_currency",
                     "payers",
+                    "receipts",
                     "split_type",
                     "splits"
                 ]
@@ -8936,6 +10480,7 @@
                     },
                     "budget": {
                         "nullable": true,
+                        "description": "only budgets the caller can see (071)\n\n* `move` - move\n* `drop` - drop\n* `mixed` - mixed",
                         "oneOf": [
                             {
                                 "$ref": "#/components/schemas/BudgetEnum"
@@ -9005,6 +10550,7 @@
                     },
                     "budget": {
                         "nullable": true,
+                        "description": "only budgets the caller can see (071)\n\n* `move` - move\n* `drop` - drop\n* `mixed` - mixed",
                         "oneOf": [
                             {
                                 "$ref": "#/components/schemas/BudgetEnum"
@@ -9210,6 +10756,12 @@
                         "type": "integer",
                         "maximum": 2147483647,
                         "minimum": -2147483648
+                    },
+                    "carry_over": {
+                        "type": "boolean"
+                    },
+                    "visible_to_others": {
+                        "type": "boolean"
                     }
                 }
             },
@@ -9839,6 +11391,14 @@
                     "people"
                 ]
             },
+            "PeriodEnum": {
+                "enum": [
+                    "monthly",
+                    "yearly"
+                ],
+                "type": "string",
+                "description": "* `monthly` - monthly\n* `yearly` - yearly"
+            },
             "PersonCents": {
                 "type": "object",
                 "properties": {
@@ -9853,6 +11413,14 @@
                     "cents",
                     "person"
                 ]
+            },
+            "PersonEnum": {
+                "enum": [
+                    "group",
+                    "me"
+                ],
+                "type": "string",
+                "description": "* `group` - group\n* `me` - me"
             },
             "PersonFigure": {
                 "type": "object",
@@ -10042,6 +11610,86 @@
                 ],
                 "type": "string",
                 "description": "* `ecb` - ecb\n* `secondary` - secondary\n* `manual` - manual\n* `fixed` - fixed"
+            },
+            "ReceiptOut": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "kind": {
+                        "$ref": "#/components/schemas/ReceiptOutKindEnum"
+                    },
+                    "bytes": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": -2147483648
+                    },
+                    "width": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": -2147483648,
+                        "nullable": true
+                    },
+                    "height": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": -2147483648,
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "bytes",
+                    "id",
+                    "kind"
+                ]
+            },
+            "ReceiptOutKindEnum": {
+                "enum": [
+                    "photo",
+                    "pdf"
+                ],
+                "type": "string",
+                "description": "* `photo` - Photo\n* `pdf` - Pdf"
+            },
+            "ReceiptStorage": {
+                "type": "object",
+                "properties": {
+                    "files": {
+                        "type": "integer"
+                    },
+                    "bytes": {
+                        "type": "integer"
+                    },
+                    "deleted_bytes": {
+                        "type": "integer",
+                        "description": "deleted, erased within 30 days"
+                    }
+                },
+                "required": [
+                    "bytes",
+                    "deleted_bytes",
+                    "files"
+                ]
+            },
+            "ReceiptUpload": {
+                "type": "object",
+                "properties": {
+                    "file": {
+                        "type": "string",
+                        "format": "uri"
+                    },
+                    "upload_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "made on the device, one for each chosen file"
+                    }
+                },
+                "required": [
+                    "file",
+                    "upload_id"
+                ]
             },
             "RecurringStatus": {
                 "type": "object",

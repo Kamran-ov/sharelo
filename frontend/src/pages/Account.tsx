@@ -12,7 +12,7 @@ import Sheet from "../components/Sheet";
 import { Button, Card, ErrorText, Field, LoadingBlock, QueryState } from "../components/ui";
 import { mainGroupSentence } from "../lib/mainPrompt";
 import { confirmWordTyped, deleteSummary, errorText, passwordMismatch, setLoginNotice, type DeletePreview } from "../lib/account";
-import { currentSubscription, keepThisDevice } from "../lib/push";
+import { currentSubscription, keepThisDevice, forgetThisPerson } from "../lib/push";
 
 type Profile = NonNullable<Me["profile"]>;
 
@@ -72,7 +72,7 @@ export default function Account() {
       </Card>
       <Card className="space-y-2 p-4">
         <h2 className="font-heading text-lg font-semibold">Your data</h2>
-        <p className="text-sm text-muted">A JSON file with your groups, and the expenses, payments, recurring rules and budgets that involve you.</p>
+        <p className="text-sm text-muted">A ZIP file with your groups, and the expenses, payments, recurring rules and budgets that involve you (JSON), and the receipts of those expenses.</p>
         <a href="/api/account/export" download className="inline-flex min-h-11 w-full items-center justify-center rounded-md border border-line bg-card font-medium" data-testid="export-link">
           Download my data
         </a>
@@ -207,6 +207,7 @@ export function DeleteAccountForm({ profile, googleEnabled }: { profile: Profile
       } catch {
         // no worker / already gone
       }
+      await forgetThisPerson();
       setLoginNotice("Your account was deleted.");
       // A /api/me fetch still in flight from before the delete would land afterwards with the
       // signed-in body and send the sign-in page on to /groups (seen in CI).

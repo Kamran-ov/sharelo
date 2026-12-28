@@ -1,4 +1,7 @@
 import type { components } from "./api/types";
+import { isNoConnection, noAnswer, serverAnswered } from "./lib/connection";
+import { device, MAX_READ_AGE_MS, type DeviceStore } from "./lib/deviceStore";
+import { isKept, isMe, noteAnswer, noteMe } from "./lib/savedReads";
 
 export type Schemas = components["schemas"];
 export type Me = Schemas["Me"];
@@ -44,6 +47,7 @@ export type Resolved = Schemas["Resolved"];
 export type BulkResult = Schemas["BulkResult"];
 export type ShopRule = Schemas["ShopRule"];
 export type MerchantMemory = Schemas["MerchantMemory"];
+export type Described = Schemas["Described"];
 export type BankUploadResult = Schemas["BankUploadResult"];
 export type BankFormat = Schemas["BankFormat"];
 export type BankMapping = Schemas["BankMapping"];
@@ -70,7 +74,14 @@ function csrfToken(): string | null {
   return match ? decodeURIComponent(match.slice("csrftoken=".length)) : null;
 }
 
-async function send(method: string, path: string, body: unknown, token: string | null, extra?: Record<string, string>, keepalive = false) {
+interface SendOptions {
+  headers?: Record<string, string>;
+  /** Lets a last save finish while the page is being closed (064). */
+  keepalive?: boolean;
+  signal?: AbortSignal;
+}
+
+async function send(method: string, path: string, body: unknown, token: string | null, { headers: extra, keepalive, signal }: SendOptions = {}) {
   const headers: Record<string, string> = { ...extra };
   const form = body instanceof FormData;
   // A FormData body sets its own multipart Content-Type with the boundary.
@@ -81,25 +92,107 @@ async function send(method: string, path: string, body: unknown, token: string |
       method,
       headers,
       credentials: "same-origin",
-      // Lets a last save finish while the page is being closed (064).
       ...(keepalive ? { keepalive } : {}),
+      ...(signal ? { signal } : {}),
       body: body === undefined ? undefined : form ? body : JSON.stringify(body),
     });
+  } catch {
+    throw new ApiError(0, "network", method === "GET" ? "Cannot reach the server" : "Cannot reach the server. This needs internet.");
+  }
+}
+
+/** The connection can still break while the body arrives. */
+async function whole<T>(res: Response): Promise<T> {
+  try {
+    return (await res.json()) as T;
   } catch {
     throw new ApiError(0, "network", "Cannot reach the server");
   }
 }
 
+/** Does the server answer at all? Sets the state every page reads (`useOnline`). */
+export async function probe(): Promise<void> {
+  await fresh("GET", "/health", undefined, { signal: AbortSignal.timeout(PATIENCE_MS) }).catch(() => undefined);
+}
+
+/** One request and its answer, with nothing saved and nothing read from the device. */
+export async function fresh<T>(method: string, path: string, body?: unknown, options: SendOptions = {}): Promise<T> {
+  try {
+    let token = csrfToken();
+    if (method !== "GET" && token === null) {
+      // GET /api/me is what sets the csrftoken cookie.
+      await send("GET", "/me", undefined, null, { signal: options.signal });
+      token = csrfToken();
+    }
+    const res = await send(method, path, body, token, options);
+    if (!res.ok) throw await refusal(res);
+    const answer = res.status === 204 ? (undefined as T) : await whole<T>(res);
+    serverAnswered();
+    if (isMe(answer)) await noteMe(answer).catch(() => undefined);
+    return answer;
+  } catch (e) {
+    if (!(e instanceof ApiError)) throw e;
+    // Slow is not offline: `readKept` stopped waiting by itself and asks separately.
+    if (options.signal?.reason === PATIENCE) void probe();
+    else if (isNoConnection(e.status, e.code)) noAnswer();
+    else serverAnswered();
+    throw e;
+  }
+}
+
+/** One bar of signal must not mean an endless "Loading…" when the device has an answer (073). */
+export const PATIENCE_MS = 10_000;
+const PATIENCE = "patience";
+
+/**
+ * GET an address that stays on the device: the server's answer when there is one, else the saved one. Online nobody
+ * ever gets the saved one first, so no page shows old figures for a moment.
+ */
+async function readKept<T>(store: DeviceStore, path: string): Promise<T> {
+  // Asked before the request: a sign-out in between then keeps this answer from being written.
+  const epoch = store.epoch().catch(() => null);
+  const saved = store.read(path).catch(() => undefined);
+  const stop = new AbortController();
+  const timer = setTimeout(() => void saved.then((s) => s && stop.abort(PATIENCE)), PATIENCE_MS);
+  try {
+    const body = await fresh<T>("GET", path, undefined, { signal: stop.signal });
+    const at = Date.now();
+    noteAnswer(path, at, false);
+    const n = await epoch;
+    if (n !== null) void store.saveRead({ path, body, at }, n).catch(() => undefined);
+    return body;
+  } catch (e) {
+    if (!(e instanceof ApiError) || !isNoConnection(e.status, e.code)) throw e;
+    const kept = await saved;
+    if (!kept || Date.now() - kept.at > MAX_READ_AGE_MS) throw new ApiError(0, "network", "Not loaded on this device yet. It needs internet.");
+    noteAnswer(path, kept.at, true);
+    return kept.body as T;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** `headers` carries per-request secrets (046: the Splitwise key) that must never be in a URL. */
 export async function api<T>(method: string, path: string, body?: unknown, headers?: Record<string, string>, keepalive = false): Promise<T> {
-  let token = csrfToken();
-  if (method !== "GET" && token === null) {
-    // GET /api/me is what sets the csrftoken cookie.
-    await send("GET", "/me", undefined, null);
-    token = csrfToken();
+  const store = method === "GET" && isKept(path) ? device() : null;
+  return store ? readKept<T>(store, path) : fresh<T>(method, path, body, { headers, keepalive });
+}
+
+/** A file the server makes (072), with the name it gave it. Fetched, not linked: a refusal is then
+ *  an error on the page and never saved as if it were the file. */
+export async function apiFile(path: string): Promise<{ blob: Blob; name: string }> {
+  const res = await send("GET", path, undefined, null);
+  if (!res.ok) throw await refusal(res);
+  const name = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1];
+  if (!name) throw new ApiError(res.status, "network", "The answer is not a file");
+  try {
+    return { blob: await res.blob(), name };
+  } catch {
+    throw new ApiError(0, "network", "The connection was lost during the download");
   }
-  const res = await send(method, path, body, token, headers, keepalive);
-  if (res.ok) return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
+}
+
+async function refusal(res: Response): Promise<ApiError> {
   let code = "network";
   let detail = res.statusText;
   let data: Record<string, unknown> | undefined;
@@ -111,7 +204,7 @@ export async function api<T>(method: string, path: string, body?: unknown, heade
   } catch {
     // non-JSON error body (proxy error page): keep the generic network code
   }
-  throw new ApiError(res.status, code, detail, data);
+  return new ApiError(res.status, code, detail, data);
 }
 export type SplitwiseCsvPreview = Schemas["SplitwiseCsvPreview"];
 export type SplitwiseGroupList = Schemas["SplitwiseGroupList"];

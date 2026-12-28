@@ -92,7 +92,9 @@ class CategoryMergeView(CsrfProtectedAPIView):
         if into is None:
             raise LedgerError("invalid_parameter", "into: required")
         target = _category(request, into)
-        preview = categories.merge_preview(categories.household_of(profile), source, target)
+        preview = categories.merge_preview(
+            categories.household_of(profile), source, target, viewer=profile
+        )
         return Response(sz.MergePreviewSerializer(preview).data)
 
     @extend_schema(request=sz.MergeRequestSerializer, responses=sz.MergeResultSerializer)
@@ -107,5 +109,6 @@ class CategoryMergeView(CsrfProtectedAPIView):
             source,
             target,
             body.validated_data["expected_expenses"],
+            viewer=profile,
         )
         return Response(sz.MergeResultSerializer(result).data)

@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { api, ApiError, type GroupDetail, type SettlementRow, type Transfer } from "../api";
+import { useNeedsInternet } from "../components/Offline";
 import { moveToHomeLines } from "../lib/balances";
 import { localToday } from "../lib/dates";
 import { centsToInput, parseAmount, parseAmountForSubmit } from "../lib/money";
@@ -43,7 +44,8 @@ export function useSettleForm(group: GroupDetail, defaults: SettleDefaults, onSa
     }
   };
 
-  return { from, setFrom, to, setTo, amount, setAmount, date, setDate, notes, setNotes, error, busy, cents, save };
+  const blocked = useNeedsInternet();
+  return { from, setFrom, to, setTo, amount, setAmount, date, setDate, notes, setNotes, error: error ?? blocked, busy: busy || blocked !== null, cents, save };
 }
 
 export function useMoveToHome(group: GroupDetail, transfer: Transfer, onDone: () => void) {
@@ -71,5 +73,6 @@ export function useMoveToHome(group: GroupDetail, transfer: Transfer, onDone: ()
     }
   };
 
-  return { amount, setAmount, error, busy, cents, lines, confirm };
+  const blocked = useNeedsInternet();
+  return { amount, setAmount, error: error ?? blocked, busy: busy || blocked !== null, cents, lines, confirm };
 }

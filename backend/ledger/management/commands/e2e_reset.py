@@ -10,7 +10,7 @@ from django.db import connection, transaction
 from django.utils import timezone
 
 from accounts.models import Profile
-from ledger.management import found_payments_seed, year_review_seed
+from ledger.management import export_seed, found_payments_seed, year_review_seed
 from ledger.models import Category, CategoryDefault, ExchangeRate, Expense, Group, Member
 from ledger.services import expenses, groups, merchants, recurring
 from sharelo.e2e import is_e2e_database, worker_database_name
@@ -388,6 +388,27 @@ def seed_long_text(home: Group) -> None:
     staging.stage_bank_file(home, alice, fmt, SimpleUploadedFile("long.csv", csv.encode()))
 
 
+def seed_budgets(home: Group) -> None:
+    """071: a group budget of 400.00 for Groceries that carries over since last month, when
+    350.00 were spent: whatever today is, this month starts with +50.00."""
+    from ledger.services import budgets
+
+    alice = Member.objects.get(group=home, display_name="Alice")
+    groceries = Category.objects.get(name="Groceries", parent__name="Food and drink", owner=None)
+    last_month = budgets.add_months(timezone.localdate(), -1)
+    expenses.create_expense_from_preset(
+        home,
+        preset="equal",
+        payer_id=alice.id,
+        description="Last month's market",
+        currency="EUR",
+        date=last_month,
+        category=groceries,
+        amount_cents=35000,
+    )
+    budgets.create_budget(home, groceries, 40000, alice.profile, last_month, carry_over=True)
+
+
 # 056: twelve settled trips over two years (> 10, so the sidebar buckets Settled by year).
 GROUP_LIST_SETTLED = [
     ("Bergen", "2024-03-02"),
@@ -472,6 +493,16 @@ class Command(BaseCommand):
     help = "Wipe user data and seed the fixed browser-test fixture. Only on a *_e2e database."
 
     def add_arguments(self, parser):
+        parser.add_argument(
+            "--with-export",
+            action="store_true",
+            help="also 130 expenses in Home, a payment and a linked GBP trip (072)",
+        )
+        parser.add_argument(
+            "--with-budgets",
+            action="store_true",
+            help="also a Groceries budget that carries 50.00 over from last month (071)",
+        )
         parser.add_argument(
             "--with-recurring-run",
             action="store_true",
@@ -590,6 +621,10 @@ class Command(BaseCommand):
                 found_payments_seed.seed_tracked(
                     Group.objects.get(name="Home"), options["tracked_payments"]
                 )
+            if options["with_export"]:
+                export_seed.seed_export(Group.objects.get(name="Home"))
+            if options["with_budgets"]:
+                seed_budgets(Group.objects.get(name="Home"))
             if options["with_solo"]:
                 seed_solo()
             if options["with_group_list"]:

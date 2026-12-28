@@ -245,6 +245,7 @@ row(
 )
 row("PUT", f"{G}category-defaults/", "{}", lambda o, x: {str(x.category): {"preset": "equal"}})
 row("POST", f"{G}budgets/", ".category", lambda o, x: {"category": x.category, "amount_cents": 5})
+row("GET", f"{G}budgets/suggestion/", "?category", lambda o, x: {"category": x.category})
 row(
     "POST",
     f"{G}settlements/",
@@ -383,9 +384,20 @@ for _name in ("category", "group", "member", "payer", "share_of"):
         f"?{_name}",
         lambda o, x, n=_name: {n: {"category": x.category, "group": x.group}.get(n, x.profile)},
     )
+# 072: every export takes the ids of its page. As CSV, or the marker could hide inside the ZIP.
+for _method, _path, _field in [k for k in FIELDS if k[0] == "GET"]:
+    if _path.endswith(("expenses/", "analytics/people/", "analytics/year/")):
+        _build = FIELDS[(_method, _path, _field)][1]
+        row(
+            _method,
+            f"{_path}export/",
+            _field,
+            lambda o, x, b=_build: {**b(o, x), "file": "csv"},
+        )
 
 # Integers that count or measure something.
 NOT_AN_ID = {
+    "payments",
     "amount_cents",
     "original_amount_cents",
     "min_amount",
@@ -398,6 +410,8 @@ NOT_AN_ID = {
     "header_row",
     "expected_expenses",
     "our_paid",
+    "has_receipt",
+    "download",
 }
 # Fields whose foreign id has its own test, with the pair that works.
 ELSEWHERE = {
@@ -503,8 +517,8 @@ def test_an_id_of_another_group_is_refused_writes_nothing_and_shows_nothing(api_
     assert MARK.encode() not in r.content
     assert everything() == before
     if r.status_code == 200:
-        body = r.json()
         # Two shapes answer 200: a filter that finds nothing, and a list decided row by row.
+        body = {} if key[0] == "GET" else r.json()
         assert key[0] == "GET" or (body["refused"] and not body.get("saved", body.get("created")))
     else:
         assert r.status_code in (400, 403, 404, 409), r.content

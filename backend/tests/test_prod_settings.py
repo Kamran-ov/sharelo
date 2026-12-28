@@ -17,6 +17,7 @@ PROD_ENV = {
     "SECRET_KEY": "k9Xv2mQpL7sR4tYw8ZcB6nHfJd3GaUe5VoIxT1yKrMlPq0WzSbNhCjDgEiAu",
     "ALLOWED_HOSTS": "example.test",
     "DATABASE_URL": "postgres://sharelo:sharelo@localhost:5432/sharelo",
+    "RECEIPTS_DIR": "/nowhere/receipts",
 }
 
 
@@ -61,6 +62,17 @@ def test_cookie_secure_follows_https_flag(https, expected):
     )
     result = run_python(code, {**PROD_ENV, "HTTPS": https})
     assert result.stdout.strip() == expected, result.stderr
+
+
+def test_production_refuses_to_boot_without_a_receipts_folder():
+    """070: the files would land inside the container and be gone at the next deploy."""
+    code = "from django.conf import settings;print(settings.RECEIPTS_DIR)"
+    refused = run_python(code, {**PROD_ENV, "RECEIPTS_DIR": ""})
+    assert refused.returncode != 0 and "RECEIPTS_DIR is missing or empty" in refused.stderr
+    assert run_python(code, PROD_ENV).stdout.strip() == "/nowhere/receipts"
+    # Not production (the image build, a laptop): a folder beside the code.
+    build = run_python(code, {**PROD_ENV, "DEBUG": "", "RECEIPTS_DIR": ""})
+    assert build.stdout.strip().endswith("/backend/.receipts")
 
 
 def test_no_silenced_checks():

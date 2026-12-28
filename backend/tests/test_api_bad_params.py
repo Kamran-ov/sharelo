@@ -61,7 +61,13 @@ LIST = (
     "sort",
     "share_of",
     "kind",
+    "has_receipt",
 )
+
+# 072: an export takes its page's parameters, never `page`, and which file it should be.
+FILE = ("file", "separator")
+EXPORT = (*(p for p in LIST if p != "page"), *FILE, "payments")
+OVER = ("over_from", "over_to")
 
 Body = Any  # None, or a factory taking the World
 
@@ -128,6 +134,12 @@ PARAM_ROUTES: list[tuple[str, str, tuple[str, ...], str, dict, Body, int]] = [
         None,
         200,
     ),
+    ("home/expenses/export/", "GET", (*EXPORT, "group", "our_paid"), "rome", {}, None, 200),
+    ("home/analytics/people/export/", "GET", (*PEOPLE, *OVER, *FILE), "rome", {}, None, 200),
+    ("home/analytics/year/export/", "GET", ("year", "person", *FILE), "rome", {}, None, 200),
+    ("groups/{g}/expenses/export/", "GET", EXPORT, "rome", {"file": "csv"}, None, 200),
+    ("groups/{g}/analytics/people/export/", "GET", (*PEOPLE, *OVER, *FILE), "rome", {}, None, 200),
+    ("groups/{g}/analytics/year/export/", "GET", ("year", "person", *FILE), "rome", {}, None, 400),
     (
         "home/analytics/trip/{g}/",
         "GET",
@@ -168,6 +180,10 @@ PARAM_ROUTES: list[tuple[str, str, tuple[str, ...], str, dict, Body, int]] = [
     ("groups/{g}/expenses/bulk/", "POST", (), "rome", {}, lambda w: {}, 400),
     ("groups/{g}/expenses/{e}/", "PATCH", (), "rome", {}, lambda w: {"description": "x"}, 200),
     ("groups/{g}/expenses/{e}/", "DELETE", (), "rome", {}, None, 204),
+    ("groups/{g}/expenses/by-client-id/{k}/", "DELETE", (), "rome", {}, None, 204),
+    ("groups/{g}/expenses/{e}/receipts/", "POST", (), "rome", {}, lambda w: {}, 415),
+    ("groups/{g}/expenses/{e}/receipts/{x}/", "GET", ("size", "download"), "rome", {}, None, 200),
+    ("groups/{g}/expenses/{e}/receipts/{x}/", "DELETE", (), "rome", {}, None, 204),
     (
         "groups/{g}/rate/",
         "GET",
@@ -185,7 +201,17 @@ PARAM_ROUTES: list[tuple[str, str, tuple[str, ...], str, dict, Body, int]] = [
     ("groups/{g}/analytics/", "GET", ANALYTICS, "rome", {"by": "member"}, None, 200),
     ("groups/{g}/budgets/", "GET", (), "home", {}, None, 200),
     ("groups/{g}/budgets/", "POST", (), "home", {}, lambda w: {}, 400),
-    ("groups/{g}/budgets/status/", "GET", ("month",), "home", {"month": "2026-10"}, None, 200),
+    # One or the other (071); a valid year is in test_api_budgets.
+    ("groups/{g}/budgets/status/", "GET", ("month", "year"), "home", {}, None, 200),
+    (
+        "groups/{g}/budgets/suggestion/",
+        "GET",
+        ("category", "person", "period"),
+        "home",
+        {"category": "1", "person": "me", "period": "yearly"},
+        None,
+        200,
+    ),
     ("groups/{g}/budgets/{u}/", "PATCH", (), "home", {}, lambda w: {"amount_cents": 1}, 200),
     ("groups/{g}/budgets/{u}/", "DELETE", (), "home", {}, None, 204),
     ("groups/{g}/settlements/", "GET", (), "rome", {}, None, 200),
@@ -253,6 +279,7 @@ PARAM_ROUTES: list[tuple[str, str, tuple[str, ...], str, dict, Body, int]] = [
     ("groups/{g}/shop-rules/", "POST", (), "rome", {}, lambda w: {}, 400),
     ("groups/{g}/shop-rules/{h}/", "PATCH", (), "rome", {}, lambda w: {"match_text": "Coop"}, 200),
     ("groups/{g}/shop-rules/{h}/", "DELETE", (), "rome", {}, None, 204),
+    ("groups/{g}/descriptions/", "GET", ("text",), "rome", {"text": "Coop 4417"}, None, 200),
     ("groups/{g}/merchants/", "GET", ("text",), "rome", {"text": "Coop 4417"}, None, 200),
     ("groups/{g}/merchants/{m}/", "DELETE", (), "rome", {}, None, 204),
     ("groups/{g}/merchants/{m}/make-rule", "POST", (), "rome", {}, None, 201),
@@ -448,6 +475,8 @@ def _templates() -> set[tuple[str, str]]:
             ("<int:group_id>", "{g}"),
             ("<str:token>", "{t}"),
             ("<int:eid>", "{e}"),
+            ("<uuid:public_id>", "{x}"),
+            ("<uuid:client_id>", "{k}"),
             ("<int:rid>", "{r}"),
             ("<int:aid>", "{a}"),
             ("<int:did>", "{d}"),
@@ -483,6 +512,8 @@ def test_param_table_lists_every_schema_query_parameter():
         "{group_id}": "{g}",
         "{token}": "{t}",
         "{eid}": "{e}",
+        "{public_id}": "{x}",
+        "{client_id}": "{k}",
         "{rid}": "{r}",
         "{sid}": "{s}",
         "{batch_id}": "{b}",

@@ -1,4 +1,5 @@
 import secrets
+import uuid
 
 from django.contrib.postgres.indexes import GinIndex, OpClass
 from django.db import models
@@ -357,6 +358,55 @@ class ExpenseSplit(models.Model):
         ]
 
 
+class ReceiptKind(models.TextChoices):
+    PHOTO = "photo"
+    PDF = "pdf"
+
+
+class LiveReceiptManager(models.Manager):
+    """Receipts nobody removed. Whether the expense is live is the reader's own check."""
+
+    def get_queryset(self):
+        return super().get_queryset().filter(deleted_at__isnull=True)
+
+
+class Receipt(models.Model):
+    """One photo or PDF of an expense (070, ADR 028). The bytes are a file in RECEIPTS_DIR, named by
+    `file_name` and never changed. A row goes only together with its file (`receipts.erase_due`).
+    """
+
+    # The address. The number of the row and the file name are never shown to anybody.
+    public_id = models.UUIDField(unique=True, default=uuid.uuid4, editable=False)
+    # NULL only after the expense was purged with its group (ADR 012): the file is then due.
+    expense = models.ForeignKey(
+        Expense, null=True, on_delete=models.SET_NULL, related_name="receipts"
+    )
+    kind = models.CharField(max_length=10, choices=ReceiptKind.choices)
+    file_name = models.CharField(max_length=60, unique=True)
+    bytes = models.IntegerField()
+    sha256 = models.CharField(max_length=64)
+    width = models.IntegerField(null=True)  # NULL for a PDF
+    height = models.IntegerField(null=True)
+    # Made on the device for each chosen file, so a repeated upload is recognised.
+    upload_id = models.UUIDField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    deleted_at = models.DateTimeField(null=True, blank=True)
+
+    objects = LiveReceiptManager()
+    all_objects = models.Manager()
+
+    class Meta:
+        base_manager_name = "all_objects"
+        constraints = [
+            # Within one expense only: the same id elsewhere is another upload and tells nothing.
+            models.UniqueConstraint(
+                fields=["expense", "upload_id"],
+                condition=Q(deleted_at__isnull=True),
+                name="uniq_live_receipt_upload",
+            ),
+        ]
+
+
 class ActiveSettlementManager(models.Manager):
     def get_queryset(self):
         return super().get_queryset().filter(deleted_at__isnull=True)
@@ -444,11 +494,19 @@ class ActiveBudgetManager(models.Manager):
         return super().get_queryset().filter(deleted_at__isnull=True)
 
 
-class Budget(models.Model):
-    """A monthly limit on one category of a main group (ticket 029).
+class BudgetPeriod(models.TextChoices):
+    MONTHLY = "monthly"
+    YEARLY = "yearly"
 
-    The limit itself lives only in `BudgetLimit` (one row per month it changed), so there is
+
+class Budget(models.Model):
+    """A monthly or yearly limit on one category of a main group (tickets 029, 071).
+
+    The limit itself lives only in `BudgetLimit` (one row per period it changed), so there is
     one stored copy of it; what was spent is always computed from expenses, never stored.
+
+    `owner` null = the whole group's. A personal budget is private to its owner unless
+    `visible_to_others`: never read this table without `services.budgets.visible` (ADR 029).
     """
 
     group = models.ForeignKey(Group, on_delete=models.PROTECT, related_name="budgets")
@@ -456,6 +514,14 @@ class Budget(models.Model):
     created_by = models.ForeignKey(
         "accounts.Profile", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )
+    period = models.CharField(
+        max_length=10, choices=BudgetPeriod.choices, default=BudgetPeriod.MONTHLY
+    )
+    # CASCADE: a personal budget is private data and goes with the account (ADR 012).
+    owner = models.ForeignKey(
+        "accounts.Profile", null=True, blank=True, on_delete=models.CASCADE, related_name="+"
+    )
+    visible_to_others = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     deleted_at = models.DateTimeField(null=True, blank=True)
 
@@ -466,20 +532,32 @@ class Budget(models.Model):
         base_manager_name = "all_objects"
         constraints = [
             # Only live budgets: a deleted one keeps its history and can be created again.
+            # Two constraints, because a null owner is never equal to another null.
             models.UniqueConstraint(
-                fields=["group", "category"],
-                condition=Q(deleted_at__isnull=True),
-                name="uniq_live_budget_group_category",
-            )
+                fields=["group", "category", "period"],
+                condition=Q(deleted_at__isnull=True, owner__isnull=True),
+                name="uniq_live_group_budget",
+            ),
+            models.UniqueConstraint(
+                fields=["group", "category", "period", "owner"],
+                condition=Q(deleted_at__isnull=True, owner__isnull=False),
+                name="uniq_live_personal_budget",
+            ),
+            models.CheckConstraint(
+                condition=Q(visible_to_others=False) | Q(owner__isnull=False),
+                name="budget_only_personal_is_shared",
+            ),
         ]
 
 
 class BudgetLimit(models.Model):
-    """The limit of a budget from `valid_from` (the 1st of a month) until the next row."""
+    """The limit of a budget from `valid_from` until the next row: the 1st of a month, for a
+    yearly budget always 1 January. Carry over has the same history as the amount (071)."""
 
     budget = models.ForeignKey(Budget, on_delete=models.CASCADE, related_name="limits")
     valid_from = models.DateField()
     amount_cents = models.IntegerField()
+    carry_over = models.BooleanField(default=False)
 
     class Meta:
         constraints = [

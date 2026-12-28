@@ -1,6 +1,8 @@
 """Security headers on every answer, static files included, and the size limit of a request body
 (067, ADR 024)."""
 
+import re
+
 from django.conf import settings
 from django.http import JsonResponse
 
@@ -21,8 +23,11 @@ CONTENT_SECURITY_POLICY = "; ".join(
     )
 )
 DOCS_PATH = "/api/docs/"
-# The largest upload is a 2 MiB bank file; Django reads JSON up to 2.5 MB.
+# The largest other upload is a 2 MiB bank file; Django reads JSON up to 2.5 MB.
 MAX_BODY_BYTES = 5 * 1024 * 1024
+# 070: a file of 10,485,760 bytes (receipts.MAX_FILE_BYTES) and 65,536 for its multipart wrapping.
+MAX_RECEIPT_BODY_BYTES = 10_551_296
+RECEIPT_UPLOAD = re.compile(r"/api/groups/[0-9]+/expenses/[0-9]+/receipts/")
 
 
 class HeadersMiddleware:
@@ -51,8 +56,9 @@ class BodyLimitMiddleware:
             length = int(request.META.get("CONTENT_LENGTH") or 0)
         except ValueError:
             length = 0
-        if length > MAX_BODY_BYTES:
-            limit = MAX_BODY_BYTES // (1024 * 1024)
+        receipt = RECEIPT_UPLOAD.fullmatch(request.path)
+        if length > (MAX_RECEIPT_BODY_BYTES if receipt else MAX_BODY_BYTES):
+            limit = 10 if receipt else MAX_BODY_BYTES // (1024 * 1024)
             return JsonResponse(
                 {"code": "file_too_large", "detail": f"the limit is {limit} MiB"}, status=413
             )

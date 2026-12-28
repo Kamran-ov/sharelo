@@ -57,8 +57,17 @@ QUERIES: dict[str, list[dict]] = {
         {"q": "secret"},
         {"sort": "-amount"},
     ],
-    "/api/groups/{group_id}/budgets/status/": [{"month": "2026-11"}],
+    "/api/groups/{group_id}/budgets/status/": [{"month": "2026-11"}, {"year": 2026}],
+    "/api/groups/{group_id}/budgets/suggestion/": [
+        {"category": "{food}", "person": person} for person in ("group", "me")
+    ],
 }
+
+
+# 072: every query of a Home page, as its file. CSV: an XLSX carries the time it was made.
+for _path in [p for p in QUERIES if p.endswith(("expenses/", "people/", "year/"))]:
+    QUERIES[f"{_path}export/"] = [{**q, "file": "csv"} for q in QUERIES[_path]]
+QUERIES["/api/home/expenses/export/"].append({"file": "csv", "payments": 1})
 
 
 @pytest.fixture
@@ -84,7 +93,8 @@ def home_routes() -> set[str]:
     return {
         path
         for path, methods in paths.items()
-        if "get" in methods and (path.startswith("/api/home/") or path.endswith("/status/"))
+        if "get" in methods
+        and (path.startswith("/api/home/") or path.endswith(("/status/", "/suggestion/")))
     } - {"/api/groups/{group_id}/recurring/status/"}  # the daily job's status, no figures
 
 
@@ -100,6 +110,7 @@ def everything_seen(w, viewer) -> dict[str, bytes]:
                 "{profile}": w.b.id,
                 "{trip}": w.kyoto.id,
                 "{life}": w.life.id,
+                "{food}": w.food.id,
             }
             params = {k: names.get(v, v) for k, v in query.items()}
             res = c.get(url, {**({} if "budgets" in path else MONTH), **params})
@@ -129,6 +140,7 @@ def test_a_group_only_the_partner_is_in_changes_nothing_and_is_never_named(w):
     for path, params in (
         (f"/api/home/analytics/trip/{secret.id}/", MONTH),
         ("/api/home/expenses/", {"group": secret.id}),
+        ("/api/home/expenses/export/", {"group": secret.id}),
     ):
         hidden = client(w.a).get(path, params)
         missing = client(w.a).get(

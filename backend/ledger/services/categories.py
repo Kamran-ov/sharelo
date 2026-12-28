@@ -14,6 +14,8 @@ from django.db import transaction
 from django.db.models import F, Q, Value
 from django.utils import timezone
 
+from accounts.models import Profile
+
 from ..errors import LedgerError
 from ..models import (
     Budget,
@@ -57,7 +59,7 @@ MERGE_POLICY = {
     "importers.BankRowDraft.category": "moved: unsaved review choices in scope (064)",
     "ledger.MerchantMemory.category": "moved: live memories in scope (history suggestion)",
     "ledger.CategoryDefault.category": "moved, or deleted where the group has a default for B",
-    "ledger.Budget.category": "moved with its limits when B has no live budget, else soft-deleted",
+    "ledger.Budget.category": "moved with its limits, or soft-deleted when B has one like it",
     "ledger.Category.parent": "kept: A has no children; B's parent is untouched",
     "ledger.CategoryPreference.category": "kept: a preference, not a use (A gets one when hidden)",
 }
@@ -108,7 +110,9 @@ def _used_in_group(group: Group) -> set[int]:
     ids.update(rules.values_list("category_id", flat=True))
     ids.update(MerchantMemory.objects.filter(group=group).values_list("category_id", flat=True))
     ids.update(CategoryDefault.objects.filter(group=group).values_list("category_id", flat=True))
-    ids.update(Budget.objects.filter(group=group).values_list("category_id", flat=True))
+    # Never a personal budget: its category's name would show somebody has one (071).
+    shared_budgets = Budget.objects.filter(group=group, owner=None)
+    ids.update(shared_budgets.values_list("category_id", flat=True))
     return ids
 
 
@@ -179,6 +183,14 @@ def tree(household: int | None, group: Group | None = None) -> list[Node]:
         n.children = [node(k, n) for k in kids]
         out.append(n)
     return out
+
+
+def labels(category_ids: set[int]) -> dict[int, tuple[str, str | None]]:
+    """(main category, sub-category or None) whoever owns them. Only for the categories of rows
+    the caller has already read under its own access check (072: `exports.py`), so this is never a
+    way to read a name by id."""
+    rows = Category.objects.filter(pk__in=category_ids).select_related("parent")
+    return {c.id: (c.parent.name, c.name) if c.parent else (c.name, None) for c in rows}
 
 
 def node_of(household: int | None, category: Category) -> dict:
@@ -366,13 +378,30 @@ def _check_merge(household: int | None, source: Category, target: Category) -> N
         raise LedgerError("category_merge_invalid", "choose another sub-category to move into")
 
 
-def _budget_outcome(household: int, source: Category, target: Category) -> str | None:
-    if not Budget.objects.filter(group_id=household, category=source).exists():
-        return None
-    return "drop" if Budget.objects.filter(group_id=household, category=target).exists() else "move"
+def _budget_moves(household: int, source: Category, target: Category) -> list[tuple[Budget, bool]]:
+    """Every live budget on `source`, everyone's, and whether it is dropped: the same person
+    (or the whole group) already has one with that period on `target`."""
+    kept = set(
+        Budget.objects.filter(group_id=household, category=target).values_list("owner_id", "period")
+    )
+    rows = Budget.objects.filter(group_id=household, category=source).order_by("id")
+    return [(b, (b.owner_id, b.period) in kept) for b in rows]
 
 
-def merge_preview(household: int | None, source: Category, target: Category) -> dict:
+def _budget_outcome(moves: list[tuple[Budget, bool]], viewer: Profile | None) -> str | None:
+    """What the person who merges is told. A partner's personal budget is moved or dropped too,
+    but never mentioned (071): the answer would show that it exists."""
+    seen = {
+        "drop" if dropped else "move"
+        for b, dropped in moves
+        if b.owner_id is None or (viewer is not None and b.owner_id == viewer.id)
+    }
+    return "mixed" if len(seen) == 2 else next(iter(seen), None)
+
+
+def merge_preview(
+    household: int | None, source: Category, target: Category, viewer: Profile | None = None
+) -> dict:
     from importers.models import ShopRule
 
     _check_merge(household, source, target)
@@ -383,13 +412,19 @@ def merge_preview(household: int | None, source: Category, target: Category) -> 
         "shop_rules": ShopRule.objects.filter(group_id__in=scope, category=source).count(),
         "memories": MerchantMemory.objects.filter(group_id__in=scope, category=source).count(),
         "defaults": CategoryDefault.objects.filter(group_id__in=scope, category=source).count(),
-        "budget": _budget_outcome(household, source, target),
+        "budget": _budget_outcome(_budget_moves(household, source, target), viewer),
         "left_out": _left_out(household, source, scope),
         "source_after": "hidden" if source.is_default else "archived",
     }
 
 
-def merge(household: int | None, source: Category, target: Category, expected: int) -> dict:
+def merge(
+    household: int | None,
+    source: Category,
+    target: Category,
+    expected: int,
+    viewer: Profile | None = None,
+) -> dict:
     """Move everything in the household's own Home groups from `source` to `target`, then
     archive (own) or hide (default) `source`. Only the expense ids locked and counted here move:
     an insert committed after the lock is not in the list (READ COMMITTED does not block
@@ -435,15 +470,13 @@ def merge(household: int | None, source: Category, target: Category, expected: i
                 d.category = target
                 d.save(update_fields=["category"])
             defaults += 1
-        budget = None
-        for b in Budget.objects.filter(group_id=household, category=source):
-            if Budget.objects.filter(group_id=household, category=target).exists():
+        moves = _budget_moves(household, source, target)
+        for b, dropped in moves:
+            if dropped:
                 delete_budget(b)
-                budget = "drop"
             else:
                 b.category = target
                 b.save(update_fields=["category"])
-                budget = "move"
         if source.is_default:
             _set_hidden(household, source, True)
         else:
@@ -456,5 +489,5 @@ def merge(household: int | None, source: Category, target: Category, expected: i
         "shop_rules": shop_rules,
         "memories": memories,
         "defaults": defaults,
-        "budget": budget,
+        "budget": _budget_outcome(moves, viewer),
     }

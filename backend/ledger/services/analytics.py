@@ -19,7 +19,7 @@ import datetime
 from collections.abc import Collection
 from typing import Literal
 
-from django.db.models import Count, F, Min, OuterRef, Q, QuerySet, Subquery, Sum
+from django.db.models import Count, DateField, F, Min, OuterRef, Q, QuerySet, Subquery, Sum
 from django.db.models.functions import Coalesce, TruncMonth
 
 from ledger.errors import LedgerError
@@ -89,7 +89,10 @@ def rows_in_range(
     category: int | None = None,
     recurring: bool | None = None,
     lens: Lens = EVERYONE,
+    on_time: bool = False,
 ) -> Rows:
+    """`on_time` keeps only expenses entered in the month they are dated in, or before it (071:
+    budget warnings leave out rows that came in after their month had ended)."""
     _check_member(group, member)
     splits = rows_of(lens.measure).filter(
         expense__group=group,
@@ -104,6 +107,12 @@ def rows_in_range(
         )
     if recurring is not None:
         splits = splits.filter(expense__recurring_rule__isnull=not recurring)
+    if on_time:
+        # Truncated in the server's zone (Rome): created_at is a moment, the date is a day.
+        splits = splits.annotate(
+            entered_month=TruncMonth("expense__created_at", output_field=DateField()),
+            dated_month=TruncMonth("expense__date", output_field=DateField()),
+        ).filter(entered_month__lte=F("dated_month"))
     if profiles_only:
         # Home analytics: guests and placeholders (no profile) are nobody's spending (FACTS).
         splits = splits.filter(member__profile__isnull=False)

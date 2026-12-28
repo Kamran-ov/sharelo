@@ -1,6 +1,6 @@
 from django.urls import path
 
-from ledger.api import category_views, views
+from ledger.api import category_views, export_views, receipt_views, views
 
 urlpatterns = [
     path("groups/", views.GroupListView.as_view()),
@@ -18,14 +18,39 @@ urlpatterns = [
     path("categories/<int:cid>/merge/", category_views.CategoryMergeView.as_view()),
     path("groups/<int:group_id>/category-defaults/", views.CategoryDefaultsView.as_view()),
     path("groups/<int:group_id>/expenses/", views.ExpenseListView.as_view()),
+    path("groups/<int:group_id>/expenses/export/", export_views.GroupExpenseExportView.as_view()),
     path("groups/<int:group_id>/expenses/bulk/", views.ExpenseBulkView.as_view()),
+    path(
+        "groups/<int:group_id>/expenses/by-client-id/<uuid:client_id>/",
+        views.ExpenseByClientIdView.as_view(),
+    ),
     path("groups/<int:group_id>/expenses/<int:eid>/", views.ExpenseDetailView.as_view()),
+    path(
+        "groups/<int:group_id>/expenses/<int:eid>/receipts/",
+        receipt_views.ReceiptListView.as_view(),
+    ),
+    path(
+        "groups/<int:group_id>/expenses/<int:eid>/receipts/<uuid:public_id>/",
+        receipt_views.ReceiptView.as_view(),
+    ),
+    path("groups/<int:group_id>/descriptions/", views.DescriptionListView.as_view()),
     path("groups/<int:group_id>/rate/", views.RateView.as_view()),
     path("groups/<int:group_id>/balances/", views.BalancesView.as_view()),
     path("groups/<int:group_id>/summary/", views.ShareSummaryView.as_view()),
     path("groups/<int:group_id>/analytics/", views.GroupAnalyticsView.as_view()),
     path("groups/<int:group_id>/analytics/people/", views.GroupPeopleView.as_view()),
     path("groups/<int:group_id>/analytics/year/", views.GroupYearReviewView.as_view()),
+    path(
+        "groups/<int:group_id>/analytics/people/export/",
+        export_views.GroupPeopleExportView.as_view(),
+    ),
+    path(
+        "groups/<int:group_id>/analytics/year/export/",
+        export_views.GroupYearExportView.as_view(),
+    ),
+    path("home/expenses/export/", export_views.HomeExpenseExportView.as_view()),
+    path("home/analytics/people/export/", export_views.HomePeopleExportView.as_view()),
+    path("home/analytics/year/export/", export_views.HomeYearExportView.as_view()),
     path("home/analytics/year/", views.HomeYearReviewView.as_view()),
     path("home/analytics/people/", views.HomePeopleView.as_view()),
     path("home/analytics/", views.HomeAnalyticsView.as_view()),
@@ -33,6 +58,7 @@ urlpatterns = [
     path("home/analytics/trip/<int:group_id>/", views.HomeTripAnalyticsView.as_view()),
     path("groups/<int:group_id>/budgets/", views.BudgetListView.as_view()),
     path("groups/<int:group_id>/budgets/status/", views.BudgetStatusView.as_view()),
+    path("groups/<int:group_id>/budgets/suggestion/", views.BudgetSuggestionView.as_view()),
     path("groups/<int:group_id>/budgets/<int:bid>/", views.BudgetDetailView.as_view()),
     path("groups/<int:group_id>/settlements/", views.SettlementListView.as_view()),
     path("groups/<int:group_id>/settlements/<int:sid>/", views.SettlementDetailView.as_view()),

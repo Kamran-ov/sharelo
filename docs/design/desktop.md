@@ -135,7 +135,7 @@ the URL with `fromSearch`/`toSearch`.
 
 | Key | Does |
 |---|---|
-| `N` | Add expense (any route) |
+| `N` | Add expense (any route), with the cursor in the one-line field |
 | `/` | Focus search |
 | `G` then `E` / `B` / `I` / `R` (within 1.5 s) | Expenses / Balances / Insights / Recurring of the open group, else the main group; `G B` in a solo group does nothing |
 | `?` | Shortcut list |
@@ -206,7 +206,7 @@ both layouts (deep links keep working); the desktop dashboard never navigates to
   ChartCard` with "Show as table".
 - **Figures come from the API only.** A KPI tile that does not apply to the period says why ("Compare
   needs a whole month or year"). The budget tile counts budgets by state, never sums limits
-  (level-1 and level-2 budgets overlap).
+  (level-1 and level-2 budgets overlap). It counts the rows shown: everyone's, or the chosen person's (071).
 - **Clickable numbers open their expenses.** Category bars, change rows, budget rows, Fixed, trips
   and days open a `SidePanel` whose state is `?panel=` (Back closes it, reload keeps it); a month or
   year column selects that period. The panel's table reads the expense list API; its footer is the
@@ -290,3 +290,23 @@ filled button, with its reason under it. A tracked row carries its notes (price 
 "Counted as your recurring rule …") under the name; a stopped one has "—" for Next and Per year. "Create recurring
 rule" opens the normal rule SidePanel, filled in; "Stop tracking" asks in a Dialog. "Not recurring" is a closed list
 under the rules.
+
+## Adding an expense (069)
+
+- The panel starts with the one-line field, how it was read, the chips and the "who and how" buttons
+  (`components/QuickAdd.tsx`, the same parts as the phone sheet). Every other field stays visible below, filled in from the line.
+- The "Saved … Undo" notice is inside the panel while it is open, at the bottom of the window otherwise. Its 10 seconds run on
+  when it moves.
+- "Add again" in an expense's panel asks the shell to open its add panel (`desktop/addAgain.ts`), in the expense's own group.
+
+## Export (072)
+
+"Export" stands in the header of Expenses, "Export table" on Compare people (right of the switches) and in the header of Year in review, left of Share. All
+three are `components/ExportButton.tsx`, the phone's component too: it opens the SidePanel here and a Sheet there. The desktop always downloads; only the phone
+offers the share sheet. A refusal is said in the panel under the button. The panel's first line is the count and total of the list as it is filtered.
+
+## Without a connection (073)
+
+One line on top of the page says that there is no connection. "Waiting to send" stands between the header and the filters of Expenses, as a list and not as table rows: its rows have no id, sort or
+selection yet. Clicking one opens the SidePanel "Waiting expense", the add panel with all fields and Delete. The groups page has one button for the waiting expenses of all groups. Both layouts use
+`components/Waiting.tsx` and `components/Offline.tsx`. What needs the server is off and says "This needs internet" beside its button.

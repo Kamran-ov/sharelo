@@ -134,7 +134,7 @@ export async function quickAdd(page: Page, amount: string, description: string) 
   await page.getByLabel("Add expense").click();
   await page.getByLabel(/Amount/).fill(amount);
   await page.getByLabel("Description").fill(description);
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
 }
 
 /** Fixture profile by email; the cookies of whoever was logged in before are dropped. */

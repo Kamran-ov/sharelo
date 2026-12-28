@@ -91,8 +91,9 @@ cron-smoke:
 	scripts/cron-smoke.sh
 
 # The production build of the SPA (tsc + vite build), without copying it anywhere.
+# The second command: what an offline start needs is precached together (073, ADR 030).
 frontend-build:
-	cd frontend && npm run build
+	cd frontend && npm run build && node scripts/check-shell.mjs
 
 # Quick loop: only tests whose code changed (pytest-testmon; the first run is a full serial run
 # that builds .testmondata) + vitest --changed against git. Exit 5 = nothing affected.

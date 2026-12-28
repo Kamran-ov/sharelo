@@ -7,13 +7,13 @@ import type { ReactNode } from "react";
 import { Link, useOutletContext, useSearchParams } from "react-router-dom";
 
 import { api, type CategoryNode, type GroupDetail } from "../../api";
-import { BudgetBar } from "../../components/BudgetBars";
+import { BudgetsCard } from "../../components/BudgetBars";
 import { ChartCard } from "../../components/charts";
 import Icon from "../../components/Icon";
 import { CompareLink, InsightsTabs, PersonFilter, UnknownPerson } from "../../components/PersonFilter";
 import { YearReviewLink } from "../../components/YearReviewParts";
 import { LoadFailure, LoadingBlock, QueryState, segItem, SEG_TRACK, INPUT } from "../../components/ui";
-import { monthParam } from "../../lib/budgets";
+import { budgetListLink, budgetView, type BudgetStatusRow } from "../../lib/budgets";
 import { toSearch, type Filters } from "../../lib/expenseFilters";
 import {
   anyLabel,
@@ -48,9 +48,9 @@ import {
 } from "../../lib/insights";
 import { formatMoney } from "../../lib/money";
 import { lensActive, lensListLink, lensParams, lensWord } from "../../lib/people";
-import { useBudgetStatus, useHomeIsSolo } from "../../pages/budgetQueries";
+import { budgetPeriod, useBudgetStatus, useHomeIsSolo } from "../../pages/budgetQueries";
 import { isTripKey, useInsightsScope, usePeriodState, usePrefs, useReport, type InsightsState, type ReportRow } from "../../pages/useInsightsData";
-import { BudgetsHidden, shopListLink } from "../../pages/InsightsControls";
+import { shopListLink } from "../../pages/InsightsControls";
 import DesktopCompare from "../insights/DesktopCompare";
 import { RankedBars, SplitBar, TimeChart, type Mark } from "../insights/charts";
 import InsightsPanel, { panelParam, parsePanel, type PanelContext, type PanelKey } from "../insights/InsightsPanel";
@@ -154,7 +154,7 @@ function Dashboard({ group, state, scope, path, mainGroupId, scopeSwitch, span }
   const tripRows = useReport(HOME, { ...yearRange, by: "trip", ...who }, !compareTab && home);
   const subs = useReport(HOME, { by: "subscriptions", ...who }, !compareTab && home);
   const shops = useReport(HOME, { ...range, by: "top_merchants", ...who }, !compareTab && home);
-  const budgetStatus = useBudgetStatus(monthParam(range.from), home && !compareTab && period.kind === "month");
+  const budgetStatus = useBudgetStatus(budgetPeriod(period), home && !compareTab);
   const tree = useCategories(group.id, home);
 
   const panel = parsePanel(params.get("panel"));
@@ -216,9 +216,10 @@ function Dashboard({ group, state, scope, path, mainGroupId, scopeSwitch, span }
   } else {
     tiles.push({ key: "average", label: "Average a month", value: "", reason: "Averages need a whole year" });
   }
-  const budgetRows = budgetStatus.data?.rows ?? [];
+  const budgets = budgetView(budgetStatus.data?.rows ?? [], { lens, me: state.me.data?.profile?.id ?? null, solo: homeIsSolo });
+  const budgetRows = budgets.kind === "rows" ? budgets.rows : [];
   const projection = cats.data?.projection_cents;
-  if (home && !lensActive(lens) && period.kind === "month" && budgetStatus.isSuccess && budgetRows.length > 0) {
+  if (home && period.kind === "month" && budgetStatus.isSuccess && budgetRows.length > 0) {
     const counts = budgetCounts(budgetRows);
     tiles.push({ key: "budgets", label: "Budgets", value: counts.value, sub: counts.sub, onClick: () => document.getElementById("insights-budgets")?.scrollIntoView?.({ block: "center" }) });
   } else if (projection != null && period.kind !== "range") {
@@ -313,31 +314,29 @@ function Dashboard({ group, state, scope, path, mainGroupId, scopeSwitch, span }
     </QueryState>
   );
   const parentOf = (id: number) => (tree.data ?? []).find((p) => p.id === id || p.children.some((c) => c.id === id));
-  const budgetsCard = home && period.kind === "month" && lensActive(lens) && budgetRows.length > 0 ? <BudgetsHidden lens={lens} /> : home && period.kind === "month" && (
-    <QueryState query={budgetStatus} label="budgets" empty={(d) => d.rows.length === 0}>
-      {(d) => (
-        <section id="insights-budgets" aria-label="Budgets" className="space-y-3 rounded-card border border-line bg-card p-4">
-          <h2 className="font-heading text-md font-semibold">Budgets</h2>
-          <div className="space-y-3">
-            {d.rows.map((r) => {
-              const parent = parentOf(r.category_id);
-              return (
-                <div key={r.budget_id} className="space-y-1">
-                  <ul>
-                    <BudgetBar row={r} />
-                  </ul>
-                  {parent && (
-                    // A budget counts trips spread (029), so its expenses open with trips spread.
-                    <button type="button" className="text-xs font-semibold text-primary" onClick={() => openPanel({ kind: "category", id: String(parent.id), child: parent.id === r.category_id ? null : String(r.category_id), trips: "spread" })}>
-                      Show expenses
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      )}
+  // Rows of the shown month open the drill-down panel; a yearly row counts another range than the
+  // page, so it opens the list itself. Both count linked trips spread, as the budget does (029).
+  const rowAction = (r: BudgetStatusRow) => {
+    const parent = parentOf(r.category_id);
+    const style = "text-xs font-semibold text-primary";
+    if (r.period === "yearly" && period.kind !== "year") {
+      return (
+        <Link to={budgetListLink(r, mainGroupId)} className={style}>
+          Show expenses
+        </Link>
+      );
+    }
+    return (
+      parent && (
+        <button type="button" className={style} onClick={() => openPanel({ kind: "category", id: String(parent.id), child: parent.id === r.category_id ? null : String(r.category_id), trips: "spread" })}>
+          Show expenses
+        </button>
+      )
+    );
+  };
+  const budgetsCard = home && period.kind !== "range" && (
+    <QueryState query={budgetStatus} label="budgets">
+      {() => <BudgetsCard view={budgets} today={today} settings={`/g/${mainGroupId}/settings?section=budgets`} onOwn={state.setPerson} action={rowAction} />}
     </QueryState>
   );
   const yearsCard = showYears && (

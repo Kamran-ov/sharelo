@@ -85,9 +85,8 @@ export function differenceText(a: string, b: string, diff: number): string {
 
 export const KIND_LABELS: Record<Kind, string> = { all: "All spending", personal: "Personal only", shared: "Shared only" };
 
-export function budgetsHiddenText(l: Lens): string {
-  return l.person ? "Budgets are set for the whole group, so they are hidden while you look at one person." : "Budgets count what was spent, so they are hidden while you look at Paid.";
-}
+/** Budgets of one person are shown (071); of what was paid there are none. */
+export const BUDGETS_HIDDEN_TEXT = "Budgets count what was spent, so they are hidden while you look at Paid.";
 
 // ---- the list behind a number ----------------------------------------------------------------
 

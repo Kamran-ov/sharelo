@@ -15,7 +15,7 @@ carries payers, splits and settlements other people's balances depend on) and so
 
 - **The `auth.User` row is hard-deleted**, not anonymised. It cascades to `Profile`, the
   person's `GroupLink`s, `PushSubscription`s and `NotificationSent` claims; `Budget.created_by`
-  becomes NULL. The old credentials stop working and the address can register again as a new,
+  becomes NULL, and personal budgets (`Budget.owner`, 071) are deleted. The old credentials stop working and the address can register again as a new,
   empty account. An anonymised user row would be a dead row kept for nothing.
 - **Members in shared groups stay.** Before the user is deleted, one `UPDATE` sets
   `profile = NULL` and `guest_claimed_at = COALESCE(guest_claimed_at, now())` on every member of
@@ -45,3 +45,6 @@ carries payers, splits and settlements other people's balances depend on) and so
 - Recurring rules the person paid keep generating in shared groups (payer = the guest member);
   the remaining members can pause or delete them.
 - `CLAUDE.md` FACTS "Soft delete only" names this exception.
+- **Receipts (070).** Receipts of a purged solo group lose their expense (`SET_NULL`), so nobody can open them, and the next daily job
+  erases file and row without the usual 30 days. They leave the server's backups with the last backup that names them, 14 days
+  later. Receipts in shared groups stay, as the expenses do.

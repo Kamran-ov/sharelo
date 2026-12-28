@@ -37,6 +37,8 @@ export default defineConfig({
         display: "standalone",
         theme_color: THEME_COLOR,
         background_color: BACKGROUND_COLOR,
+        // 069: long-press on the installed icon (Android, desktop); iOS ignores it.
+        shortcuts: [{ name: "Add expense", url: "/add", icons: [{ src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" }] }],
         icons: [
           { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
           { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
@@ -50,13 +52,23 @@ export default defineConfig({
         // woff2 so offline.html renders in the brand fonts with no network.
         globPatterns: ["**/*.{js,css,html,woff2}"],
         skipWaiting: true,
-        // Navigations always go to the network; offline.html (precached once, from the default
-        // globPatterns) is the only fallback. The shell is never served from cache, and nothing
-        // under /api/ is cached: no authenticated response may outlive logout.
+        // ADR 030: the shell (index.html) is precached with a revision, from the same build as its scripts, and is the
+        // fallback of a page load that gets no answer. Page loads stay NetworkOnly: no copy of a loaded page is ever
+        // kept, or after a deploy it could point to scripts this worker does not have. Nothing under /api/ is cached
+        // here; what the app keeps for reading offline is in IndexedDB and goes at sign-out.
         navigateFallback: null,
-        globIgnores: ["**/index.html"],
         directoryIndex: null,
         runtimeCaching: [
+          {
+            urlPattern: ({ request, url }) => request.mode === "navigate" && !/^\/(api|admin|static)(\/|$)/.test(url.pathname),
+            handler: "NetworkOnly",
+            options: {
+              precacheFallback: { fallbackURL: "/index.html" },
+              // Four seconds without an answer is no answer. Workbox offers its own timeout only with NetworkFirst, which
+              // would keep a copy of each loaded page.
+              plugins: [{ requestWillFetch: async ({ request }) => new Request(request, { signal: AbortSignal.timeout(4000) }) }],
+            },
+          },
           {
             urlPattern: ({ request }) => request.mode === "navigate",
             handler: "NetworkOnly",
