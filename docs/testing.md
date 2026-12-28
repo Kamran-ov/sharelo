@@ -52,6 +52,10 @@ frontend reads must contain the local `make e2e` summary line (CLAUDE.md Definit
   and partial values to each parameter and bad ids to each path id, and fails on any status
   other than 200/400/404. A parameter the view reads (recorded during the valid request) or
   that drf-spectacular declares but the row does not list fails the table.
+- **A write in the middle of a read (078):** `tests/interleave.py`. `sweep(read, prepare)` repeats a read once per statement it
+  makes, and each time a second connection commits a write right after that statement. Assert that no step `is_mixed`: the answer
+  is the one before the write or the one after it. The helper fails when no write ran, when it used the reader's connection, or when it
+  changes nothing. Needs committed data (`transaction=True`). Use it for figures that must agree with each other.
 - **Update routes (039):** a new PATCH or PUT route fails
   `test_partial_update_census.py::test_census_covers_every_update_route` until it has a `CENSUS`
   entry; a new POST fails until it is in `CENSUS` or in `NOT_UPDATES` with a one-line reason.

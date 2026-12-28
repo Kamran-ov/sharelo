@@ -15,7 +15,7 @@ from accounts.api.csrf import CsrfProtectedAPIView
 from ledger.api import views
 from ledger.api.access import GroupScopedView, profile_of, require_profile
 from ledger.services import exports, people, search, year_review
-from ledger.services.exports import one_moment
+from ledger.services.one_moment import one_moment
 from sharelo import params as params_
 from sharelo.spreadsheet import CSV_MEDIA, CSV_TYPE, XLSX_TYPE, Sheet, Table, to_csv, to_xlsx
 

@@ -697,7 +697,8 @@ class BalancesView(GroupScopedView):
             return Response(
                 {"currency": self.group.currency, "nets": {}, "transfers": [], "members": []}
             )
-        nets = balances.net_balances(self.group)
+        rows = balances.member_summaries(self.group)  # one read for the whole answer (078)
+        nets = {mid: row["net"] for mid, row in rows.items()}
         members = {m.id: m for m in self.group.members.select_related("profile")}
         viewer = self.me
         home = None
@@ -721,10 +722,7 @@ class BalancesView(GroupScopedView):
                 "currency": self.group.currency,
                 "nets": {str(m): c for m, c in nets.items()},
                 "transfers": transfers,
-                "members": [
-                    {"member_id": mid, **row}
-                    for mid, row in sorted(balances.member_summaries(self.group).items())
-                ],
+                "members": [{"member_id": mid, **row} for mid, row in sorted(rows.items())],
             }
         )
 

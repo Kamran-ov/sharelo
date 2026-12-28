@@ -1061,3 +1061,14 @@ The phone gets the new version the second time it opens the app after the deploy
 
 **On the iPhone, use the app from the home screen.** Safari clears websites that were not opened for 7 days, and with them expenses that still wait. The installed app and Safari
 do not share their data.
+
+## Production checks after deploying ticket 078 (expected values)
+
+| Do | Expected |
+|---|---|
+| Before the deploy, open `/api/groups/<id>/balances/` of the main group and of one trip in the browser and save both; do the same after it, with no change to expenses in between | the files are identical |
+| Same two groups, in the answer after the deploy | the `net` values of `members` add up to **0**, and each equals the value under `nets` |
+| Groups list | the main group's "my balance" equals your value on its Balances page, to the cent |
+| Main group → Balances → Share | each person's figure equals the Balances page; the total equals the sum of the shares |
+| Add an expense of 10.00, split equally, and tap Undo while Balances is open in a second window; reload that window several times during it | every reload shows your balance either as before or moved by exactly 5.00; never an error |
+| The next backup check (Sunday 07:30, or `verify-backup.sh` by hand) | last line starts with `OK` |
