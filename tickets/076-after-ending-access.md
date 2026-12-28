@@ -1,7 +1,7 @@
 ---
 id: 076
 title: What is left after ending a person's access
-status: ready
+status: in-review
 risk: normal
 depends_on: [077]
 pr:
