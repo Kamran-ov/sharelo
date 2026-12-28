@@ -10,6 +10,9 @@ import { formatMoney } from "../lib/money";
 import { describeRule } from "../lib/recurrence";
 import { splitText, toRuleLike, type RuleLike } from "../lib/ruleBody";
 import { BANK_WARNING, draftRule, type RuleDraft, type RuleSource } from "../lib/subscriptions";
+import { PausedReason } from "../components/PausedRules";
+import { sharingIds } from "../lib/sharing";
+import { groupKey } from "./GroupShell";
 import RuleSheet from "./RuleSheet";
 import { useSubscriptions } from "./useSubscriptions";
 import { useCategories } from "../lib/categories";
@@ -44,7 +47,7 @@ export default function Recurring() {
 
   const memberName = (id: number) => group.members.find((m) => m.id === id)?.display_name ?? "?";
   // A rule changes the yearly total and what is still suggested (066).
-  const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: ["rules", group.id] }), subs.refresh()]);
+  const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: ["rules", group.id] }), qc.invalidateQueries({ queryKey: groupKey(String(group.id)) }), subs.refresh()]);
   const tracked = subs.found.data?.tracked.length ?? 0;
   const hasFound = tracked + (subs.found.data?.suggestions.length ?? 0) > 0;
 
@@ -121,9 +124,10 @@ export default function Recurring() {
             </div>
             {!group.is_solo && (
               <div className="break-words text-sm text-muted">
-                {memberName(rule.payer)} paid · {splitText(rule, group.members.length)}
+                {memberName(rule.payer)} paid · {splitText(rule, sharingIds(group).length, sharingIds(group))}
               </div>
             )}
+            <PausedReason group={group} rule={rule} />
             <div className="flex flex-wrap gap-2">
               <button type="button" className={small} onClick={() => { setSheetError(null); setSheet({ kind: "edit", rule }); }}>
                 Edit
@@ -136,6 +140,11 @@ export default function Recurring() {
               >
                 {rule.paused ? "Resume" : "Pause"}
               </button>
+              {rule.paused_for != null && (
+                <button type="button" className={small} disabled={busy} onClick={() => act(rule, () => api("POST", `${base}/${rule.id}/pause`))}>
+                  Keep paused
+                </button>
+              )}
               <button type="button" className={small} onClick={() => { setRowError(null); setConfirm({ id: rule.id, kind: "skip" }); }}>
                 Skip next
               </button>

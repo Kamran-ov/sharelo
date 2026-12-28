@@ -1,6 +1,7 @@
 // Ticket 055 §3: the editable tables of the desktop Settings screen — default split per category,
 // budgets, shop rules (+ learned shops) and bank formats. Every request body is the phone's:
 // `lib/defaultSplits.defaultsBody`, the budgets' `{amount_cents}`, `ShopRules.presetBody`.
+import { endedNamed, restsText, sharingIds } from "../../lib/sharing";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 
@@ -17,7 +18,7 @@ import { formatMoney, parseAmountForSubmit } from "../../lib/money";
 import { storedPercent } from "../../lib/presets";
 import { budgetsKey, type BudgetOut } from "../../pages/budgetQueries";
 import { budgetError, useNewBudget } from "../../pages/useNewBudget";
-import { addRules, presetBody, whoOf, type AddRule, type Who } from "../../pages/ShopRules";
+import { addRules, presetBody, whoInGroup, type AddRule, type Who } from "../../pages/ShopRules";
 import DataTable, { type Column } from "../ui/DataTable";
 import Dialog from "../ui/Dialog";
 import { CellRefusal } from "../ui/EditableCell";
@@ -52,7 +53,7 @@ export function CategoriesSection({ group }: { group: GroupDetail }) {
   const rows = useMemo<CategoryRow[]>(() => pickerTree(tree.data ?? []).flatMap((p) => p.children.map((k) => ({ id: k.id, parent: p.name, name: k.name }))), [tree.data]);
   const me = group.my_member_id;
   // The sheet cannot honour these outside a 2-member group; keep them untouched instead of hiding them.
-  const twoOnly = group.members.length !== 2;
+  const twoOnly = sharingIds(group).length !== 2;
 
   const save = async (category: number, choice: Choice, percent: number) => {
     if (!defaults.data) return;
@@ -78,7 +79,8 @@ export function CategoriesSection({ group }: { group: GroupDetail }) {
       cell: (r) => {
         const current = defaults.data?.[String(r.id)];
         const stored = choiceOf(current);
-        const choice = twoOnly && (stored === "custom" || stored === "all_other") ? "kept" : stored;
+        const rests = endedNamed(group, current?.params);
+        const choice = rests || (twoOnly && (stored === "custom" || stored === "all_other")) ? "kept" : stored;
         const percent = storedPercent(current?.params, me ?? 0) ?? 50;
         return (
           <div className="flex flex-wrap items-center gap-2 py-1" onClick={(e) => e.stopPropagation()} data-testid={`default-${r.id}`}>
@@ -102,6 +104,7 @@ export function CategoriesSection({ group }: { group: GroupDetail }) {
                 onBlur={(e) => void save(r.id, "custom", Number(e.target.value))}
               />
             )}
+            {rests && <p className="w-full break-words text-xs text-muted">{restsText(rests)}</p>}
             {saved === r.id && <span className="text-xs text-primary">Saved</span>}
             {error?.category === r.id && <ErrorText className="w-full text-xs">{error.text}</ErrorText>}
           </div>
@@ -277,7 +280,7 @@ export function BudgetsSection({ group }: { group: GroupDetail }) {
 /** The phone RuleEditor's PATCH body (021) with one field changed: the rest as stored. */
 export function shopRuleBody(group: GroupDetail, rule: AddRule, change: { match_text?: string; category?: number; who?: Who; percent?: number }) {
   const me = group.my_member_id ?? 0;
-  const who = change.who ?? whoOf(rule);
+  const who = change.who ?? whoInGroup(group, rule);
   const percent = change.percent ?? storedPercent(rule.params as Params, me) ?? 50;
   return { match_text: change.match_text ?? rule.match_text, category: change.category ?? rule.category, ...presetBody(who, percent, rule) };
 }
@@ -290,8 +293,8 @@ export function ShopRulesSection({ group }: { group: GroupDetail }) {
   const [confirm, setConfirm] = useState<AddRule | null>(null);
   const [busy, setBusy] = useState(false);
   const [rowError, setRowError] = useState<{ id: number; text: string } | null>(null);
-  const two = group.members.length === 2;
-  const memberIds = group.members.map((m) => m.id);
+  const memberIds = sharingIds(group);
+  const two = memberIds.length === 2;
   const refresh = () => qc.invalidateQueries({ queryKey: ["shop-rules", group.id] });
 
   const patch = async (rule: AddRule, change: Parameters<typeof shopRuleBody>[2]) => {
@@ -344,7 +347,8 @@ export function ShopRulesSection({ group }: { group: GroupDetail }) {
       header: "Split",
       width: "16rem",
       cell: (r) => {
-        const who = whoOf(r);
+        const who = whoInGroup(group, r);
+        const rests = endedNamed(group, r.params);
         const me = group.my_member_id ?? 0;
         return (
           <div className="flex flex-wrap items-center gap-2 py-1" onClick={(e) => e.stopPropagation()}>
@@ -355,6 +359,7 @@ export function ShopRulesSection({ group }: { group: GroupDetail }) {
               {two && <option value="custom">Custom %</option>}
               {who === "kept" && <option value="kept">{splitLabel(r.preset, r.params as Params, me, memberIds)}</option>}
             </select>
+            {rests && <p className="w-full break-words text-xs text-muted">{restsText(rests)}</p>}
             {who === "custom" && (
               <input
                 type="number"

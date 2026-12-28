@@ -6,6 +6,7 @@ import { MemoryRouter, Outlet, Route, Routes } from "react-router-dom";
 
 import { api, type GroupDetail } from "./api";
 import { makeGroup, mockApi, type Routes as Canned } from "./desktop/testkit";
+import { PausedRulesCard } from "./components/PausedRules";
 import { MembersSection } from "./desktop/settings/MembersSection";
 import { keepThisDevice } from "./lib/push";
 import { groupKey } from "./pages/GroupShell";
@@ -109,10 +110,74 @@ describe.each([
     expect(await within(question).findByText(/only someone who joined earlier/)).toBeInTheDocument();
   });
 
+  test("test_an_ended_name_can_be_given_back_after_a_question", async () => {
+    const back = { ...after, members: after.members.map((m) => (m.id === 3 ? { ...m, status: "unclaimed" as const, can_restore_access: false } : m)) };
+    const gone = { ...after, members: after.members.map((m) => ({ ...m, can_restore_access: m.id === 3 })) };
+    const calls = open(layout, { "GET /groups/1/": (c) => ({ json: c.path === "/groups/1/" ? gone : c.path.includes("category-defaults") ? {} : c.path.includes("recurring/status") ? { last_run_at: null } : [] }), "POST /groups/1/members/3/restore-access": () => ({ json: back }) });
+    fireEvent.click(await screen.findByRole("button", { name: "Give Gil access again" }));
+    const question = screen.getByRole(role, { name: "Give Gil access again?" });
+    expect(question).toHaveTextContent("Until then, anyone with the link can take it. New equal splits include Gil from now on.");
+    expect(posts(calls)).toEqual([]);
+    fireEvent.click(within(question).getByRole("button", { name: "Give access again" }));
+    await waitFor(() => expect(screen.queryByRole(role)).toBeNull());
+    expect(posts(calls)).toEqual(["/groups/1/members/3/restore-access"]);
+    expect(screen.queryByRole("button", { name: /access again/ })).toBeNull();
+  });
+
+  test("test_leaving_asks_again_with_the_open_balance", async () => {
+    const calls = open(layout, {
+      "POST /groups/1/leave": (c) => (c.body?.accept_open_balance ? { json: { left: true } } : { status: 409, json: { code: "open_balance", detail: "", data: { net_cents: -1200 } } }),
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Leave group" }));
+    let question = screen.getByRole(role, { name: "Leave Home?" });
+    expect(question).toHaveTextContent("Home stays empty until you choose another one");
+    expect(question).not.toHaveTextContent("owe");
+    fireEvent.click(within(question).getByRole("button", { name: "Leave group" }));
+    const anyway = await screen.findByRole("button", { name: "Leave anyway" });
+    question = screen.getByRole(role);
+    expect(question).toHaveTextContent("You still owe 12.00 EUR. The balance stays in the group and can still be settled.");
+    fireEvent.click(anyway);
+    await waitFor(() => expect(calls.filter((c) => c.path === "/groups/1/leave").map((c) => c.body)).toEqual([{ accept_open_balance: false }, { accept_open_balance: true }]));
+  });
+
+  test("test_the_last_account_is_told_why_it_cannot_leave", async () => {
+    open(layout, { "POST /groups/1/leave": () => ({ status: 409, json: { code: "last_account", detail: "x" } }) });
+    fireEvent.click(await screen.findByRole("button", { name: "Leave group" }));
+    fireEvent.click(within(screen.getByRole(role)).getByRole("button", { name: "Leave group" }));
+    expect(await screen.findByText(/Nobody else in this group has an account/)).toBeInTheDocument();
+  });
+
   test("test_a_guest_sees_no_replace_link", async () => {
     open(layout, {}, null);
     expect(await screen.findByText("Copy link")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Replace link" })).toBeNull();
+  });
+});
+
+// ---- 076: the card about paused rules ----
+
+describe("the card about paused rules", () => {
+  const rule = (id: number, description: string) => ({ id, description, member: 3, needs_change: true });
+  const show = (group: GroupDetail, path = "/g/1/expenses") =>
+    render(
+      <MemoryRouter initialEntries={[path]}>
+        <PausedRulesCard group={group} />
+      </MemoryRouter>,
+    );
+  test("test_every_paused_rule_is_named", () => {
+    show({ ...after, paused_rules: [rule(1, "Rent"), rule(2, "Internet")] });
+    expect(screen.getByRole("region", { name: "Paused recurring expenses" })).toHaveTextContent("Rent and Internet are paused: Gil no longer has access.");
+    expect(screen.getByRole("link", { name: "Open Recurring" })).toHaveAttribute("href", "/g/1/recurring");
+  });
+  test("test_after_undo_it_says_still_paused_and_the_recurring_tab_has_no_link_to_itself", () => {
+    show({ ...before, paused_rules: [rule(1, "Rent")] }, "/g/1/recurring");
+    expect(screen.getByRole("region")).toHaveTextContent("Rent is still paused since Gil's access ended.");
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+  test("test_nothing_paused_or_an_old_saved_answer_shows_nothing", () => {
+    show({ ...before, paused_rules: [] });
+    show(before);
+    expect(screen.queryByRole("region")).toBeNull();
   });
 });
 

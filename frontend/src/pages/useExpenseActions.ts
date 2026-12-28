@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 
+import { sharingIds } from "../lib/sharing";
 import { api, ApiError, type CategoryDefaults, type GroupDetail, type Me } from "../api";
 import type { FormValues } from "../lib/expenseBody";
 import { whoFromDefault } from "../lib/presets";
@@ -51,9 +52,9 @@ export function useExpenseActions(group: GroupDetail, defaults: CategoryDefaults
     if (!(solo && e instanceof ApiError && e.status === 400)) return { draft: values, error: errorText(e) };
     const fresh = await qc.fetchQuery({ queryKey: groupKey(String(group.id)), queryFn: () => api<GroupDetail>("GET", `${base}/`), staleTime: 0 });
     if (fresh.is_solo) return { draft: values, error: errorText(e) };
-    const ids = fresh.members.map((m) => m.id);
+    const ids = sharingIds(fresh);
     const payerId = fresh.my_member_id ?? ids[0];
-    const { who, percent } = whoFromDefault(defaults?.[String(values.category)], ids.length, payerId);
+    const { who, percent } = whoFromDefault(defaults?.[String(values.category)], ids.length, payerId, ids);
     return { draft: { ...values, payerId, who, percent, mode: "none", subset: ids }, error: SOLO_JOINED };
   };
 

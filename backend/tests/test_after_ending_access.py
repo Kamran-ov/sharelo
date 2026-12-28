@@ -306,6 +306,28 @@ def test_a_standing_split_cannot_name_an_ended_person(flat, name):
     assert RecurringRule.objects.filter(group=flat.group).count() == (3 if ok else 0)
 
 
+def test_a_resting_shop_rule_can_be_edited_and_still_gives_no_share(flat):
+    points = {"basis_points": {str(flat.id("Ann")): 6000, str(flat.id("Eve")): 4000}}
+    rule = shop_rules.save_rule(
+        flat.group,
+        flat.member("Ann"),
+        match_text="Esselunga",
+        category=flat.groceries,
+        preset="percentage",
+        params=points,
+    )
+    flat.end("Eve")
+    url, client = f"{flat.base}/shop-rules/{rule.id}/", flat.client("Ann")
+    same = {"preset": "percentage", "params": points}
+    r = client.patch(url, {"category": flat.dining.id, **same}, format="json")
+    assert (r.status_code, r.json()["params"]) == (200, points), r.content
+    swapped = {"basis_points": {str(flat.id("Ann")): 5000, str(flat.id("Eve")): 5000}}
+    r = client.patch(url, {"preset": "percentage", "params": swapped}, format="json")
+    assert (r.status_code, r.json()["code"]) == (400, "member_not_in_group")
+    hint = review.suggest(bank_rows(flat)["Esselunga"])
+    assert (hint.category, hint.preset, hint.basis) == (flat.dining, "equal", "hint")
+
+
 def test_a_category_default_naming_an_ended_person_rests_until_undo(flat):
     client, url = flat.client("Ann"), f"{flat.base}/category-defaults/"
     points = {"basis_points": {str(flat.id("Ann")): 6000, str(flat.id("Eve")): 4000}}

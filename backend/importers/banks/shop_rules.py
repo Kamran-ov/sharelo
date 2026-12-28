@@ -150,7 +150,10 @@ def save_rule(
         raise LedgerError("invalid_request", "the shop text is empty")
     params = dict(params or {})
     check_category(category)
-    params = check_split(group, member.id, preset, params)
+    # A stored split that rests (076: it names somebody without access) does not stop a new text
+    # or category; it stays unused all the same.
+    if rule is None or (preset, params) != (rule.preset, rule.params):
+        params = check_split(group, member.id, preset, params)
     if rule is not None and rule.action != RuleAction.ADD:
         raise LedgerError("skip_rule_not_editable", "stop skipping the shop, then add a rule")
     with transaction.atomic():

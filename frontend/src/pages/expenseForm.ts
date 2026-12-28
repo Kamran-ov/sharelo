@@ -11,6 +11,7 @@ import { useFormFiles, type FormFile } from "../components/Receipts";
 import { isNoConnection, useOnline } from "../lib/connection";
 import { detectPreset, otherOf, whoFromDefault } from "../lib/presets";
 import { parseQuickLine } from "../lib/quickLine";
+import { ENDED_MARK, endedOthers, sharingIds, splitGroup } from "../lib/sharing";
 import { CURRENCIES } from "./Groups";
 
 // Ticket 052: the expense form's state and rules, shared by the phone sheet (ExpenseSheet) and the
@@ -33,7 +34,7 @@ export type OnSubmit = (s: SheetSubmit) => void | Promise<boolean | void>;
 
 /** The form's reading of a stored expense, for editing it. */
 export function editValues(group: GroupDetail, row: ExpenseRow): FormValues {
-  const ids = group.members.map((m) => m.id);
+  const ids = splitGroup(group, row).members.map((m) => m.id);
   const payerId = row.payers[0]?.member ?? group.my_member_id ?? ids[0];
   const foreign = row.original_currency != null && row.original_currency !== group.currency && row.original_amount_cents != null;
   const detected = detectPreset(row.amount_cents, payerId, ids, row.splits);
@@ -59,14 +60,23 @@ export function editValues(group: GroupDetail, row: ExpenseRow): FormValues {
 /** "Add again" (069 §5). A foreign expense's exact cents belong to its old rate, so they stay behind. */
 function copyOfRow(group: GroupDetail, row: ExpenseRow, tree: CategoryNode[]): Copied {
   const v = editValues(group, row);
-  const { who, percent, mode, exactTexts, sharesTexts, subset } = v;
+  const { percent, mode, exactTexts, sharesTexts } = v;
+  // 076: the copy is a new expense, so between those who share now. "Equally" and "only the payer" still say
+  // something without a person who left; every other split was about them.
+  const sharing = sharingIds(group);
+  const left = splitGroup(group, row).members.some((m) => !sharing.includes(m.id));
+  const payerLeft = !sharing.includes(v.payerId);
+  const equal = v.who === "half" || v.who === "equal";
+  const who = left && equal ? (sharing.length === 2 ? "half" : "equal") : v.who;
+  const subset = left ? sharing : v.subset;
+  const lost = left && !equal && (v.who !== "personal" || payerLeft);
   return {
     amountText: v.amountText,
     currency: v.currency,
     description: v.description,
-    payerId: v.payerId,
+    payerId: payerLeft ? (group.my_member_id ?? sharing[0]) : v.payerId,
     category: isPickableLeaf(tree, v.category) ? v.category : null,
-    split: mode === "exact" && v.currency !== group.currency ? null : { who, percent, mode, exactTexts, sharesTexts, subset },
+    split: lost || (mode === "exact" && v.currency !== group.currency) ? null : { who, percent, mode, exactTexts, sharesTexts, subset },
   };
 }
 
@@ -86,13 +96,15 @@ export interface ExpenseFormInput {
 const NO_ROWS: Described[] = [];
 const CHIPS = 6;
 
-export function useExpenseForm({ group, tree, defaults, editing, draft, draftFiles, copyOf, onSubmit }: ExpenseFormInput) {
+export function useExpenseForm({ group: whole, tree, defaults, editing, draft, draftFiles, copyOf, onSubmit }: ExpenseFormInput) {
   const receipts = useFormFiles(draftFiles);
+  // 076: from here on `group.members` are the people this expense is split between.
+  const group = useMemo(() => splitGroup(whole, editing), [whole, editing]);
   const today = localToday();
   const [hand, setHand] = useState<Partial<FormValues>>(draft ?? {});
   const [line, setLineText] = useState("");
   const [choice, setChoice] = useState<number | null>(null);
-  const [copied, setCopied] = useState(() => (copyOf ? copyOfRow(group, copyOf, tree) : null));
+  const [copied, setCopied] = useState(() => (copyOf ? copyOfRow(whole, copyOf, tree) : null));
   const [start, setStart] = useState<Layers["start"]>({ date: today, payerId: group.my_member_id ?? group.members[0]?.id ?? 0 });
   const lineRef = useRef<HTMLInputElement>(null);
 
@@ -134,7 +146,7 @@ export function useExpenseForm({ group, tree, defaults, editing, draft, draftFil
     retry: false,
   });
 
-  const initial = useMemo(() => (editing ? editValues(group, editing) : null), [group, editing]);
+  const initial = useMemo(() => (editing ? editValues(whole, editing) : null), [whole, editing]);
   const resolved = resolveLayers(
     { hand, line: lineLayer, copied, start },
     {
@@ -147,13 +159,23 @@ export function useExpenseForm({ group, tree, defaults, editing, draft, draftFil
     },
   );
   const v: FormValues = initial ? { ...initial, ...hand } : resolved.v;
-  const set = (patch: Partial<FormValues>) => setHand((cur) => touch(cur, v, patch));
-
   const ids = group.members.map((m) => m.id);
-  const two = ids.length === 2;
+  /** 076: a late bill paid by somebody whose access ended. "50/50" and the like are about the payer and one other
+   *  person, so with such a payer only "equally" (between those who share) and "payer only" are offered. */
+  const paidByEnded = (id: number) => !ids.includes(id);
+  const two = ids.length === 2 && !paidByEnded(v.payerId);
+  const set = (patch: Partial<FormValues>) => {
+    const { payerId } = patch;
+    if (payerId !== undefined && paidByEnded(payerId) !== paidByEnded(v.payerId) && patch.who === undefined && v.mode === "none" && v.who !== "personal")
+      patch = { ...patch, who: ids.length === 2 && !paidByEnded(payerId) ? "half" : "equal" };
+    setHand((cur) => touch(cur, v, patch));
+  };
   // 036: a solo group is a personal tracker — amount, description, category, date (+ currency).
   const solo = group.is_solo;
-  const nameOf = (id: number) => (id === group.my_member_id ? "Me" : (group.members.find((m) => m.id === id)?.display_name ?? "?"));
+  const nameOf = (id: number) => (id === group.my_member_id ? "Me" : (whole.members.find((m) => m.id === id)?.display_name ?? "?"));
+  const ended = endedOthers(group);
+  const payerIds = [...ids, ...ended.map((m) => m.id)];
+  const payerName = (id: number) => (ended.some((m) => m.id === id) ? `${nameOf(id)} (${ENDED_MARK})` : nameOf(id));
   const otherName = nameOf(otherOf(v.payerId, ids));
   const counts = useMemo(() => {
     const out = new Map<number, number>();
@@ -186,7 +208,7 @@ export function useExpenseForm({ group, tree, defaults, editing, draft, draftFil
 
   const pickCategory = (category: number) => {
     if (!editing) return set({ category });
-    const next = whoFromDefault(defaults[String(category)], ids.length, v.payerId);
+    const next = whoFromDefault(defaults[String(category)], ids.length, v.payerId, ids);
     set({ category, who: next.who, percent: next.percent, mode: "none" });
   };
 
@@ -230,6 +252,11 @@ export function useExpenseForm({ group, tree, defaults, editing, draft, draftFil
   return {
     v,
     set,
+    /** 076: who it is split between, and the names that are only there on purpose. */
+    people: group,
+    ended,
+    payerIds,
+    payerName,
     ids,
     two,
     solo,

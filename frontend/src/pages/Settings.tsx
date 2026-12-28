@@ -4,7 +4,7 @@ import { Link, useOutletContext } from "react-router-dom";
 
 import { api, ApiError, type GroupDetail, type Me, type RecurringStatus } from "../api";
 import { useMe, useServerZone } from "../auth";
-import { GroupAccessSheet, useGroupAccess } from "../components/groupAccess";
+import { GroupAccessSheet, LeaveGroup, useGroupAccess } from "../components/groupAccess";
 import { GroupTypeCard } from "../components/groupList";
 import Icon from "../components/Icon";
 import { ReceiptStorage } from "../components/Receipts";
@@ -168,6 +168,15 @@ export default function Settings() {
                   End access
                 </button>
               )}
+              {m.can_restore_access && (
+                <button
+                  className="min-h-11 shrink-0 px-2 text-sm font-medium text-primary"
+                  aria-label={`Give ${m.display_name} access again`}
+                  onClick={() => access.ask({ kind: "restore", member: m })}
+                >
+                  Give access again
+                </button>
+              )}
             </li>
           ))}
         </ul>
@@ -210,6 +219,7 @@ export default function Settings() {
           )}
         </div>
       )}
+      {!group.is_solo && <LeaveGroup access={access} />}
       <p className="px-1 text-xs text-muted" data-testid="app-version">
         {versionText(me?.version)}
       </p>

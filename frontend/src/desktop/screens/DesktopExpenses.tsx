@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { splitGroup } from "../../lib/sharing";
 import { useMemo, useState } from "react";
 import { Link, useOutletContext } from "react-router-dom";
 
@@ -99,13 +100,14 @@ export default function DesktopExpenses() {
   /** One inline change through the phone's PATCH body: the form's values with one field changed. */
   const saveField = async (r: AnyRow, change: Partial<FormValues>) => {
     const initial = editValues(group, r);
-    await actions.patch(r.id, buildPatchBody({ ...initial, ...change }, initial, group));
+    await actions.patch(r.id, buildPatchBody({ ...initial, ...change }, initial, splitGroup(group, r)));
     await actions.refresh();
   };
 
   const ownRow = (r: AnyRow) => r.group_id === undefined || r.group_id === group.id;
   const editable = !home;
-  const memberIds = group.members.map((m) => m.id);
+  /** 076: a stored expense keeps its people, also those whose access ended since. */
+  const peopleIds = (r: AnyRow) => splitGroup(group, r).members.map((m) => m.id);
 
   /** 057: the form's reading of a row, and what an inline edit of `field` may do with it. */
   const formOf = (r: AnyRow) => editValues(group, r);
@@ -173,7 +175,7 @@ export default function DesktopExpenses() {
           ? {
               kind: "select",
               value: (r) => String(r.payers[0]?.member ?? ""),
-              options: () => group.members.map((m) => ({ value: String(m.id), label: m.id === me ? `${m.display_name} (you)` : m.display_name })),
+              options: (r) => splitGroup(group, r).members.map((m) => ({ value: String(m.id), label: m.id === me ? `${m.display_name} (you)` : m.display_name })),
               label: (r) => `Paid by of ${r.description}`,
               intercept: toPanel("payer"),
               save: (r, v) => saveField(r, { payerId: Number(v) }),
@@ -226,7 +228,7 @@ export default function DesktopExpenses() {
               kind: "select",
               value: (r) => whoOfRow(formOf(r).who),
               options: (r) => [
-                ...splitChoices(memberIds.length, L.memberName(otherOf(r.payers[0]?.member ?? me ?? memberIds[0], memberIds))).map((c) => ({ value: c.who, label: c.label })),
+                ...splitChoices(peopleIds(r).length, L.memberName(otherOf(r.payers[0]?.member ?? me ?? 0, peopleIds(r)))).map((c) => ({ value: c.who, label: c.label })),
                 { value: PANEL, label: "Custom… (opens the panel)" },
               ],
               label: (r) => `Split of ${r.description}`,

@@ -12,6 +12,7 @@ import { newId } from "./newId";
 import type { Prepared } from "./receiptImage";
 import type { ChosenFile } from "./receiptUploads";
 import { forgetTimes } from "./savedReads";
+import { sharingIds, splitGroup } from "./sharing";
 
 /** No answer for this long is no answer. */
 export const SEND_TIMEOUT_MS = 20_000;
@@ -148,7 +149,7 @@ export function written(group: GroupDetail, me: Who | undefined, values: FormVal
     groupName: group.name,
     currency: group.currency,
     memberId: group.my_member_id,
-    memberIds: group.members.map((m) => m.id),
+    memberIds: sharingIds(group),
     solo: group.is_solo,
     owner: me?.profile?.id ?? null,
     values,
@@ -366,12 +367,13 @@ const NAMES_NEEDED = new Set(["equal", "half"]);
 
 /** The split was written for other people than the group has now, and would come out differently. */
 function changedPeople(r: Waiting, group: GroupDetail): string | null {
-  const same = group.members.length === r.memberIds.length && group.members.every((m) => r.memberIds.includes(m.id));
+  const now = splitGroup(group).members;
+  const same = now.length === r.memberIds.length && now.every((m) => r.memberIds.includes(m.id));
   if (same && group.is_solo === r.solo) return null;
   const params = r.body.params as Record<string, unknown> | undefined;
   const dependsOnThem = group.is_solo !== r.solo || NAMES_NEEDED.has(String(r.body.preset)) || (params !== undefined && "percent_payer" in params);
   if (!dependsOnThem) return null;
-  const joined = group.members.filter((m) => !r.memberIds.includes(m.id)).map((m) => m.display_name);
+  const joined = now.filter((m) => !r.memberIds.includes(m.id)).map((m) => m.display_name);
   return joined.length > 0 ? `${joined.join(" and ")} joined ${group.name}. Check the split.` : `The people in ${group.name} have changed. Check the split.`;
 }
 

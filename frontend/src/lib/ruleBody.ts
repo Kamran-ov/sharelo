@@ -1,6 +1,7 @@
 import { parseAmount } from "./money";
 import { otherOf, toApiPreset, type Who } from "./presets";
 import type { Schedule } from "./recurrence";
+import { namedIds } from "./sharing";
 
 /** Everything the rule sheet holds; pure data so the request body is testable without a DOM. */
 export interface RuleValues {
@@ -30,6 +31,8 @@ export interface RuleLike extends Schedule {
   next_date: string;
   end_date: string | null;
   paused: boolean;
+  /** 076: whose ended access made the app pause it. */
+  paused_for?: number | null;
 }
 
 export const scheduleOf = (v: RuleValues): Schedule => ({
@@ -50,7 +53,9 @@ export function ruleSplit(who: Who, payerId: number, ids: number[], percent: num
 }
 
 /** Read-side only: stored rule split → the sheet's choice, or null when the sheet cannot show it. */
-export function whoOfRule(rule: Pick<RuleLike, "split_type" | "split_params" | "payer">, memberCount: number): { who: Who; percent: number } | null {
+export function whoOfRule(rule: Pick<RuleLike, "split_type" | "split_params" | "payer">, memberCount: number, memberIds?: number[]): { who: Who; percent: number } | null {
+  // 076: with somebody whose access ended in it, the form would show another person instead.
+  if (memberIds && !namedIds(rule.split_params).every((id) => memberIds.includes(id))) return null;
   if (rule.split_type === "equal") return { who: memberCount === 2 ? "half" : "equal", percent: 50 };
   if (rule.split_type === "personal") return { who: "personal", percent: 100 };
   if (rule.split_type === "full_for_other" && memberCount === 2) return { who: "all_other", percent: 0 };
@@ -59,13 +64,13 @@ export function whoOfRule(rule: Pick<RuleLike, "split_type" | "split_params" | "
   return null;
 }
 
-export function splitText(rule: Pick<RuleLike, "split_type" | "split_params" | "payer">, memberCount: number): string {
-  const w = whoOfRule(rule, memberCount);
+export function splitText(rule: Pick<RuleLike, "split_type" | "split_params" | "payer">, memberCount: number, memberIds?: number[]): string {
+  const w = whoOfRule(rule, memberCount, memberIds);
   switch (w?.who) {
     case "half":
       return "50/50";
     case "equal":
-      return "equal";
+      return memberCount === 1 ? "personal" : "equal";
     case "personal":
       return "personal";
     case "all_other":
@@ -128,6 +133,7 @@ export function toRuleLike(r: {
   next_date: string;
   end_date?: string | null;
   paused?: boolean;
+  paused_for?: number | null;
 }): RuleLike {
   return {
     ...r,

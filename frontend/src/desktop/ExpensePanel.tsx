@@ -76,7 +76,7 @@ export default function ExpensePanel({
   const error = failure ?? blocked;
   const busy = working || blocked !== null;
   const form = useExpenseForm({ group, tree, defaults, editing, draft, draftFiles, copyOf, onSubmit });
-  const { v, set, ids, two, solo, nameOf, otherName, foreign, cents, lookup, rateQuery, noRate, later, preview, codes, valid, multiPayer } = form;
+  const { v, set, ids, payerIds, payerName, two, solo, nameOf, otherName, foreign, cents, lookup, rateQuery, noRate, later, preview, codes, valid, multiPayer } = form;
   const [confirmDelete, setConfirmDelete] = useState(false);
   const payerRef = useRef<HTMLSelectElement>(null);
   const splitRef = useRef<HTMLFieldSetElement>(null);
@@ -177,7 +177,7 @@ export default function ExpensePanel({
         )}
         {!solo && (
           <div className="col-span-2">
-            <WhoHowPicker group={group} v={v} set={set} />
+            <WhoHowPicker group={form.people} v={v} set={set} />
           </div>
         )}
         {!editing && (
@@ -239,9 +239,9 @@ export default function ExpensePanel({
           <label className={`${LABEL} col-span-2`}>
             Who paid
             <select ref={payerRef} className={FIELD} value={v.payerId} onChange={(e) => set({ payerId: Number(e.target.value) })}>
-              {ids.map((id) => (
+              {payerIds.map((id) => (
                 <option key={id} value={id}>
-                  {nameOf(id)}
+                  {payerName(id)}
                 </option>
               ))}
             </select>
@@ -269,20 +269,20 @@ export default function ExpensePanel({
             )}
             {v.mode === "exact" && (
               <div className="grid grid-cols-2 gap-3">
-                {group.members.map((m) => (
+                {[...form.people.members, ...form.ended].map((m) => (
                   <label key={m.id} className={LABEL}>
-                    {nameOf(m.id)}
+                    {payerName(m.id)}
                     <input className={`${FIELD} text-right tabular-nums`} inputMode="decimal" aria-label={`Exact ${m.display_name}`} value={v.exactTexts[m.id] ?? ""} onChange={(e) => set({ exactTexts: { ...v.exactTexts, [m.id]: e.target.value } })} />
                   </label>
                 ))}
-                <p className="col-span-2 text-sm text-muted">{cents === null ? "" : `Remaining ${formatMoney(cents - exactSum(v, group))}`}</p>
+                <p className="col-span-2 text-sm text-muted">{cents === null ? "" : `Remaining ${formatMoney(cents - exactSum(v, form.people))}`}</p>
               </div>
             )}
             {v.mode === "shares" && (
               <div className="grid grid-cols-2 gap-3">
-                {group.members.map((m) => (
+                {[...form.people.members, ...form.ended].map((m) => (
                   <label key={m.id} className={LABEL}>
-                    {nameOf(m.id)}
+                    {payerName(m.id)}
                     <input className={`${FIELD} text-right tabular-nums`} inputMode="numeric" aria-label={`Shares ${m.display_name}`} value={v.sharesTexts[m.id] ?? ""} onChange={(e) => set({ sharesTexts: { ...v.sharesTexts, [m.id]: e.target.value } })} />
                   </label>
                 ))}
@@ -290,7 +290,7 @@ export default function ExpensePanel({
             )}
             {v.mode === "subset" && (
               <div className="flex flex-wrap gap-4">
-                {group.members.map((m) => (
+                {form.people.members.map((m) => (
                   <label key={m.id} className="flex min-h-10 items-center gap-2">
                     <input type="checkbox" className="size-4" checked={v.subset.includes(m.id)} onChange={(e) => set({ subset: e.target.checked ? [...v.subset, m.id] : v.subset.filter((x) => x !== m.id) })} />
                     <span className="break-words">{nameOf(m.id)}</span>
