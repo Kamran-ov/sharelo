@@ -398,9 +398,9 @@ def test_the_totals_add_up(w):
         assert sum(cents(r["Amount"]) for r in _block(totals, title)) == total
     people = _block(totals, "Per person")
     assert sum(cents(r["Share"]) for r in people) == sum(cents(r["Paid"]) for r in people) == total
-    paid, owed = balances._paid_and_owed(w.life)
+    rows = balances.member_summaries(w.life)
     assert {r["Person"]: (cents(r["Paid"]), cents(r["Share"])) for r in people} == {
-        m.display_name: (paid.get(m.id, 0), owed.get(m.id, 0)) for m in w.life.members.all()
+        m.display_name: (rows[m.id]["paid"], rows[m.id]["owed_share"]) for m in w.life.members.all()
     }
 
 

@@ -5,15 +5,13 @@ Rows, order and figures come from the functions behind the pages: `search.group_
 converted here, so a file cannot say something else than its page.
 """
 
-import contextlib
 import datetime
 import re
 import unicodedata
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Any
 
-from django.db import connection, transaction
 from django.db.models import Prefetch, QuerySet
 
 from accounts.models import Profile
@@ -44,18 +42,6 @@ SOURCE_LABELS = {
     "splitwise": "Splitwise",
     "recurring": "Recurring",
 }
-
-
-@contextlib.contextmanager
-def one_moment() -> Iterator[None]:
-    """Every read inside sees the same state: an edit in between cannot give a row whose shares
-    do not add up to its amount."""
-    outermost = not connection.in_atomic_block
-    with transaction.atomic():
-        if outermost:  # Postgres refuses it once the transaction has read something
-            with connection.cursor() as cursor:
-                cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
-        yield
 
 
 def file_name(name: str, day: datetime.date, extension: str, part: str = "") -> str:

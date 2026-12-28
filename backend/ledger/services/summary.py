@@ -1,7 +1,8 @@
 """The shareable group summary: one read built only from the balance services.
 
-Every number here comes from `net_balances`, `simplify_debts` and `member_summaries`; nothing is
-recomputed, so the shared message can never disagree with the Balances page.
+The balances come from `member_summaries` and `simplify_debts`; nothing is recomputed, so the shared
+message can never disagree with the Balances page. All reads see one state (078), so the total and
+the last expenses belong to those balances.
 """
 
 from typing import Any
@@ -10,13 +11,15 @@ from django.db.models import Prefetch, Sum
 
 from ledger.models import Expense, ExpensePayer, Group
 from ledger.services import balances
+from ledger.services.one_moment import one_moment
 
 RECENT_LIMIT = 10
 
 
+@one_moment()
 def group_summary(group: Group) -> dict[str, Any]:
-    nets = balances.net_balances(group)
     rows = balances.member_summaries(group)
+    nets = {mid: row["net"] for mid, row in rows.items()}
     live = Expense.objects.filter(group=group)
     total = live.aggregate(total=Sum("amount_cents"))["total"] or 0
     recent = live.order_by("-date", "-id").prefetch_related(

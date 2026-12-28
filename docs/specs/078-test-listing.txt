@@ -1,0 +1,84 @@
+Ticket 078, test listing. Commit 96756c6.
+
+$ pytest -n auto -v tests/test_balances_one_state.py tests/test_exports.py
+tests/test_balances_one_state.py::test_backup_figures_are_before_or_after_a_write[add_expense] PASSED
+tests/test_balances_one_state.py::test_backup_figures_are_before_or_after_a_write[delete_expense] PASSED
+tests/test_balances_one_state.py::test_backup_figures_are_before_or_after_a_write[delete_payment] PASSED
+tests/test_balances_one_state.py::test_backup_figures_are_before_or_after_a_write[record_payment] PASSED
+tests/test_balances_one_state.py::test_backup_figures_name_a_group_with_a_real_mismatch PASSED
+tests/test_balances_one_state.py::test_balances_answer_is_before_or_after_a_write_never_between[add_expense] PASSED
+tests/test_balances_one_state.py::test_balances_answer_is_before_or_after_a_write_never_between[delete_expense] PASSED
+tests/test_balances_one_state.py::test_balances_answer_is_before_or_after_a_write_never_between[delete_payment] PASSED
+tests/test_balances_one_state.py::test_balances_answer_is_before_or_after_a_write_never_between[record_payment] PASSED
+tests/test_balances_one_state.py::test_each_net_read_is_one_statement[member_summaries] PASSED
+tests/test_balances_one_state.py::test_each_net_read_is_one_statement[member_summary] PASSED
+tests/test_balances_one_state.py::test_each_net_read_is_one_statement[net_balances] PASSED
+tests/test_balances_one_state.py::test_each_net_read_is_one_statement[nets_for_members] PASSED
+tests/test_balances_one_state.py::test_groups_list_balance_is_never_half_a_write[add_expense] PASSED
+tests/test_balances_one_state.py::test_groups_list_balance_is_never_half_a_write[delete_expense] PASSED
+tests/test_balances_one_state.py::test_groups_list_balance_is_never_half_a_write[delete_payment] PASSED
+tests/test_balances_one_state.py::test_groups_list_balance_is_never_half_a_write[record_payment] PASSED
+tests/test_balances_one_state.py::test_move_to_home_is_not_refused_by_a_delete_in_between PASSED
+tests/test_balances_one_state.py::test_net_reads_do_not_see_a_write_after_their_first_statement[member_summaries] PASSED
+tests/test_balances_one_state.py::test_net_reads_do_not_see_a_write_after_their_first_statement[member_summary] PASSED
+tests/test_balances_one_state.py::test_net_reads_do_not_see_a_write_after_their_first_statement[net_balances] PASSED
+tests/test_balances_one_state.py::test_net_reads_do_not_see_a_write_after_their_first_statement[nets_for_members] PASSED
+tests/test_balances_one_state.py::test_real_mismatch_is_still_balance_drift[foreign_member] PASSED
+tests/test_balances_one_state.py::test_real_mismatch_is_still_balance_drift[owed] PASSED
+tests/test_balances_one_state.py::test_real_mismatch_is_still_balance_drift[paid] PASSED
+tests/test_balances_one_state.py::test_requests_need_no_more_statements_than_before PASSED
+tests/test_balances_one_state.py::test_share_summary_is_before_or_after_a_write_never_between[add_expense] PASSED
+tests/test_balances_one_state.py::test_share_summary_is_before_or_after_a_write_never_between[delete_expense] PASSED
+tests/test_balances_one_state.py::test_share_summary_is_before_or_after_a_write_never_between[delete_payment] PASSED
+tests/test_balances_one_state.py::test_share_summary_is_before_or_after_a_write_never_between[record_payment] PASSED
+tests/test_exports.py::test_a_bad_choice_is_refused_and_a_good_one_is_not[bad0] PASSED
+tests/test_exports.py::test_a_bad_choice_is_refused_and_a_good_one_is_not[bad1] PASSED
+tests/test_exports.py::test_a_bad_choice_is_refused_and_a_good_one_is_not[bad2] PASSED
+tests/test_exports.py::test_a_csv_survives_odd_text_and_has_the_right_decimal_mark[comma-,-.] PASSED
+tests/test_exports.py::test_a_csv_survives_odd_text_and_has_the_right_decimal_mark[semicolon-;-,] PASSED
+tests/test_exports.py::test_a_formula_text_is_text_and_unchanged_in_excel[  =1] PASSED
+tests/test_exports.py::test_a_formula_text_is_text_and_unchanged_in_excel[+39 02] PASSED
+tests/test_exports.py::test_a_formula_text_is_text_and_unchanged_in_excel[-5] PASSED
+tests/test_exports.py::test_a_formula_text_is_text_and_unchanged_in_excel[=1+1] PASSED
+tests/test_exports.py::test_a_formula_text_is_text_and_unchanged_in_excel[@SUM(A1)] PASSED
+tests/test_exports.py::test_a_formula_text_is_text_and_unchanged_in_excel[\t=1] PASSED
+tests/test_exports.py::test_a_guest_of_the_group_may_export_it PASSED
+tests/test_exports.py::test_a_home_csv_with_payments_adds_up_per_row_and_leaves_them_unconverted PASSED
+tests/test_exports.py::test_a_negative_amount_is_a_number_not_a_marked_text PASSED
+tests/test_exports.py::test_a_solo_group_has_no_payments PASSED
+tests/test_exports.py::test_a_year_that_cannot_be_compared_has_no_figure_of_the_year_before PASSED
+tests/test_exports.py::test_an_edit_during_the_export_is_not_half_in_the_file PASSED
+tests/test_exports.py::test_an_empty_list_is_a_file_with_a_header PASSED
+tests/test_exports.py::test_every_category_has_its_name PASSED
+tests/test_exports.py::test_export_equals_the_list_for_every_filter PASSED
+tests/test_exports.py::test_export_equals_the_list_for_every_sort PASSED
+tests/test_exports.py::test_guest_names_join_by_link PASSED
+tests/test_exports.py::test_home_totals_are_in_home_currency_and_people_per_currency PASSED
+tests/test_exports.py::test_member_shares_add_up_to_the_amount_on_every_row PASSED
+tests/test_exports.py::test_more_than_one_page_is_exported PASSED
+tests/test_exports.py::test_no_number_in_a_real_file_has_an_exponent_or_a_tail PASSED
+tests/test_exports.py::test_number_cells_hold_the_exact_digits PASSED
+tests/test_exports.py::test_odd_names_and_texts_still_give_a_file_that_opens PASSED
+tests/test_exports.py::test_one_person_is_one_column_under_a_defined_name PASSED
+tests/test_exports.py::test_paid_minus_share_is_the_balance[comma-,] PASSED
+tests/test_exports.py::test_paid_minus_share_is_the_balance[semicolon-;] PASSED
+tests/test_exports.py::test_payments_are_optional_follow_the_expenses_and_only_the_dates PASSED
+tests/test_exports.py::test_ten_thousand_rows_in_time[csv] PASSED
+tests/test_exports.py::test_ten_thousand_rows_in_time[xlsx] PASSED
+tests/test_exports.py::test_the_compare_file_holds_the_numbers_of_the_page[extra0-group] PASSED
+tests/test_exports.py::test_the_compare_file_holds_the_numbers_of_the_page[extra0-home] PASSED
+tests/test_exports.py::test_the_compare_file_holds_the_numbers_of_the_page[extra1-group] PASSED
+tests/test_exports.py::test_the_compare_file_holds_the_numbers_of_the_page[extra1-home] PASSED
+tests/test_exports.py::test_the_compare_file_holds_the_numbers_of_the_page[extra2-group] PASSED
+tests/test_exports.py::test_the_compare_file_holds_the_numbers_of_the_page[extra2-home] PASSED
+tests/test_exports.py::test_the_compare_file_holds_the_numbers_of_the_page[extra3-group] PASSED
+tests/test_exports.py::test_the_compare_file_holds_the_numbers_of_the_page[extra3-home] PASSED
+tests/test_exports.py::test_the_excel_file_has_dates_a_fixed_header_and_three_sheets PASSED
+tests/test_exports.py::test_the_export_takes_every_filter_the_list_takes PASSED
+tests/test_exports.py::test_the_file_is_named_after_the_group PASSED
+tests/test_exports.py::test_the_totals_add_up PASSED
+tests/test_exports.py::test_the_year_file_holds_the_numbers_of_the_page[group] PASSED
+tests/test_exports.py::test_the_year_file_holds_the_numbers_of_the_page[home] PASSED
+tests/test_exports.py::test_too_many_rows_are_refused_and_one_fewer_is_not PASSED
+
+============================= 79 passed in 24.28s ==============================
