@@ -6,9 +6,9 @@ import { whoFromDefault } from "./presets";
 import { splitText, whoOfRule } from "./ruleBody";
 import { endedNamed, endedOthers, sharingIds, splitGroup } from "./sharing";
 import { whoHowButtons, whoHowSentence } from "./whoHow";
-import { makeGroup, row } from "../desktop/testkit";
+import { makeGroup, row, tree } from "../desktop/testkit";
 import type { GroupDetail } from "../api";
-import { editValues } from "../pages/expenseForm";
+import { copyOfRow, editValues } from "../pages/expenseForm";
 
 const person = (id: number, display_name: string, status = "joined") => ({ id, display_name, status, profile_id: id, is_guest: false });
 const flat = (eve = "ended") => makeGroup({ members: [person(1, "Ann"), person(2, "Bea"), person(3, "Eve", eve)] as unknown as GroupDetail["members"] });
@@ -53,6 +53,16 @@ test("test_an_old_expense_keeps_its_people_in_the_form", () => {
   // An old expense she was not in is between the two.
   const two = row({ amount_cents: 900, splits: [1, 2].map((member) => ({ member, owed_cents: 450 })) as never, payers: [{ member: 1, paid_cents: 900 }] as never });
   expect(editValues(flat(), two).who).toBe("half");
+});
+
+test("test_add_again_copies_an_old_expense_for_those_who_share_now", () => {
+  const again = (over: object, eve = "ended") => copyOfRow(flat(eve), row({ ...three, ...over } as never), tree);
+  expect(again({}).split).toMatchObject({ who: "half", mode: "none", subset: [1, 2] });
+  expect(again({}, "joined").split).toMatchObject({ who: "equal", subset: [1, 2, 3] });
+  // All of it hers, or paid by her: that split says nothing without her, and I pay.
+  expect(again({ splits: [{ member: 3, owed_cents: 900 }] }).split).toBeNull();
+  const paidByEve = again({ payers: [{ member: 3, paid_cents: 900 }] });
+  expect([paidByEve.payerId, paidByEve.split?.who]).toEqual([1, "half"]);
 });
 
 test("test_a_late_bill_names_her_only_when_a_number_was_typed", () => {

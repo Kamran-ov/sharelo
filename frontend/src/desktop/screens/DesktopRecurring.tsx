@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { PausedReason } from "../../components/PausedRules";
+import { serverMessage } from "../../lib/bankImport";
 import { sharingIds } from "../../lib/sharing";
 import { groupKey } from "../../pages/GroupShell";
 import { useMemo, useState } from "react";
@@ -30,7 +31,7 @@ type PanelState = { kind: "add" } | { kind: "draft"; draft: RuleLike; source: Ru
 type Confirm = { rule: RuleLike; kind: "skip" | "delete" } | null;
 type Status = "Active" | "Paused" | "Ended";
 
-const errorText = (e: unknown) => (e instanceof ApiError ? e.detail || e.code : "Something went wrong");
+const errorText = (e: unknown) => (e instanceof ApiError ? serverMessage(e.code, e.detail) || e.code : "Something went wrong");
 const ACTION = "min-h-8 rounded-sm border border-line bg-card px-2 text-xs font-medium hover:bg-sunken disabled:opacity-50";
 
 /** Ended = no occurrence left before its end date; the server stops generating then (014). */
@@ -82,6 +83,7 @@ export default function DesktopRecurring() {
       if (panel?.kind === "edit") await api("PATCH", `${base}/${panel.rule.id}/`, body);
       else await api("POST", `${base}/`, panel?.kind === "draft" ? { ...body, ...panel.source } : body);
       await refresh();
+      setRowError(null);
       setPanel(null);
     } catch (e) {
       setPanelError(errorText(e));

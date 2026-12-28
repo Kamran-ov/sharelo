@@ -39,6 +39,7 @@ Every input becomes the same kind of expense record, so balances and analytics n
 - Any group you create or join with your profile becomes a sub-group linked to your main group automatically. You can unlink one, for example a work trip.
 - Linking is per person: if you join a friend's trip, it feeds your Home, and the friend's own main group if they have a profile.
 - Trip guests without a profile open the group link and pick a name. Their shares never appear in anyone's Home analytics.
+- Anyone can leave a group, and a person's access can be ended. Their name, expenses and balance stay; new splits are between the others, and rules they pay are paused. They can come back under the old name through the link.
 - Balances stay inside each group. Between two linked profiles, a "Move to Home" button moves a leftover trip debt into the main group as one visible entry on each side, for example "Rome trip: €200 moved to Home".
 
 **Adding an expense (two taps)**

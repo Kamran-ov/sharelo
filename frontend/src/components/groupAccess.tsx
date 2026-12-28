@@ -5,12 +5,13 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { api, ApiError, type GroupDetail } from "../api";
+import { useMe } from "../auth";
 import { groupKey } from "../pages/GroupShell";
 import { errorText } from "../lib/account";
 import { device } from "../lib/deviceStore";
 import { forgetGroup } from "../lib/lastGroup";
 import { formatMoney } from "../lib/money";
-import { useOutbox } from "../lib/outbox";
+import { isMine, useOutbox } from "../lib/outbox";
 import Sheet from "./Sheet";
 import { Button, ErrorText } from "./ui";
 
@@ -59,7 +60,8 @@ export function useGroupAccess(group: GroupDetail) {
   const key = groupKey(String(group.id));
   const navigate = useNavigate();
   const { rows } = useOutbox();
-  const waiting = rows.filter((r) => r.groupId === group.id).length;
+  const { data: me } = useMe();
+  const waiting = rows.filter((r) => r.groupId === group.id && isMine(r, me)).length;
   const act = useMutation({
     mutationFn: async (q: AccessQuestion): Promise<GroupDetail | null> => {
       if (q.kind === "leave") {

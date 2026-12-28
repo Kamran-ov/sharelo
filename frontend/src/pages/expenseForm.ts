@@ -58,7 +58,7 @@ export function editValues(group: GroupDetail, row: ExpenseRow): FormValues {
 }
 
 /** "Add again" (069 §5). A foreign expense's exact cents belong to its old rate, so they stay behind. */
-function copyOfRow(group: GroupDetail, row: ExpenseRow, tree: CategoryNode[]): Copied {
+export function copyOfRow(group: GroupDetail, row: ExpenseRow, tree: CategoryNode[]): Copied {
   const v = editValues(group, row);
   const { percent, mode, exactTexts, sharesTexts } = v;
   // 076: the copy is a new expense, so between those who share now. "Equally" and "only the payer" still say

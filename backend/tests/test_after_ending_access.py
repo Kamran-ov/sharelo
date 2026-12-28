@@ -1,8 +1,10 @@
 """What is left after ending a person's access (076, ADR 032): new splits, rules, undo, leaving."""
 
+import datetime
 import re
 import threading
 from io import StringIO
+from pathlib import Path
 
 import pytest
 from django.core.management import call_command
@@ -453,6 +455,33 @@ def test_the_daily_job_pauses_a_rule_from_before_this_release_once(
     for rule in (first, second):
         rule.refresh_from_db()
         assert (rule.paused, rule.next_date) == (True, DAY)
+
+
+@pytest.mark.reads_docs
+def test_the_query_in_the_runbook_counts_what_the_daily_job_pauses(flat):
+    text = (Path(__file__).resolve().parents[2] / "docs" / "ops.md").read_text()
+    [query] = re.findall(r"^WITH ended AS.*?;$", text, re.M | re.S)
+    ann, eve = flat.id("Ann"), flat.id("Eve")
+    flat.rule("Eve")
+    flat.rule("Ann", "percentage", {"basis_points": {str(ann): 6000, str(eve): 4000}})
+    flat.rule("Ann", "exact", {"cents": {str(ann): 600, str(eve): 400}})
+    flat.rule("Ann", "shares", {"shares": {str(ann): 1, str(eve): 1}})
+    flat.rule("Ann", "full_for_other", {"other_id": eve})
+    # Not counted: needs nobody, paused by hand, deleted, ended, due later.
+    flat.rule("Ann")
+    flat.rule("Ann", "full_for_other", {"other_id": flat.id("Bea")})
+    recurring.pause_rule(flat.rule("Eve"))
+    recurring.delete_rule(flat.rule("Eve"))
+    RecurringRule.objects.filter(pk=flat.rule("Eve").pk).update(
+        end_date=DAY, next_date=DAY + datetime.timedelta(days=31)
+    )
+    flat.rule("Eve", start_date=timezone.localdate() + datetime.timedelta(days=40))
+    Member.objects.filter(pk=eve).update(profile=None, access_ended_at=timezone.now())
+    with connection.cursor() as cursor:
+        cursor.execute(query)
+        [counted] = cursor.fetchone()
+    result = recurring.generate_due(timezone.localdate())
+    assert (counted, len(result.paused), result.failed) == (5, 5, [])
 
 
 @pytest.fixture(autouse=True)

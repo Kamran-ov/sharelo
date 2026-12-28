@@ -4,7 +4,6 @@ import { Link, useLocation } from "react-router-dom";
 
 import type { GroupDetail } from "../api";
 import type { RuleLike } from "../lib/ruleBody";
-import { isEnded } from "../lib/sharing";
 import { Card } from "./ui";
 
 type Paused = NonNullable<GroupDetail["paused_rules"]>[number];
@@ -13,16 +12,17 @@ const nameIn = (group: GroupDetail, id: number) => group.members.find((m) => m.i
 
 const list = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
 
-/** One sentence per person, in the words of the push. */
+/** One sentence per person, in the words of the push; rules that only wait for Resume have their own. */
 export function pausedSentences(group: GroupDetail): string[] {
   const rules: Paused[] = group.paused_rules ?? []; // an answer saved on the device before 076 has none
-  return [...new Set(rules.map((r) => r.member))].map((member) => {
-    const theirs = rules.filter((r) => r.member === member);
-    const what = `${list(theirs.map((r) => r.description))} ${theirs.length === 1 ? "is" : "are"}`;
-    const member_ = group.members.find((m) => m.id === member);
-    const back = member_ !== undefined && !isEnded(member_);
-    return back ? `${what} still paused since ${nameIn(group, member)}'s access ended.` : `${what} paused: ${nameIn(group, member)} no longer has access.`;
-  });
+  return [...new Set(rules.map((r) => r.member))].flatMap((member) =>
+    [true, false].flatMap((needsChange) => {
+      const theirs = rules.filter((r) => r.member === member && r.needs_change === needsChange);
+      if (theirs.length === 0) return [];
+      const what = `${list(theirs.map((r) => r.description))} ${theirs.length === 1 ? "is" : "are"}`;
+      return [needsChange ? `${what} paused: ${nameIn(group, member)} no longer has access.` : `${what} still paused since ${nameIn(group, member)}'s access ended.`];
+    }),
+  );
 }
 
 export function PausedRulesCard({ group, className = "" }: { group: GroupDetail; className?: string }) {
@@ -37,7 +37,7 @@ export function PausedRulesCard({ group, className = "" }: { group: GroupDetail;
           {s}
         </p>
       ))}
-      <p className="break-words text-sm">No expenses are created until somebody changes it.</p>
+      <p className="break-words text-sm">No expenses are created until somebody decides.</p>
       {pathname !== recurring && (
         <Link to={recurring} className="inline-flex min-h-11 items-center font-medium text-primary underline">
           Open Recurring

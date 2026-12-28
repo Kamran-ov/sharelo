@@ -8,6 +8,8 @@ import { api, type GroupDetail } from "./api";
 import { makeGroup, mockApi, type Routes as Canned } from "./desktop/testkit";
 import { PausedRulesCard } from "./components/PausedRules";
 import { MembersSection } from "./desktop/settings/MembersSection";
+import { MemoryStore, setStoreForTests } from "./lib/deviceStore";
+import { clearDevice, load, type Waiting } from "./lib/outbox";
 import { keepThisDevice } from "./lib/push";
 import { groupKey } from "./pages/GroupShell";
 import Settings from "./pages/Settings";
@@ -140,6 +142,24 @@ describe.each([
     await waitFor(() => expect(calls.filter((c) => c.path === "/groups/1/leave").map((c) => c.body)).toEqual([{ accept_open_balance: false }, { accept_open_balance: true }]));
   });
 
+  test("test_leaving_waits_for_expenses_that_are_not_sent", async () => {
+    const store = new MemoryStore();
+    setStoreForTests(store);
+    try {
+      const row = { v: 1, createdAt: 1, id: "a", groupId: 1, groupName: "Home", owner: 1, memberId: 1, memberIds: [1, 2], values: { description: "Bread" }, body: {}, state: "refused", tries: 0, at: 1, replaces: [], maybe: false };
+      await store.putWaiting(row as unknown as Waiting);
+      // Somebody else's, from this browser: not mine to send, so it stops nothing.
+      await store.putWaiting({ ...row, id: "b", owner: 77, memberId: 77 } as unknown as Waiting);
+      await load();
+      open(layout);
+      expect(await screen.findByText("1 expense is waiting to be sent. Send or delete it first.")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Leave group" })).toBeDisabled();
+    } finally {
+      await clearDevice();
+      setStoreForTests(null);
+    }
+  });
+
   test("test_the_last_account_is_told_why_it_cannot_leave", async () => {
     open(layout, { "POST /groups/1/leave": () => ({ status: 409, json: { code: "last_account", detail: "x" } }) });
     fireEvent.click(await screen.findByRole("button", { name: "Leave group" }));
@@ -169,8 +189,8 @@ describe("the card about paused rules", () => {
     expect(screen.getByRole("region", { name: "Paused recurring expenses" })).toHaveTextContent("Rent and Internet are paused: Gil no longer has access.");
     expect(screen.getByRole("link", { name: "Open Recurring" })).toHaveAttribute("href", "/g/1/recurring");
   });
-  test("test_after_undo_it_says_still_paused_and_the_recurring_tab_has_no_link_to_itself", () => {
-    show({ ...before, paused_rules: [rule(1, "Rent")] }, "/g/1/recurring");
+  test("test_a_rule_that_only_waits_for_resume_says_still_paused_and_the_recurring_tab_has_no_link_to_itself", () => {
+    show({ ...before, paused_rules: [{ ...rule(1, "Rent"), needs_change: false }] }, "/g/1/recurring");
     expect(screen.getByRole("region")).toHaveTextContent("Rent is still paused since Gil's access ended.");
     expect(screen.queryByRole("link")).toBeNull();
   });

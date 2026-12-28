@@ -68,11 +68,14 @@ test("test_a_rule_of_an_ended_person_asks_for_somebody_else_and_resumes", async 
   await expect(page.getByTestId("paused-reason")).toContainText("Choose somebody else, then resume.");
   await page.getByRole("button", { name: "Resume" }).click();
   await expect(page.getByTestId("rule-row")).toContainText("Bea no longer has access. Choose somebody else first.");
+  await expect(page.getByText("rule_needs_ended_member")).toHaveCount(0);
   await page.getByRole("button", { name: "Edit" }).click();
   await expect(page.getByLabel("Who paid")).toContainText("Bea (access ended)");
   await page.getByLabel("Who paid").selectOption({ label: "Me" });
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByTestId("paused-reason")).toContainText("You can resume it.");
+  await expect(card).toContainText("Rent is still paused since Bea's access ended.");
+  await expect(page.getByText("Choose somebody else first.")).toHaveCount(0);
   await shot(page, testInfo, "076", "-changed");
   await page.getByRole("button", { name: "Resume" }).click();
   await expect(card).toHaveCount(0);

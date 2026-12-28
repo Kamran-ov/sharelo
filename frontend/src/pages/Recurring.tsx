@@ -11,6 +11,7 @@ import { describeRule } from "../lib/recurrence";
 import { splitText, toRuleLike, type RuleLike } from "../lib/ruleBody";
 import { BANK_WARNING, draftRule, type RuleDraft, type RuleSource } from "../lib/subscriptions";
 import { PausedReason } from "../components/PausedRules";
+import { serverMessage } from "../lib/bankImport";
 import { sharingIds } from "../lib/sharing";
 import { groupKey } from "./GroupShell";
 import RuleSheet from "./RuleSheet";
@@ -20,7 +21,7 @@ import { useCategories } from "../lib/categories";
 type SheetState = { kind: "add" } | { kind: "draft"; draft: RuleLike; source: RuleSource; byBank: boolean } | { kind: "edit"; rule: RuleLike } | null;
 type Confirm = { id: number; kind: "skip" | "delete" } | null;
 
-const errorText = (e: unknown) => (e instanceof ApiError ? e.detail || e.code : "Something went wrong");
+const errorText = (e: unknown) => (e instanceof ApiError ? serverMessage(e.code, e.detail) || e.code : "Something went wrong");
 const small = "min-h-11 rounded-md border border-line bg-card px-3 text-sm font-medium";
 
 export default function Recurring() {
@@ -67,6 +68,7 @@ export default function Recurring() {
       if (sheet?.kind === "edit") await api("PATCH", `${base}/${sheet.rule.id}/`, body);
       else await api("POST", `${base}/`, sheet?.kind === "draft" ? { ...body, ...sheet.source } : body);
       await refresh();
+      setRowError(null);
       setSheet(null);
     } catch (e) {
       setSheetError(errorText(e));

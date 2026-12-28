@@ -133,6 +133,8 @@ need the CSRF token (see above), guests included.
 | `groups/{id}/members/` | POST | `{display_name}` → 201 member row (`status: unclaimed`); any member, guests included; `name_taken`, `invalid_display_name` |
 | `groups/{id}/share-link` | POST | no body → `{share_token}`: a new link, the old one is 404 at once; an account is needed (067) |
 | `groups/{id}/members/{m}/end-access` | POST | no body → group detail; the person stops seeing the group at once, name and money stay, the share link is replaced (067, ADR 025). 403 `joined_earlier`, 400 `own_access`, 409 `no_access_to_end` (a placeholder, or already ended; a deleted account's name looks like a guest and is accepted). `members[].can_end_access` says where it is allowed |
+| `groups/{id}/members/{m}/restore-access` | POST | no body → group detail; undoes the end (076, ADR 032): the name is `unclaimed` again and can be taken through the share link, with its old balance. Any member with an account (guest → 401). 409 `access_not_ended`. `members[].can_restore_access` says where it is offered |
+| `groups/{id}/leave` | POST | `{accept_open_balance?}` → `{left: true}`; the caller's own access ends, guests too; the share link stays (076). 409 `open_balance` with `data.net_cents` (+ is owed, − owes) without the flag; 409 `last_account` when nobody else has an account |
 | `groups/{id}/link` | POST | `{active}`; profiles only (guest → 401) |
 | `groups/{id}/make-main` | POST | no body → `{main_group_id}`; ticket 051, ADR 016. Profiles only (guest session → 401 `not_authenticated`), non-member → 404; a session whose only member here is a guest → 400 `member_not_in_group`. Already the main group → nothing written, same 200. Changes only the caller's `main_group` and links: no main group yet → every other group of the caller is linked to it; otherwise every link of the caller (active or not, flag kept) moves to the new main group, and the link from the new main group is turned around into an active link from the old one. Other people's Home never changes. Budgets stay with their group: after a change the caller sees the new main group's budgets |
 | `join/{token}/` | GET, POST | GET is public, sets the CSRF cookie and records the group in the session as an invite to register (`invite_tokens`, last 20; a replaced link invites nobody), returns `group_name, currency, member_names, unclaimed_members: [{id, display_name}]`; POST `{display_name}` ("I'm new"); a guest who joins again gets the same member |
@@ -154,7 +156,7 @@ need the CSRF token (see above), guests included.
 | `groups/{id}/subscriptions/` | GET, POST | payments that repeat (066, see "Found payments") |
 | `groups/{id}/subscriptions/{id}/dismiss`, `groups/{id}/subscriptions/{id}/` | POST, DELETE | stop tracking / suggest again |
 | `groups/{id}/recurring/{rid}/` | PATCH, DELETE | |
-| `groups/{id}/recurring/{rid}/pause`, `resume`, `skip` | POST | `skip` on a paused rule is refused: 400 `rule_paused` (resume it first) |
+| `groups/{id}/recurring/{rid}/pause`, `resume`, `skip` | POST | `skip` on a paused rule is refused: 400 `rule_paused` (resume it first). `resume`, creating a rule and editing a running one: 409 `rule_needs_ended_member` while its payer or split names somebody whose access ended (076). `paused_for` on a rule: whose ended access made the app pause it; `pause` clears it ("keep it paused"). The group detail lists these rules as `paused_rules: [{id, description, member, needs_change}]` |
 | `groups/{id}/recurring/status/` | GET | `{last_run_at}`: when `run_daily` last ran (ISO datetime), `null` before the first run; same for every group |
 
 ## Creating an expense
@@ -175,6 +177,11 @@ combining it with `preset` is 400 `invalid_request`.
 | `percentage` | `percent_payer` (integer 0–100, two members) or `basis_points {member: bp}` | same |
 | `exact` | `cents {member: cents}` | same |
 | `shares` | `shares {member: n}` | same |
+
+### Who it is split between (ticket 076, ADR 032)
+
+`half`, `equal`, `percent_payer` and an unnamed `full_for_other` are between the members whose access was not ended. `params`, `payer_member` and `payers`/`splits` may name an ended one on purpose, here only: on a bank row or
+a shop rule it is 400 `member_not_in_group`. A PATCH splits between those and everybody who is in the expense already.
 
 ### Once per id (ticket 073, ADR 030)
 
