@@ -136,10 +136,11 @@ def test_an_old_expense_keeps_its_people_when_it_is_edited(flat):
     old = typed(flat, preset="equal", amount_cents=900)
     flat.end("Eve")
     url = f"{flat.base}/expenses/{old}/"
-    r = flat.client("Ann").patch(url, {"amount_cents": 1200}, format="json")
+    # As the form sends it, then as a client that names no split.
+    r = flat.client("Ann").patch(url, {"amount_cents": 1200, "preset": "equal"}, format="json")
     assert r.status_code == 200, r.content
     assert flat.shares(old) == {"Ann": 400, "Bea": 400, "Eve": 400}
-    r = flat.client("Ann").patch(url, {"amount_cents": 1500, "preset": "equal"}, format="json")
+    r = flat.client("Ann").patch(url, {"amount_cents": 1500}, format="json")
     assert r.status_code == 200, r.content
     assert flat.shares(old) == {"Ann": 500, "Bea": 500, "Eve": 500}
 
