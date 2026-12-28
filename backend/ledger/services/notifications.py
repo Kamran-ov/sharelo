@@ -10,6 +10,7 @@ import datetime
 import logging
 from collections import Counter
 from dataclasses import dataclass
+from functools import partial
 
 from django.db import connection, transaction
 from django.db.models import Q
@@ -26,6 +27,7 @@ from ledger.models import (
     ExpenseSplit,
     Group,
     Member,
+    RecurringRule,
     Settlement,
 )
 from ledger.services import budgets, home, insights, tracked
@@ -89,12 +91,12 @@ def deliver(profile_ids, pref: str, message: Message) -> int:
 # ---- events ----
 
 
-def _others(group: Group, actor: Member, also: set[int] | None = None) -> list[int]:
+def _others(group: Group, actor: Member | None, also: set[int] | None = None) -> list[int]:
     """Profiles of the group's members (or of `also` member ids), never the actor's."""
     members = Member.objects.filter(group=group, profile__isnull=False)
     if also is not None:
         members = members.filter(id__in=also)
-    if actor.profile_id is not None:
+    if actor is not None and actor.profile_id is not None:
         members = members.exclude(profile_id=actor.profile_id)
     return list(members.values_list("profile_id", flat=True))
 
@@ -133,6 +135,29 @@ def notify_settlement(settlement: Settlement, actor: Member) -> None:
         tag=f"settlement-{settlement.id}",
     )
     transaction.on_commit(lambda: deliver(recipients, "payments", message))
+
+
+def notify_rules_paused(rules: list[RecurringRule], actor: Member | None = None) -> None:
+    """After commit: the others hear that rules stopped because somebody's access ended (076). One
+    push per group and person, however many rules; no actor when the daily job did it."""
+    by_person: dict[tuple[int, int], list[RecurringRule]] = {}
+    for rule in rules:
+        assert rule.paused_for_id is not None
+        by_person.setdefault((rule.group_id, rule.paused_for_id), []).append(rule)
+    for (group_id, member_id), paused in by_person.items():
+        first, more = paused[0], len(paused) - 1
+        recipients = _others(first.group, actor)
+        if not recipients:
+            continue
+        assert first.paused_for is not None
+        what = f"{first.description} and {more} more are" if more else f"{first.description} is"
+        message = Message(
+            title=first.group.name,
+            body=f"{what} paused: {first.paused_for.display_name} no longer has access",
+            url=f"/g/{group_id}/recurring",
+            tag=f"rules-paused-{member_id}",
+        )
+        transaction.on_commit(partial(deliver, recipients, "expenses", message))
 
 
 # ---- scheduled ----

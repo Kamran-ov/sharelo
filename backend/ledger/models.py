@@ -245,6 +245,11 @@ class RecurringRule(models.Model):
     next_date = models.DateField()
     end_date = models.DateField(null=True, blank=True)
     paused = models.BooleanField(default=False)
+    # The app paused the rule because it needs this person, whose access ended (076, ADR 032).
+    # Cleared when somebody resumes it, or says that it stays paused.
+    paused_for = models.ForeignKey(
+        Member, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     deleted_at = models.DateTimeField(null=True, blank=True)

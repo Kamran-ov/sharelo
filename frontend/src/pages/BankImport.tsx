@@ -1,4 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { sharingIds } from "../lib/sharing";
 import { useMemo, useState } from "react";
 import { Link, useOutletContext } from "react-router-dom";
 
@@ -61,7 +62,7 @@ export default function BankImport() {
   const group = useOutletContext<GroupDetail>();
   const qc = useQueryClient();
   const me = group.my_member_id ?? 0;
-  const memberIds = group.members.map((m) => m.id);
+  const memberIds = sharingIds(group);
   const solo = group.is_solo;
   const bank = useBankImport(group);
   const { state, tree, list, names, bulk, setBulk, refreshAfterWrite, runBulk } = bank;

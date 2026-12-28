@@ -3,7 +3,7 @@
 import { useState } from "react";
 
 import type { GroupDetail } from "../../api";
-import { useGroupAccess } from "../../components/groupAccess";
+import { LeaveGroup, useGroupAccess } from "../../components/groupAccess";
 import { Button, ErrorText } from "../../components/ui";
 import { useMe } from "../../auth";
 import { SOLO_ADD_NOTE } from "../../pages/Settings";
@@ -101,6 +101,10 @@ export function MembersSection({ group }: { group: GroupDetail }) {
           <button type="button" className={ACTION} aria-label={`End access of ${m.display_name}`} onClick={() => access.ask({ kind: "end", member: m })}>
             End access
           </button>
+        ) : m.can_restore_access ? (
+          <button type="button" className={ACTION} aria-label={`Give ${m.display_name} access again`} onClick={() => access.ask({ kind: "restore", member: m })}>
+            Give access again
+          </button>
         ) : (
           <span className="text-muted">—</span>
         ),
@@ -127,10 +131,11 @@ export function MembersSection({ group }: { group: GroupDetail }) {
               Replace link
             </Button>
           )}
+          {!group.is_solo && <LeaveGroup access={access} className="border-t border-line pt-3" />}
         </aside>
       </div>
       {access.question && (
-        <Dialog title={access.title} confirmLabel={access.label} danger busy={access.busy} onConfirm={access.confirm} onCancel={() => access.ask(null)}>
+        <Dialog title={access.title} confirmLabel={access.label} danger={access.danger} busy={access.busy} onConfirm={access.confirm} onCancel={() => access.ask(null)}>
           {access.text}
           {access.error && <ErrorText className="mt-2">{access.error}</ErrorText>}
         </Dialog>

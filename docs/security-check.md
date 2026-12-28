@@ -43,7 +43,7 @@ with the built app, and a seeded database. Never against the live address.
 | 19 | Low | Sign-up says that an address is taken (needs a share link or open sign-up) | **left**, draft ticket 075 |
 | 20 | Low | npm findings in build and test tools, never shipped | what `npm audit fix` could; **rest left**, draft ticket 074 |
 | 21 | Low | The app container runs as root | **left**: it shares its image with `cron`, which writes to root-owned backup folders |
-| 22 | High | A person who joined through a leaked link could never be removed | fixed: "End access", ADR 025. Rest: draft ticket 076 |
+| 22 | High | A person who joined through a leaked link could never be removed | fixed: "End access", ADR 025. What it left (new splits, rules, undo, leaving): ticket 076, ADR 032. Undo closes the person's old guest sessions |
 | 23 | Low | A rule, shop rule or default split could be saved with a share for somebody outside the group, and then failed on every use. Found by the new id test | fixed in `split_for_preset` |
 
 Nothing that is left lets somebody read or change another person's data.

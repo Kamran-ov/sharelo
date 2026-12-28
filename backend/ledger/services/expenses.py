@@ -25,6 +25,7 @@ from ledger.models import (
 )
 from ledger.services import merchants
 from ledger.services.rates import convert_with_rate, quantize_rate, resolve_foreign_amount
+from ledger.services.sharing import all_ids, people_of, sharing_ids
 from ledger.services.splits import split_for_preset
 
 _CURRENCY_RE = re.compile(r"^[A-Z]{3}$")
@@ -311,7 +312,9 @@ def patch_expense(
 
     `changes` holds the keys given (`description`, `amount_cents`, `date`, `category`, `notes`,
     `payer_member`, `preset`+`params` already in service vocabulary, `payers`+`splits`+
-    `split_type`, and the original-amount keys). An expense keeps its `split_type` but not the
+    `split_type`, and the original-amount keys). `member_ids` are those who share now; whoever is
+    in the expense already stays in its split (`sharing.people_of`, 076). An expense keeps its
+    `split_type` but not the
     preset params, so splits are never guessed from the old ones: a changed amount or payer
     needs `preset` or `payers`+`splits`, unless the stored split reproduces from its split_type
     without params.
@@ -320,7 +323,7 @@ def patch_expense(
     d = changes
     cur_payers = {p.member_id: p.paid_cents for p in expense.payers.all()}
     cur_splits = {s.member_id: s.owed_cents for s in expense.splits.all()}
-    member_ids = sorted(member_ids)
+    member_ids = people_of(expense, member_ids)
     date = d.get("date", expense.date)
     amount, original = _patched_amount(expense, d, date)
 
@@ -342,7 +345,8 @@ def patch_expense(
                     "invalid_request",
                     f"a {expense.split_type} expense needs preset or payers+splits to change",
                 )
-        splits = split_for_preset(split_type, amount, member_ids, payer, params)
+        named = all_ids(group) if "preset" in d or "payer_member" in d else ()
+        splits = split_for_preset(split_type, amount, member_ids, payer, params, named)
         payers = {payer: amount}
 
     return update_expense(
@@ -433,7 +437,7 @@ def bulk_update(
         missing = [i for i in wanted if i not in found]
         if missing:
             raise LedgerError("not_found", f"expense {missing[0]} is not in this group")
-        member_ids = sorted(group.members.values_list("id", flat=True))
+        member_ids = sharing_ids(group)
         for expense in rows:
             if action == "delete":
                 delete_expense(expense)
@@ -459,6 +463,7 @@ def _preset_values(
     date: datetime.date,
     amount_cents: int | None,
     rest: dict[str, Any],
+    named: Collection[int] = (),
 ) -> tuple[int, dict[int, int]]:
     """Amount and splits for a preset; the one computation behind create and revive."""
     if amount_cents is None:
@@ -470,8 +475,8 @@ def _preset_values(
             group, date, original_amount, original_currency, rest.get("rate_used")
         )
     if member_ids is None:
-        member_ids = sorted(group.members.values_list("id", flat=True))
-    return amount_cents, split_for_preset(preset, amount_cents, member_ids, payer_id, params)
+        member_ids = sharing_ids(group)
+    return amount_cents, split_for_preset(preset, amount_cents, member_ids, payer_id, params, named)
 
 
 def create_expense_from_preset(
@@ -486,8 +491,10 @@ def create_expense_from_preset(
     date: datetime.date,
     category: Category,
     amount_cents: int | None = None,
+    named: Collection[int] = (),
     **rest: Any,
 ) -> Expense:
+    """`named`: who may be named on purpose besides those who share (`splits.split_for_preset`)."""
     amount_cents, splits = _preset_values(
         group,
         preset=preset,
@@ -497,6 +504,7 @@ def create_expense_from_preset(
         date=date,
         amount_cents=amount_cents,
         rest=rest,
+        named=named,
     )
     return create_expense(
         group,

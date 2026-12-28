@@ -25,6 +25,7 @@ from ledger.models import (
     PaymentCadence,
     RecurringRule,
     Source,
+    SplitType,
     SubscriptionAnswer,
 )
 from ledger.services import recurring
@@ -32,6 +33,8 @@ from ledger.services import recurring_finder as finder
 from ledger.services.descriptions import split_of
 from ledger.services.merchants import merchant_key
 from ledger.services.recurring_finder import Anchor, Payment, Series
+from ledger.services.sharing import sharing_ids
+from ledger.services.splits import named_ids
 
 BANK_SOURCES = (Source.BANK, Source.REVOLUT, Source.WISE)
 # "Arrives with your bank import" when one of this many newest payments did.
@@ -264,6 +267,8 @@ def _rule_draft(
     if series.frequency == PaymentCadence.WEEKLY:
         return None
     payer, split_type, params = split_of(expense, member_ids, memory)
+    if not named_ids(split_type, params) <= set(member_ids):
+        split_type, params = SplitType.EQUAL.value, {}  # named somebody without access (076)
     month, day = finder.usual_day(series)
     yearly = series.frequency == PaymentCadence.YEARLY
     shape = RecurringRule(
@@ -278,7 +283,7 @@ def _rule_draft(
     return {
         "description": expense.description,
         "amount_cents": expense.amount_cents,
-        "payer": payer,
+        "payer": payer if payer in member_ids else None,
         "split_type": split_type,
         "split_params": params,
         "category": expense.category_id,
@@ -324,7 +329,7 @@ def report(group: Group, rules: list[RecurringRule], today: datetime.date) -> di
         group=group, merchant_key__in={s.newest.key for s in every}
     )
     memory = {m.merchant_key: m for m in memories}
-    member_ids = sorted(group.members.values_list("id", flat=True))
+    member_ids = sharing_ids(group)
 
     def facts(series: Series) -> dict[str, Any]:
         p = series.newest

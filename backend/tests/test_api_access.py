@@ -35,6 +35,9 @@ ROUTES = [
     # 067: {p} is Bea, who joined after A. Both need an account.
     ("groups/{g}/share-link", "POST", None, 401, 200),
     ("groups/{g}/members/{p}/end-access", "POST", None, 401, 200),
+    # 076: Bea's access was not ended, so past the checks it is a 409; anybody may leave.
+    ("groups/{g}/members/{p}/restore-access", "POST", None, 401, 409),
+    ("groups/{g}/leave", "POST", lambda w: {"accept_open_balance": True}, 200, 200),
     ("groups/{g}/members/", "POST", lambda w: {"display_name": "Janet"}, 201, 201),
     ("groups/{g}/category-defaults/", "GET", None, 200, 200),
     ("groups/{g}/category-defaults/", "PUT", lambda w: {}, 200, 200),

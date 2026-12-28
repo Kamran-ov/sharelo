@@ -5,6 +5,7 @@ import { localToday } from "../lib/dates";
 import { centsToInput, parseAmount } from "../lib/money";
 import { nextOccurrences } from "../lib/recurrence";
 import { ruleBody, rulePatchBody, scheduleOf, whoOfRule, type RuleLike, type RuleValues } from "../lib/ruleBody";
+import { sharingIds } from "../lib/sharing";
 import { firstLeaf, pickableLeafNamed } from "../lib/categories";
 
 // Ticket 053: the rule form's state, checks, preview and request body, shared by the phone
@@ -12,14 +13,14 @@ import { firstLeaf, pickableLeafNamed } from "../lib/categories";
 
 /** `editing` is a stored rule, or a found payment's draft shaped like one (066). */
 export function initialRuleValues(group: GroupDetail, tree: CategoryNode[], editing?: RuleLike): RuleValues {
-  const ids = group.members.map((m) => m.id);
+  const ids = sharingIds(group);
   if (editing) {
-    const split = whoOfRule(editing, ids.length);
+    const split = whoOfRule(editing, ids.length, ids);
     return {
       amountText: centsToInput(editing.amount_cents),
       description: editing.description,
       category: editing.category,
-      payerId: editing.payer,
+      payerId: editing.payer || (group.my_member_id ?? ids[0]),
       who: split?.who ?? null,
       percent: split?.percent ?? 50,
       frequency: editing.frequency,
@@ -50,7 +51,7 @@ export function initialRuleValues(group: GroupDetail, tree: CategoryNode[], edit
  *  `rulePatchBody` the form sends, so only that field travels. */
 export function ruleFieldPatch(group: GroupDetail, tree: CategoryNode[], rule: RuleLike, patch: Partial<RuleValues>): Record<string, unknown> {
   const initial = initialRuleValues(group, tree, rule);
-  return rulePatchBody({ ...initial, ...patch }, initial, group.members.map((m) => m.id), group.is_solo);
+  return rulePatchBody({ ...initial, ...patch }, initial, sharingIds(group), group.is_solo);
 }
 
 export function useRuleForm(group: GroupDetail, tree: CategoryNode[], editing?: RuleLike, draft?: RuleLike) {
@@ -58,8 +59,10 @@ export function useRuleForm(group: GroupDetail, tree: CategoryNode[], editing?: 
   const [v, setV] = useState<RuleValues>(initial);
   const set = (patch: Partial<RuleValues>) => setV((cur) => ({ ...cur, ...patch }));
 
-  const ids = group.members.map((m) => m.id);
+  const ids = sharingIds(group);
   const two = ids.length === 2;
+  // 076: a paused rule still shows its payer whose access ended, so that somebody else can be chosen.
+  const payerIds = ids.includes(v.payerId) ? ids : [...ids, v.payerId];
   const solo = group.is_solo; // 036: payer and split are fixed by the server
 
   const nameOf = (id: number) => (id === group.my_member_id ? "Me" : (group.members.find((m) => m.id === id)?.display_name ?? "?"));
@@ -81,5 +84,5 @@ export function useRuleForm(group: GroupDetail, tree: CategoryNode[], editing?: 
 
   const body = (): Record<string, unknown> => (editing ? rulePatchBody(v, initial, ids, solo) : ruleBody(v, ids, solo, draft));
 
-  return { v, set, initial, ids, two, solo, nameOf, categoryName, cents, dayOk, endOk, valid, preview, body };
+  return { v, set, initial, ids, payerIds, two, solo, nameOf, categoryName, cents, dayOk, endOk, valid, preview, body };
 }

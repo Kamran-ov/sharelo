@@ -5,6 +5,7 @@ import { Button, ErrorText, segItem } from "../../components/ui";
 import { otherOf, type Who } from "../../lib/presets";
 import { MONTH_NAMES } from "../../lib/recurrence";
 import type { RuleLike } from "../../lib/ruleBody";
+import { ENDED_MARK } from "../../lib/sharing";
 import { useRuleForm } from "../../pages/useRuleForm";
 import CategoryCombo from "../ui/CategoryCombo";
 import SidePanel from "../ui/SidePanel";
@@ -38,7 +39,7 @@ export default function RulePanel({
   onSubmit: (body: Record<string, unknown>) => void;
   onClose: () => void;
 }) {
-  const { v, set, ids, two, solo, nameOf, cents, dayOk, endOk, valid, preview, body } = useRuleForm(group, tree, editing, draft);
+  const { v, set, ids, payerIds, two, solo, nameOf, cents, dayOk, endOk, valid, preview, body } = useRuleForm(group, tree, editing, draft);
 
   const save = () => {
     if (!valid || busy) return;
@@ -107,9 +108,9 @@ export default function RulePanel({
           <label className={`${LABEL} col-span-2`}>
             Who paid
             <select className={FIELD} value={v.payerId} onChange={(e) => set({ payerId: Number(e.target.value) })}>
-              {ids.map((id) => (
+              {payerIds.map((id) => (
                 <option key={id} value={id}>
-                  {nameOf(id)}
+                  {ids.includes(id) ? nameOf(id) : `${nameOf(id)} (${ENDED_MARK})`}
                 </option>
               ))}
             </select>

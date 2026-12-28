@@ -47,7 +47,7 @@ export default function ExpenseSheet({ group, tree, defaults, editing, draft, dr
   const error = failure ?? blocked;
   const busy = working || blocked !== null;
   const form = useExpenseForm({ group, tree, defaults, editing, draft, draftFiles, copyOf, onSubmit });
-  const { v, set, ids, two, solo, nameOf, otherName, counts, codes, categoryName, foreign, cents, lookup, rateQuery, noRate, later, preview, valid, multiPayer } = form;
+  const { v, set, ids, payerIds, payerName, two, solo, nameOf, otherName, counts, codes, categoryName, foreign, cents, lookup, rateQuery, noRate, later, preview, valid, multiPayer } = form;
   const [picking, setPicking] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const pickCategory = (category: number) => {
@@ -82,7 +82,7 @@ export default function ExpenseSheet({ group, tree, defaults, editing, draft, dr
       {before}
       <form onSubmit={submit} className="space-y-4">
         {!editing && !waiting && <QuickLineField form={form} className={input} />}
-        <WhoHowPicker group={group} v={v} set={set} />
+        <WhoHowPicker group={form.people} v={v} set={set} />
         <LastTimeNote form={form} />
         <label className="flex flex-col items-center gap-1 py-2">
           <span className="text-sm text-muted">Amount ({v.currency})</span>
@@ -134,7 +134,7 @@ export default function ExpenseSheet({ group, tree, defaults, editing, draft, dr
             {!solo && (
             <div>
               <span className="text-sm text-muted">Who paid</span>
-              {two ? (
+              {two && form.ended.length === 0 ? (
                 <div className={SEG_TRACK} role="group" aria-label="Who paid">
                   {ids.map((id) => (
                     <button key={id} type="button" aria-pressed={v.payerId === id} className={seg(v.payerId === id)} onClick={() => set({ payerId: id })}>
@@ -144,9 +144,9 @@ export default function ExpenseSheet({ group, tree, defaults, editing, draft, dr
                 </div>
               ) : (
                 <select className={input} value={v.payerId} onChange={(e) => set({ payerId: Number(e.target.value) })} aria-label="Who paid">
-                  {ids.map((id) => (
+                  {payerIds.map((id) => (
                     <option key={id} value={id}>
-                      {nameOf(id)}
+                      {payerName(id)}
                     </option>
                   ))}
                 </select>
@@ -196,24 +196,24 @@ export default function ExpenseSheet({ group, tree, defaults, editing, draft, dr
             </div>
             )}
             {v.mode === "exact" &&
-              group.members.map((m) => (
+              [...form.people.members, ...form.ended].map((m) => (
                 <label key={m.id} className="flex items-center gap-2">
-                  <span className="w-24 break-words text-sm">{nameOf(m.id)}</span>
+                  <span className="w-24 break-words text-sm">{payerName(m.id)}</span>
                   <input className={input} inputMode="decimal" aria-label={`Exact ${m.display_name}`} value={v.exactTexts[m.id] ?? ""} onChange={(e) => set({ exactTexts: { ...v.exactTexts, [m.id]: e.target.value } })} />
                 </label>
               ))}
             {v.mode === "exact" && (
-              <p className="text-sm text-muted">{cents === null ? "" : `Remaining ${formatMoney(cents - exactSum(v, group))}`}</p>
+              <p className="text-sm text-muted">{cents === null ? "" : `Remaining ${formatMoney(cents - exactSum(v, form.people))}`}</p>
             )}
             {v.mode === "shares" &&
-              group.members.map((m) => (
+              [...form.people.members, ...form.ended].map((m) => (
                 <label key={m.id} className="flex items-center gap-2">
-                  <span className="w-24 break-words text-sm">{nameOf(m.id)}</span>
+                  <span className="w-24 break-words text-sm">{payerName(m.id)}</span>
                   <input className={input} inputMode="numeric" aria-label={`Shares ${m.display_name}`} value={v.sharesTexts[m.id] ?? ""} onChange={(e) => set({ sharesTexts: { ...v.sharesTexts, [m.id]: e.target.value } })} />
                 </label>
               ))}
             {v.mode === "subset" &&
-              group.members.map((m) => (
+              form.people.members.map((m) => (
                 <label key={m.id} className="flex min-h-11 items-center gap-3">
                   <input type="checkbox" className="size-5" checked={v.subset.includes(m.id)} onChange={(e) => set({ subset: e.target.checked ? [...v.subset, m.id] : v.subset.filter((x) => x !== m.id) })} />
                   <span className="break-words">{nameOf(m.id)}</span>

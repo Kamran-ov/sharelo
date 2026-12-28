@@ -60,7 +60,7 @@ export function splitLabel(preset: string, params: Params, me: number, memberIds
   const two = memberIds.length === 2;
   switch (preset) {
     case "equal":
-      return two ? "50/50" : `Equal (${memberIds.length})`;
+      return two ? "50/50" : memberIds.length === 1 ? "Only me" : `Equal (${memberIds.length})`;
     case "personal":
       return "Only me";
     case "full_for_other":

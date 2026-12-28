@@ -544,3 +544,19 @@ test("the clean-up during a request: the row does not come back", async () => {
   expect(store.rows.size).toBe(0);
   expect(rows()).toEqual([]);
 });
+
+test("an expense written before somebody's access ended is held back, not split another way (076)", async () => {
+  const people = (status: string) => [1, 2, 3].map((id) => ({ id, display_name: `P${id}`, status: id === 3 ? status : "joined" })) as unknown as GroupDetail["members"];
+  groups[1] = group({ members: people("joined") });
+  await offlineSave(w({ memberIds: [1, 2, 3] }, { preset: "equal" }));
+  groups[1] = group({ members: people("ended") });
+  serverAnswered();
+  await flush();
+  expect(posts()).toEqual([]);
+  expect(only().reason?.text).toBe("The people in Home have changed. Check the split.");
+  // One written afterwards, for the two who are left, goes out.
+  await offlineSave(w({ memberIds: [1, 2] }, { preset: "half" })).catch(() => undefined);
+  serverAnswered();
+  await flush();
+  expect(posts()).toHaveLength(1);
+});

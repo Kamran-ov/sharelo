@@ -44,6 +44,11 @@ STATUS = {
     # End access (067): nobody uses the name; the person took their place before you.
     "no_access_to_end": 409,
     "joined_earlier": 403,
+    # Leaving and giving access back (076).
+    "access_not_ended": 409,
+    "last_account": 409,
+    "open_balance": 409,
+    "rule_needs_ended_member": 409,
     # A partner's personal budget that they let you see (071); a hidden one is 404.
     "not_your_budget": 403,
     # Household categories (058): a sibling with the same folded name; a merge whose count moved.

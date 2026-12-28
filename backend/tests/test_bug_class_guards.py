@@ -213,6 +213,10 @@ TRUNCS = {"TruncDate", "TruncDay", "TruncMonth", "TruncYear", "TruncWeek", "Extr
 # (path, stripped line) -> why this datetime comparison is not a date-range filter.
 ALLOWED_DATETIME_RANGES = {
     (
+        "accounts/services/access.py",
+        "for row in Session.objects.filter(expire_date__gt=timezone.now()).iterator():",
+    ): "076: a datetime vs now, no date involved",
+    (
         "accounts/services/email_limits.py",
         "EmailRequest.objects.filter(created_at__lt=now - WINDOW).delete()",
     ): "a datetime vs a datetime window (now − 1 h), no date involved",

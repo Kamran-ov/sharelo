@@ -156,6 +156,9 @@ PARAM_ROUTES: list[tuple[str, str, tuple[str, ...], str, dict, Body, int]] = [
     ("groups/{g}/make-main", "POST", (), "rome", {}, None, 200),
     ("groups/{g}/share-link", "POST", (), "rome", {}, None, 200),
     ("groups/{g}/members/{p}/end-access", "POST", (), "rome", {}, None, 200),
+    # 409: Bea's access was not ended.
+    ("groups/{g}/members/{p}/restore-access", "POST", (), "rome", {}, None, 409),
+    ("groups/{g}/leave", "POST", (), "rome", {}, lambda w: {"accept_open_balance": True}, 200),
     ("groups/{g}/members/", "POST", (), "rome", {}, lambda w: {"display_name": "Janet"}, 201),
     ("groups/{g}/category-defaults/", "GET", (), "rome", {}, None, 200),
     ("groups/{g}/category-defaults/", "PUT", (), "rome", {}, lambda w: {}, 200),

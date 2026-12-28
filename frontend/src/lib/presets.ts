@@ -1,3 +1,5 @@
+import { namedIds } from "./sharing";
+
 export type Who = "half" | "equal" | "personal" | "all_other" | "custom";
 
 export interface ApiPreset {
@@ -77,9 +79,11 @@ export function whoFromDefault(
   d: { preset: string; params?: Record<string, unknown> } | undefined,
   memberCount: number,
   payerId: number,
+  memberIds?: number[],
 ): { who: Who; percent: number } {
   const fallback: Who = memberCount === 2 ? "half" : "equal";
-  if (!d) return { who: fallback, percent: 50 };
+  // 076: 60/40 with somebody whose access ended is not 60/40 with whoever is there now.
+  if (!d || (memberIds && !namedIds(d.params).every((id) => memberIds.includes(id)))) return { who: fallback, percent: 50 };
   if (d.preset === "personal") return { who: "personal", percent: 100 };
   if (memberCount === 2 && d.preset === "full_for_other") return { who: "all_other", percent: 0 };
   const percent = storedPercent(d.params, payerId);

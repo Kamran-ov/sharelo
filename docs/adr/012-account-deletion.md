@@ -21,7 +21,8 @@ carries payers, splits and settlements other people's balances depend on) and so
   `profile = NULL` and `guest_claimed_at = COALESCE(guest_claimed_at, now())` on every member of
   the person: the name, payers, splits and settlements are untouched, so every net balance is
   unchanged, and the member is a guest nobody can claim from the share link (the 017 rule, made
-  explicit instead of relying on migration 0009's data). Consequence under FACTS: their shares
+  explicit instead of relying on migration 0009's data; amended by ADR 032: once a member has
+  *ended* that name, it can be given back and claimed). Consequence under FACTS: their shares
   are guest shares, so the partner's Home analytics and budget status drop them.
 - **Solo groups are hard-deleted with all their rows** (`ledger/services/groups.py:purge_group`,
   FK order in `purge_order()`, a test fails when a new model pointing at a group or member is

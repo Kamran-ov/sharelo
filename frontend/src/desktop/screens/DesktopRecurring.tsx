@@ -1,4 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { PausedReason } from "../../components/PausedRules";
+import { serverMessage } from "../../lib/bankImport";
+import { sharingIds } from "../../lib/sharing";
+import { groupKey } from "../../pages/GroupShell";
 import { useMemo, useState } from "react";
 import { useLocation, useOutletContext } from "react-router-dom";
 
@@ -27,7 +31,9 @@ type PanelState = { kind: "add" } | { kind: "draft"; draft: RuleLike; source: Ru
 type Confirm = { rule: RuleLike; kind: "skip" | "delete" } | null;
 type Status = "Active" | "Paused" | "Ended";
 
-const errorText = (e: unknown) => (e instanceof ApiError ? e.detail || e.code : "Something went wrong");
+// 076: this refusal is a sentence for the person, so its code stays out.
+const errorText = (e: unknown) =>
+  !(e instanceof ApiError) ? "Something went wrong" : e.code === "rule_needs_ended_member" ? serverMessage(e.code, e.detail) : e.detail || e.code;
 const ACTION = "min-h-8 rounded-sm border border-line bg-card px-2 text-xs font-medium hover:bg-sunken disabled:opacity-50";
 
 /** Ended = no occurrence left before its end date; the server stops generating then (014). */
@@ -65,7 +71,7 @@ export default function DesktopRecurring() {
 
   const memberName = (id: number) => group.members.find((m) => m.id === id)?.display_name ?? "?";
   // A rule changes the yearly total and what is still suggested (066).
-  const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: ["rules", group.id] }), subs.refresh()]);
+  const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: ["rules", group.id] }), qc.invalidateQueries({ queryKey: groupKey(String(group.id)) }), subs.refresh()]);
   const hasFound = (subs.found.data?.tracked.length ?? 0) + (subs.found.data?.suggestions.length ?? 0) > 0;
   const openDraft = (draft: RuleDraft, source: RuleSource, byBank: boolean) => {
     setPanelError(null);
@@ -79,6 +85,7 @@ export default function DesktopRecurring() {
       if (panel?.kind === "edit") await api("PATCH", `${base}/${panel.rule.id}/`, body);
       else await api("POST", `${base}/`, panel?.kind === "draft" ? { ...body, ...panel.source } : body);
       await refresh();
+      setRowError(null);
       setPanel(null);
     } catch (e) {
       setPanelError(errorText(e));
@@ -157,7 +164,7 @@ export default function DesktopRecurring() {
       ? []
       : [
           { id: "payer", header: "Paid by", cell: (r: RuleLike) => <span className="break-words">{memberName(r.payer)}</span>, sortValue: (r: RuleLike) => memberName(r.payer) },
-          { id: "split", header: "Split", cell: (r: RuleLike) => splitText(r, group.members.length) },
+          { id: "split", header: "Split", cell: (r: RuleLike) => splitText(r, sharingIds(group).length, sharingIds(group)) },
         ]),
     {
       id: "status",
@@ -188,6 +195,11 @@ export default function DesktopRecurring() {
             >
               {r.paused ? "Resume" : "Pause"}
             </button>
+            {r.paused_for != null && (
+              <button type="button" className={ACTION} disabled={busy} aria-label={`Keep ${r.description} paused`} onClick={() => act(r, () => api("POST", `${base}/${r.id}/pause`))}>
+                Keep paused
+              </button>
+            )}
             <button type="button" className={ACTION} aria-label={`Skip next ${r.description}`} onClick={() => { setRowError(null); setConfirm({ rule: r, kind: "skip" }); }}>
               Skip next
             </button>
@@ -195,6 +207,7 @@ export default function DesktopRecurring() {
               Delete
             </button>
           </div>
+          <PausedReason group={group} rule={r} />
           {rowError?.id === r.id && <ErrorText className="text-xs">{rowError.text}</ErrorText>}
         </div>
       ),

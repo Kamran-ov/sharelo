@@ -534,43 +534,24 @@ def test_scheduled_pushes_of_a_home_stop_with_the_access(world, push, ended):
 
 @pytest.mark.parametrize("ended", [False, True])
 def test_a_price_change_is_pushed_to_an_ended_person_no_more(world, push, ended):
-    """Their name still has a share in the payment that changed the price (ADR 025), which is what
-    the push looks for: only the missing account keeps it from them."""
+    """Their name has a share in the payment that changed the price, named on purpose: an equal
+    split leaves them out (076). The push looks for shares, so only the missing account stops it."""
     eve = open_sessions(world)["ended account"][1]
+    bea = world.member(world.b, world.rome)
+    named = {
+        "preset": "shares",
+        "params": {"shares": {str(bea.id): 1, str(eve.id): 1}},
+        "named": [eve.id],
+    }
     for profile, name in ((world.b, "bea-phone"), (eve.profile, "eve-phone")):
         device(profile, name)
-    tracked_netflix(world, world.rome)
+    tracked_netflix(world, world.rome, **named)
     if ended:
         groups.end_access(world.rome, world.member(world.a, world.rome), eve.id)
-    newest = pay(world, world.rome, 1399, datetime.date(2026, 11, 5))
+    newest = pay(world, world.rome, 1399, datetime.date(2026, 11, 5), **named)
     assert newest.splits.filter(member=eve, owed_cents__gt=0).exists()
     notifications.send_price_changes(datetime.date(2026, 11, 6))
     assert reached(push) == ({"bea-phone"} if ended else {"bea-phone", "eve-phone"})
-
-
-def test_rules_with_an_ended_member_keep_running(world, api_a):
-    from ledger.services import recurring
-
-    ann = world.member(world.a, world.rome)
-    _, eve = open_sessions(world)["ended account"]
-    for payer, name in ((eve, "Paid by Eve"), (ann, "Split with Eve")):
-        recurring.create_rule(
-            world.rome,
-            description=name,
-            amount_cents=1000,
-            payer=payer,
-            split_type="equal",
-            split_params={},
-            category=world.groceries,
-            frequency="monthly",
-            day_of_month=1,
-            start_date=datetime.date(2026, 10, 1),
-        )
-    groups.end_access(world.rome, ann, eve.id)
-    result = recurring.generate_due(datetime.date(2026, 10, 1))
-    assert (len(result.created), result.failed) == (2, [])
-    nets = balances.net_balances(world.rome)
-    assert sum(nets.values()) == 0 and nets[eve.id] != 0
 
 
 def test_a_deleted_accounts_name_can_be_ended_and_the_link_is_replaced(world, api_a):

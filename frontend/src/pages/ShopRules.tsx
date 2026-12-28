@@ -8,6 +8,7 @@ import { INPUT, LoadFailure, LoadingBlock } from "../components/ui";
 import { dateInZone } from "../lib/dates";
 import { splitLabel, type Params } from "../lib/bankImport";
 import { storedPercent } from "../lib/presets";
+import { endedNamed, restsText, sharingIds } from "../lib/sharing";
 import { useCategories, pickerTree } from "../lib/categories";
 
 /** A rule that adds rows; an always-skip rule (064) has no category or split. */
@@ -24,6 +25,9 @@ export function whoOf(rule: ShopRule): Who {
   return "kept";
 }
 
+/** 076: a split that names somebody whose access ended is shown as kept; the server does not use it. */
+export const whoInGroup = (group: GroupDetail, rule: ShopRule): Who => (endedNamed(group, rule.params) ? "kept" : whoOf(rule));
+
 /** Same choices as the default-split selector; `kept` leaves a split the form cannot express unchanged. */
 export function presetBody(who: Who, percent: number, rule: AddRule): { preset: string; params: Params } {
   if (who === "half") return { preset: "equal", params: {} };
@@ -36,10 +40,10 @@ export function presetBody(who: Who, percent: number, rule: AddRule): { preset: 
 function RuleEditor({ group, rule, tree, onClose }: { group: GroupDetail; rule: AddRule; tree: CategoryNode[]; onClose: () => void }) {
   const qc = useQueryClient();
   const me = group.my_member_id ?? 0;
-  const two = group.members.length === 2;
+  const two = sharingIds(group).length === 2;
   const [text, setText] = useState(rule.match_text);
   const [category, setCategory] = useState(rule.category);
-  const [who, setWho] = useState<Who>(whoOf(rule));
+  const [who, setWho] = useState<Who>(whoInGroup(group, rule));
   const [percent, setPercent] = useState(storedPercent(rule.params as Params, me) ?? 50);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -129,7 +133,7 @@ export default function ShopRules({ group }: { group: GroupDetail }) {
     return <LoadFailure label="shop rules" error={failed[0].error} retrying={failed.some((q) => q.isFetching)} onRetry={() => failed.forEach((q) => void q.refetch())} />;
   }
   if (!rules.data || !tree.data) return <LoadingBlock label="shop rules" />;
-  const memberIds = group.members.map((m) => m.id);
+  const memberIds = sharingIds(group);
   const adding = addRules(rules.data);
   const remove = async (id: number) => {
     setRemoving(true);
@@ -154,6 +158,7 @@ export default function ShopRules({ group }: { group: GroupDetail }) {
             <div className="flex flex-wrap items-center gap-2">
               <span className="min-w-0 flex-1 break-words">
                 <span className="font-medium">{r.match_text}</span> → {r.category_name} · {splitLabel(r.preset, r.params as Params, group.my_member_id ?? 0, memberIds)}
+                {endedNamed(group, r.params) && <span className="block break-words text-xs text-muted">{restsText(endedNamed(group, r.params) ?? "")}</span>}
                 {r.last_used_at && <span className="block text-xs text-muted">last used {dateInZone(r.last_used_at, zone)}</span>}
               </span>
               <button type="button" className="min-h-11 px-2 text-primary" onClick={() => setEditing(r.id)}>

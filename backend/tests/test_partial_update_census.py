@@ -736,6 +736,8 @@ NOT_UPDATES: dict[str, str] = {
     "groups/{g}/move-to-home": "creates a twin settlement pair",
     "groups/{g}/share-link": "an action without a body: a new share token",
     "groups/{g}/members/{p}/end-access": "an action without a body: ends one person's access",
+    "groups/{g}/members/{p}/restore-access": "an action without a body: undoes the end (076)",
+    "groups/{g}/leave": "an action: ends the caller's own access; the flag only confirms (076)",
     "groups/{g}/make-main": "an action without a body: moves the caller's main group and links",
     "groups/{g}/hide": "a per-person toggle (056): sets or clears the caller's own hidden_at, "
     "never a field of the group",
@@ -1079,6 +1081,21 @@ def shapes(world, ctx, api_a):
     w = world
     rome, home = w.rome, w.home
     receipts.add_receipt(rome, ctx.foreign_expense.id, io.BytesIO(PDF), len(PDF), uuid.uuid4())
+    # A rule the app paused because its payer's access ended (076).
+    zed = groups.join_group_by_token(rome.share_token, "Zed", None)
+    recurring.create_rule(
+        rome,
+        description="Rent",
+        amount_cents=1000,
+        payer=zed,
+        split_type="equal",
+        split_params={},
+        category=w.groceries,
+        frequency="monthly",
+        day_of_month=1,
+        start_date=DAY,
+    )
+    groups.end_access(rome, ctx.a, zed.id)
     # A Rome debt between two profiles, then part of it moved to Home: a twin pair.
     groups.move_debt_to_home(rome, w.b, w.a, 100, DAY)
     expenses.create_expense(

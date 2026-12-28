@@ -28,6 +28,7 @@ from ledger.errors import LedgerError
 from ledger.models import Category, ImportBatch, Member, MerchantMemory
 from ledger.services import categories as category_rules
 from ledger.services import groups, merchants
+from ledger.services.sharing import sharing_ids
 from sharelo import params as params_
 
 
@@ -248,7 +249,7 @@ class ResolveView(ReviewRowView):
         category = _category(body["category"], self.household) if "category" in body else None
         preset, params = body.get("preset"), body.get("params")
         if preset is not None:
-            member_ids = sorted(self.group.members.values_list("id", flat=True))
+            member_ids = sharing_ids(self.group)
             preset, params = to_service_preset(preset, params, row.uploaded_by_id, member_ids)
         done = review.resolve_row(
             row,
@@ -420,7 +421,7 @@ class ResolveChosenView(GroupScopedView):
     def post(self, request, group_id):
         data = sz.ResolveChosenSerializer(data=request.data)
         data.is_valid(raise_exception=True)
-        member_ids = sorted(self.group.members.values_list("id", flat=True))
+        member_ids = sharing_ids(self.group)
         categories: dict[int, Category] = {}
         items = []
         for item in data.validated_data["items"]:
@@ -461,7 +462,7 @@ class ResolveChosenView(GroupScopedView):
 
 
 def _rule_values(view: GroupScopedView, data: dict) -> dict:
-    member_ids = sorted(view.group.members.values_list("id", flat=True))
+    member_ids = sharing_ids(view.group)
     preset, params = to_service_preset(data["preset"], data.get("params"), view.me.id, member_ids)
     return {
         "match_text": data["match_text"],
@@ -503,7 +504,7 @@ class ShopRuleDetailView(GroupScopedView):
             changes["category"] = _category(
                 changes["category"], self.household, keep=rule.category_id
             )
-        member_ids = sorted(self.group.members.values_list("id", flat=True))
+        member_ids = sharing_ids(self.group)
         rule = shop_rules.patch_rule(
             rule,
             self.me,

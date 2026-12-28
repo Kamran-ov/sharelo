@@ -1045,12 +1045,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /**
-         * @description Every `groups/<group_id>/...` view derives from this; it is the only membership check.
-         *
-         *     CSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.
-         *     A missing group and a non-member get the same 404 so existence is not revealed.
-         */
+        /** @description Takes back an expense whose answer got lost (073). 204 also when it never arrived. */
         delete: operations["groups_expenses_by_client_id_destroy"];
         options?: never;
         head?: never;
@@ -1085,6 +1080,23 @@ export interface paths {
         put?: never;
         /** @description Hides or unhides the group in this person's own list (056). */
         post: operations["groups_hide_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{group_id}/leave": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description The caller's own access ends; guests too. An open balance needs a yes (076). */
+        post: operations["groups_leave_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1163,6 +1175,23 @@ export interface paths {
         put?: never;
         /** @description The person stops seeing the group; name, expenses and balance stay (067, ADR 025). */
         post: operations["groups_members_end_access_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{group_id}/members/{mid}/restore-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Undo: the name can be taken again through the share link (076, ADR 032). */
+        post: operations["groups_members_restore_access_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2760,6 +2789,8 @@ export interface components {
             members: components["schemas"]["GroupMember"][];
             my_member_id: number;
             receipt_storage: components["schemas"]["ReceiptStorage"];
+            /** @description rules the app paused because they need somebody without access (076) */
+            paused_rules: components["schemas"]["PausedRule"][];
         };
         /**
          * @description * `home` - home
@@ -2829,6 +2860,8 @@ export interface components {
             status: components["schemas"]["StatusEnum"];
             /** @description you joined earlier and this person still sees the group (067) */
             can_end_access: boolean;
+            /** @description this person's access ended and you may give the name back (076) */
+            can_restore_access: boolean;
             /** @description 1-8: the person's chart colour for this viewer (063); computed, never stored */
             color_slot: number;
         };
@@ -2924,6 +2957,13 @@ export interface components {
             };
             joined_earlier: number;
             always_skipped: number;
+        };
+        Leave: {
+            /** @default false */
+            accept_open_balance: boolean;
+        };
+        LeaveResult: {
+            left: boolean;
         };
         Link: {
             active: boolean;
@@ -3175,6 +3215,14 @@ export interface components {
             params?: {
                 [key: string]: unknown;
             };
+        };
+        PausedRule: {
+            id: number;
+            description: string;
+            /** @description whose access ended */
+            member: number;
+            /** @description Resume is refused until another payer or split is chosen */
+            needs_change: boolean;
         };
         PayerOut: {
             member: number;
@@ -3541,7 +3589,8 @@ export interface components {
         RuleDraft: {
             description: string;
             amount_cents: number;
-            payer: number;
+            /** @description null: their access ended (076) */
+            payer: number | null;
             split_type: components["schemas"]["SplitTypeEnum"];
             split_params: {
                 [key: string]: unknown;
@@ -3571,6 +3620,7 @@ export interface components {
             /** Format: date */
             end_date?: string | null;
             paused?: boolean;
+            paused_for?: number | null;
         };
         /** @description What is saved for the row's shop now (064). */
         SavedRule: {
@@ -6215,6 +6265,33 @@ export interface operations {
             };
         };
     };
+    groups_leave_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["Leave"];
+                "application/x-www-form-urlencoded": components["schemas"]["Leave"];
+                "multipart/form-data": components["schemas"]["Leave"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeaveResult"];
+                };
+            };
+        };
+    };
     groups_link_create: {
         parameters: {
             query?: never;
@@ -6291,6 +6368,28 @@ export interface operations {
         };
     };
     groups_members_end_access_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+                mid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupDetail"];
+                };
+            };
+        };
+    };
+    groups_members_restore_access_create: {
         parameters: {
             query?: never;
             header?: never;

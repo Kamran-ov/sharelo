@@ -6,6 +6,7 @@ import { api, ApiError, type GroupDetail, type Me } from "../api";
 import { useMe } from "../auth";
 import Icon from "../components/Icon";
 import Logo from "../components/Logo";
+import { PausedRulesCard } from "../components/PausedRules";
 import { WaitingBlock } from "../components/Waiting";
 import { Button, Card, LoadFailure } from "../components/ui";
 import { categoriesKey } from "../lib/categories";
@@ -167,6 +168,7 @@ export default function GroupShell() {
       </header>
       {me && !me.authenticated && <GuestBanner googleEnabled={me.google_enabled} canRegister={me.can_register} />}
       {shouldPromptMain(me, group.data) && <MainGroupPrompt group={group.data} me={me as Me} />}
+      <PausedRulesCard group={group.data} className="mx-5 mb-3" />
       <div className="flex-1">
         <Outlet context={group.data} />
       </div>

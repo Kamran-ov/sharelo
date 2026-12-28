@@ -1072,3 +1072,29 @@ do not share their data.
 | Main group → Balances → Share | each person's figure equals the Balances page; the total equals the sum of the shares |
 | Add an expense of 10.00, split equally, and tap Undo while Balances is open in a second window; reload that window several times during it | every reload shows your balance either as before or moved by exactly 5.00; never an error |
 | The next backup check (Sunday 07:30, or `verify-backup.sh` by hand) | last line starts with `OK` |
+
+## Production checks after deploying ticket 076 (expected values)
+
+**Before the deploy**, count the rules the next daily job will pause: running, due by tomorrow, and paid by or naming somebody whose access ended. Rules paused by hand are left out, because `rules paused:` does not
+count them either.
+
+```sql
+WITH ended AS (SELECT id, group_id FROM ledger_member WHERE access_ended_at IS NOT NULL)
+SELECT count(*) FROM ledger_recurringrule r
+WHERE r.deleted_at IS NULL AND NOT r.paused
+  AND r.next_date <= current_date + 1 AND (r.end_date IS NULL OR r.next_date <= r.end_date)
+  AND EXISTS (SELECT 1 FROM ended e WHERE e.group_id = r.group_id AND (
+        e.id = r.payer_id
+     OR (r.split_type = 'percentage' AND r.split_params->'basis_points' ? e.id::text)
+     OR (r.split_type = 'exact' AND r.split_params->'cents' ? e.id::text)
+     OR (r.split_type = 'shares' AND r.split_params->'shares' ? e.id::text)
+     OR (r.split_type = 'full_for_other' AND coalesce(r.split_params->>'other_id', e.id::text) = e.id::text)));
+```
+
+| Check | How | Expected |
+|---|---|---|
+| Rules are paused, none fails | `sudo $COMPOSE logs cron` after the next 06:00 UTC run | `rules paused:` = the number above, `rules failed: 0`. A rule due later is paused on its date |
+| The others know | open a group with such a rule | the card "… is paused: … no longer has access" in every tab, gone after Resume, Keep paused or Delete |
+| No balance moved | `python manage.py db_figures` before and after the deploy | the same balance for every member, to the cent |
+| New splits | a test group of three; end one person's access; add 10.00 split equally | 5.00 and 5.00; the third person's balance unchanged |
+| Undo | give the access back, open the share link in a private window, take the name | the old balance; a browser that was open before stays outside |
