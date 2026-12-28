@@ -9,7 +9,7 @@ from django.test.utils import CaptureQueriesContext
 
 from importers.models import PendingBankRow, ShopRule
 from ledger.models import Expense, ExpensePayer, ExpenseSplit, ImportBatch, Receipt
-from ledger.services import groups, merchants
+from ledger.services import groups, merchants, recurring
 
 pytestmark = pytest.mark.django_db
 
@@ -179,3 +179,31 @@ def test_a_rule_saved_during_a_bulk_import_counts_for_the_rows_after_it(world, a
     assert second.expense.category_id == world.groceries.id
     rule = ShopRule.objects.get(group=world.home)
     assert rule.last_used_at is not None and rule.last_used_at >= second.decided_at
+
+
+# One more query on this page is a decision: it is read on every tab of every group.
+GROUP_DETAIL = 12
+
+
+@pytest.mark.parametrize(("paused", "extra"), [(0, 0), (1, 1), (4, 1)])
+def test_the_group_detail_needs_exactly_these_queries(world, api_a, paused, extra):
+    """076: one query looks for rules the app paused, and only if there are some a second one
+    looks for whose access ended, however many rules there are."""
+    for n in range(paused):
+        recurring.create_rule(
+            world.rome,
+            description=f"Rent {n}",
+            amount_cents=1000,
+            payer=world.gus,
+            split_type="equal",
+            split_params={},
+            category=world.groceries,
+            frequency="monthly",
+            day_of_month=1,
+            start_date=DAY,
+        )
+    groups.end_access(world.rome, world.member(world.a, world.rome), world.gus.id)
+    with CaptureQueriesContext(connection) as seen:
+        r = api_a.get(f"/api/groups/{world.rome.id}/")
+    assert len(r.json()["paused_rules"]) == paused
+    assert len(seen) == GROUP_DETAIL + extra

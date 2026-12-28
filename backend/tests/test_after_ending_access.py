@@ -331,6 +331,29 @@ def test_a_resting_shop_rule_can_be_edited_and_still_gives_no_share(flat):
     assert (hint.category, hint.preset, hint.basis) == (flat.dining, "equal", "hint")
 
 
+def test_undo_brings_a_rule_back_but_not_a_learned_shop_that_was_used_meanwhile(flat):
+    """A learned shop holds the newest decision (030), a rule what somebody saved (ADR 032)."""
+    points = {"basis_points": {str(flat.id("Ann")): 6000, str(flat.id("Eve")): 4000}}
+    hers = {"category": flat.groceries, "preset": "percentage", "params": points}
+    ann = flat.member("Ann")
+    rule = shop_rules.save_rule(flat.group, ann, match_text="Esselunga", **hers)
+    used, unused = (
+        merchants.learn(flat.group, text=t, description=t, **hers)
+        for t in ("Farmacia Centrale", "Coop")
+    )
+    flat.end("Eve")
+    rows = bank_rows(flat)
+    for name in ("Esselunga", "Farmacia Centrale"):
+        made = review.resolve_row(rows[name], ann, "shared")
+        assert set(flat.shares(made.expense.id)) == {"Ann", "Bea"}
+    flat.restore("Eve")
+    for kept in (rule, used, unused):
+        kept.refresh_from_db()
+    assert (rule.preset, rule.params) == ("percentage", points)
+    assert (unused.preset, unused.params) == ("percentage", points)
+    assert (used.preset, used.params) == ("equal", {})
+
+
 def test_a_category_default_naming_an_ended_person_rests_until_undo(flat):
     client, url = flat.client("Ann"), f"{flat.base}/category-defaults/"
     points = {"basis_points": {str(flat.id("Ann")): 6000, str(flat.id("Eve")): 4000}}
