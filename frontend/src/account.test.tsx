@@ -217,7 +217,7 @@ test("a_me_fetch_in_flight_during_delete_does_not_sign_the_page_back_in", async 
   // Asked before the delete: answers "signed in", but only after the delete has returned.
   void client.refetchQueries({ queryKey: ["me"] });
   fireEvent.click(screen.getByTestId("delete-confirm"));
-  expect(await screen.findByTestId("login-notice", {}, { timeout: 3000 })).toHaveTextContent("Your account was deleted.");
+  expect(await screen.findByTestId("login-notice")).toHaveTextContent("Your account was deleted.");
   await new Promise((r) => setTimeout(r, 300));
   expect(screen.queryByText("groups page")).not.toBeInTheDocument();
 });
