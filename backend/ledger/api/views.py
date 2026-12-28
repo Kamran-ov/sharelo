@@ -56,7 +56,8 @@ from ledger.services import (
     year_review,
 )
 from ledger.services.analytics import KINDS, MEASURES, Lens
-from ledger.services.splits import default_split_for, split_for_preset
+from ledger.services.sharing import all_ids, default_split, people_of, sharing_ids
+from ledger.services.splits import split_for_preset
 from sharelo import params as params_
 
 PAGE_SIZE = 50
@@ -83,11 +84,13 @@ def _group_detail(request, group: Group, me: Member | None) -> dict:
                 **_member_row(m),
                 "color_slot": slots[m.id],
                 "can_end_access": me is not None and groups.can_end_access(me, m),
+                "can_restore_access": me is not None and groups.can_restore_access(me, m),
             }
             for m in group.members.order_by("id")
         ],
         "my_member_id": me.id if me else None,
         "receipt_storage": vars(receipts.storage(group)),
+        "paused_rules": recurring.paused_by_the_app(group),
     }
 
 
@@ -223,9 +226,33 @@ class EndAccessView(GroupScopedView):
 
     def post(self, request, group_id, mid):
         require_profile(request)
-        groups.end_access(self.group, self.me, mid)
+        paused = groups.end_access(self.group, self.me, mid)
+        notifications.notify_rules_paused(paused, self.me)
         self.group.refresh_from_db()
         return Response(_group_detail(request, self.group, self.me))
+
+
+@extend_schema(request=None, responses=sz.GroupDetailSerializer)
+class RestoreAccessView(GroupScopedView):
+    """Undo: the name can be taken again through the share link (076, ADR 032)."""
+
+    def post(self, request, group_id, mid):
+        require_profile(request)
+        groups.restore_access(self.group, self.me, mid)
+        return Response(_group_detail(request, self.group, self.me))
+
+
+@extend_schema(request=sz.LeaveSerializer, responses=sz.LeaveResultSerializer)
+class LeaveView(GroupScopedView):
+    """The caller's own access ends; guests too. An open balance needs a yes (076)."""
+
+    def post(self, request, group_id):
+        data = sz.LeaveSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        paused = groups.leave_group(self.group, self.me, data.validated_data["accept_open_balance"])
+        # Their account is off the group already, so everybody left is one of the others.
+        notifications.notify_rules_paused(paused)
+        return Response({"left": True})
 
 
 def _group_by_token(token: str) -> Group:
@@ -321,7 +348,10 @@ class CategoryDefaultsView(GroupScopedView):
     def put(self, request, group_id):
         if not isinstance(request.data, dict):
             raise exceptions.ParseError("expected an object keyed by category id")
-        member_ids = sorted(self.group.members.values_list("id", flat=True))
+        member_ids = sharing_ids(self.group)
+        # A default that names somebody without access is kept (076): the page sends every stored
+        # default back when one changes, and an undo makes it work again.
+        named = all_ids(self.group)
         stored = set(
             CategoryDefault.objects.filter(group=self.group).values_list("category_id", flat=True)
         )
@@ -340,7 +370,7 @@ class CategoryDefaultsView(GroupScopedView):
                 member_ids,
             )
             # Dry run: a bad default fails when saved, not on the next expense.
-            split_for_preset(split_type, 100, member_ids, self.me.id, params)
+            split_for_preset(split_type, 100, member_ids, self.me.id, params, named)
             if not Category.objects.filter(pk=category_id).exists():
                 raise LedgerError("not_found")
             categories.require_usable_id(
@@ -627,12 +657,12 @@ def _create_expense(
             amount_cents=d.get("amount_cents"),
             **common,
         )
-    member_ids = sorted(group.members.values_list("id", flat=True))
+    member_ids = sharing_ids(group)
     payer = d["payer_member"]
     if "preset" in d:
         preset, params = d["preset"], d.get("params")
     else:
-        preset, params = default_split_for(group, d["category"])
+        preset, params = default_split(group, d["category"], member_ids)
     split_type, service_params = to_service_preset(preset, params, payer, member_ids)
     return expenses.create_expense_from_preset(
         group,
@@ -640,6 +670,8 @@ def _create_expense(
         payer_id=payer,
         member_ids=member_ids,
         params=service_params,
+        # A late bill may name somebody whose access ended, on purpose (076).
+        named=all_ids(group),
         amount_cents=d.get("amount_cents"),
         **common,
     )
@@ -675,7 +707,7 @@ def _update_expense(
     group: Group, e: Expense, d: dict[str, Any], solo: Member | None = None
 ) -> None:
     """Translate API presets, then let the service merge the body over the stored expense."""
-    member_ids = sorted(group.members.values_list("id", flat=True))
+    member_ids = sharing_ids(group)
     changes = dict(d)
     if "preset" in changes:
         payer = changes.get("payer_member")
@@ -685,7 +717,7 @@ def _update_expense(
                 raise LedgerError("invalid_request", "send payers+splits for a multi-payer expense")
             payer = current[0]
         changes["preset"], changes["params"] = to_service_preset(
-            changes["preset"], changes.get("params"), payer, member_ids
+            changes["preset"], changes.get("params"), payer, people_of(e, member_ids)
         )
     expenses.patch_expense(e, changes, member_ids=member_ids, solo_member=solo)
 

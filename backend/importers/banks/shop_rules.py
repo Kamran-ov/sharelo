@@ -11,8 +11,9 @@ from django.utils import timezone
 from importers.banks.common import collapse_spaces
 from importers.models import BankDirection, PendingBankRow, RuleAction, ShopRule
 from ledger.errors import LedgerError
-from ledger.models import Category, Group, Member, MerchantMemory
+from ledger.models import Category, Group, Member, MerchantMemory, SplitType
 from ledger.services.merchants import merchant_key
+from ledger.services.sharing import ended_members, sharing_ids
 from ledger.services.splits import split_for_preset
 
 
@@ -110,10 +111,17 @@ def find_rule(rules: Iterable[ShopRule], row: PendingBankRow) -> ShopRule | None
     return best
 
 
-def check_split(group: Group, payer_id: int, preset: str, params: Mapping[str, Any]) -> None:
-    """Dry run: a bad split fails when it is saved, not on the next bank row."""
-    member_ids = sorted(group.members.values_list("id", flat=True))
-    split_for_preset(preset, 100, member_ids, payer_id, params)
+def check_split(
+    group: Group, payer_id: int, preset: str, params: Mapping[str, Any]
+) -> dict[str, Any]:
+    """Dry run: a bad split fails when it is saved, not on the next bank row. Returns the params to
+    store: once somebody left, "all for the other" is saved by name (076, `Shared.usable`)."""
+    member_ids = sharing_ids(group)
+    shares = split_for_preset(preset, 100, member_ids, payer_id, params)
+    if preset == SplitType.FULL_FOR_OTHER and "other_id" not in params and ended_members(group):
+        [other] = shares
+        return {"other_id": other}
+    return dict(params)
 
 
 def check_category(category: Category) -> None:
@@ -142,7 +150,7 @@ def save_rule(
         raise LedgerError("invalid_request", "the shop text is empty")
     params = dict(params or {})
     check_category(category)
-    check_split(group, member.id, preset, params)
+    params = check_split(group, member.id, preset, params)
     if rule is not None and rule.action != RuleAction.ADD:
         raise LedgerError("skip_rule_not_editable", "stop skipping the shop, then add a rule")
     with transaction.atomic():

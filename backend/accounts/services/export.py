@@ -26,6 +26,7 @@ from ledger.models import (
     Settlement,
 )
 from ledger.services import receipts
+from ledger.services.sharing import sharing_ids
 from ledger.services.splits import split_for_preset
 
 FORMAT = "sharelo-export/2"
@@ -154,19 +155,21 @@ def _settlements(group: Group, me: Member) -> list[dict]:
     ]
 
 
-def _rule_involves(rule: RecurringRule, me: Member, member_ids: list[int]) -> bool:
+def _rule_involves(rule: RecurringRule, me: Member, sharing: list[int], named: list[int]) -> bool:
     if rule.payer_id == me.id:
         return True
     try:
         shares = split_for_preset(
-            rule.split_type, rule.amount_cents, member_ids, rule.payer_id, rule.split_params
+            rule.split_type, rule.amount_cents, sharing, rule.payer_id, rule.split_params, named
         )
     except LedgerError:
         return False
     return shares.get(me.id, 0) > 0
 
 
-def _rules(group: Group, me: Member, member_ids: list[int], labels: dict[int, str]) -> list[dict]:
+def _rules(
+    group: Group, me: Member, sharing: list[int], named: list[int], labels: dict[int, str]
+) -> list[dict]:
     rows = RecurringRule.objects.filter(group=group).order_by("id")
     return [
         {
@@ -186,7 +189,7 @@ def _rules(group: Group, me: Member, member_ids: list[int], labels: dict[int, st
             "paused": r.paused,
         }
         for r in rows
-        if _rule_involves(r, me, member_ids)
+        if _rule_involves(r, me, sharing, named)
     ]
 
 
@@ -221,7 +224,7 @@ def _group_part(
     group: Group, me: Member, profile: Profile, labels: dict[int, str], files: dict[str, Path]
 ) -> dict:
     members = list(Member.objects.filter(group=group).order_by("id").values("id", "display_name"))
-    member_ids = [m["id"] for m in members]
+    sharing, named = sharing_ids(group), [m["id"] for m in members]
     return {
         "id": group.id,
         "name": group.name,
@@ -232,7 +235,7 @@ def _group_part(
         "members": members,
         "expenses": _expenses(group, me, labels, files),
         "settlements": _settlements(group, me),
-        "recurring_rules": _rules(group, me, member_ids, labels),
+        "recurring_rules": _rules(group, me, sharing, named, labels),
         "budgets": _budgets(group, profile, labels),
     }
 

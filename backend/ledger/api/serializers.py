@@ -266,6 +266,9 @@ class GroupMemberSerializer(MemberSerializer):
     can_end_access = serializers.BooleanField(
         help_text="you joined earlier and this person still sees the group (067)"
     )
+    can_restore_access = serializers.BooleanField(
+        help_text="this person's access ended and you may give the name back (076)"
+    )
     color_slot = serializers.IntegerField(
         help_text="1-8: the person's chart colour for this viewer (063); computed, never stored"
     )
@@ -317,11 +320,31 @@ class ReceiptStorageSerializer(serializers.Serializer):
     deleted_bytes = serializers.IntegerField(help_text="deleted, erased within 30 days")
 
 
+class PausedRuleSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    description = serializers.CharField()
+    member = serializers.IntegerField(help_text="whose access ended")
+    needs_change = serializers.BooleanField(
+        help_text="Resume is refused until another payer or split is chosen"
+    )
+
+
+class LeaveSerializer(serializers.Serializer):
+    accept_open_balance = StrictBooleanField(required=False, default=False)
+
+
+class LeaveResultSerializer(serializers.Serializer):
+    left = serializers.BooleanField()
+
+
 class GroupDetailSerializer(GroupSummarySerializer):
     share_token = serializers.CharField()
     members = GroupMemberSerializer(many=True)
     my_member_id = serializers.IntegerField()
     receipt_storage = ReceiptStorageSerializer()
+    paused_rules = PausedRuleSerializer(
+        many=True, help_text="rules the app paused because they need somebody without access (076)"
+    )
 
 
 class UnclaimedMemberSerializer(serializers.Serializer):
@@ -676,6 +699,7 @@ class RuleOutSerializer(serializers.ModelSerializer):
             "next_date",
             "end_date",
             "paused",
+            "paused_for",
         ]
 
 
@@ -713,7 +737,7 @@ class RuleDraftSerializer(serializers.Serializer):
 
     description = serializers.CharField()
     amount_cents = serializers.IntegerField()
-    payer = serializers.IntegerField()
+    payer = serializers.IntegerField(allow_null=True, help_text="null: their access ended (076)")
     split_type = serializers.ChoiceField(choices=SplitType.choices)
     split_params = serializers.DictField()
     category = serializers.IntegerField()

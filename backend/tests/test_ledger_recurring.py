@@ -263,6 +263,7 @@ def test_run_daily_prints_counts(group, ann, category, monkeypatch):
     assert out.getvalue().splitlines() == [
         "rates upserted: 5",
         "expenses created: 2",
+        "rules paused: 0",
         "rules failed: 0",
     ]
 

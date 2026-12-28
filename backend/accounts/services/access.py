@@ -1,7 +1,9 @@
 from collections.abc import Iterable
 
 from django.conf import settings
+from django.contrib.sessions.models import Session
 from django.db.models import Q
+from django.utils import timezone
 
 from ledger.errors import LedgerError
 from ledger.models import Group, Member
@@ -60,6 +62,19 @@ def add_guest_member(request, member: Member) -> None:
         ids.append(member.id)
         request.session[GUEST_KEY] = ids
         request.session.modified = True
+
+
+def forget_guest(member_id: int) -> None:
+    """Takes this member out of every stored session (076). A name can be given back after its
+    access was ended, and claimed again; a browser from before (a lost phone) must not follow.
+    Decoding every session is fine at this size, as in account deletion (043)."""
+    store_class = Session.get_session_store_class()
+    for row in Session.objects.filter(expire_date__gt=timezone.now()).iterator():
+        if member_id not in (row.get_decoded().get(GUEST_KEY) or []):
+            continue
+        store = store_class(row.session_key)
+        store[GUEST_KEY] = [i for i in store.get(GUEST_KEY) or [] if i != member_id]
+        store.save()
 
 
 def remember_invite(request, group: Group) -> None:

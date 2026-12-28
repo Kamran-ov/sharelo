@@ -137,8 +137,11 @@ def split_for_preset(
     member_ids: Collection[int],
     payer_id: int,
     params: Mapping[str, Any] | None = None,
+    named: Collection[int] = (),
 ) -> dict[int, int]:
-    """Dispatcher for the API. ``params`` shape per preset:
+    """Dispatcher for the API. ``member_ids`` are the people it is split between (`sharing.py`);
+    ``named`` may be named on purpose too, as payer or in ``params``, but get no share by default
+    (076). ``params`` shape per preset:
 
     equal, personal: {}; full_for_other: {"other_id": int}, optional with exactly two members;
     percentage: {"basis_points": {id: int}}; exact: {"cents": {id: int}};
@@ -172,7 +175,7 @@ def split_for_preset(
         raise LedgerError("splits_sum_mismatch", f"{sum(result.values())} != {total_cents}")
     # Ids inside params are the caller's (067): without this a rule or a shop rule could be saved
     # for somebody outside the group and then fail on every use.
-    if not set(result) <= set(member_ids):
+    if not set(result) <= {*member_ids, *named}:
         raise LedgerError("member_not_in_group", "a share names somebody outside the group")
     return result
 
@@ -182,3 +185,19 @@ def default_split_for(group: Group, category: Category) -> tuple[str, dict[str, 
     if row is None:
         return SplitType.EQUAL.value, {}
     return row.split_type, row.split_params
+
+
+_PARAMS_BY_ID = {
+    SplitType.PERCENTAGE.value: "basis_points",
+    SplitType.EXACT.value: "cents",
+    SplitType.SHARES.value: "shares",
+}
+
+
+def named_ids(preset: str, params: Mapping[str, Any] | None) -> set[int]:
+    """The member ids a valid (preset, params) names, a share of 0 included."""
+    params = params or {}
+    if preset == SplitType.FULL_FOR_OTHER:
+        return {params["other_id"]} if "other_id" in params else set()
+    key = _PARAMS_BY_ID.get(preset)
+    return set(_int_keys(params.get(key, {}), key)) if key else set()

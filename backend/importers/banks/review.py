@@ -46,7 +46,8 @@ from ledger.services.expenses import (
     delete_expense,
     revive_expense_from_preset,
 )
-from ledger.services.splits import split_for_preset
+from ledger.services.groups import is_solo
+from ledger.services.sharing import ended_members, fits, sharing_ids
 
 SHARED = "shared"
 PERSONAL = "personal"
@@ -75,7 +76,7 @@ class Suggestion:
     decision: str  # which button is highlighted: shared | personal | skip (064)
     preset: str  # the split the Shared button uses; never `personal`
     params: dict[str, Any] = field(default_factory=dict)
-    basis: str = "none"  # rule | history | none
+    basis: str = "none"  # rule | history | hint | none
     rule: ShopRule | None = None
     description: str = ""  # the remembered description, else the bank text
     times_used: int = 0  # the shop's memory count, 0 when nothing is remembered
@@ -138,14 +139,6 @@ def leaf_categories(household: int | None = None) -> list[Category]:
     )
 
 
-def _valid(group_member_ids: list[int], payer_id: int, preset: str, params: Mapping) -> bool:
-    try:
-        split_for_preset(preset, 100, group_member_ids, payer_id, params)
-    except LedgerError:
-        return False
-    return True
-
-
 def _shared(split_type: str, params: Mapping[str, Any]) -> Split:
     if split_type == SplitType.PERSONAL:
         return SplitType.EQUAL.value, {}
@@ -164,7 +157,7 @@ def shared_splits_for_group(
     group: Group, payer_id: int | None = None, categories: Iterable[Category] | None = None
 ) -> dict[int, Split]:
     cats = list(categories) if categories is not None else leaf_categories()
-    member_ids = sorted(group.members.values_list("id", flat=True))
+    member_ids = sharing_ids(group)
     payer = payer_id if payer_id is not None else (member_ids[0] if member_ids else 0)
     defaults = {
         d.category_id: (d.split_type, d.split_params)
@@ -175,7 +168,7 @@ def shared_splits_for_group(
         preset, params = _shared(*defaults.get(c.id, (SplitType.EQUAL.value, {})))
         # A default saved before the members changed can hold stale params: never offer a split
         # the tap would refuse.
-        if not _valid(member_ids, payer, preset, params):
+        if not fits(preset, params, payer, member_ids):
             preset, params = SplitType.EQUAL.value, {}
         out[c.id] = (preset, params)
     return out
@@ -334,7 +327,23 @@ class Shared:
 
     @cached_property
     def member_ids(self) -> list[int]:
-        return sorted(self.group.members.values_list("id", flat=True))
+        """Those a bank row is split between (076): nobody else can be named on one."""
+        return sharing_ids(self.group)
+
+    @cached_property
+    def somebody_left(self) -> bool:
+        return bool(ended_members(self.group))
+
+    def usable(self, preset: str, params: Mapping[str, Any], payer_id: int) -> bool:
+        """Whether a split saved for a shop still means what was saved (076). "All for the other",
+        saved without a name, may mean somebody else since a person left."""
+        if preset == SplitType.FULL_FOR_OTHER and "other_id" not in params and self.somebody_left:
+            return False
+        return fits(preset, params, payer_id, self.member_ids)
+
+    @cached_property
+    def solo(self) -> bool:
+        return is_solo(self.group)
 
     @cached_property
     def general(self) -> Category:
@@ -404,9 +413,8 @@ def suggest_many(
             reimported[lead_id] = flagged
     rules = shared.rules
     memory = merchants.lookup_many(group, [shop_rules.row_text(r) for r in rows])
-    member_ids = shared.member_ids
     # A solo group (036) has no Shared button: every row is offered as Add (= personal).
-    solo = len(member_ids) == 1
+    solo = shared.solo
     general = shared.general
     by_hint = shared.by_hint if any(r.hints for r in rows) else {}
     own = {
@@ -450,10 +458,16 @@ def suggest_many(
             category, basis = (hinted, "hint") if hinted is not None else (general, "none")
             decided, params = category_split(category, payer_id)
         decision = PERSONAL if solo or decided == SplitType.PERSONAL else SHARED
-        if decided == SplitType.PERSONAL or not _valid(member_ids, payer_id, decided, params):
+        if decided == SplitType.PERSONAL:
             preset, params = category_split(category, payer_id)
-        else:
+        elif shared.usable(decided, params, payer_id):
             preset, params = decided, dict(params)
+        else:
+            # The saved split cannot be used now (its people changed, or it was exact cents). The
+            # category still holds, but the split shown is one nobody chose: never in bulk (076).
+            preset, params = category_split(category, payer_id)
+            if decision == SHARED and basis in CONFIDENT:
+                basis = "hint"
         if skip_reason:
             decision = SKIP
         candidates = recorded.get(row.id)
@@ -559,7 +573,7 @@ def resolve_row(
         raise LedgerError("money_in_row", "money in is decided one by one, never remembered")
     if row.direction == BankDirection.IN and (require_confident or decision != SKIP):
         raise LedgerError("money_in_row", "money in can be skipped or linked, never added")
-    if decision == SHARED and len(shared.member_ids) == 1:
+    if decision == SHARED and shared.solo:
         raise LedgerError("solo_group_no_split", "a one-person group adds rows as personal only")
     payer = payer or row.uploaded_by
     if payer.group_id != group.id:

@@ -6,7 +6,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
 from accounts.services import email_limits
-from ledger.services import receipts
+from ledger.services import notifications, receipts
 from ledger.services.rates import ensure_rates, fetch_ecb_rates, used_secondary_currencies
 from ledger.services.recurring import generate_due, record_job_run
 from sharelo.healthchecks import ping
@@ -58,12 +58,14 @@ class Command(BaseCommand):
         email_limits.prune()  # 067: nothing about sign-ins stays longer than a day
 
         result = generate_due(today)
+        notifications.notify_rules_paused(result.paused)
         erased = self._erase_receipts()
         # Recorded before the failure check: the job did run, some rules just failed.
         record_job_run("run_daily", timezone.now())
         self.stdout.write(
             f"rates upserted: {rates}\n"
             f"expenses created: {len(result.created)}\n"
+            f"rules paused: {len(result.paused)}\n"
             f"rules failed: {len(result.failed)}"
         )
         if erased:
@@ -73,7 +75,8 @@ class Command(BaseCommand):
             raise CommandError(f"{len(result.failed)} rule(s) failed ({detail})")
         return (
             f"rates upserted: {rates}, expenses created: {len(result.created)}, "
-            f"rules failed: 0{rate_note}" + (f", {erased}" if erased else "")
+            f"rules paused: {len(result.paused)}, rules failed: 0{rate_note}"
+            + (f", {erased}" if erased else "")
         )
 
     def _erase_receipts(self) -> str:
