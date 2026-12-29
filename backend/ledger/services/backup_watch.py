@@ -12,6 +12,8 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+from django.conf import settings
+from django.db import connection
 from django.utils import timezone
 
 from accounts.models import PushSubscription
@@ -112,6 +114,68 @@ def off_server(remote: str, now: datetime.datetime) -> tuple[str, list[str]]:
         hours = int((now - copy.taken_at).total_seconds() // 3600)
         return said, [f"The newest backup off the server is {hours} hours old"]
     return said, []
+
+
+# ---- is anything kept longer than the privacy page says? (084) ----
+
+# The rule at the remote runs once a day, and today's backup is one more than the days kept.
+SLACK_HERE, SLACK_THERE = 1, 2
+_DAY_IN_NAME = re.compile(r"sharelo-(?:move-)?(\d{4})-?(\d{2})-?(\d{2})(?!\d)")
+_SET_ASIDE = re.compile(r".+_failed_[0-9a-f]{7}_(\d{12})")
+
+
+def _day_of(name: str) -> datetime.date | None:
+    """The day in the name of a backup, its figures or a move package."""
+    found = _DAY_IN_NAME.match(name)
+    try:
+        return datetime.date(*(int(part) for part in found.groups())) if found else None
+    except ValueError:
+        return None
+
+
+def _set_aside_databases() -> list[str]:
+    """What a rollback renamed and nobody dropped (docs/ops.md)."""
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT datname FROM pg_database WHERE datname LIKE '%\\_failed\\_%'")
+        return [name for (name,) in cursor.fetchall()]
+
+
+def _older_than(days: dict[str, datetime.date], oldest_allowed: datetime.date) -> str | None:
+    old = [name for name, day in days.items() if day < oldest_allowed]
+    return min(old, key=lambda name: (days[name], name)) if old else None
+
+
+def kept_too_long(folder: Path, remote: str, now: datetime.datetime) -> list[str]:
+    """Reports only. The remote that cannot be read is `off_server`'s problem already."""
+    keep, keep_there = settings.BACKUP_KEEP, settings.BACKUP_REMOTE_DAYS
+    today = now.astimezone(datetime.UTC).date()  # names carry the UTC day
+
+    here = {p.name: _day_of(p.name) for p in folder.glob("sharelo-*") if p.is_file()}
+    for path in folder.glob("predeploy.*"):
+        here[path.name] = datetime.datetime.fromtimestamp(path.stat().st_mtime, datetime.UTC).date()
+    there: dict[str, datetime.date | None] = {}
+    if remote:
+        try:
+            names = _rclone("lsf", "--files-only", "--include", "sharelo-*", remote).splitlines()
+            there = {name: _day_of(name) for name in names}
+        except RemoteUnreadable:
+            pass
+    aside = {
+        name: datetime.datetime.strptime(found[1], "%Y%m%d%H%M").date()
+        for name in _set_aside_databases()
+        if (found := _SET_ASIDE.fullmatch(name))
+    }
+    found = []
+    for days, limit, slack, where in (
+        (here, keep, SLACK_HERE, "on this server"),
+        (there, keep_there, SLACK_THERE, "off the server"),
+        (aside, keep, SLACK_HERE, "as a database"),
+    ):
+        known = {name: day for name, day in days.items() if day is not None}
+        name = _older_than(known, today - datetime.timedelta(days=limit + slack))
+        if name:
+            found.append(f"{name} is still {where}, but the privacy page says {limit} days")
+    return found
 
 
 def problems(

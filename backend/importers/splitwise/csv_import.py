@@ -18,6 +18,8 @@ from django.db.models import Sum
 from django.utils import timezone
 
 from accounts.models import Profile
+from accounts.services import limits
+from accounts.services.access import require_confirmed
 from ledger.errors import LedgerError
 from ledger.models import (
     Category,
@@ -765,6 +767,14 @@ def prepare(
             f"{unresolved} expense(s) someone paid for themselves need a person or Skip: "
             "Splitwise's export does not say who paid them",
         )
+    if owner is not None:
+        try:
+            if preview.new_accounts:
+                require_confirmed(owner)
+            new_people = [*preview.new_accounts, *preview.new_names]
+            limits.check_import(group, owner, len(preview.to_create), new_people)
+        except LedgerError as exc:
+            preview.refuse(exc.code, exc.message, exc.data)
     return preview
 
 
@@ -829,7 +839,10 @@ def import_file(
                     raise LedgerError(pre.refusal_code, pre.refusal or "", pre.refusal_data)
             rates_needed.store_typed(pre.manual)
             batch = ImportBatch.objects.create(
-                group=group, source=SOURCE, label=f"splitwise csv {file_name}"[:200]
+                group=group,
+                source=SOURCE,
+                label=f"splitwise csv {file_name}"[:200],
+                counts_for=owner,
             )
             to_create = pre.to_create
             importer._write_rows(group, to_create, batch)

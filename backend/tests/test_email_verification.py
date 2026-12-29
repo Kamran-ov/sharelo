@@ -73,8 +73,8 @@ def test_tampered_or_expired_verify_token_is_400_verify_link_invalid(monkeypatch
 
 
 @pytest.mark.django_db
-def test_verify_token_is_valid_for_three_days():
-    assert verification.MAX_AGE_SECONDS == 3 * 24 * 3600
+def test_verify_token_is_valid_for_seven_days():
+    assert verification.MAX_AGE_SECONDS == 7 * 24 * 3600
 
 
 @pytest.mark.django_db

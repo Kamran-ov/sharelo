@@ -14,6 +14,7 @@ const unfiltered = (q: URLSearchParams) => [...q.keys()].every((k) => k === "pag
 
 export const DECISIONS: Record<string, Keep> = {
   "/me": true,
+  "/about/": true, // 084: the privacy page and the terms open offline too
   "/groups/": true,
   "/groups/{group_id}/": true,
   "/categories/": true,

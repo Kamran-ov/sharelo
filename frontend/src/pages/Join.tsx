@@ -3,6 +3,7 @@ import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
 import { api, ApiError, type JoinPreview, type JoinResult } from "../api";
+import { LegalLinks } from "../components/LegalLinks";
 import Logo from "../components/Logo";
 import { INPUT, LoadFailure } from "../components/ui";
 import { meKey, useMe } from "../auth";
@@ -112,6 +113,7 @@ export default function Join() {
           Join
         </button>
       </form>
+      <LegalLinks />
     </main>
   );
 }

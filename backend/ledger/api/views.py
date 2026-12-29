@@ -14,7 +14,15 @@ from rest_framework.response import Response
 from accounts.api.csrf import CsrfProtectedAPIView
 from accounts.api.throttles import LinkThrottle
 from accounts.models import Profile
-from accounts.services.access import add_guest_member, guest_ids, member_for, remember_invite
+from accounts.services import limits
+from accounts.services.access import (
+    add_guest_member,
+    guest_ids,
+    is_confirmed,
+    member_for,
+    remember_invite,
+    require_confirmed,
+)
 from ledger.api import serializers as sz
 from ledger.api.access import GroupScopedView, profile_of, require_profile
 from ledger.api.presets import to_service_preset
@@ -79,9 +87,12 @@ def _group_detail(request, group: Group, me: Member | None) -> dict:
         else None
     )
     slots = people.color_slots(group, profile)
+    can_invite = profile is None or is_confirmed(profile)
     return {
         **_group_summary(profile, group, link.active if link is not None else None),
-        "share_token": group.share_token,
+        # 084: an account that never confirmed its address cannot invite anybody.
+        "share_token": group.share_token if can_invite else None,
+        "can_invite": can_invite,
         "members": [
             {
                 **_member_row(m),
@@ -220,7 +231,7 @@ class ShareLinkView(GroupScopedView):
     """Replaces the group's share link (067): the old one stops working at once."""
 
     def post(self, request, group_id):
-        require_profile(request)
+        require_confirmed(require_profile(request))
         return Response({"share_token": groups.replace_share_link(self.group)})
 
 
@@ -241,7 +252,7 @@ class RestoreAccessView(GroupScopedView):
     """Undo: the name can be taken again through the share link (076, ADR 032)."""
 
     def post(self, request, group_id, mid):
-        require_profile(request)
+        require_confirmed(require_profile(request))
         groups.restore_access(self.group, self.me, mid)
         return Response(_group_detail(request, self.group, self.me))
 
@@ -558,10 +569,12 @@ class ExpenseListView(GroupScopedView):
         data.is_valid(raise_exception=True)
         d = data.validated_data
         categories.require_usable(self.household, d["category"])
+        who = limits.whom(self.group, self.me.profile)
         expense, is_new = expenses.create_once(
             self.group,
             client_id,
-            lambda external_id: _create_expense(self.group, d, solo, external_id),
+            lambda external_id: _create_expense(self.group, d, solo, external_id, who.profile),
+            who,
         )
         if is_new:
             notifications.notify_expense_added(expense, self.me)
@@ -631,9 +644,14 @@ def _keys(request) -> list[str]:
 
 
 def _create_expense(
-    group: Group, d: dict[str, Any], solo: Member | None = None, external_id: str | None = None
+    group: Group,
+    d: dict[str, Any],
+    solo: Member | None,
+    external_id: str | None,
+    counts_for: Profile | None,
 ) -> Expense:
     common: dict[str, Any] = {
+        "counts_for": counts_for,
         "description": d["description"],
         "currency": group.currency,
         "date": d["date"],

@@ -342,6 +342,72 @@ def test_the_newest_copy_is_chosen_by_name_and_other_files_are_ignored(clock, fo
     assert newest == backup_watch.Backup("sharelo-2026-12-27.dump", clock - 4 * H)
 
 
+# ---- nothing older than the privacy page says (084) ----
+
+
+def dated(folder: Path, day: datetime.date, name: str = "sharelo-{}.dump") -> str:
+    made = name.format(day.isoformat())
+    (folder / made).write_text("x")
+    return made
+
+
+def predeploy(folder: Path, at: datetime.datetime) -> str:
+    (folder / "predeploy.dump").write_text("x")
+    os.utime(folder / "predeploy.dump", (at.timestamp(), at.timestamp()))
+    return "predeploy.dump"
+
+
+def moved(folder: Path, day: datetime.date) -> str:
+    return dated(folder, day, f"sharelo-move-{day:%Y%m%d}T010203Z.tar")
+
+
+@pytest.mark.parametrize("over", [0, 1], ids=["last allowed day", "one day over"])
+@pytest.mark.parametrize("what", ["dump here", "predeploy", "move package", "dump there"])
+def test_nothing_older_than_the_page_says(clock, folder, remote, boss, push, over, what):
+    """14 days here and 90 there, plus the slack: 15 and 92 days are the last allowed ones."""
+    device(boss)
+    all_well(folder, clock)
+    put_backup(remote, clock - 4 * H)
+    here, there = clock - (15 + over) * D, clock - (92 + over) * D
+    make = {
+        "dump here": lambda: dated(folder, here.date()),
+        "predeploy": lambda: predeploy(folder, here),
+        "move package": lambda: moved(folder, here.date()),
+        "dump there": lambda: dated(remote, there.date()),
+    }
+    name = make[what]()
+    watch()
+    where, days = ("off the server", 90) if what == "dump there" else ("on this server", 14)
+    words = f"{name} is still {where}, but the privacy page says {days} days"
+    assert push.bodies() == ([words] if over else [])
+
+
+@pytest.mark.parametrize(("stamp", "problem"), [("202612121200", False), ("202612111200", True)])
+def test_a_database_set_aside_by_a_rollback_is_reported(
+    clock, monkeypatch, tmp_path, stamp, problem
+):
+    name = f"sharelo_failed_ab12cd3_{stamp}"
+    monkeypatch.setattr(backup_watch, "_set_aside_databases", lambda: [name, "my_failed_test"])
+    found = backup_watch.kept_too_long(tmp_path, "", clock)
+    words = f"{name} is still as a database, but the privacy page says 14 days"
+    assert found == ([words] if problem else [])
+
+
+@pytest.mark.serial
+@pytest.mark.django_db(transaction=True, serialized_rollback=True)
+def test_the_databases_are_really_asked():
+    from django.db import connection
+
+    name = "sharelo_failed_0000000_202001010000"
+    with connection.cursor() as cursor:
+        cursor.execute(f"DROP DATABASE IF EXISTS {name}")
+        cursor.execute(f"CREATE DATABASE {name}")
+        try:
+            assert name in backup_watch._set_aside_databases()
+        finally:
+            cursor.execute(f"DROP DATABASE {name}")
+
+
 # ---- the page ----
 
 

@@ -119,6 +119,10 @@ fi
 find "$dir" -maxdepth 1 -type f -name 'sharelo-[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9].dump' -print0 |
   sort -rz | tail -zn +"$((keep + 1))" | sed -z 's/^\(.*\)\.dump$/&\x00\1.json/' | xargs -0r rm -f --
 
+# The rollback needs these only minutes after a deploy. Older ones would keep data longer than the
+# privacy page says (ticket 084).
+find "$dir" -maxdepth 1 -type f \( -name predeploy.dump -o -name predeploy.sha \) -mtime "+$((keep - 1))" -delete
+
 # After the old dumps are gone: the copies none of the kept ones names. The names are printed.
 pruned=""
 if [ -z "$no_figures" ]; then
@@ -157,10 +161,16 @@ if [ -n "${BACKUP_REMOTE:-}" ]; then
   if [ -d "$receipts" ]; then
     copy_off "$receipts" "$BACKUP_REMOTE/receipts" || no_receipts=${no_receipts:-$problem}
   fi
-  if [ -n "$pruned" ]; then
-    # By name, never "make it the same": an empty folder here must not empty the copy there.
-    printf '%s\n' "$pruned" | rclone delete --files-from - "$BACKUP_REMOTE/receipts" ||
-      echo "backup.sh: erased receipts are still at $BACKUP_REMOTE" >&2
+  # Written down until the remote has deleted them, or one failure would keep them there for ever
+  # (ticket 084). By name, never "make it the same": an empty folder here must not empty the copy.
+  to_erase="$dir/.receipts-to-erase"
+  [ -z "$pruned" ] || printf '%s\n' "$pruned" >>"$to_erase"
+  if [ -s "$to_erase" ]; then
+    if rclone delete --files-from "$to_erase" "$BACKUP_REMOTE/receipts"; then
+      rm -f "$to_erase"
+    else
+      echo "backup.sh: erased receipts are still at $BACKUP_REMOTE; tried again next time" >&2
+    fi
   fi
 fi
 summary="backup: $file ($(wc -c <"$file") bytes)${BACKUP_REMOTE:+, copied and checked: $BACKUP_REMOTE}${copied:+, $copied}$no_figures"

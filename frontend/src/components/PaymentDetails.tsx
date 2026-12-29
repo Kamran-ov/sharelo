@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { api, type Me } from "../api";
 import { useMe } from "../auth";
 import { groupedIban, said, type PaymentDetails as Details } from "../lib/pay";
+import ConfirmFirst from "./ConfirmFirst";
 import GoogleButton from "./GoogleButton";
 import { Button, ErrorText, Field, QueryState } from "./ui";
 
@@ -24,9 +25,9 @@ export default function PaymentDetails({ profile }: { profile: Profile }) {
   return (
     <div className="space-y-3">
       <p className="text-sm text-muted">{WHO_SEES_THEM}</p>
-      <QueryState query={details} label="your payment details">
+      {profile.must_confirm ? <ConfirmFirst to="store payment details" /> : <QueryState query={details} label="your payment details">
         {(d) => <Form saved={d} profile={profile} />}
-      </QueryState>
+      </QueryState>}
     </div>
   );
 }

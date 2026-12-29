@@ -28,6 +28,9 @@ export const DESKTOP_ROUTES: DesktopRoute[] = [
   { path: "/verify/:token", kind: "screen", screen: "auth", auth: "public", url: "/verify/x", shot: "verify" },
   { path: "/confirm-email/:token", kind: "screen", screen: "auth", auth: "public", url: "/confirm-email/x", shot: "confirm-email" },
   { path: "/sign-up/:token", kind: "screen", screen: "auth", auth: "public", url: "/sign-up/x", shot: "sign-up" },
+  // 084: one column of text in both layouts.
+  { path: "/privacy", kind: "screen", screen: "legal", auth: "public", url: "/privacy" },
+  { path: "/terms", kind: "screen", screen: "legal", auth: "public", url: "/terms" },
   { path: "/groups", kind: "screen", screen: "groups", auth: "signed-in", url: "/groups", shot: "groups" },
   { path: "/trips", kind: "screen", screen: "trip-compare", auth: "signed-in", url: "/trips" },
   // 069: the home-screen shortcut; the shell then opens its add panel.

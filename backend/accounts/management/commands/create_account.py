@@ -3,6 +3,7 @@ import os
 
 from django.core.management.base import BaseCommand, CommandError
 
+from accounts.models import NoLimits
 from accounts.services import auth
 from ledger.errors import LedgerError
 
@@ -31,6 +32,9 @@ class Command(BaseCommand):
             profile = auth.register(options["email"], password, options["name"])
         except LedgerError as exc:
             raise CommandError(str(exc)) from exc
+        # The operator made it, so it has no limits and needs no confirmed address (084).
+        profile.no_limits = NoLimits.OPERATOR
+        profile.save(update_fields=["no_limits"])
         user = profile.user
         if options["superuser"]:
             user.is_staff = True

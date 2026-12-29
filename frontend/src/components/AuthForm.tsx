@@ -5,6 +5,7 @@ import { Link } from "react-router-dom";
 import { api, ApiError, type Me } from "../api";
 import { meKey } from "../auth";
 import GoogleButton from "./GoogleButton";
+import { AcceptTerms } from "./LegalLinks";
 import { Button, ErrorText, INPUT } from "./ui";
 
 const input = `${INPUT} mt-1.5 h-[50px]`;
@@ -149,6 +150,7 @@ export default function AuthForm({
             {error}
           </p>
         )}
+        {creating && <AcceptTerms />}
         <button type="submit" className={primary} disabled={signIn.isPending || askForMail.isPending}>
           {byMail ? "Continue" : creating ? "Create account" : "Sign in"}
         </button>

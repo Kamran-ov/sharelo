@@ -69,6 +69,8 @@ sudo nano /opt/sharelo/.env
 - `SHARELO_HOST`: `sharelo.<domain>` (no `https://`). The app's `ALLOWED_HOSTS` and
   `CSRF_TRUSTED_ORIGINS` are made from it automatically.
 - `TUNNEL_TOKEN`: the token from step 2.
+- `OPERATOR_NAME`, `OPERATOR_CONTACT`, `HOSTING`: who runs the server, an address to write to, and where it stands. The privacy
+  page shows them to everybody (`docs/ops.md` "Privacy page and terms").
 - Leave `BACKUP_REMOTE` empty for now (step 7).
 
 ## 5. First start
@@ -118,7 +120,8 @@ disk does not survive losing the server, so copy them to R2 (free up to 10 GB):
 1. Cloudflare dashboard → **R2** → Create bucket `sharelo-backups`.
 2. Bucket → **Settings → Object lifecycle rules** → delete objects after **90 days**, **only with the
    prefix `sharelo-`** (the script never deletes old dumps there). 90, because the server itself keeps
-   only 14 days, and a mistake in the data is often noticed weeks later. The rule must not cover
+   only 14 days, and a mistake in the data is often noticed weeks later. Another number goes into
+   `BACKUP_REMOTE_DAYS` too, because the privacy page states it. The rule must not cover
    `receipts/`: those files are copied once and stay in use (ticket 070). The script removes
    erased ones from there itself.
 3. R2 → **Manage API tokens** → **Create Account API token** (not a *User* API token: that one stops
@@ -161,7 +164,8 @@ Two limits of the copies in R2, both on purpose:
 
 - A dump older than 14 days can name receipts that are gone. The script removes a receipt from R2 when no backup *on the server*
   names it any more.
-- Dumps keep what was in the database that day. A deleted account can still be read in them for up to 90 days.
+- Dumps keep what was in the database that day. A deleted account can still be read in them for up to 90 days. The privacy page says so,
+  and `watch_backups` raises the alarm when a dump is older (ticket 084).
 
 ### Check that a backup exists
 

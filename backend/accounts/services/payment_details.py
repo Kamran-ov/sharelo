@@ -11,6 +11,7 @@ from django.db import transaction
 
 from accounts.models import PaymentDetails, Profile
 from accounts.services import account, emails
+from accounts.services.access import require_confirmed
 from ledger.errors import LedgerError
 
 logger = logging.getLogger(__name__)
@@ -109,6 +110,7 @@ def change(
     origin: str,
 ) -> dict[str, str]:
     """The confirmation comes first, so nobody without it learns anything from the checks."""
+    require_confirmed(profile)  # 084: the warning would go to an address nobody proved
     account.reauthenticate(profile, password, google_claims, "change your payment details")
     if not changes:
         raise LedgerError("invalid_request", "nothing to change")

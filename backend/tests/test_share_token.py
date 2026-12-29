@@ -20,6 +20,7 @@ READERS = {
     "ledger/api/views.py": "the join page, and the link shown to members",
     "ledger/management/commands/e2e_reset.py": "test data: tokens it set in the same run",
     "ledger/management/export_seed.py": "test data: joins right after creating",
+    "ledger/management/operator_seed.py": "test data: joins right after creating",
     "ledger/management/year_review_seed.py": "test data: joins right after creating",
     "ledger/models.py": "the column",
     "ledger/services/groups.py": "join, claim and replace",

@@ -5,16 +5,20 @@ from drf_spectacular.views import SpectacularAPIView
 from accounts.admin_login import admin_login
 from accounts.api.errors import api_not_found
 
+from .about import AboutView
 from .api_docs import DocsView
-from .operator_health import operator_health
+from .operator_health import operator_accounts, operator_change, operator_health
 from .spa import SpaIndexView
 
 urlpatterns = [
     path("admin/login/", admin_login),
     path("admin/health/", operator_health),
+    path("admin/accounts/", operator_accounts),
+    path("admin/accounts/<slug:action>", operator_change),
     path("admin/", admin.site.urls),
     path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
     path("api/docs/", DocsView.as_view(url_name="schema")),
+    path("api/about/", AboutView.as_view()),
     path("api/", include("accounts.api.urls")),
     path("api/", include("ledger.api.urls")),
     path("api/", include("importers.api.urls")),

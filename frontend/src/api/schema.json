@@ -5,6 +5,29 @@
         "version": "1.0.0"
     },
     "paths": {
+        "/api/about/": {
+            "get": {
+                "operationId": "about_retrieve",
+                "tags": [
+                    "about"
+                ],
+                "security": [
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/About"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/account/delete": {
             "get": {
                 "operationId": "account_delete_retrieve",
@@ -7875,6 +7898,63 @@
     },
     "components": {
         "schemas": {
+            "About": {
+                "type": "object",
+                "properties": {
+                    "operator_name": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "operator_contact": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "hosting": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "backup_days": {
+                        "type": "integer"
+                    },
+                    "backup_remote_days": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "null: backups do not leave the server"
+                    },
+                    "receipt_days": {
+                        "type": "integer",
+                        "description": "until a deleted receipt is erased"
+                    },
+                    "behind_cloudflare": {
+                        "type": "boolean"
+                    },
+                    "email_enabled": {
+                        "type": "boolean"
+                    },
+                    "push_enabled": {
+                        "type": "boolean"
+                    },
+                    "google_enabled": {
+                        "type": "boolean"
+                    },
+                    "limits": {
+                        "$ref": "#/components/schemas/Limits"
+                    }
+                },
+                "required": [
+                    "backup_days",
+                    "backup_remote_days",
+                    "behind_cloudflare",
+                    "email_enabled",
+                    "google_enabled",
+                    "hosting",
+                    "limits",
+                    "operator_contact",
+                    "operator_name",
+                    "push_enabled",
+                    "receipt_days"
+                ]
+            },
             "Analytics": {
                 "type": "object",
                 "properties": {
@@ -10651,7 +10731,11 @@
                         "description": "what the group is for (056); editable\n\n* `home` - home\n* `trip` - trip\n* `other` - other"
                     },
                     "share_token": {
-                        "type": "string"
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "can_invite": {
+                        "type": "boolean"
                     },
                     "members": {
                         "type": "array",
@@ -10680,6 +10764,7 @@
                     }
                 },
                 "required": [
+                    "can_invite",
                     "currency",
                     "id",
                     "is_main",
@@ -11222,6 +11307,33 @@
                     "label"
                 ]
             },
+            "Limits": {
+                "type": "object",
+                "properties": {
+                    "groups": {
+                        "type": "integer"
+                    },
+                    "group_members": {
+                        "type": "integer"
+                    },
+                    "expenses_per_day": {
+                        "type": "integer"
+                    },
+                    "import_rows": {
+                        "type": "integer"
+                    },
+                    "receipt_mb": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "expenses_per_day",
+                    "group_members",
+                    "groups",
+                    "import_rows",
+                    "receipt_mb"
+                ]
+            },
             "Link": {
                 "type": "object",
                 "properties": {
@@ -11455,6 +11567,9 @@
                     "email_verified": {
                         "type": "boolean"
                     },
+                    "must_confirm": {
+                        "type": "boolean"
+                    },
                     "has_password": {
                         "type": "boolean"
                     },
@@ -11469,7 +11584,8 @@
                     "google_linked",
                     "has_password",
                     "id",
-                    "main_group_id"
+                    "main_group_id",
+                    "must_confirm"
                 ]
             },
             "Member": {

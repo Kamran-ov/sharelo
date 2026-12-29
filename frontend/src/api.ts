@@ -200,6 +200,8 @@ async function refusal(res: Response): Promise<ApiError> {
     const err = (await res.json()) as { code?: string; detail?: string; data?: Record<string, unknown> };
     code = err.code ?? code;
     detail = err.detail ?? detail;
+    // 084: whole sentences for the person; the server puts the code in front of every detail.
+    if (/^(limit_\w+|email_not_confirmed|account_blocked)$/.test(code)) detail = detail.replace(`${code}: `, "");
     data = err.data;
   } catch {
     // non-JSON error body (proxy error page): keep the generic network code

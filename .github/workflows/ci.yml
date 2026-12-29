@@ -87,7 +87,8 @@ jobs:
     needs: detect
     if: needs.detect.outputs.backend == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Only against a job that hangs. The suite takes 12 to 15 minutes here (084), so 15 cut off green runs.
+    timeout-minutes: 25
     services:
       postgres:
         image: postgres:17

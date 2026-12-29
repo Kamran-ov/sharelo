@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, ApiError, type SignUpResult } from "../api";
 import { meKey } from "../auth";
 import { REGISTRATION_CLOSED_TEXT } from "../components/AuthForm";
+import { AcceptTerms } from "../components/LegalLinks";
 import Logo from "../components/Logo";
 import { Button, Card, ErrorText, Field } from "../components/ui";
 import { keepThisDevice } from "../lib/push";
@@ -73,6 +74,7 @@ export default function FinishSignUp() {
             <p className="text-sm text-muted">This finishes your Sharelo account.</p>
             <Field label="Password" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
             {failed && <ErrorText>{failed.code === "registration_closed" ? REGISTRATION_CLOSED_TEXT : failed.detail || failed.code}</ErrorText>}
+            <AcceptTerms />
             <Button variant="primary" type="submit" className="w-full" disabled={finish.isPending}>
               Create account
             </Button>

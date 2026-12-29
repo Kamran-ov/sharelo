@@ -28,8 +28,10 @@ from accounts.services.access import (
     can_register,
     guest_ids,
     held_guests,
+    is_confirmed,
     newest_invite,
     require_can_register,
+    sign_up_open,
 )
 from ledger.errors import LedgerError
 from ledger.services import groups
@@ -50,13 +52,15 @@ def me_body(request, guest_refused: list[dict] | None = None) -> dict:
             "email": user.email,
             "main_group_id": profile.main_group_id,
             "email_verified": profile.email_verified_at is not None,
+            # 084: what an unconfirmed account cannot do yet (invite, receipts, payment details).
+            "must_confirm": not is_confirmed(profile),
             "has_password": user.has_usable_password(),
             "google_linked": bool(profile.google_sub),
         },
         "guest_memberships": guests,
         "guest_refused": guest_refused or [],
         "google_enabled": bool(settings.GOOGLE_CLIENT_ID),
-        "registration_open": settings.REGISTRATION_OPEN,
+        "registration_open": sign_up_open(),
         "can_register": can_register(request),
         "email_enabled": settings.EMAIL_ENABLED,
         "push_public_key": settings.VAPID_PUBLIC_KEY if settings.PUSH_ENABLED else None,
@@ -107,7 +111,7 @@ class RegisterView(CsrfProtectedAPIView):
         sign_up.refuse_direct()
         data = serializers.RegisterSerializer(data=request.data)
         data.is_valid(raise_exception=True)
-        profile = auth.register(**data.validated_data)
+        profile = auth.register_here(**data.validated_data, ip=client_ip(request))
         verification.send_after_register(profile, client_ip(request), emails.origin_of(request))
         return sign_in(request, profile.user, status=201)
 
@@ -166,7 +170,9 @@ class GoogleView(CsrfProtectedAPIView):
         data = serializers.GoogleSerializer(data=request.data)
         data.is_valid(raise_exception=True)
         claims = google.verify_id_token(data.validated_data["id_token"])
-        profile = auth.login_with_google(claims, allow_create=can_register(request))
+        profile = auth.login_with_google(
+            claims, allow_create=can_register(request), ip=client_ip(request)
+        )
         return sign_in(request, profile.user)
 
 

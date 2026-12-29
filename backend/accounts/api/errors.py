@@ -71,6 +71,15 @@ STATUS = {
     "receipt_file_missing": 404,
     "too_many_receipts": 409,
     "storage_full": 507,
+    # Limits per account (084). 429 = tomorrow it works: the app keeps the expense and sends it
+    # again (lib/outbox.ts). The others need somebody to do something.
+    "limit_expenses": 429,
+    "limit_groups": 409,
+    "limit_members": 409,
+    "limit_import_rows": 409,
+    "limit_receipts": 409,
+    "email_not_confirmed": 403,
+    "account_blocked": 403,
 }
 
 log = logging.getLogger("sharelo.api.errors")

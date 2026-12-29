@@ -27,6 +27,8 @@ services:
       # The client address for throttles is CF-Connecting-IP (sharelo/net.py). Safe only because
       # no service publishes a port: every request comes through cloudflared.
       TRUST_CF_HEADER: "1"
+      # Only whether it is set: the privacy page says if backups leave the server (ticket 084).
+      BACKUP_REMOTE: ${BACKUP_REMOTE:-}
     logging: *logging
     env_file:
       # Written by deploy/update.sh: SHARELO_COMMIT, SHARELO_DEPLOYED_AT (Settings "Version").

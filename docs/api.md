@@ -13,8 +13,8 @@ All routes are under `/api/`, session-cookie authenticated. Errors are always `{
 | Throttle | — | `auth` scope, 10/min per client address: `CF-Connecting-IP` when `TRUST_CF_HEADER=1` (server, behind the tunnel), else `REMOTE_ADDR` (`sharelo/net.py:client_ip`) |
 | `POST /api/auth/password-reset` | `{email}` | always **200 `{}`** — known, unknown, inactive or malformed address alike (never reveals an account); a known active account gets one mail with `/reset/<uid>/<token>` (Django's token, valid 1 hour, single use: it hashes the password and `last_login`, so a sign-in after the mail also voids it); the mail is sent after the answer (067), a send failure is logged, still 200; finishing the reset also verifies the address and ends the account's push devices and older change-email links; 429 `throttled` on the 6th request in an hour for one address **or** one client address |
 | `POST /api/auth/password-reset/confirm` | `{uid, token, new_password}` | sets the password (normal validators, 400 `weak_password`), signs this session in and returns the `/api/me` body; every other session of the user ends on its next request (session auth hash); 400 `reset_link_invalid` for a bad uid, a used, tampered or >1 h old token |
-| `POST /api/auth/verify-email/send` | — | signed-in profile only (else 401 `not_authenticated`): mails `/verify/<token>` (signed, 3 days); 400 `already_verified`; 502 `email_send_failed`; 429 on the 6th in an hour. Register sends the same mail once (recorded, never refused, a failure does not fail the sign-up) |
-| `POST /api/auth/verify-email/confirm` | `{token}` | no sign-in needed (the link may open on another device): `{email_verified: true}`; idempotent (a second confirm keeps the first time); 400 `verify_link_invalid` when tampered, older than 3 days, or the account's email changed. Google sign-in also marks the email verified (only the address Google vouched for) |
+| `POST /api/auth/verify-email/send` | — | signed-in profile only (else 401 `not_authenticated`): mails `/verify/<token>` (signed, 7 days since 084); 400 `already_verified`; 502 `email_send_failed`; 429 on the 6th in an hour. Register sends the same mail once (recorded, never refused, a failure does not fail the sign-up) |
+| `POST /api/auth/verify-email/confirm` | `{token}` | no sign-in needed (the link may open on another device): `{email_verified: true}`; idempotent (a second confirm keeps the first time); 400 `verify_link_invalid` when tampered, older than 7 days, or the account's email changed. Google sign-in also marks the email verified (only the address Google vouched for) |
 | `POST /api/auth/logout` | — | releases every guest member the session holds (their names become claimable from the link again), then clears the session |
 
 ## Health and `/api/me` additions (ticket 044)
@@ -26,6 +26,28 @@ All routes are under `/api/`, session-cookie authenticated. Errors are always `{
 - `/api/me` gains `time_zone` (IANA name, the server's `TIME_ZONE`, `Europe/Rome` in
   production): the frontend shows the date of every server timestamp (`last_run_at`,
   `last_used_at`) in this zone (`lib/dates.ts:dateInZone`), never the phone's and never UTC.
+
+## Limits, confirmed addresses and the server's facts (ticket 084, ADR 039)
+
+- `GET /api/about/` (public, no query): `{operator_name, operator_contact, hosting, backup_days, backup_remote_days, receipt_days,
+  behind_cloudflare, email_enabled, push_enabled, google_enabled, limits: {groups, group_members, expenses_per_day, import_rows,
+  receipt_mb}}`. `null` = the operator did not enter it; `backup_remote_days: null` = backups do not leave the server.
+- Limits per account; `data: {limit}`:
+
+| Code | Status | Where |
+|---|---|---|
+| `limit_expenses` | **429** | `POST groups/{id}/expenses/`, after the look-up of `client_id`, so a repeat is still 200. The app keeps the expense and asks again once an hour |
+| `limit_groups` | 409 | `POST groups/`, a Splitwise import into a new group |
+| `limit_members` | 409 | joining, adding a name, imports that add people |
+| `limit_import_rows` | 409 | `POST …/bank-imports/`, `splitwise-csv/import`, `splitwise/import/`; the Splitwise previews say it as `refusal_code`. Nothing is written |
+| `limit_receipts` | 409 | `POST …/receipts/` |
+
+- `/api/me` `profile.must_confirm`: this server sends mail, the address was never confirmed, and the account is not one without limits.
+  Then 403 `email_not_confirmed` for: `share-link`, `restore-access`, receipts, `account/email`, `PATCH account/payment-details`, and an
+  import that adds an account. `GET groups/{id}/` has `can_invite: false` and `share_token: null`.
+- 403 `account_blocked` from `auth/login` and `auth/google`, only after the right password or a valid Google token.
+- `auth/register` and a new account through `auth/google` answer 429 `throttled` after 5 in an hour for one visitor.
+- `registration_open` is false while the operator has closed sign-up on `/admin/accounts/`.
 
 ## Account (ticket 043)
 

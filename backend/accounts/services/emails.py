@@ -1,6 +1,7 @@
 """Builds every email the app sends. Each builder takes an explicit `origin` (scheme://host):
 links and the logo must point at the real site, and a management command has no request."""
 
+import datetime
 from urllib.parse import urlsplit
 
 from django.conf import settings
@@ -62,6 +63,17 @@ def reset_message(user, origin: str, uid: str, token: str) -> EmailMultiAlternat
 def verify_message(user, origin: str, token: str) -> EmailMultiAlternatives:
     link = f"{origin}/verify/{token}"
     return _message(user.email, "Verify your email for Sharelo", "verify", origin, {"link": link})
+
+
+def clean_up_message(user, origin: str, token: str, day: datetime.date) -> EmailMultiAlternatives:
+    """084. Eight days before an account nobody confirmed or used is deleted."""
+    return _message(
+        user.email,
+        f"Your Sharelo account will be deleted on {day.day} {day:%B}",
+        "clean_up",
+        origin,
+        {"link": f"{origin}/verify/{token}", "day": f"{day.day} {day:%B}"},
+    )
 
 
 def test_message(to: str, origin: str) -> EmailMultiAlternatives:

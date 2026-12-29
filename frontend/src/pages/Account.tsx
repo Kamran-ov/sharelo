@@ -4,7 +4,9 @@ import { Link, Navigate, useNavigate } from "react-router-dom";
 
 import { api, type GroupSummary, type Me } from "../api";
 import { meKey, useMe } from "../auth";
+import ConfirmFirst, { useMustConfirm } from "../components/ConfirmFirst";
 import GoogleButton from "../components/GoogleButton";
+import { LegalLinks } from "../components/LegalLinks";
 import Dialog from "../desktop/ui/Dialog";
 import Icon from "../components/Icon";
 import OwnNames from "../components/OwnNames";
@@ -89,6 +91,7 @@ export default function Account() {
           Delete my account
         </Button>
       </Card>
+      <LegalLinks className="px-1" />
       {sheet === "email" && <ChangeEmailSheet onClose={close} />}
       {sheet === "password" && <ChangePasswordSheet onClose={close} />}
       {sheet === "delete" && <DeleteAccountSheet profile={profile} googleEnabled={me.google_enabled} onClose={close} />}
@@ -104,6 +107,7 @@ export function ChangeEmailForm({ onClose }: { onClose: () => void }) {
     e.preventDefault();
     send.mutate();
   };
+  if (useMustConfirm()) return <ConfirmFirst to="change it. If the address is wrong, delete this account and sign up again" />;
   return (
     <>
     {send.isSuccess ? (

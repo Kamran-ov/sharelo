@@ -250,7 +250,7 @@ Rules these screens add:
   server matched through notes, the shop key, or a letter `unaccent` maps differently (ø, æ, ß)
   shows unmarked text, never a mark on the wrong letters.
 - **Public pages** sit in a centred `--auth-width` (440 px) column; the pages themselves are the
-  phone's.
+  phone's. `/privacy` and `/terms` (084) are text to read: a centred column of 672 px.
 - After a desktop drill-down redirect the URL is the dashboard's (`insights?…&panel=…`); a resize to
   the phone shows the Insights page of that period without the drill-down, with the same numbers.
 
