@@ -1,7 +1,7 @@
 ---
 id: 081
 title: Trip mode, part 1 — how much can we still spend today?
-status: ready
+status: in-review
 risk: normal
 depends_on: [080]
 pr:
