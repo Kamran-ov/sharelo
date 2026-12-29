@@ -182,8 +182,7 @@ def copy(source: str, target: str, rows: Mapping[str, str] | None = None) -> Non
         )
         run(
             [
-                f"ALTER TABLE {dst}.{quoted(table)} ADD CONSTRAINT {quoted(name)} "
-                + (moved(definition) if foreign else definition)
+                f"ALTER TABLE {dst}.{quoted(table)} ADD CONSTRAINT {quoted(name)} {definition}"
                 for table, name, definition, foreign in keys
                 if not foreign
             ]
