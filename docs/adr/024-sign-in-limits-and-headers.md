@@ -21,7 +21,8 @@ use that helper.
 
 ## Google and an unverified account
 
-Anybody with a share link can register somebody else's address. So when Google vouches for an address nobody ever
+Anybody with a share link can register somebody else's address (since 075 only on a server without email, ADR 033;
+accounts from before stay as they were). So when Google vouches for an address nobody ever
 proved, the account keeps its data but loses its **password, sessions and push devices**. A verified account keeps all of
 them. Finishing a password reset verifies the address, because the link went to that inbox. The cost: someone who
 registered with a password, never verified and then uses Google must set a new password. The two cases look the same.

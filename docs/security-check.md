@@ -40,7 +40,7 @@ with the built app, and a seeded database. Never against the live address.
 | 16 | Low | Move to Home told which profile numbers exist | fixed |
 | 17 | Low | API answers had no `Cache-Control` | fixed: `no-store` |
 | 18 | Low | No limit on a multipart body before it was written to disk | fixed: 5 MiB |
-| 19 | Low | Sign-up says that an address is taken (needs a share link or open sign-up) | **left**, draft ticket 075 |
+| 19 | Low | Sign-up says that an address is taken (needs a share link or open sign-up) | fixed with email on: ticket 075, ADR 033. A server without email still says it (Kamran's decision) |
 | 20 | Low | npm findings in build and test tools, never shipped | what `npm audit fix` could; **rest left**, draft ticket 074 |
 | 21 | Low | The app container runs as root | **left**: it shares its image with `cron`, which writes to root-owned backup folders |
 | 22 | High | A person who joined through a leaked link could never be removed | fixed: "End access", ADR 025. What it left (new splits, rules, undo, leaving): ticket 076, ADR 032. Undo closes the person's old guest sessions |

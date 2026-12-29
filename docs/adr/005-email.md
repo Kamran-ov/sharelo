@@ -24,3 +24,5 @@ Ticket 028 · status: accepted
 6. **Sending is synchronous.** A reset for an existing account takes a little longer (the Brevo
    call) than one for an unknown address. Accepted: with registration open, `register` already
    answers `email_taken`; a queue would need a worker this project does not have.
+   *Changed since: the reset mail goes out after the answer (067, ADR 024). With email on, sign-up
+   answers the same for every address (075, ADR 033); `email_taken` is left only without email.*

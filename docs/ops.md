@@ -43,6 +43,13 @@ The script rewrites the one `REGISTRATION_OPEN=` line in `.env` and recreates th
 seconds), because a setting in `.env` is read only when the container starts. Check:
 `curl -s https://$SHARELO_HOST/api/me` shows `"registration_open": true` or `false`.
 
+**With email on, a new person gets a mail** (075): the form asks for name and address, the link in the
+mail (24 hours) for the password. The page says "Check your inbox" for every address, also when the
+mail could not be sent. So if somebody says no mail came: look at Brevo's log, then at
+`sudo $COMPOSE logs backend | grep 'sign-up email failed'`. "Send again" works later, and
+`create_account` always. Closing sign-up also stops links already sent, except those of people who
+were invited by a share link that still works.
+
 ## Import Splitwise history on the server
 
 Three steps: dry run, import, check. The API key is passed for each command only and is never
@@ -251,7 +258,7 @@ share link or open registration.
 
 ## Email (Brevo)
 
-Password reset and "Verify your email" mails go through Brevo's free plan (300 emails a day).
+Sign-up, password reset and "Verify your email" mails go through Brevo's free plan (300 emails a day).
 Without `BREVO_API_KEY` the app works and writes each email to the backend log instead, and the
 backend logs one warning per worker at start: `BREVO_API_KEY is empty: …`.
 
@@ -284,8 +291,8 @@ backend logs one warning per worker at start: `BREVO_API_KEY is empty: …`.
    It prints `sent via brevo, message id <…>`. A Brevo refusal prints its status and reason
    (`401` = wrong key, `400 … sender` = sender not added or domain not authenticated) and exits 1.
 
-Limits: 5 reset mails per hour per address and per visitor, and separately 5 verification mails;
-the 6th gets "Too many requests. Try again in an hour." To rotate the key: generate a new one in
+Limits: 5 reset mails per hour per address and per visitor, and separately 5 verification mails
+and 5 sign-up mails; the 6th gets "Too many requests. Try again in an hour." To rotate the key: generate a new one in
 Brevo, put it in `.env`, `sudo deploy/update.sh`, then delete the old key in Brevo.
 
 ## Push notifications
@@ -1098,3 +1105,21 @@ WHERE r.deleted_at IS NULL AND NOT r.paused
 | No balance moved | `python manage.py db_figures` before and after the deploy | the same balance for every member, to the cent |
 | New splits | a test group of three; end one person's access; add 10.00 split equally | 5.00 and 5.00; the third person's balance unchanged |
 | Undo | give the access back, open the share link in a private window, take the name | the old balance; a browser that was open before stays outside |
+
+## Production checks after deploying ticket 075 (expected values)
+
+1. `curl -s https://$SHARELO_HOST/api/me` shows `"email_enabled": true`.
+2. Run `sudo $COMPOSE exec db psql -U sharelo -c "SELECT count(*) FROM auth_user"` and note the number.
+3. In a private window, create an account with **your own, existing** address, then with a new one. Both pages say "Check your inbox", and both `POST /api/auth/sign-up` answer `200` with `{}`. Brevo's log shows exactly
+   **2** new mails: "This address already has a Sharelo account" and "Finish creating your Sharelo account". The count of step 2 is still the same.
+4. Open a test group's share link in a private window, create an account with another new address, and open the mail on the phone. After choosing the password, that group's join page appears, signed in. The count is now **1** more, and
+   `SELECT email_verified_at IS NOT NULL FROM accounts_profile ORDER BY id DESC LIMIT 1` says `t`.
+5. The link is hidden in logs. The server keeps no access log, so an empty search alone would prove nothing. Two checks:
+
+```sh
+sudo $COMPOSE exec backend python manage.py shell -c "from sharelo.logs import redact; print(redact('GET /sign-up/abc:1:x')); print(redact('POST /api/auth/sign-up/confirm'))"
+# prints: GET /sign-up/[hidden]
+#         POST /api/auth/sign-up/confirm
+
+sudo $COMPOSE logs backend | grep -cP '(?<!/auth)/sign-up/(?!\[hidden\])'   # after step 4: 0
+```
