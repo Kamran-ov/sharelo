@@ -1,7 +1,7 @@
 ---
 id: 087
 title: Two expenses typed offline — the second is sometimes missing
-status: in-review
+status: done
 risk: risky
 depends_on: [075]
 pr: 130
