@@ -49,3 +49,5 @@ carries payers, splits and settlements other people's balances depend on) and so
 - **Receipts (070).** Receipts of a purged solo group lose their expense (`SET_NULL`), so nobody can open them, and the next daily job
   erases file and row without the usual 30 days. They leave the server's backups with the last backup that names them, 14 days
   later. Receipts in shared groups stay, as the expenses do.
+- **Copies off the server (079).** With `BACKUP_REMOTE`, dumps with the deleted account stay there until the lifecycle rule of the
+  bucket removes them, 90 days with our guide. The privacy page (ticket 084) has to say so.

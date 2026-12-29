@@ -116,12 +116,14 @@ def test_backup_fails_when_rclone_copy_fails(tmp_path):
 
 @pytest.mark.django_db
 def test_backup_copies_to_remote_when_set(tmp_path):
+    """Exactly today's two files go there; what arrives is in test_backup_remote.py (079)."""
     log = tmp_path / "calls.log"
     env = with_stubs(stub_bin(tmp_path, "rclone"), clean_env(), log)
     result = backup(tmp_path, PATH=env["PATH"], STUB_LOG=str(log), BACKUP_REMOTE="r2:x")
     assert result.returncode == 0, result.stderr
     folder = tmp_path / "backups"
-    assert calls(log) == [f"rclone copy {folder / name} r2:x" for name in todays_pair()]
+    copied = [c for c in calls(log) if c.startswith("rclone copy ")]
+    assert copied == [f"rclone copy --checksum {folder / name} r2:x" for name in todays_pair()]
 
 
 @pytest.mark.django_db

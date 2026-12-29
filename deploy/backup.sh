@@ -126,16 +126,36 @@ if [ -z "$no_figures" ]; then
     no_receipts=${no_receipts:-old receipt files could not be removed}
 fi
 
+# copy_off <file or folder> <where> [flags for the comparison]: copy, then compare (ticket 079).
+# Says what is wrong in $problem, in our words: rclone's own lines go to the log only, because they
+# can name the account and the problem goes out with the ping.
+copy_off() {
+  from=$1
+  to=$2
+  shift 2
+  problem="rclone copy to $to failed"
+  # --checksum: without it a damaged file there with the right size and time would stay.
+  rclone copy --checksum "$from" "$to" || return 1
+  problem="the copy of $(basename "$from") at $to"
+  # --one-way: there are always more days there than here.
+  compared=$(rclone check --one-way --combined - "$@" "$from" "$to") && return 0
+  case "$compared" in
+    *'* '*) problem="$problem differs" ;;
+    *'+ '*) problem="$problem is missing" ;;
+    *) problem="$problem could not be read back" ;;
+  esac
+  return 1
+}
+
 if [ -n "${BACKUP_REMOTE:-}" ]; then
-  rclone copy "$file" "$BACKUP_REMOTE" ||
-    fail "rclone copy to $BACKUP_REMOTE failed; local copy kept at $file"
+  # --download reads the copy back and compares every byte: a few MB, and true for every kind of
+  # remote. The receipts are too many for that every night; their checksums are compared.
+  copy_off "$file" "$BACKUP_REMOTE" --download || fail "$problem; local copy kept at $file"
   if [ -z "$no_figures" ]; then
-    rclone copy "$figures" "$BACKUP_REMOTE" ||
-      fail "rclone copy to $BACKUP_REMOTE failed; local copy kept at $figures"
+    copy_off "$figures" "$BACKUP_REMOTE" --download || fail "$problem; local copy kept at $figures"
   fi
   if [ -d "$receipts" ]; then
-    rclone copy "$receipts" "$BACKUP_REMOTE/receipts" ||
-      no_receipts=${no_receipts:-rclone copy of the receipts to $BACKUP_REMOTE failed}
+    copy_off "$receipts" "$BACKUP_REMOTE/receipts" || no_receipts=${no_receipts:-$problem}
   fi
   if [ -n "$pruned" ]; then
     # By name, never "make it the same": an empty folder here must not empty the copy there.
@@ -143,7 +163,7 @@ if [ -n "${BACKUP_REMOTE:-}" ]; then
       echo "backup.sh: erased receipts are still at $BACKUP_REMOTE" >&2
   fi
 fi
-summary="backup: $file ($(wc -c <"$file") bytes)${BACKUP_REMOTE:+, copied to $BACKUP_REMOTE}${copied:+, $copied}$no_figures"
+summary="backup: $file ($(wc -c <"$file") bytes)${BACKUP_REMOTE:+, copied and checked: $BACKUP_REMOTE}${copied:+, $copied}$no_figures"
 echo "$summary"
 if [ -n "$no_receipts" ]; then
   # Before a deploy only a warning: one lost photo must not stop every release.

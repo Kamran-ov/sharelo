@@ -110,6 +110,8 @@ jobs:
           cache-dependency-path: backend/requirements*.txt
       # --no-deps + pip check: a transitive package missing from the pins fails here (037).
       - run: make install-backend PIP_FLAGS=--no-deps
+      # The backup tests use the rclone of the server, not a stub (079).
+      - run: sudo deploy/install-rclone.sh
       - run: make lint-backend
       - run: make test-backend
         env:
