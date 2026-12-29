@@ -254,21 +254,33 @@ per check, each with a unique `SELFTEST_SENTINEL_*`: a type error (`make lint`),
 the exit code, the sentinel and the runner's own failure count, so a red for another reason
 fails the self-test. It prints one `selftest: <step> ok` line per step (about 35 s).
 
-## CI jobs (ticket 037)
+## CI jobs (tickets 037, 086)
 
 | Job | Runs when | What |
 |---|---|---|
-| `detect` | always | `scripts/ci_paths.py` classifies the changed paths (PR: base…head; push: before…sha; `workflow_dispatch`: the `paths` input) into `docs_only`, `images`, `selftest`; fails if git fails or an output is missing |
-| `backend` | not docs-only | `make install-backend PIP_FLAGS=--no-deps`, `make lint-backend`, `make test-backend` (coverage) |
-| `frontend` | not docs-only | `make install-frontend`, `make lint-frontend`, `make test-frontend` (coverage), `make frontend-build` (also checks that the offline start is complete: `scripts/check-shell.mjs`, 073) |
-| `docs` | docs-only PR | `make test-docs` (`pytest -m reads_docs`) |
-| `selftest` | Makefile, `scripts/`, workflows, test settings/plugins, requirements, `package*.json`, `tsconfig*`, `vite.config.ts`; every push to develop/main | `make selftest` |
-| `images` | `Dockerfile*`, `deploy/`, `compose*.yml`, requirements, `package*.json`, `vite.config.ts`, workflows, `scripts/cron-smoke.sh`, `scripts/move-rehearsal.sh`, `scripts/move_rehearsal_app.py`; always on `main` | multi-arch `docker buildx` |
-| `cron-smoke` | same as `images` | `make cron-smoke` (ticket 047): builds `backend` + `cron` and starts `db backend cron` with the server compose pair (project `sharelo-cron-smoke`), host dirs `/var/backups/sharelo` and `/etc/sharelo` created root-owned mode 700 as `deploy/bootstrap.sh` does; after 150 s asserts (a) the cron container is `running` with RestartCount `0`, (b) its log has `read crontab: /etc/crontab` and no `level=fatal`, (c) `backup.sh` inside it prints and writes today's dump, readable by `pg_restore --list`, (d) `verify-backup.sh` restores it and says `OK:` (068). Refuses (exit 2) without `CI=true`; never run it on a laptop or the server |
-| `move-out`, `move-in` | same as `images` | `scripts/move-rehearsal.sh` (ticket 068): a whole server move with real containers. `move-out` on x86 fills an app and runs `deploy/move-out.sh`; the package goes as an artifact (invented data) to `move-in` on **another machine, Arm**, which runs `deploy/move-in.sh` and signs in through the API; groups, sums and balances must be the same. Not covered: `--go-live`, there is no tunnel in CI. Refuses without `CI=true` |
+| `detect` | every event that can change the answer | `scripts/ci_paths.py detect`: which jobs this event needs, minus those that already passed on the same code; sets `gate` to pending |
+| `backend` | code changed | `make install-backend PIP_FLAGS=--no-deps`, `make lint-backend`, `make test-backend` (coverage) |
+| `frontend` | code changed | `make install-frontend`, `make lint-frontend`, `make test-frontend` (coverage), `make frontend-build` (also checks that the offline start is complete: `scripts/check-shell.mjs`, 073) |
+| `docs` | only docs changed, or the code passed with other docs | `make test-docs` (`pytest -m reads_docs`) |
+| `selftest` | Makefile, `scripts/`, workflows, test settings/plugins, requirements, `package*.json`, `tsconfig*`, `vite.config.ts`; every release | `make selftest` |
+| `images` | `Dockerfile*`, `deploy/`, `compose*.yml`, requirements, `package*.json`, `vite.config.ts`, workflows, `scripts/cron-smoke.sh`, `scripts/move-rehearsal.sh`, `scripts/move_rehearsal_app.py`; every release | multi-arch `docker buildx` |
+| `server` | same as `images` | One job since 086, both parts build the same images. First `make cron-smoke` (ticket 047): builds `backend` + `cron` and starts `db backend cron` with the server compose pair (project `sharelo-cron-smoke`), host dirs `/var/backups/sharelo` and `/etc/sharelo` created root-owned mode 700 as `deploy/bootstrap.sh` does; after 150 s asserts (a) the cron container is `running` with RestartCount `0`, (b) its log has `read crontab: /etc/crontab` and no `level=fatal`, (c) `backup.sh` inside it prints and writes today's dump, readable by `pg_restore --list`, (d) `verify-backup.sh` restores it and says `OK:` (068). Refuses (exit 2) without `CI=true`; never run it on a laptop or the server. Then `scripts/move-rehearsal.sh` (ticket 068): a whole server move with real containers. The `out` half, here on x86, fills an app and runs `deploy/move-out.sh`; the package goes as an artifact (invented data) to `move-in` on **another machine, Arm**, which runs `deploy/move-in.sh` and signs in through the API; groups, sums and balances must be the same. Not covered: `--go-live`, there is no tunnel in CI. Refuses without `CI=true` |
+| `move-in` | with `server` | the `in` half, see `server` |
+| `decide` | on a PR, after the others | `scripts/ci_paths.py gate`: writes the commit status `gate` |
 
-A push to a ticket branch cancels that branch's previous run (`concurrency`); `develop` and
-`main` always finish, and a push there never counts as docs-only.
+**When (086, ADR 034):**
+
+- **A ticket PR** runs only `detect` until it has the label `result-review`. This holds for every branch `claude/…`, and for any branch
+  that changes more than docs. A PR with only docs from another branch (`tickets/…`) runs `docs` without a label.
+- **A release** (PR into `main`, push to `main`) needs every job, whatever changed; only docs changed: `docs`.
+- **The same code is not tested twice.** Two fingerprints (SHA-256 over mode, blob and path of `git ls-tree -r`), one without the docs paths and one
+  with them, are the names of two artifacts, kept 14 days. A job is left out only when GitHub says that the job of that name succeeded in a run of this
+  workflow, in this repository, with the same fingerprint. In any doubt it runs. A run started by hand never leaves anything out.
+- **The commit status `gate`** is what a merge waits for: `pending` without the label, while checks run and after a cancelled run; `failure` when a needed
+  job did not end in `success` (a skipped one too); `success` only after the PR was read again and still has the same head and the label.
+- To see why a job did or did not run, open the `detect` job: it prints what is needed and what is left.
+
+A push to a ticket branch cancels that branch's previous run (`concurrency`); `develop` and `main` always finish.
 
 **Docs-only** = every changed path is a root `*.md` (`README.md`, `CLAUDE.md`), under `docs/`
 except `docs/design/` (the frontend design guard, `make icons` and `test_emails.py` read it), or
@@ -284,6 +296,21 @@ unattributed open always fails. Its cost is within noise (42.4 s vs 43.0 s, 41.4
 Limits: opens in a subprocess a test starts are not seen, and the frontend is not audited at run
 time; instead `test_docs_audit.py::test_frontend_never_references_a_docs_only_path` scans
 `frontend/src`, `guard`, `scripts` and the configs for any reference to a docs-only path.
+
+## Command guard (ticket 086)
+
+`scripts/bash_guard.py` is a Claude Code hook (`.claude/settings.json`, `PreToolUse` for `Bash`). It rejects commands that a cloud session's
+permission check would refuse without a word, and says what to do instead:
+
+- writing a file of the repository from the shell (`>`, `tee`, inline Python or Node): use the Write or Edit tool;
+- `&`, `nohup`, `watch`, `tail -f`, `sh -c`: run it in the foreground, one command;
+- loops and `sleep`; dev servers; followed logs; a force-push, a push to `main` or `develop`, `git merge`; `sudo`; `rm -rf` on a top folder.
+
+After such a sentence, carry on: it is not a refusal. The hook never approves anything, the allow and deny rules still apply, and when it cannot
+read a command the normal check decides. `/tmp`, heredocs for `gh`, `git commit -F -` or `psql`, `make` and generators pass.
+**A new deny rule needs its sentence** in the script and an example in `tests/test_bash_guard.py`, or `test_every_deny_rule_has_a_sentence` fails.
+
+Try one: `echo '{"tool_input": {"command": "make test &"}}' | python3 scripts/bash_guard.py`
 
 ## vitest pool (ticket 037)
 

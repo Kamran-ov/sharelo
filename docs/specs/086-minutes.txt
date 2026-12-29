@@ -1,0 +1,31 @@
+#125 claude/075-sign-up-hides-taken-address: ticket 91 -> 28; merge 19 -> 2 (docs); together 110 -> 30
+  28 Dec 18:18 push      a718552   1 min  -
+  28 Dec 18:18 push      2a5ac26   1 min  -
+  28 Dec 18:20 push      0f29db9   1 min  -
+  28 Dec 18:25 push      fa66274   1 min  -
+  29 Dec 09:26 push      0c04772   1 min  -
+  29 Dec 09:26 push      db37b01   1 min  -
+  29 Dec 09:39 push      7526b39   1 min  -
+  29 Dec 10:29 push      c5f7cb6   1 min  -
+  29 Dec 10:30 push      12851b8   1 min  -
+  29 Dec 11:04 labeled   12851b8   5 min  backend frontend
+  29 Dec 11:06 push      cca9eb6  14 min  backend frontend
+#122 claude/076-after-ending-access: ticket 54 -> 45; merge 15 -> 1 (nothing left); together 69 -> 46
+  28 Dec 14:58 push      4c8aea7   1 min  -
+  28 Dec 14:58 push      335a88c   1 min  -
+  28 Dec 15:00 push      00c5f51   1 min  -
+  28 Dec 16:15 labeled   00c5f51   1 min  docs
+  28 Dec 16:15 push      3d4b7fa  14 min  backend frontend
+  28 Dec 16:31 unlabeled 3d4b7fa   1 min  -
+  28 Dec 16:31 labeled   3d4b7fa   1 min  
+  28 Dec 16:31 push      bc887dc  13 min  backend frontend
+  28 Dec 16:40 push      f8816f9  12 min  backend
+#130 claude/087-second-offline-expense-missing: ticket 36 -> 25; merge 22 -> 1 (nothing left); together 58 -> 26
+  29 Dec 11:29 push      06866fd   1 min  -
+  29 Dec 11:29 push      22e08ce   1 min  -
+  29 Dec 12:14 push      7b27d1b   1 min  -
+  29 Dec 12:14 labeled   7b27d1b   7 min  backend frontend
+  29 Dec 12:18 unlabeled 7b27d1b   0 min  -
+  29 Dec 12:18 labeled   7b27d1b   1 min  backend
+  29 Dec 12:18 push      62dfe09  11 min  backend
+  29 Dec 12:28 push      36bea5c   3 min  docs

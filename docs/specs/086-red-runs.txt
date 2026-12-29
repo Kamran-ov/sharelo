@@ -1,0 +1,135 @@
+Ticket 086 — the KEY tests, red. All with the final test files, each in its own git worktree of the build
+commit, removed afterwards; `git status --short` on the branch printed nothing. The green run is in 086-test-listing.txt.
+
+### KEY 1: without the guard (scripts/bash_guard.py lets everything pass), commit 0847918
+$ python -m pytest -v --tb=line -k "stopped_a_ticket or normal_commands" tests/test_bash_guard.py
+tests/test_bash_guard.py::test_the_commands_that_stopped_a_ticket_get_the_sentence[072 plan written, committed and pushed in one command] FAILED [  3%]
+tests/test_bash_guard.py::test_the_commands_that_stopped_a_ticket_get_the_sentence[074 tsc, tests and build at once] FAILED [  7%]
+tests/test_bash_guard.py::test_the_commands_that_stopped_a_ticket_get_the_sentence[075 a script that changes 15 files, then migration and tests] FAILED [ 11%]
+tests/test_bash_guard.py::test_the_commands_that_stopped_a_ticket_get_the_sentence[075 one vitest file eight times] FAILED [ 15%]
+tests/test_bash_guard.py::test_normal_commands_of_the_routine_pass[make test] PASSED [ 19%]
+tests/test_bash_guard.py::test_normal_commands_of_the_routine_pass[make test > /tmp/x 2>&1] PASSED [ 23%]
+tests/test_bash_guard.py::test_normal_commands_of_the_routine_pass[make test-backend PYTEST_ARGS='tests/test_bash_guard.py -v' 2>&1 | tail -40] PASSED [ 26%]
+tests/test_bash_guard.py::test_normal_commands_of_the_routine_pass[git push] PASSED [ 30%]
+tests/test_bash_guard.py::test_normal_commands_of_the_routine_pass[git push -u origin claude/086-builder-guard-and-cheaper-ci] PASSED [ 34%]
+tests/test_bash_guard.py::test_normal_commands_of_the_routine_pass[git fetch origin develop && git checkout -b claude/086-x origin/develop] PASSED [ 38%]
+tests/test_bash_guard.py::test_normal_commands_of_the_routine_pass[gh pr create --base develop --title '086: x' --body "$(cat <<'EOF'\na > b & c; while it's true: tail -f (see `x`)\nEOF\n)"] PASSED [ 42%]
+tests/test_bash_guard.py::test_normal_commands_of_the_routine_pass[gh pr create --base develop --title x --body-file - <<'EOF'\ncat > docs/x.md & while true; do sleep 1; done\nEOF] PASSED [ 46%]
+tests/test_bash_guard.py::test_normal_commands_of_the_routine_pass[git commit -F - <<'EOF'\n086: what changed\n\nIt's > 3 & done\nEOF] PASSED [ 50%]
+tests/test_bash_guard.py::test_normal_commands_of_the_routine_pass[psql "$DATABASE_URL" <<EOF\nselect 1 where 2 > 1;\nEOF] PASSED [ 53%]
+tests/test_bash_guard.py::test_normal_commands_of_the_routine_pass[timeout 1800 gh run watch 52518929792 --exit-status] PASSED [ 57%]
+tests/test_bash_guard.py::test_normal_commands_of_the_routine_pass[cd backend && python3 manage.py makemigrations ledger] PASSED [ 61%]
+tests/test_bash_guard.py::test_normal_commands_of_the_routine_pass[gh api repos/o/r/issues/1/comments -f body="\u2026 > x & y | z"] PASSED [ 65%]
+tests/test_bash_guard.py::test_normal_commands_of_the_routine_pass[python3 -c 'import json,sys; print(json.load(sys.stdin)["x"])'] PASSED [ 69%]
+tests/test_bash_guard.py::test_normal_commands_of_the_routine_pass[echo problem >&2] PASSED [ 73%]
+tests/test_bash_guard.py::test_normal_commands_of_the_routine_pass[echo problem 1>&2] PASSED [ 76%]
+tests/test_bash_guard.py::test_normal_commands_of_the_routine_pass[gh api -X DELETE repos/o/r/issues/1/labels/plan-review > /dev/null] PASSED [ 80%]
+tests/test_bash_guard.py::test_normal_commands_of_the_routine_pass[sed -n '1,40p' docs/testing.md | grep -c '>' || true] PASSED [ 84%]
+tests/test_bash_guard.py::test_normal_commands_of_the_routine_pass[PATH=/tmp/venv/bin:$PATH make test PYTHON=/tmp/venv/bin/python] PASSED [ 88%]
+tests/test_bash_guard.py::test_normal_commands_of_the_routine_pass[git diff --stat && git status --short; git log -3 --format='%h %s <%an>'] PASSED [ 92%]
+tests/test_bash_guard.py::test_normal_commands_of_the_routine_pass[CHROMIUM_PATH=/opt/pw-browsers/chromium make e2e] PASSED [ 96%]
+tests/test_bash_guard.py::test_normal_commands_of_the_routine_pass[grep -rn 'a && b' backend/tests/*.py | head -5] PASSED [100%]
+./backend/tests/test_bash_guard.py:52: AssertionError: cat > docs/specs/072.md <<'EOF'
+./backend/tests/test_bash_guard.py:52: AssertionError: cd /tmp/trial/frontend && npm install --silent && (npx tsc --noEmit > /tmp/tsc.txt 2>&1 &
+./backend/tests/test_bash_guard.py:52: AssertionError: cd backend && python3 - <<'PY'
+./backend/tests/test_bash_guard.py:52: AssertionError: cd frontend && sh -c 'for i in 1 2 3 4 5 6 7 8; do npx vitest run src/desktop/screens/DesktopRemaining.test.tsx; done'
+================= 4 failed, 22 passed, 88 deselected in 0.56s ==================
+
+### KEY 2 (commit 0847918): taken out: the label check of detect AND of the second read
+-        if label_needed and LABEL not in [label["name"] for label in now["labels"]]:
++        if False:
+-        if label_needed and LABEL not in [label["name"] for label in pull["labels"]]:
++        if False:
+$ -m pytest -p no:cacheprovider -v --tb=line "without_the_label or did_not_pass or with_the_label" tests/test_ci_gate.py
+tests/test_ci_gate.py::test_a_ticket_without_the_label_never_gets_a_green_gate[backend/app.py-labels0] FAILED [  9%]
+tests/test_ci_gate.py::test_a_ticket_without_the_label_never_gets_a_green_gate[backend/app.py-labels1] FAILED [ 18%]
+tests/test_ci_gate.py::test_a_ticket_without_the_label_never_gets_a_green_gate[docs/specs/086.md-labels0] FAILED [ 27%]
+tests/test_ci_gate.py::test_a_ticket_without_the_label_never_gets_a_green_gate[docs/specs/086.md-labels1] FAILED [ 36%]
+tests/test_ci_gate.py::test_a_ticket_with_the_label_and_a_job_that_did_not_pass_is_not_green[backend-failure] PASSED [ 45%]
+tests/test_ci_gate.py::test_a_ticket_with_the_label_and_a_job_that_did_not_pass_is_not_green[backend-cancelled] PASSED [ 54%]
+tests/test_ci_gate.py::test_a_ticket_with_the_label_and_a_job_that_did_not_pass_is_not_green[backend-skipped] PASSED [ 63%]
+tests/test_ci_gate.py::test_a_ticket_with_the_label_and_a_job_that_did_not_pass_is_not_green[frontend-failure] PASSED [ 72%]
+tests/test_ci_gate.py::test_a_ticket_with_the_label_and_a_job_that_did_not_pass_is_not_green[frontend-cancelled] PASSED [ 81%]
+tests/test_ci_gate.py::test_a_ticket_with_the_label_and_a_job_that_did_not_pass_is_not_green[frontend-skipped] PASSED [ 90%]
+tests/test_ci_gate.py::test_a_ticket_with_the_label_and_every_check_passed_is_green PASSED [100%]
+./backend/tests/test_ci_gate.py:155: AssertionError: assert (set(), 'success') == (set(), 'pending')
+./backend/tests/test_ci_gate.py:155: AssertionError: assert (set(), 'success') == (set(), 'pending')
+./backend/tests/test_ci_gate.py:155: AssertionError: assert (set(), 'success') == (set(), 'pending')
+./backend/tests/test_ci_gate.py:155: AssertionError: assert (set(), 'success') == (set(), 'pending')
+================== 4 failed, 7 passed, 37 deselected in 2.50s ==================
+
+### KEY 2b (commit 0847918): taken out: a skipped or cancelled job is a failure
+-    bad = sorted(job for job in required if results.get(job) != "success")
++    bad = sorted(job for job in required if results.get(job) == "failure")
+$ -m pytest -p no:cacheprovider -v --tb=line "did_not_pass or with_the_label" tests/test_ci_gate.py
+tests/test_ci_gate.py::test_a_ticket_with_the_label_and_a_job_that_did_not_pass_is_not_green[backend-failure] PASSED [ 14%]
+tests/test_ci_gate.py::test_a_ticket_with_the_label_and_a_job_that_did_not_pass_is_not_green[backend-cancelled] FAILED [ 28%]
+tests/test_ci_gate.py::test_a_ticket_with_the_label_and_a_job_that_did_not_pass_is_not_green[backend-skipped] FAILED [ 42%]
+tests/test_ci_gate.py::test_a_ticket_with_the_label_and_a_job_that_did_not_pass_is_not_green[frontend-failure] PASSED [ 57%]
+tests/test_ci_gate.py::test_a_ticket_with_the_label_and_a_job_that_did_not_pass_is_not_green[frontend-cancelled] FAILED [ 71%]
+tests/test_ci_gate.py::test_a_ticket_with_the_label_and_a_job_that_did_not_pass_is_not_green[frontend-skipped] FAILED [ 85%]
+tests/test_ci_gate.py::test_a_ticket_with_the_label_and_every_check_passed_is_green PASSED [100%]
+./backend/tests/test_ci_gate.py:166: AssertionError: assert ({'backend', ...'}, 'success') == ({'backend', ...'}, 'failure')
+./backend/tests/test_ci_gate.py:166: AssertionError: assert ({'backend', ...'}, 'success') == ({'backend', ...'}, 'failure')
+./backend/tests/test_ci_gate.py:166: AssertionError: assert ({'backend', ...'}, 'success') == ({'backend', ...'}, 'failure')
+./backend/tests/test_ci_gate.py:166: AssertionError: assert ({'backend', ...'}, 'success') == ({'backend', ...'}, 'failure')
+================== 4 failed, 3 passed, 41 deselected in 1.61s ==================
+
+### KEY 3 (commit 0847918): taken out: a failed job stops the gate
+-    bad = sorted(job for job in required if results.get(job) != "success")
++    bad = sorted(job for job in required if results.get(job) not in ("success", "failure"))
+$ -m pytest -p no:cacheprovider -v --tb=line "broken_image or images_already_passed" tests/test_ci_gate.py
+tests/test_ci_gate.py::test_a_release_with_a_broken_image_is_stopped[images] FAILED [ 20%]
+tests/test_ci_gate.py::test_a_release_with_a_broken_image_is_stopped[server] FAILED [ 40%]
+tests/test_ci_gate.py::test_a_release_with_a_broken_image_is_stopped[move-in] FAILED [ 60%]
+tests/test_ci_gate.py::test_a_release_with_a_broken_image_is_stopped[selftest] FAILED [ 80%]
+tests/test_ci_gate.py::test_a_release_whose_images_already_passed_on_this_code_is_green_at_once PASSED [100%]
+./backend/tests/test_ci_gate.py:191: AssertionError: assert ({'images', '...'}, 'success') == ({'images', '...'}, 'failure')
+./backend/tests/test_ci_gate.py:191: AssertionError: assert ({'images', '...'}, 'success') == ({'images', '...'}, 'failure')
+./backend/tests/test_ci_gate.py:191: AssertionError: assert ({'images', '...'}, 'success') == ({'images', '...'}, 'failure')
+./backend/tests/test_ci_gate.py:191: AssertionError: assert ({'images', '...'}, 'success') == ({'images', '...'}, 'failure')
+================== 4 failed, 1 passed, 43 deselected in 1.11s ==================
+
+### KEY 4 (commit 0847918): taken out: only `success` counts as passed + runs of a fork do not count
+-            if item["expired"] or source["head_repository_id"] != source["repository_id"]:
++            if item["expired"]:
+-            found |= {job["name"] for job in jobs if job["conclusion"] == "success"}
++            found |= {job["name"] for job in jobs if job["conclusion"]}
+$ -m pytest -p no:cacheprovider -v --tb=line "same_code_is_reused" tests/test_ci_gate.py
+tests/test_ci_gate.py::test_only_a_real_success_on_the_same_code_is_reused[{'fork': True}] FAILED [ 11%]
+tests/test_ci_gate.py::test_only_a_real_success_on_the_same_code_is_reused[{'path': '.github/workflows/other.yml'}] PASSED [ 22%]
+tests/test_ci_gate.py::test_only_a_real_success_on_the_same_code_is_reused[{'expired': True}] PASSED [ 33%]
+tests/test_ci_gate.py::test_only_a_real_success_on_the_same_code_is_reused[{'jobs': {'backend': 'skipped', 'frontend': 'cancelled'}}] FAILED [ 44%]
+tests/test_ci_gate.py::test_only_a_real_success_on_the_same_code_is_reused[{'jobs': {'backend': 'failure', 'frontend': None}}] FAILED [ 55%]
+tests/test_ci_gate.py::test_only_a_real_success_on_the_same_code_is_reused[{'broken': ('actions/artifacts',)}] PASSED [ 66%]
+tests/test_ci_gate.py::test_only_a_real_success_on_the_same_code_is_reused[{'broken': ('/jobs',)}] PASSED [ 77%]
+tests/test_ci_gate.py::test_only_a_real_success_on_the_same_code_is_reused[{'code': '0000000000000000000000000000000000000000000000000000000000000000'}] PASSED [ 88%]
+tests/test_ci_gate.py::test_a_success_on_the_same_code_is_reused_and_named_job_by_job FAILED [100%]
+./backend/tests/test_ci_gate.py:230: AssertionError: assert (set(), 'success') == ({'backend', ...'}, 'failure')
+./backend/tests/test_ci_gate.py:230: AssertionError: assert (set(), 'success') == ({'backend', ...'}, 'failure')
+./backend/tests/test_ci_gate.py:230: AssertionError: assert ({'frontend'}, 'success') == ({'backend', ...'}, 'failure')
+./backend/tests/test_ci_gate.py:238: AssertionError: assert (set(), 'success') == ({'frontend'}, 'success')
+================== 4 failed, 5 passed, 39 deselected in 1.95s ==================
+
+### KEY 5 (commit 0847918): taken out: the second read right before `success`
+-        state, why = confirmed(github, pull["number"], pull["head"]["sha"], label_needed)
++        pass
+$ -m pytest -p no:cacheprovider -v --tb=line "changed_meanwhile" tests/test_ci_gate.py
+tests/test_ci_gate.py::test_success_is_not_written_when_the_label_or_the_head_changed_meanwhile[after the jobs-_label_gone] FAILED [ 11%]
+tests/test_ci_gate.py::test_success_is_not_written_when_the_label_or_the_head_changed_meanwhile[after the jobs-_new_head] FAILED [ 22%]
+tests/test_ci_gate.py::test_success_is_not_written_when_the_label_or_the_head_changed_meanwhile[after the jobs-_closed] FAILED [ 33%]
+tests/test_ci_gate.py::test_success_is_not_written_when_the_label_or_the_head_changed_meanwhile[after the jobs-_no_answer] FAILED [ 44%]
+tests/test_ci_gate.py::test_success_is_not_written_when_the_label_or_the_head_changed_meanwhile[nothing left to run-_label_gone] FAILED [ 55%]
+tests/test_ci_gate.py::test_success_is_not_written_when_the_label_or_the_head_changed_meanwhile[nothing left to run-_new_head] FAILED [ 66%]
+tests/test_ci_gate.py::test_success_is_not_written_when_the_label_or_the_head_changed_meanwhile[nothing left to run-_closed] FAILED [ 77%]
+tests/test_ci_gate.py::test_success_is_not_written_when_the_label_or_the_head_changed_meanwhile[nothing left to run-_no_answer] FAILED [ 88%]
+tests/test_ci_gate.py::test_success_is_written_when_nothing_changed_meanwhile PASSED [100%]
+./backend/tests/test_ci_gate.py:281: AssertionError: assert ({'backend', ...'}, 'success') == ({'backend', ...'}, 'pending')
+./backend/tests/test_ci_gate.py:281: AssertionError: assert ({'backend', ...'}, 'success') == ({'backend', ...'}, 'pending')
+./backend/tests/test_ci_gate.py:281: AssertionError: assert ({'backend', ...'}, 'success') == ({'backend', ...'}, 'pending')
+./backend/tests/test_ci_gate.py:281: AssertionError: assert ({'backend', ...'}, 'success') == ({'backend', ...'}, 'pending')
+./backend/tests/test_ci_gate.py:281: AssertionError: assert (set(), 'success') == (set(), 'pending')
+./backend/tests/test_ci_gate.py:281: AssertionError: assert (set(), 'success') == (set(), 'pending')
+./backend/tests/test_ci_gate.py:281: AssertionError: assert (set(), 'success') == (set(), 'pending')
+./backend/tests/test_ci_gate.py:281: AssertionError: assert (set(), 'success') == (set(), 'pending')
+================== 8 failed, 1 passed, 39 deselected in 2.00s ==================

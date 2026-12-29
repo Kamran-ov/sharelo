@@ -1147,3 +1147,20 @@ sudo $COMPOSE exec backend python manage.py shell -c "from sharelo.logs import r
 
 sudo $COMPOSE logs backend | grep -cP '(?<!/auth)/sign-up/(?!\[hidden\])'   # after step 4: 0
 ```
+
+## Merges wait for `gate` (ticket 086, once)
+
+CI writes a commit status `gate` on every pull request. GitHub refuses a merge without it only after these clicks (issue #132), after 086 is merged:
+
+1. GitHub → Settings → Rules → Rulesets → `protect-develop` → "Require status checks to pass" → Add checks → `gate`. Leave "Require branches to be
+   up to date before merging" **off**. Save.
+2. The same in `protect-main`.
+
+| Check | How | Expected |
+|---|---|---|
+| The rule is there | `gh api repos/Kamran-ov/sharelo/rules/branches/develop --jq '.[].type'`, then with `main` | `required_status_checks` in both lists |
+| A ticket PR cannot be merged early | on a PR with the label `plan-review`: `gh pr view <n> --json mergeStateStatus` | `BLOCKED`, the merge button refuses, and `gate` says "waits for the label result-review" |
+| A reviewed one can | the same PR with `result-review` and all jobs green | `gate` is green, `CLEAN` |
+| A merge costs one job | Actions → the `develop` run after a merge | `detect` ran, at most `docs` too; the other jobs are skipped |
+
+`gate` stays pending although all jobs are green: the label or the head changed while they ran. Take `result-review` off and put it on again.
