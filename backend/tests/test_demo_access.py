@@ -29,13 +29,18 @@ def real(world, rome_ids):  # noqa: F811
 def test_a_demo_gets_404_for_every_group_outside(world, real):
     visitor = Visitor()
     before = contents()
-    wrong = []
+    answered, changed = [], []
     for template, method, body, *_ in ROUTES:
-        r = visitor.call(method, template.format(**real), body(world) if body else None)
-        if r.status_code != 404 or MARKER in r.content.decode():
-            wrong.append(f"{method} {template}: {r.status_code}")
-    assert wrong == [], f"{len(wrong)} of {len(ROUTES)} routes answered"
-    assert contents() == before
+        # Each row alone: what one deletes or changes must not decide the answer of the next.
+        with transaction.atomic():
+            r = visitor.call(method, template.format(**real), body(world) if body else None)
+            if r.status_code != 404 or MARKER in r.content.decode():
+                answered.append(f"{method} {template}: {r.status_code}")
+            if contents() != before:
+                changed.append(f"{method} {template}")
+            transaction.set_rollback(True)
+    assert answered == [], f"{len(answered)} of {len(ROUTES)} routes answered"
+    assert changed == []
 
 
 def test_the_other_routes_say_nothing_of_the_real_world(world, real):

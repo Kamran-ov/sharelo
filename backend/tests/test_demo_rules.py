@@ -217,6 +217,20 @@ def test_the_limits_for_a_network_and_in_all(settings):
         assert len(schemas.demos()) == 1
 
 
+def test_a_place_is_free_again_after_an_end(settings):
+    settings.DEMO_PER_NETWORK = 1
+    made = timezone.now()
+    with time_machine.travel(made, tick=False):
+        assert start().status_code == 200
+        [first] = schemas.demos()
+    with time_machine.travel(made + demos.LIFETIME - datetime.timedelta(seconds=1), tick=False):
+        assert start().status_code == 429
+    with time_machine.travel(made + demos.LIFETIME, tick=False):
+        assert start().status_code == 200
+        [second] = schemas.demos()
+    assert second.schema != first.schema
+
+
 def test_ipv6_counts_by_network(settings):
     settings.DEMO_PER_NETWORK = 1
     assert start(ip="2001:db8:1:2::1").status_code == 200
