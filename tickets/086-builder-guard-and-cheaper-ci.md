@@ -4,7 +4,7 @@ title: Builder no longer stops on its own shell commands; CI runs only when ther
 status: in-review
 risk: normal
 depends_on: [087]
-pr:
+pr: 131
 ---
 
 ## Goal
