@@ -151,15 +151,16 @@ def test_each_inbox_gets_its_own_mail(taken):
 
 @pytest.mark.parametrize("route", ["sign-up", "register"])
 def test_nobody_can_choose_the_password_of_somebody_elses_address(route):
-    stranger = {"email": FREE, "display_name": "Nina", "password": OTHER_PASSWORD}
-    APIClient().post(f"/api/auth/{route}", stranger, format="json")
-    ask(email=FREE)
-    assert finish(token_for(FREE)).status_code == 201
-
     def sign_in(password):
         body = {"email": FREE, "password": password}
         return APIClient().post("/api/auth/login", body, format="json").status_code
 
+    stranger = {"email": FREE, "display_name": "Nina", "password": OTHER_PASSWORD}
+    APIClient().post(f"/api/auth/{route}", stranger, format="json")
+    assert sign_in(OTHER_PASSWORD) == 401  # before the owner does anything
+
+    ask(email=FREE)
+    assert finish(token_for(FREE)).status_code == 201
     assert sign_in(OTHER_PASSWORD) == 401
     assert sign_in(PASSWORD) == 200
 

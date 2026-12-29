@@ -19,6 +19,7 @@ from accounts.services import (
     google,
     password_reset,
     push,
+    sign_up,
     verification,
 )
 from accounts.services.access import (
@@ -26,6 +27,7 @@ from accounts.services.access import (
     can_register,
     guest_ids,
     held_guests,
+    newest_invite,
     require_can_register,
 )
 from ledger.errors import LedgerError
@@ -99,11 +101,50 @@ class RegisterView(CsrfProtectedAPIView):
     def post(self, request):
         # Before validation: a closed site must not reveal which emails are taken.
         require_can_register(request)
+        # With email on, only the click in a mail creates an account (075). Before validation
+        # too: the same answer for every address.
+        sign_up.refuse_direct()
         data = serializers.RegisterSerializer(data=request.data)
         data.is_valid(raise_exception=True)
         profile = auth.register(**data.validated_data)
         verification.send_after_register(profile, client_ip(request), emails.origin_of(request))
         return sign_in(request, profile.user, status=201)
+
+
+class SignUpView(CsrfProtectedAPIView):
+    throttle_classes = [AuthThrottle]
+
+    @extend_schema(request=serializers.SignUpSerializer, responses=serializers.EmptySerializer)
+    def post(self, request):
+        require_can_register(request)
+        data = serializers.SignUpSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        sign_up.request_sign_up(
+            **data.validated_data,
+            invite=newest_invite(request),
+            guest_ids=guest_ids(request),
+            ip=client_ip(request),
+            origin=emails.origin_of(request),
+        )
+        # The same body whether or not the address has an account.
+        return Response({})
+
+
+class SignUpConfirmView(CsrfProtectedAPIView):
+    throttle_classes = [AuthThrottle]
+
+    @extend_schema(
+        request=serializers.SignUpConfirmSerializer,
+        responses={201: serializers.SignUpResultSerializer},
+    )
+    def post(self, request):
+        data = serializers.SignUpConfirmSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        done = sign_up.confirm(**data.validated_data)
+        me = sign_in(request, done.profile.user).data
+        # After sign_in: this browser may have taken a name since the mail was asked for.
+        group_id, join_token = sign_up.landing(done)
+        return Response({"me": me, "group_id": group_id, "join_token": join_token}, status=201)
 
 
 class LoginView(CsrfProtectedAPIView):

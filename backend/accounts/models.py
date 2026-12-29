@@ -41,6 +41,7 @@ class EmailRequestKind(models.TextChoices):
     VERIFY = "verify"
     CHANGE = "change"
     LOGIN = "login"  # a wrong password (067)
+    SIGNUP = "signup"  # 075
 
 
 class EmailRequest(models.Model):

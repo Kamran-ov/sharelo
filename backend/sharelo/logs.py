@@ -8,7 +8,11 @@ from django.conf import settings
 HIDDEN = "[hidden]"
 _PATTERNS = (
     # Links whose path is a secret: /join/<token>, /reset/<uid>/<token>, /verify/<token>, ...
-    (re.compile(r"/(join|reset|verify|confirm-email)/[^\s\"'<>?#)]+"), r"/\1/" + HIDDEN),
+    # Not /api/auth/sign-up/confirm: its token is in the body.
+    (
+        re.compile(r"/(join|reset|verify|confirm-email|(?<!/auth/)sign-up)/[^\s\"'<>?#)]+"),
+        r"/\1/" + HIDDEN,
+    ),
     (re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)+"), HIDDEN),
     (
         re.compile(

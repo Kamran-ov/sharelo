@@ -1,3 +1,5 @@
+import datetime
+
 from django.contrib.auth import get_user_model
 from django.contrib.auth.hashers import make_password
 from django.contrib.auth.password_validation import validate_password
@@ -27,12 +29,28 @@ def normalize_email(email: str) -> str:
     return email
 
 
-def register(email: str, password: str, display_name: str) -> Profile:
-    email = normalize_email(email)
+def clean_display_name(display_name: str) -> str:
     display_name = (display_name or "").strip()
     if not 1 <= len(display_name) <= 100:
         raise LedgerError("invalid_display_name")
-    if User.objects.filter(username=email).exists():
+    return display_name
+
+
+def is_taken(normalized_email: str) -> bool:
+    return User.objects.filter(username=normalized_email).exists()
+
+
+def register(
+    email: str,
+    password: str,
+    display_name: str,
+    *,
+    verified_at: datetime.datetime | None = None,
+) -> Profile:
+    """`verified_at` is set when a click in a mail already proved the address (075)."""
+    email = normalize_email(email)
+    display_name = clean_display_name(display_name)
+    if is_taken(email):
         raise LedgerError("email_taken")
     try:
         validate_password(password, User(username=email, email=email))
@@ -41,7 +59,9 @@ def register(email: str, password: str, display_name: str) -> Profile:
     try:
         with transaction.atomic():
             user = User.objects.create_user(username=email, email=email, password=password)
-            return Profile.objects.create(user=user, display_name=display_name)
+            return Profile.objects.create(
+                user=user, display_name=display_name, email_verified_at=verified_at
+            )
     except IntegrityError as exc:
         # A race on the username; any other integrity failure is a bug and must surface.
         if USERNAME_CONSTRAINT in str(exc):

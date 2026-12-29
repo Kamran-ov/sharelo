@@ -7,6 +7,16 @@ class RegisterSerializer(serializers.Serializer):
     display_name = serializers.CharField(allow_blank=True)
 
 
+class SignUpSerializer(serializers.Serializer):
+    email = serializers.CharField(allow_blank=True)
+    display_name = serializers.CharField(allow_blank=True)
+
+
+class SignUpConfirmSerializer(serializers.Serializer):
+    token = serializers.CharField(allow_blank=True)
+    password = serializers.CharField(trim_whitespace=False, allow_blank=True)
+
+
 class LoginSerializer(serializers.Serializer):
     email = serializers.CharField(allow_blank=True)
     password = serializers.CharField(trim_whitespace=False, allow_blank=True)
@@ -71,6 +81,16 @@ class MeSerializer(serializers.Serializer):
     push_public_key = serializers.CharField(allow_null=True)
     time_zone = serializers.CharField(help_text="IANA zone timestamps' dates are shown in (044)")
     version = VersionSerializer()
+
+
+class SignUpResultSerializer(serializers.Serializer):
+    me = MeSerializer()
+    group_id = serializers.IntegerField(
+        allow_null=True, help_text="Open this group: the person is in it"
+    )
+    join_token = serializers.CharField(
+        allow_null=True, help_text="Open this share link: invited, but not in the group yet"
+    )
 
 
 class StrictBooleanField(serializers.BooleanField):
