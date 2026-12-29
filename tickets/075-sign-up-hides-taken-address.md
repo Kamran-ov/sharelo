@@ -1,7 +1,7 @@
 ---
 id: 075
 title: Sign-up does not say that an address is taken
-status: in-review
+status: done
 risk: normal
 depends_on: [076]
 pr: 125
