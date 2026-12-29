@@ -4,7 +4,7 @@ title: Settle up — open the payment app with the amount, and a friendly remind
 status: in-review
 risk: normal
 depends_on: [082]
-pr:
+pr: 139
 ---
 
 ## Goal
