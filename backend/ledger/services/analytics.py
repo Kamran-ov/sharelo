@@ -313,6 +313,42 @@ def spending_total(
     return total or 0
 
 
+def _rows_of_groups(group_ids: Collection[int]) -> Rows:
+    """`rows_in_range` over all dates for many groups at once (082): everybody's owed shares."""
+    return rows_of("spent").filter(
+        expense__group_id__in=group_ids, expense__deleted_at__isnull=True
+    )
+
+
+def spending_by_group_and_day(group_ids: Collection[int]) -> dict[int, dict[datetime.date, int]]:
+    """`spending_by_day` of many groups in one query, each in its own currency."""
+    rows = (
+        _rows_of_groups(group_ids)
+        .values("expense__group_id", "expense__date")
+        .annotate(total=Sum("cents"))
+        .values_list("expense__group_id", "expense__date", "total")
+    )
+    result: dict[int, dict[datetime.date, int]] = {}
+    for group_id, date, total in rows:
+        result.setdefault(group_id, {})[date] = total
+    return result
+
+
+def sharers_by_group(group_ids: Collection[int]) -> dict[int, dict[int, int]]:
+    """group → member → in how many expenses they have a share > 0. Nobody else is listed."""
+    rows = (
+        _rows_of_groups(group_ids)
+        .filter(cents__gt=0)
+        .values("expense__group_id", "member_id")
+        .annotate(n=Count("expense_id", distinct=True))
+        .values_list("expense__group_id", "member_id", "n")
+    )
+    result: dict[int, dict[int, int]] = {}
+    for group_id, member_id, n in rows:
+        result.setdefault(group_id, {})[member_id] = n
+    return result
+
+
 def first_spending_date(
     group: Group, lens: Lens = EVERYONE, *, profiles_only: bool = False
 ) -> datetime.date | None:

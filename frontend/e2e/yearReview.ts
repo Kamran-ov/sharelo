@@ -39,9 +39,9 @@ export async function recordExports(page: Page) {
 export type Exported = { image: string; file: string; pdf: string; html: string; title: string };
 
 /** Shares the open review through the real buttons and reads what left the page. */
-export async function exportReview(page: Page, choice: "Only percentages" | "With amounts"): Promise<Exported> {
+export async function exportReview(page: Page, choice: "Only percentages" | "With amounts", ...more: string[]): Promise<Exported> {
   await page.getByRole("button", { name: "Share", exact: true }).click();
-  await page.getByRole("button", { name: choice }).click();
+  for (const name of [choice, ...more]) await page.getByRole("button", { name }).click();
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Save as image" }).click();
   const file = (await download).suggestedFilename();

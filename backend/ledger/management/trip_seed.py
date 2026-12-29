@@ -14,8 +14,8 @@ from decimal import Decimal
 from django.utils import timezone
 
 from accounts.models import Profile
-from ledger.models import Category, Group, GroupKind, Member
-from ledger.services import expenses, groups, trips
+from ledger.models import Category, ExchangeRate, Group, GroupKind, Member
+from ledger.services import balances, expenses, groups, trips
 
 DAY = datetime.timedelta(days=1)
 # Per day from the first day on, and whether it was paid in USD (1.10 per EUR).
@@ -23,14 +23,16 @@ DAILY = ((4000, False), (6500, False), (3500, True), (7200, True), (1800, True))
 
 
 class _Trip:
-    def __init__(self, name: str, alice: Profile, bea: Profile) -> None:
+    def __init__(self, name: str, alice: Profile, bea: Profile, currency: str = "EUR") -> None:
         self.owner = alice
-        self.group: Group = groups.create_group(alice, name, "EUR")
+        self.group: Group = groups.create_group(alice, name, currency)
         groups.set_kind(self.group, GroupKind.TRIP)
         self.payer = Member.objects.get(group=self.group, profile=alice)
         groups.add_profile_member(self.group, bea, self.payer)
 
-    def spend(self, description: str, cents: int, day, category: tuple[str, str], usd=False):
+    def spend(
+        self, description: str, cents: int, day, category: tuple[str, str], usd=False, who=None
+    ):
         foreign = {}
         if usd:
             foreign = {
@@ -42,8 +44,9 @@ class _Trip:
             self.group,
             preset="equal",
             payer_id=self.payer.pk,
+            member_ids=[m.pk for m in who] if who else None,
             description=description,
-            currency="EUR",
+            currency=self.group.currency,
             date=day,
             category=Category.objects.get(
                 is_default=True, parent__name=category[0], name=category[1]
@@ -56,6 +59,72 @@ class _Trip:
         trips.set_dates(self.group, {"start_date": start, "end_date": end})
         if budget is not None:
             trips.create_budget(self.group, budget, self.owner, personal=False)
+
+
+# 082: the ten days of the plan's worked example; the texts hold an amount, a member's name and the
+# name of somebody who is not in the group, and are among the five biggest expenses.
+TEN_DAYS = (
+    (4000, "Market"),
+    (6500, "Boat for Bea"),
+    (3500, "Lunch"),
+    (7200, "Gift 50.00 for Bea"),
+    (1800, "Museum"),
+    (6100, "Trattoria"),
+    (4000, "Taxi"),
+    (10000, "Dinner with Carla"),
+    (2000, "Coffee"),
+    (6000, "Souvenirs"),
+)
+
+
+def seed_finished_trips() -> None:
+    """Ticket 082, dates relative to today.
+
+    Bea and Alice in Rome   ended three days ago: 1,011.00, budget 1,000.00, Alice's own 500.00.
+                            Carl shares one expense, Dan none; balances are open
+    New York                USD, ended 40 days ago, 440.00 at 1.10 = 400.00 EUR, settled
+    Old weekend             no dates, two days long, the last expense 30 days ago
+    Bali                    its fifth day of ten is today
+    """
+    alice = Profile.objects.get(user__username="a@example.com")
+    bea = Profile.objects.get(user__username="b@example.com")
+    today = timezone.localdate()
+    food = ("Food and drink", "Dining out")
+
+    rome = _Trip("Bea and Alice in Rome", alice, bea)
+    carl = groups.add_placeholder_member(rome.group, "Carl", rome.payer)
+    groups.add_placeholder_member(rome.group, "Dan", rome.payer)
+    pair = list(Member.objects.filter(group=rome.group, profile__isnull=False).order_by("id"))
+    start = today - 12 * DAY
+    rome.spend("Flight", 30000, start - 20 * DAY, ("Transportation", "Plane"), who=pair)
+    rome.spend("Hotel", 20000, start, ("Transportation", "Hotel"), who=pair)
+    for n, (cents, text) in enumerate(TEN_DAYS):
+        who = [*pair, carl] if cents == 10000 else pair
+        rome.spend(text, cents, start + n * DAY, food, who=who)
+    rome.plan(start, start + 9 * DAY, 100000)
+    trips.create_budget(rome.group, 50000, alice, personal=True)
+
+    york = _Trip("New York", alice, bea, "USD")
+    first = today - 43 * DAY
+    for n in range(4):
+        ExchangeRate.objects.update_or_create(
+            date=first + n * DAY,
+            currency="USD",
+            defaults={"rate_to_eur": Decimal("1.10"), "source": "ecb"},
+        )
+        york.spend(f"Diner {n + 1}", 11000, first + n * DAY, food)
+    york.plan(first, first + 3 * DAY, None)
+    payer = york.payer
+    other = Member.objects.get(group=york.group, profile=bea)
+    balances.record_settlement(york.group, other, payer, 22000, first + 3 * DAY)
+
+    old = _Trip("Old weekend", alice, bea)
+    for n in (31, 30):
+        old.spend("Pizza", 5000, today - n * DAY, food)
+
+    bali = _Trip("Bali", alice, bea)
+    bali.spend("Dinner", 4000, today, food)
+    bali.plan(today - 4 * DAY, today + 5 * DAY, None)
 
 
 def seed_trips() -> None:

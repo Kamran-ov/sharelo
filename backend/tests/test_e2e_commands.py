@@ -231,6 +231,36 @@ def test_e2e_reset_with_trip_says_the_same_whatever_today_is(e2e_on, as_e2e_data
     assert card("Plain") == []
 
 
+@pytest.mark.calendar_matrix
+def test_e2e_reset_with_finished_trip_says_the_same_whatever_today_is(e2e_on, as_e2e_database):
+    """082: the specs and the screenshots read these figures."""
+    from django.utils import timezone
+
+    from accounts.models import Profile
+    from ledger.models import Group, Member
+    from ledger.services import trip_summary
+
+    call_command("e2e_reset", "--with-finished-trip")
+    today = timezone.localdate()
+    rome = Group.objects.get(name="Bea and Alice in Rome")
+    found = trip_summary.report(rome, Member.objects.get(group=rome, display_name="Alice"))
+    assert (found["total_cents"], found["days"], found["people_count"]) == (101100, 10, 3)
+    assert found["per_person_day_cents"] == 3370
+    assert [r["label"] for r in found["top_expenses"]] == [
+        "Flight",
+        "Hotel",
+        "Dinner with Carla",
+        "Gift 50.00 for Bea",
+        "Boat for Bea",
+    ]
+    alice = Profile.objects.get(user__email="a@example.com")
+    rows = {t["name"]: t for t in trip_summary.compare(alice, [])["trips"]}
+    done = {name for name, t in rows.items() if t["finished_from"] and t["finished_from"] <= today}
+    assert done == {"Bea and Alice in Rome", "New York", "Old weekend"}
+    assert rows["New York"]["converted"]["total_cents"] == 40000
+    assert "Bali" in rows
+
+
 def test_e2e_reset_with_solo_seeds_a_profile_without_groups(e2e_on, as_e2e_database):
     from accounts.models import Profile
     from ledger.models import Member

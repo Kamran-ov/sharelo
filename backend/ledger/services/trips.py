@@ -19,12 +19,12 @@ from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field
 
 from django.db import IntegrityError, transaction
-from django.db.models import Q, QuerySet
+from django.db.models import Max, Min, Q, QuerySet
 from django.utils import timezone
 
 from accounts.models import Profile
 from ledger.errors import LedgerError
-from ledger.models import Category, Group, GroupKind, Member, TripBudget
+from ledger.models import Category, Expense, Group, GroupKind, Member, TripBudget
 from ledger.services import analytics, groups, rates
 from ledger.services.insights import div_half_even
 from ledger.services.one_moment import one_moment
@@ -38,6 +38,8 @@ LOCAL_DAYS = 3
 ADVANCE_ROWS = 20
 
 DAY = datetime.timedelta(days=1)
+# Without a last day a trip is over when nothing was bought for this long (082).
+FINISHED_AFTER = 14 * DAY
 
 
 # ---- who sees what ----
@@ -177,6 +179,66 @@ def advance_reason(
     return "category" if category_id in advance else None
 
 
+# ---- the days, and when it is over (082, ADR 037) ----
+
+
+@dataclass(frozen=True)
+class Span:
+    """First and last day of a trip, and the first date on which it is finished (None: it is not).
+    Everything that says "finished" compares a date with `finished_from`."""
+
+    first: datetime.date | None = None
+    last: datetime.date | None = None
+    finished_from: datetime.date | None = None
+
+    @property
+    def days(self) -> int | None:
+        if self.first is None or self.last is None:
+            return None
+        return (self.last - self.first).days + 1
+
+
+def spans(trips: Iterable[Group]) -> dict[int, Span]:
+    """group id → its `Span`, for the groups of kind trip among these. A date that is not set
+    comes from the expenses that count per day, or from all when none does."""
+    found = [g for g in trips if g.kind == GroupKind.TRIP]
+    open_ended = [g.pk for g in found if g.trip_start is None or g.trip_end is None]
+    rows: dict[int, list[tuple]] = defaultdict(list)
+    if open_ended:
+        # The last date decides for all rows with the same category and choice: an earlier one
+        # can only add "before the start".
+        for group_id, *facts in (
+            Expense.objects.filter(group_id__in=open_ended)
+            .order_by()
+            .values("group_id", "category_id", "per_day")
+            .annotate(first=Min("date"), last=Max("date"))
+            .values_list("group_id", "category_id", "per_day", "first", "last")
+        ):
+            rows[group_id].append(tuple(facts))
+    advance = advance_categories() if rows else set()
+    return {g.pk: _span(g, rows[g.pk], advance) for g in found}
+
+
+def _span(group: Group, rows: list[tuple], advance: Collection[int]) -> Span:
+    start, end = group.trip_start, group.trip_end
+    if start is not None and end is not None:
+        return Span(start, end, end + DAY)
+    if not rows:
+        return Span(start, start)
+    daily = [
+        (first, last)
+        for category_id, per_day, first, last in rows
+        if advance_reason(last, category_id, per_day, start, advance) is None
+    ]
+    dates = daily or [(first, last) for _, _, first, last in rows]
+    first = start or min(f for f, _ in dates)
+    last = max(first, *(last for _, last in dates))
+    if not daily:  # a flight and a hotel only: the trip is still to come
+        return Span(first, last)
+    quiet_since = max(first, *(last for *_, last in rows))
+    return Span(first, last, quiet_since + FINISHED_AFTER)
+
+
 # ---- reading ----
 
 
@@ -299,7 +361,8 @@ def _dates(now: datetime.datetime) -> list[datetime.date]:
     return [first + i * DAY for i in range((last - first).days + DAYS_AHEAD + 1)]
 
 
-def _views(group: Group, me: Member) -> list[View]:
+def views_for(group: Group, me: Member) -> list[View]:
+    """Everyone, me, and each person who shares a budget; with the budgets I may see."""
     budgets = {b.owner_id: b for b in visible(group, me.profile)}
     members = list(Member.objects.filter(group=group).order_by("id"))
     mine = View(me.id, me.display_name, True, budgets.get(me.profile_id) if me.profile_id else None)
@@ -336,6 +399,13 @@ def _fill(group: Group, views: list[View]) -> None:
         for view in views:
             cents = whole if view.person_id is None else shares[expense_id].get(view.person_id, 0)
             view.items.append(Item(expense_id, description, date, currency, reason, whole, cents))
+
+
+def items_of(group: Group) -> list[Item]:
+    """Every expense of the group, as the card's "Everyone" counts it."""
+    everyone = View(None, None, False, None)
+    _fill(group, [everyone])
+    return everyone.items
 
 
 class _Local:
@@ -428,12 +498,14 @@ def report(group: Group, me: Member, now: datetime.datetime | None = None) -> di
         "currency": group.currency,
         "start_date": group.trip_start if trip else None,
         "end_date": group.trip_end if trip else None,
+        "finished_from": None,
         "views": [],
     }
     if not trip:
         return found
     with one_moment():
-        views = _views(group, me)
+        found["finished_from"] = spans([group])[group.pk].finished_from
+        views = views_for(group, me)
         if group.trip_start is None and all(v.budget is None for v in views):
             return found
         _fill(group, views)

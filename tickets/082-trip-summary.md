@@ -1,10 +1,10 @@
 ---
 id: 082
 title: Trip mode, part 2 — close a trip with a summary
-status: ready
+status: done
 risk: normal
 depends_on: [081]
-pr:
+pr: 137
 ---
 
 ## Goal

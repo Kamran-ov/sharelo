@@ -1807,6 +1807,23 @@ export interface paths {
         patch: operations["groups_trip_budgets_partial_update"];
         trace?: never;
     };
+    "/api/groups/{group_id}/trip/summary/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description What the trip cost (082). `finished_from` tells the page whether to show it yet. */
+        get: operations["groups_trip_summary_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/home/analytics/": {
         parameters: {
             query?: never;
@@ -2114,6 +2131,23 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["splitwise_stats_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/trips/compare/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The trips of this session next to each other (082), guests included, as `groups/`. */
+        get: operations["trips_compare_retrieve"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4578,6 +4612,11 @@ export interface components {
             start_date: string | null;
             /** Format: date */
             end_date: string | null;
+            /**
+             * Format: date
+             * @description finished when the device's date is this or later (082)
+             */
+            finished_from: string | null;
             /** @description empty: nothing is set, so no card */
             views: components["schemas"]["TripView"][];
         };
@@ -4612,6 +4651,32 @@ export interface components {
             /** @default group */
             person: components["schemas"]["PersonEnum"];
             visible_to_others?: boolean;
+        };
+        TripCompare: {
+            /** @description of the main group, else EUR */
+            currency: string;
+            trips: components["schemas"]["TripCompareRow"][];
+        };
+        TripCompareRow: {
+            group_id: number;
+            name: string;
+            currency: string;
+            /** Format: date */
+            finished_from: string | null;
+            /** Format: date */
+            first: string | null;
+            /** Format: date */
+            last: string | null;
+            days: number | null;
+            people_count: number;
+            total_cents: number;
+            per_person_day_cents: number | null;
+            /** @description in the answer's currency; null: a rate is missing */
+            converted: components["schemas"]["TripConverted"] | null;
+        };
+        TripConverted: {
+            total_cents: number;
+            per_person_day_cents: number | null;
         };
         TripDay: {
             /** Format: date */
@@ -4667,6 +4732,84 @@ export interface components {
         TripLocal: {
             currency: string;
             cents: number;
+        };
+        TripPerson: {
+            /** @description a member */
+            person: number;
+            label: string;
+            color_slot: number;
+            spent_cents: number;
+            paid_cents: number;
+            per_day_cents: number | null;
+            /** @description expenses with a share above 0; 0 = not counted as a person of the trip */
+            expense_count: number;
+        };
+        TripPlanned: {
+            /** @description a member; null: everyone */
+            person_id: number | null;
+            person_name: string | null;
+            mine: boolean;
+            amount_cents: number;
+            spent_cents: number;
+            /** @description − over the budget */
+            left_cents: number;
+        };
+        TripSummary: {
+            currency: string;
+            /**
+             * Format: date
+             * @description as set by hand
+             */
+            start_date: string | null;
+            /**
+             * Format: date
+             * @description as set by hand
+             */
+            end_date: string | null;
+            /** Format: date */
+            finished_from: string | null;
+            /**
+             * Format: date
+             * @description first day counted
+             */
+            first: string | null;
+            /**
+             * Format: date
+             * @description last day counted
+             */
+            last: string | null;
+            /** @description first to last, inclusive */
+            days: number | null;
+            /**
+             * Format: date
+             * @description Insights over from … to shows the same total
+             */
+            from: string | null;
+            /** Format: date */
+            to: string | null;
+            expense_count: number;
+            total_cents: number;
+            per_day_cents: number | null;
+            /** @description people with a share in an expense */
+            people_count: number;
+            per_person_day_cents: number | null;
+            advance_cents: number;
+            on_spot_cents: number;
+            on_spot_per_day_cents: number | null;
+            categories: components["schemas"]["AnalyticsLeafRow"][];
+            people: components["schemas"]["TripPerson"][];
+            top_day: components["schemas"]["TripTopDay"] | null;
+            top_expenses: components["schemas"]["AnalyticsRow"][];
+            /** @description those the caller may see */
+            budgets: components["schemas"]["TripPlanned"][];
+            settled: boolean;
+        };
+        TripTopDay: {
+            /** Format: date */
+            date: string;
+            cents: number;
+            /** @description the part of it paid in advance */
+            advance_cents: number;
         };
         TripView: {
             /** @description a member; null: everyone */
@@ -7658,6 +7801,27 @@ export interface operations {
             };
         };
     };
+    groups_trip_summary_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TripSummary"];
+                };
+            };
+        };
+    };
     home_analytics_retrieve: {
         parameters: {
             query?: {
@@ -8300,6 +8464,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SplitwiseStats"];
+                };
+            };
+        };
+    };
+    trips_compare_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TripCompare"];
                 };
             };
         };

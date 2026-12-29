@@ -14,6 +14,8 @@ import DesktopExpenses from "./desktop/screens/DesktopExpenses";
 import DesktopRecurring from "./desktop/screens/DesktopRecurring";
 import DesktopInsights from "./desktop/screens/DesktopInsights";
 import DesktopYearReview from "./desktop/screens/DesktopYearReview";
+import DesktopTripCompare from "./desktop/screens/DesktopTripCompare";
+import DesktopTripSummary from "./desktop/screens/DesktopTripSummary";
 import AuthFrame from "./desktop/AuthFrame";
 import { CategoryDrillDownRedirect, TripDrillDownRedirect } from "./desktop/insights/DrillDownRedirect";
 import DesktopGroups from "./desktop/screens/DesktopGroups";
@@ -42,6 +44,8 @@ import Login from "./pages/Login";
 import Recurring from "./pages/Recurring";
 import ResetPassword from "./pages/ResetPassword";
 import Settings from "./pages/Settings";
+import TripCompare from "./pages/TripCompare";
+import TripSummary from "./pages/TripSummary";
 import VerifyEmail from "./pages/VerifyEmail";
 import YearReview from "./pages/YearReview";
 
@@ -87,6 +91,7 @@ export default function App() {
           <Route path="/add" element={<AddShortcut />} />
           <Route element={desktop ? <DesktopShell /> : <Outlet />}>
             <Route path="/groups" element={desktop ? <DesktopGroups /> : <Groups />} />
+            <Route path="/trips" element={desktop ? <DesktopTripCompare /> : <TripCompare />} />
             <Route path="/account" element={desktop ? <Navigate to="/settings?section=account" replace /> : <Account />} />
             <Route path="/settings" element={desktop ? <DesktopAccount /> : <AppSettings />} />
             <Route path="/settings/categories" element={desktop ? <Navigate to="/settings?section=categories" replace /> : <CategorySettings />} />
@@ -104,6 +109,7 @@ export default function App() {
               <Route path="insights/year" element={<WithInsightsNote>{desktop ? <DesktopYearReview /> : <YearReview />}</WithInsightsNote>} />
               <Route path="insights/category/:cat" element={desktop ? <CategoryDrillDownRedirect /> : <WithInsightsNote><InsightsCategory /></WithInsightsNote>} />
               <Route path="insights/trip/:trip" element={desktop ? <TripDrillDownRedirect /> : <WithInsightsNote><InsightsTrip /></WithInsightsNote>} />
+              <Route path="trip" element={desktop ? <DesktopTripSummary /> : <TripSummary />} />
               <Route path="recurring" element={desktop ? <DesktopRecurring /> : <Recurring />} />
               <Route path="settings" element={desktop ? <DesktopSettings /> : <Settings />} />
               <Route path="splitwise-import" element={<LegacyImportRedirect kind="splitwise-csv" />} />

@@ -577,6 +577,11 @@ class Command(BaseCommand):
             help="also seed five trips: running, over budget, no budget, before, nothing set (081)",
         )
         parser.add_argument(
+            "--with-finished-trip",
+            action="store_true",
+            help="also seed three finished trips, one in USD, and a running one (082)",
+        )
+        parser.add_argument(
             "--tracked-payments",
             type=int,
             default=0,
@@ -637,6 +642,8 @@ class Command(BaseCommand):
                 look_ahead_seed.seed_look_ahead(Group.objects.get(name="Home"))
             if options["with_trip"]:
                 trip_seed.seed_trips()
+            if options["with_finished_trip"]:
+                trip_seed.seed_finished_trips()
             if options["tracked_payments"]:
                 found_payments_seed.seed_tracked(
                     Group.objects.get(name="Home"), options["tracked_payments"]

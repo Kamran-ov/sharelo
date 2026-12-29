@@ -79,6 +79,8 @@ Every input becomes the same kind of expense record, so balances and analytics n
 - A trip can have a first day, a last day and a budget, for the whole group or only for me (private unless I share it).
 - During the trip a card says what can still be spent today, by the date where the phone is, also in the currency used there. It works offline with the last known numbers.
 - Flights, accommodation and everything dated before the trip are paid in advance and do not count per day. Each expense can be changed.
+- When the trip is over, a summary says what it cost: per day, per person per day, by category and person, against the budget. It can be shared as an image or PDF without amounts and without other people's names.
+- Compare trips puts all my finished trips in one table. A finished trip where everybody has paid moves to Settled.
 
 **Bank import (Revolut, Wise first)**
 

@@ -1196,7 +1196,96 @@ class TripSerializer(serializers.Serializer):
     currency = serializers.CharField()
     start_date = serializers.DateField(allow_null=True)
     end_date = serializers.DateField(allow_null=True)
+    finished_from = serializers.DateField(
+        allow_null=True, help_text="finished when the device's date is this or later (082)"
+    )
     views = TripViewSerializer(many=True, help_text="empty: nothing is set, so no card")
+
+
+class TripPersonSerializer(serializers.Serializer):
+    person = serializers.IntegerField(help_text="a member")
+    label = serializers.CharField()
+    color_slot = serializers.IntegerField()
+    spent_cents = serializers.IntegerField()
+    paid_cents = serializers.IntegerField()
+    per_day_cents = serializers.IntegerField(allow_null=True)
+    expense_count = serializers.IntegerField(
+        help_text="expenses with a share above 0; 0 = not counted as a person of the trip"
+    )
+
+
+class TripTopDaySerializer(serializers.Serializer):
+    date = serializers.DateField()
+    cents = serializers.IntegerField()
+    advance_cents = serializers.IntegerField(help_text="the part of it paid in advance")
+
+
+class TripPlannedSerializer(serializers.Serializer):
+    person_id = serializers.IntegerField(allow_null=True, help_text="a member; null: everyone")
+    person_name = serializers.CharField(allow_null=True)
+    mine = serializers.BooleanField()
+    amount_cents = serializers.IntegerField()
+    spent_cents = serializers.IntegerField()
+    left_cents = serializers.IntegerField(help_text="− over the budget")
+
+
+TripSummarySerializer = type(
+    "TripSummarySerializer",
+    (serializers.Serializer,),
+    {
+        "currency": serializers.CharField(),
+        "start_date": serializers.DateField(allow_null=True, help_text="as set by hand"),
+        "end_date": serializers.DateField(allow_null=True, help_text="as set by hand"),
+        "finished_from": serializers.DateField(allow_null=True),
+        "first": serializers.DateField(allow_null=True, help_text="first day counted"),
+        "last": serializers.DateField(allow_null=True, help_text="last day counted"),
+        "days": serializers.IntegerField(allow_null=True, help_text="first to last, inclusive"),
+        "from": serializers.DateField(
+            allow_null=True, help_text="Insights over from … to shows the same total"
+        ),
+        "to": serializers.DateField(allow_null=True),
+        "expense_count": serializers.IntegerField(),
+        "total_cents": serializers.IntegerField(),
+        "per_day_cents": serializers.IntegerField(allow_null=True),
+        "people_count": serializers.IntegerField(help_text="people with a share in an expense"),
+        "per_person_day_cents": serializers.IntegerField(allow_null=True),
+        "advance_cents": serializers.IntegerField(),
+        "on_spot_cents": serializers.IntegerField(),
+        "on_spot_per_day_cents": serializers.IntegerField(allow_null=True),
+        "categories": AnalyticsLeafRowSerializer(many=True),
+        "people": TripPersonSerializer(many=True),
+        "top_day": TripTopDaySerializer(allow_null=True),
+        "top_expenses": AnalyticsRowSerializer(many=True),
+        "budgets": TripPlannedSerializer(many=True, help_text="those the caller may see"),
+        "settled": serializers.BooleanField(),
+    },
+)
+
+
+class TripConvertedSerializer(serializers.Serializer):
+    total_cents = serializers.IntegerField()
+    per_person_day_cents = serializers.IntegerField(allow_null=True)
+
+
+class TripCompareRowSerializer(serializers.Serializer):
+    group_id = serializers.IntegerField()
+    name = serializers.CharField()
+    currency = serializers.CharField()
+    finished_from = serializers.DateField(allow_null=True)
+    first = serializers.DateField(allow_null=True)
+    last = serializers.DateField(allow_null=True)
+    days = serializers.IntegerField(allow_null=True)
+    people_count = serializers.IntegerField()
+    total_cents = serializers.IntegerField()
+    per_person_day_cents = serializers.IntegerField(allow_null=True)
+    converted = TripConvertedSerializer(
+        allow_null=True, help_text="in the answer's currency; null: a rate is missing"
+    )
+
+
+class TripCompareSerializer(serializers.Serializer):
+    currency = serializers.CharField(help_text="of the main group, else EUR")
+    trips = TripCompareRowSerializer(many=True)
 
 
 class BudgetSuggestionMonthSerializer(serializers.Serializer):

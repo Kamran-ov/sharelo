@@ -43,6 +43,6 @@ export const view = (over: Partial<TripView> = {}): TripView => ({
 export const mine = (over: Partial<TripView> = {}): TripView =>
   view({ person_id: 1, person_name: "Ann", mine: true, budget: null, days: [day({ ...noBudget, total_cents: 36500, average_cents: 2650 })], ...over });
 
-export const trip = (over: Partial<Trip> = {}): Trip => ({ currency: "EUR", start_date: "2026-12-10", end_date: "2026-12-19", views: [view(), mine()], ...over });
+export const trip = (over: Partial<Trip> = {}): Trip => ({ currency: "EUR", start_date: "2026-12-10", end_date: "2026-12-19", finished_from: "2026-12-20", views: [view(), mine()], ...over });
 
-export const nothingSet = (): Trip => ({ currency: "EUR", start_date: null, end_date: null, views: [] });
+export const nothingSet = (): Trip => ({ currency: "EUR", start_date: null, end_date: null, finished_from: null, views: [] });

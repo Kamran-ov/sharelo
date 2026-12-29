@@ -67,6 +67,8 @@ urlpatterns = [
     path("groups/<int:group_id>/budgets/suggestion/", views.BudgetSuggestionView.as_view()),
     path("groups/<int:group_id>/budgets/<int:bid>/", views.BudgetDetailView.as_view()),
     path("groups/<int:group_id>/trip/", trip_views.TripView.as_view()),
+    path("groups/<int:group_id>/trip/summary/", trip_views.TripSummaryView.as_view()),
+    path("trips/compare/", trip_views.TripCompareView.as_view()),
     path("groups/<int:group_id>/trip/budgets/", trip_views.TripBudgetListView.as_view()),
     path(
         "groups/<int:group_id>/trip/budgets/<int:tid>/", trip_views.TripBudgetDetailView.as_view()

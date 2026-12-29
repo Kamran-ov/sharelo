@@ -846,6 +846,24 @@ Only for groups of kind `trip`. Members and guests read; dates and budgets need 
 
 `per_day` (true, false or null = automatic) is a field of every expense, on `POST` and `PATCH expenses/`. `GET groups/{id}/` has `trip_start`.
 
+### A finished trip (ticket 082, ADR 037)
+
+| Route | Notes |
+|---|---|
+| `GET groups/{id}/trip/summary/` | members and guests; a group of another kind: 400 `not_a_trip` |
+| `GET trips/compare/` | `{currency, trips}`: every group of kind `trip` this session is in, the account's and a guest's own, newest first. Without a session an empty list, as `GET groups/` |
+
+- **`finished_from`** (both, and `GET groups/{id}/trip/`): the trip is over when the device's date is this or later. The day after `end_date`; without one, 14 days after the last expense (by its date, at least
+  `start_date`), and null while no expense counts per day. The figures are always sent; the client decides whether to show them.
+- **`first`, `last`, `days`:** the dates as set; a missing one from the expenses that count per day, or from all when none does. Inclusive.
+- **`from`, `to`:** the range of all expenses and days. `analytics/?by=category` over it has the same `total_cents` and `categories`.
+- **`people_count`:** people with a share above 0 in at least one expense. `per_person_day_cents` = total ÷ (`people_count` × `days`), half-even; null without people or days. `people` lists every member;
+  `expense_count` 0 = not counted.
+- **`advance_cents` + `on_spot_cents` = `total_cents`**, by the rule of the trip card.
+- **`top_day`:** the day of the trip with the largest total, a tie: the earlier. **`top_expenses`:** five.
+- **`budgets`:** those the caller may see (ADR 036); `left_cents` below 0 = over.
+- **`converted`** (compare): total and average in `currency` (the main group's, else EUR), each day at its own rate; null without a rate.
+
 ## Push notifications (ticket 033)
 
 Profiles only (a guest session gets 401 `not_authenticated`). `GET /api/me` has
@@ -897,7 +915,8 @@ in `_e2e`.
   before it; a group already in use keeps its kind. Edited with `PATCH groups/{id}/`.
 - **Sections** (`section` on each row): `main` = the caller's main group; `hidden` = hidden by the
   caller and still hidden (below); `active` = not settled, or its last activity or its creation
-  date is within 60 days of Rome today (future dates count); else `settled`. The client groups rows
+  date is within 60 days of Rome today (future dates count); else `settled`. A settled trip that is
+  finished (`finished_from` ≤ Rome today, 082) is `settled` at once. The client groups rows
   by it and filters on `kind`, `years`, `settled`, `has_my_personal` and the name; the main group is
   never filtered out.
 - **Hide** (`ledger.GroupPreference`, one row per person and group, `hidden_at` cleared on unhide,

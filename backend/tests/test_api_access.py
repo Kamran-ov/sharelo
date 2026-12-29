@@ -127,6 +127,8 @@ ROUTES = [
     ("groups/{g}/budgets/{u}/", "DELETE", None, 401, 404),
     # Trip (081): a guest sees the card; dates and budgets need an account. {v} is Rome's budget.
     ("groups/{g}/trip/", "GET", None, 200, 200),
+    # 082: {g} is a trip here.
+    ("groups/{g}/trip/summary/", "GET", None, 200, 200),
     ("groups/{g}/trip/", "PATCH", lambda w: {"start_date": "2026-10-01"}, 401, 200),
     ("groups/{g}/trip/budgets/", "POST", lambda w: {"amount_cents": 1, "person": "me"}, 401, 201),
     ("groups/{g}/trip/budgets/{v}/", "PATCH", lambda w: {"amount_cents": 1}, 401, 200),
@@ -333,6 +335,7 @@ NON_GROUP_ROUTES = [
     ("push/subscriptions", "DELETE", 401, 401, 400),
     ("groups/", "GET", 200, 200, 200),
     ("groups/", "POST", 401, 401, 400),
+    ("trips/compare/", "GET", 200, 200, 200),
     ("join/{t}/", "GET", 200, 200, 200),
     ("join/{t}/", "POST", 400, 400, 400),
     ("join/{t}/claim", "POST", 400, 400, 400),

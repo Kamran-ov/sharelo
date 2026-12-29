@@ -1,10 +1,12 @@
 from drf_spectacular.utils import extend_schema
 from rest_framework.response import Response
 
+from accounts.api.csrf import CsrfProtectedAPIView
+from accounts.services.access import guest_ids
 from ledger.api import serializers as sz
-from ledger.api.access import GroupScopedView, require_profile
+from ledger.api.access import GroupScopedView, profile_of, require_profile
 from ledger.errors import LedgerError
-from ledger.services import trips
+from ledger.services import trip_summary, trips
 
 
 class TripScopedView(GroupScopedView):
@@ -30,6 +32,23 @@ class TripView(TripScopedView):
             raise LedgerError("invalid_request", "nothing to change")
         self.group = trips.set_dates(self.group, dict(body.validated_data))
         return self.card()
+
+
+class TripSummaryView(GroupScopedView):
+    """What the trip cost (082). `finished_from` tells the page whether to show it yet."""
+
+    @extend_schema(responses=sz.TripSummarySerializer)
+    def get(self, request, group_id):
+        return Response(sz.TripSummarySerializer(trip_summary.report(self.group, self.me)).data)
+
+
+class TripCompareView(CsrfProtectedAPIView):
+    """The trips of this session next to each other (082), guests included, as `groups/`."""
+
+    @extend_schema(responses=sz.TripCompareSerializer)
+    def get(self, request):
+        found = trip_summary.compare(profile_of(request), guest_ids(request))
+        return Response(sz.TripCompareSerializer(found).data)
 
 
 class TripBudgetListView(TripScopedView):

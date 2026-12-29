@@ -81,6 +81,9 @@ export function yearOptions(rows: ListRow[]): number[] {
   return [...new Set(rows.flatMap((g) => g.years ?? []))].sort((a, b) => b - a);
 }
 
+/** Compare trips (082) is offered from two trips on. */
+export const canCompareTrips = (rows: ListRow[]): boolean => rows.filter((g) => g.kind === "trip").length > 1;
+
 const byName = (a: ListRow, b: ListRow) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }) || a.id - b.id;
 
 export function sortRows<T extends ListRow>(rows: T[], sort: Sort): T[] {

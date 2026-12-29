@@ -1206,6 +1206,8 @@ def shapes(world, ctx, api_a):
     month = (TODAY.replace(day=1).isoformat(), TODAY.isoformat())
     gets = [
         ("/api/groups/{group_id}/trip/", f"/api/groups/{ctx.trip.id}/trip/"),
+        ("/api/groups/{group_id}/trip/summary/", f"/api/groups/{ctx.trip.id}/trip/summary/"),
+        ("/api/trips/compare/", "/api/trips/compare/"),
         ("/api/groups/{group_id}/balances/", f"/api/groups/{rome.id}/balances/"),
         ("/api/groups/{group_id}/settlements/", f"/api/groups/{rome.id}/settlements/"),
         ("/api/groups/{group_id}/summary/", f"/api/groups/{rome.id}/summary/"),

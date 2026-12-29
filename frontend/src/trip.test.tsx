@@ -142,7 +142,7 @@ describe.each(LAYOUTS)("%s", (layout) => {
 });
 
 test("midnight while the page is open, and coming back to the app, take the next row", async () => {
-  open("phone", api(trip()));
+  open("phone", api(trip({ end_date: null, finished_from: null }))); // not over: a finished trip has another card (082)
   expect(await screen.findByTestId("trip-headline")).toHaveTextContent("30.00 EUR today");
   vi.setSystemTime(new Date(2026, 11, 15, 0, 1));
   act(() => void document.dispatchEvent(new Event("visibilitychange")));
