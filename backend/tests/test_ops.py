@@ -227,9 +227,7 @@ def test_ci_has_no_e2e_job_and_runs_lint_and_both_suites():
     assert {"make lint-frontend", "make test-frontend"} <= set(frontend)
     pytest_step = next(s for s in jobs["backend"]["steps"] if s.get("run") == "make test-backend")
     assert pytest_step["env"]["PYTEST_DB"] == "--create-db"
-    # Both jobs run on exactly the same condition: every run that is not docs-only.
-    assert jobs["backend"]["if"] == jobs["frontend"]["if"]
-    assert jobs["backend"]["if"] == "needs.detect.outputs.docs_only != 'true'"
+    # When each of them runs: test_ci_gate.py (086).
 
 
 def test_make_lint_still_covers_both_halves():

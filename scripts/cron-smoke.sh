@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Ticket 047: start the real cron image with the server's pair of compose files and prove it
-# stays up and can back up. CI only (job `cron-smoke`, `make cron-smoke`): it creates and
+# stays up and can back up. CI only (job `server`, `make cron-smoke`): it creates and
 # bind-mounts the host's /var/backups/sharelo and /etc/sharelo exactly as deploy/bootstrap.sh
 # does, which must never happen on a laptop or the server. See docs/testing.md.
 set -euo pipefail

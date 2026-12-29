@@ -4,9 +4,6 @@ the path rules in one place (scripts/ci_paths.py)."""
 
 import os
 import re
-import subprocess
-import sys
-from pathlib import Path
 
 import pytest
 
@@ -207,72 +204,33 @@ def test_frontend_docs_scan_flags_a_planted_reference():
         assert docs_references(line) == [], line
 
 
-# ---- scripts/ci_paths.py: the CI contract ----
-
-PR = ("pull_request", "refs/pull/51/merge")
-DEVELOP = ("push", "refs/heads/develop")
-MAIN = ("push", "refs/heads/main")
+# ---- scripts/ci_paths.py: the path rules. What runs and what may be merged: test_ci_gate.py ----
 
 
 @pytest.mark.parametrize(
-    ("paths", "event", "expected"),
+    ("paths", "expected"),
     [
-        (["docs/specs/037.md"], PR, (True, False, False)),
-        (["tickets/037-x.md", "README.md", "CLAUDE.md"], PR, (True, False, False)),
-        (["frontend/src/notes.md"], PR, (False, False, False)),
-        (["backend/ledger/README.md"], PR, (False, False, False)),
-        (["deploy/README.md"], PR, (False, True, False)),
-        ([".github/x.md"], PR, (False, False, False)),
-        (["docs/design/tokens.css"], PR, (False, False, False)),
-        (["docs/specs/037.md", "backend/x.py"], PR, (False, False, False)),
-        ([], PR, (False, False, False)),
-        (["deploy/backup.sh"], PR, (False, True, False)),
-        (["backend/ledger/models.py"], PR, (False, False, False)),
-        (["Makefile"], PR, (False, False, True)),
-        (["scripts/cron-smoke.sh"], PR, (False, True, True)),
-        (["scripts/move-rehearsal.sh"], PR, (False, True, True)),
-        (["scripts/move_rehearsal_app.py"], PR, (False, True, True)),
-        (["frontend/package-lock.json"], PR, (False, True, True)),
-        (["backend/requirements.txt"], PR, (False, True, True)),
-        (["backend/Dockerfile", "compose.prod.yml"], PR, (False, True, False)),
-        ([".github/workflows/ci.yml"], PR, (False, True, True)),
-        (["docs/specs/037.md"], DEVELOP, (False, False, True)),
-        (["deploy/backup.sh"], DEVELOP, (False, True, True)),
-        (["docs/specs/037.md"], MAIN, (False, True, True)),
-        (["docs/specs/037.md"], ("workflow_dispatch", "refs/heads/x"), (True, False, False)),
+        (["docs/specs/037.md"], (True, False, False)),
+        (["tickets/037-x.md", "README.md", "CLAUDE.md"], (True, False, False)),
+        (["frontend/src/notes.md"], (False, False, False)),
+        (["backend/ledger/README.md"], (False, False, False)),
+        (["deploy/README.md"], (False, True, False)),
+        ([".github/x.md"], (False, False, False)),
+        (["docs/design/tokens.css"], (False, False, False)),
+        (["docs/specs/037.md", "backend/x.py"], (False, False, False)),
+        ([], (False, False, False)),
+        (["deploy/backup.sh"], (False, True, False)),
+        (["backend/ledger/models.py"], (False, False, False)),
+        (["Makefile"], (False, False, True)),
+        (["scripts/cron-smoke.sh"], (False, True, True)),
+        (["scripts/move-rehearsal.sh"], (False, True, True)),
+        (["scripts/move_rehearsal_app.py"], (False, True, True)),
+        (["frontend/package-lock.json"], (False, True, True)),
+        (["backend/requirements.txt"], (False, True, True)),
+        (["backend/Dockerfile", "compose.prod.yml"], (False, True, False)),
+        ([".github/workflows/ci.yml"], (False, True, True)),
     ],
 )
-def test_docs_only_rule_matches_the_ci_contract(paths, event, expected):
-    kind, ref = event
-    kind = "pull_request" if kind == "workflow_dispatch" else kind
-    got = ci_paths.classify(paths, kind, ref)
+def test_docs_only_rule_matches_the_ci_contract(paths, expected):
+    got = ci_paths.classify(paths)
     assert (got["docs_only"], got["images"], got["selftest"]) == expected
-
-
-def _detect(tmp_path: Path, *args: str) -> tuple[subprocess.CompletedProcess, str]:
-    """The workflow's own invocation of scripts/ci_paths.py, with $GITHUB_OUTPUT."""
-    out = tmp_path / "github_output"
-    out.write_text("")
-    done = subprocess.run(
-        [sys.executable, "scripts/ci_paths.py", "--event", "pull_request", "--ref", "r", *args],
-        cwd=ROOT,
-        env={**os.environ, "GITHUB_OUTPUT": str(out)},
-        capture_output=True,
-        text=True,
-        timeout=60,
-    )
-    return done, out.read_text()
-
-
-def test_ci_paths_writes_all_three_outputs(tmp_path):
-    done, written = _detect(tmp_path, "--diff-base", "HEAD", "--diff-head", "HEAD")
-    assert done.returncode == 0, done.stderr
-    assert re.fullmatch(r"docs_only=false\nimages=false\nselftest=false\n", written)
-
-
-def test_ci_paths_fails_and_writes_nothing_when_git_diff_fails(tmp_path):
-    missing = "0" * 40
-    done, written = _detect(tmp_path, "--diff-base", missing, "--diff-head", "HEAD")
-    assert done.returncode != 0
-    assert "git diff" in done.stderr
-    assert written == ""

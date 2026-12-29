@@ -1,6 +1,7 @@
 name: ci
 on:
   pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled, edited]
   push:
     branches: [develop, main]
   # 037: re-measure the docs-only path (or any path set) without a pull request.
@@ -8,50 +9,83 @@ on:
     inputs:
       paths:
         description: "Changed paths to classify, one per line (instead of a git diff)"
-        required: true
+        required: false
         default: docs/specs/037.md
+      release:
+        description: "Every job a release needs, on this branch (086)"
+        type: boolean
+        default: false
+
+# `gate` is a commit status, the one thing a merge waits for (086, ADR 034).
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+  statuses: write
 
 # A new push to a ticket branch cancels the run it supersedes; develop and main always finish.
+# An event that changes nothing here (another label, an edited text) gets a group of its own: it
+# must not cancel a running check. The same condition skips `detect`, so it costs nothing.
 concurrency:
-  group: ci-${{ github.head_ref || github.ref }}
+  group: >-
+    ci-${{ (((github.event.action == 'labeled' || github.event.action == 'unlabeled')
+    && github.event.label.name != 'result-review')
+    || (github.event.action == 'edited' && !github.event.changes.base))
+    && github.run_id || github.head_ref || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/main' }}
 
 jobs:
-  # Which jobs this change needs. The rules live in scripts/ci_paths.py only (037).
+  # Which jobs this event needs and which of them already passed on the same code. The rules live
+  # in scripts/ci_paths.py only (037, 086).
   detect:
+    if: >-
+      !(((github.event.action == 'labeled' || github.event.action == 'unlabeled')
+      && github.event.label.name != 'result-review')
+      || (github.event.action == 'edited' && !github.event.changes.base))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      docs_only: ${{ steps.paths.outputs.docs_only }}
-      images: ${{ steps.paths.outputs.images }}
-      selftest: ${{ steps.paths.outputs.selftest }}
+      backend: ${{ steps.rules.outputs.backend }}
+      frontend: ${{ steps.rules.outputs.frontend }}
+      docs: ${{ steps.rules.outputs.docs }}
+      selftest: ${{ steps.rules.outputs.selftest }}
+      images: ${{ steps.rules.outputs.images }}
+      server: ${{ steps.rules.outputs.server }}
+      move-in: ${{ steps.rules.outputs.move-in }}
+      gate: ${{ steps.rules.outputs.gate }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - id: paths
-        # ci_paths.py runs git itself: a failing diff exits non-zero and writes nothing.
-        shell: bash
+      # ci_paths.py runs git itself: a failing diff exits non-zero and writes nothing.
+      - id: rules
+        run: python3 scripts/ci_paths.py detect
         env:
-          EVENT: ${{ github.event_name }}
-          REF: ${{ github.ref }}
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
-          PUSH_BEFORE: ${{ github.event.before }}
-          DISPATCH_PATHS: ${{ github.event.inputs.paths }}
-        run: |
-          set -euo pipefail
-          case "$EVENT" in
-            pull_request) python3 scripts/ci_paths.py --event pull_request --ref "$REF" --diff-base "$PR_BASE" --diff-head "$GITHUB_SHA" ;;
-            push) python3 scripts/ci_paths.py --event push --ref "$REF" --diff-base "$PUSH_BEFORE" --diff-head "$GITHUB_SHA" ;;
-            workflow_dispatch) python3 scripts/ci_paths.py --event workflow_dispatch --ref "$REF" --paths "$DISPATCH_PATHS" ;;
-            *) echo "unexpected event $EVENT"; exit 1 ;;
-          esac
-          # Every output present with true/false, or the job fails: a missing one would skip a job.
-          test "$(grep -cE '^(docs_only|images|selftest)=(true|false)$' "$GITHUB_OUTPUT")" -eq 3
+          GITHUB_TOKEN: ${{ github.token }}
+      # Which files this run tests. A later run with the same fingerprint finds this run by the name
+      # and reads its job results; nobody reads the file itself. Lost = the later run tests again.
+      - if: steps.rules.outputs.code != ''
+        run: echo "${{ github.run_id }}" > "$RUNNER_TEMP/fingerprint"
+      - if: steps.rules.outputs.code != ''
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-code-${{ steps.rules.outputs.code }}
+          path: ${{ runner.temp }}/fingerprint
+          retention-days: 14
+          overwrite: true
+      - if: steps.rules.outputs.code != ''
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-all-${{ steps.rules.outputs.all }}
+          path: ${{ runner.temp }}/fingerprint
+          retention-days: 14
+          overwrite: true
 
   backend:
     needs: detect
-    if: needs.detect.outputs.docs_only != 'true'
+    if: needs.detect.outputs.backend == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
@@ -84,7 +118,7 @@ jobs:
 
   frontend:
     needs: detect
-    if: needs.detect.outputs.docs_only != 'true'
+    if: needs.detect.outputs.frontend == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -103,10 +137,11 @@ jobs:
       - run: make frontend-build
       # Browser e2e is NOT run in CI: it runs locally (`make e2e`), docs/testing.md.
 
-  # A docs-only pull request: only the tests that open docs (marker reads_docs, audited).
+  # Only docs changed, or the code passed with other docs: only the tests that open docs
+  # (marker reads_docs, audited).
   docs:
     needs: detect
-    if: needs.detect.outputs.docs_only == 'true'
+    if: needs.detect.outputs.docs == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     services:
@@ -132,7 +167,7 @@ jobs:
       - run: make install-backend PIP_FLAGS=--no-deps
       - run: make test-docs
 
-  # Every check can still fail (037): only when the check machinery changed, and after merges.
+  # Every check can still fail (037): when the check machinery changed, and before a release.
   selftest:
     needs: detect
     if: needs.detect.outputs.selftest == 'true'
@@ -166,26 +201,19 @@ jobs:
       - run: make install PIP_FLAGS=--no-deps
       - run: make selftest
 
+  # The server's containers on one x86 machine; one job, because both build the same images (086).
   # Ticket 047: the cron image must stay up under the server compose pair and back up; the
-  # images job only builds it. Same path rule as images; amd64 (the bug is not per arch).
-  cron-smoke:
+  # images job only builds it. It removes its containers before the next step.
+  # Ticket 068: then the old server's half of a whole move. The package (invented data) goes to
+  # `move-in` on another machine, so nothing of the old server can be left over on the new one.
+  server:
     needs: detect
-    if: needs.detect.outputs.images == 'true'
+    if: needs.detect.outputs.server == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - run: make cron-smoke
-
-  # Ticket 068: the whole server move with real containers, x86 -> ARM on two machines, so
-  # nothing of the old server can be left over on the new one. The artifact is invented data.
-  move-out:
-    needs: detect
-    if: needs.detect.outputs.images == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
       - run: mkdir -p "$RUNNER_TEMP/move" && scripts/move-rehearsal.sh out "$RUNNER_TEMP/move"
       - uses: actions/upload-artifact@v4
         with:
@@ -194,7 +222,8 @@ jobs:
           retention-days: 1
 
   move-in:
-    needs: move-out
+    needs: [detect, server]
+    if: needs.detect.outputs.move-in == 'true'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     steps:
@@ -224,3 +253,19 @@ jobs:
           SECRET_KEY: ci-only-not-a-secret
           SHARELO_HOST: sharelo.example.test
           TUNNEL_TOKEN: ci-only-not-a-token
+
+  # Ticket 086: writes the commit status `gate`. Not `always()`: a cancelled run must not write,
+  # the run that replaced it does. A skipped or cancelled job that was needed is a failure.
+  gate:
+    needs: [detect, backend, frontend, docs, selftest, images, server, move-in]
+    if: ${{ !cancelled() && needs.detect.outputs.gate == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: python3 scripts/ci_paths.py gate
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          NEEDS: ${{ toJSON(needs) }}
