@@ -181,7 +181,7 @@ def test_e2e_mode_writes_mail_files_and_requires_e2e_mail_dir(tmp_path):
 
 
 def test_email_counts_as_on_where_mails_arrive(tmp_path):
-    """075: a key, or E2E's mail files. A server without a key says off, so sign-up stays as it was."""
+    """075: a key, or E2E's mail files. Without a key sign-up stays as it was."""
     code = "import sharelo.settings as s;print(s.EMAIL_ENABLED)"
     e2e = {
         "E2E": "1",
