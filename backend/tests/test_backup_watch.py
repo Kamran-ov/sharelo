@@ -18,6 +18,7 @@ from accounts.services import auth
 from ledger.models import Group, JobRun, Member
 from ledger.services import backup_watch, db_figures
 from ledger.services.recurring import record_job_run
+from tests.deploy_helpers import calls, stub_bin
 from tests.push_stub import device
 
 pytestmark = pytest.mark.django_db
@@ -46,6 +47,7 @@ def boss():
 @pytest.fixture
 def folder(tmp_path, monkeypatch) -> Path:
     monkeypatch.setenv("BACKUP_DIR", str(tmp_path))
+    monkeypatch.delenv("BACKUP_REMOTE", raising=False)
     return tmp_path
 
 
@@ -207,6 +209,122 @@ def test_an_unreadable_figures_file_falls_back_to_the_file_time(folder, clock):
     put_backup(folder, clock - 5 * H)
     next(folder.glob("*.json")).write_text("{")
     assert backup_watch.newest_backup(folder).taken_at == clock - 5 * H
+
+
+# ---- the copy off the server (079); the real rclone, a folder as the remote ----
+
+
+@pytest.fixture
+def remote(tmp_path_factory, folder, monkeypatch) -> Path:
+    path = tmp_path_factory.mktemp("offsite")
+    monkeypatch.setenv("BACKUP_REMOTE", str(path))
+    monkeypatch.setenv("RCLONE_CONFIG", str(path.parent / "rclone.conf"))
+    return path
+
+
+def none_there(remote, now, monkeypatch):
+    pass
+
+
+def old_there(remote, now, monkeypatch):
+    put_backup(remote, now - 36 * H - MINUTE)
+
+
+def no_such_remote(remote, now, monkeypatch):
+    monkeypatch.setenv("BACKUP_REMOTE", "nowhere:bucket")
+
+
+def nobody_answers(remote, now, monkeypatch):
+    Path(os.environ["RCLONE_CONFIG"]).write_text(
+        "[r2]\ntype = s3\nprovider = Cloudflare\naccess_key_id = a\nsecret_access_key = b\n"
+        "endpoint = http://127.0.0.1:9\nno_check_bucket = true\n"
+    )
+    monkeypatch.setenv("BACKUP_REMOTE", "r2:bucket")
+
+
+def too_slow(remote, now, monkeypatch):
+    monkeypatch.setattr(backup_watch, "REMOTE_SECONDS", 0.001)
+
+
+def no_rclone(remote, now, monkeypatch):
+    monkeypatch.setenv("PATH", str(remote))
+
+
+@pytest.mark.parametrize(
+    ("break_it", "words"),
+    [
+        (none_there, "There is no backup off the server"),
+        (old_there, "The newest backup off the server is 36 hours old"),
+        (no_such_remote, "The backups off the server cannot be read"),
+        (nobody_answers, "The backups off the server cannot be read"),
+        (too_slow, "The backups off the server cannot be read"),
+        (no_rclone, "The backups off the server cannot be read"),
+    ],
+)
+def test_watch_pushes_when_the_copy_off_the_server_is_missing_or_old(
+    clock, folder, remote, boss, push, monkeypatch, break_it, words
+):
+    """KEY 1. The backup here is fresh every time."""
+    device(boss)
+    all_well(folder, clock)
+    break_it(remote, clock, monkeypatch)
+    watch()
+    assert push.payloads() == [
+        {"title": "Backup problem", "body": words, "url": "/admin/health/", "tag": "backup"}
+    ]
+    run = JobRun.objects.get(name="watch_backups")
+    assert run.ok is False and words in run.summary
+
+
+def test_watch_is_silent_when_the_copy_is_fresh(clock, folder, remote, boss, push):
+    """36 hours exactly are still fine, here and there."""
+    device(boss)
+    all_well(folder, clock)
+    put_backup(remote, clock - 36 * H)
+    assert watch().startswith("0 problems")
+    assert push.calls == []
+    summary = JobRun.objects.get(name="watch_backups").summary
+    assert "newest copy off the server taken 2026-12-25 20:15" in summary
+
+
+def test_without_a_remote_there_is_no_alarm_and_the_page_says_so(
+    clock, folder, boss, push, monkeypatch, tmp_path_factory
+):
+    device(boss)
+    all_well(folder, clock)
+    away = tmp_path_factory.mktemp("stubs")
+    monkeypatch.setenv("PATH", f"{stub_bin(away, 'rclone')}:{os.environ['PATH']}")
+    monkeypatch.setenv("STUB_LOG", str(away / "calls.log"))
+    monkeypatch.setenv("BACKUP_REMOTE", "")
+    assert watch().startswith("0 problems")
+    assert push.calls == [] and calls(away / "calls.log") == []
+    assert "only on this server" in page(boss).content.decode()
+
+
+def test_an_old_backup_here_and_there_is_one_push(clock, folder, remote, boss, push):
+    device(boss)
+    all_well(folder, clock)
+    old_backup(folder, clock)
+    put_backup(remote, clock - 60 * H)
+    watch()
+    assert push.bodies() == [
+        "The newest backup is 36 hours old · The newest backup off the server is 60 hours old"
+    ]
+
+
+def test_the_newest_copy_is_chosen_by_name_and_other_files_are_ignored(clock, folder, remote):
+    others = ["sharelo-move-20991231T000000Z.tar", "predeploy.dump", "notes.txt"]
+    for name in [*others, "sharelo-9999.dump", "sharelo-2099-01-01.json"]:
+        (remote / name).write_text("x")
+    assert backup_watch.newest_copy(str(remote)) is None
+    put_backup(remote, clock - 28 * H)
+    put_backup(remote, clock - 4 * H)
+    # A later upload of an older day is not the newest backup.
+    older = remote / "sharelo-2026-12-20.dump"
+    older.write_text("x")
+    os.utime(older, (clock.timestamp(), clock.timestamp()))
+    newest = backup_watch.newest_copy(str(remote))
+    assert newest == backup_watch.Backup("sharelo-2026-12-27.dump", clock - 4 * H)
 
 
 # ---- the page ----
