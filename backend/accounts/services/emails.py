@@ -95,6 +95,17 @@ def email_taken_message(new_email: str, origin: str) -> EmailMultiAlternatives:
     )
 
 
+def payment_details_message(to: str, changed: list[str], origin: str) -> EmailMultiAlternatives:
+    """083. Names what changed, never the values: a mailbox is not the place for an IBAN."""
+    return _message(
+        to,
+        "Your payment details in Sharelo were changed",
+        "payment_details",
+        origin,
+        {"link": f"{origin}/login", "changed": ", ".join(changed)},
+    )
+
+
 def email_changed_message(old_email: str, new_email: str, origin: str) -> EmailMultiAlternatives:
     # No reset link on purpose: a reset would now go to the new address.
     return _message(

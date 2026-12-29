@@ -16,9 +16,18 @@ from django.db import connection
 from importers.banks import shop_rules
 from importers.models import PendingBankRow, ShopRule
 from ledger.api import views
-from ledger.models import Budget, Category, ImportBatch, Member, SubscriptionAnswer
+from ledger.models import (
+    Budget,
+    Category,
+    ImportBatch,
+    Member,
+    Settlement,
+    SubscriptionAnswer,
+)
 from ledger.services import groups
 from ledger.services.expenses import create_expense_from_preset
+from tests.pay_kit import owes
+from tests.push_stub import device
 from tests.test_api_access import FIXTURES
 
 # Two-plus threads, each its own connection, on a committed database.
@@ -218,3 +227,36 @@ def test_concurrent_answers_to_one_suggestion_one_201_rest_409(world, monkeypatc
     )
     assert sorted(outcomes) == [(201, None), *[(409, "suggestion_gone")] * (N - 1)]
     assert SubscriptionAnswer.objects.count() == 1
+
+
+def test_yes_on_four_devices_at_once_records_one_settlement(world):
+    """083: every device saw the same debt, so all of them send the same `after`."""
+    rome = world.rome
+    ann, bea = world.member(world.a, rome), world.member(world.b, rome)
+    owes(rome, bea, ann, 3420)
+    clients = [world.login(world.b) for _ in range(N)]
+    url = f"/api/groups/{rome.id}/pay/{ann.id}/paid"
+    body = {"amount_cents": 3420, "after": 0, "date": "2026-10-05"}
+
+    outcomes = race(
+        [lambda c=c: status_and_code(c.post(url, body, format="json")) for c in clients]
+    )
+
+    assert sorted(outcomes) == [(200, None)] * (N - 1) + [(201, None)]
+    assert list(Settlement.objects.values_list("amount_cents", flat=True)) == [3420]
+
+
+def test_two_people_remind_at_once_and_one_push_goes_out(world, push):
+    rome = world.rome
+    ann, bea = world.member(world.a, rome), world.member(world.b, rome)
+    cyd = groups.join_group_by_token(rome.share_token, "Cyd", world.c)
+    owes(rome, bea, ann, 3420)
+    owes(rome, bea, cyd, 3420)
+    device(world.b)
+    url = f"/api/groups/{rome.id}/members/{bea.id}/remind"
+    clients = [world.login(p) for p in (world.a, world.c) * 2]
+
+    outcomes = race([lambda c=c: status_and_code(c.post(url)) for c in clients])
+
+    assert sorted(outcomes, key=str) == [(200, None)] + [(409, "reminded_recently")] * (N - 1)
+    assert len(push.calls) == 1

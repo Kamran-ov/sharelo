@@ -43,6 +43,7 @@ export const DECISIONS: Record<string, Keep> = {
   "/account/delete": false,
   "/account/export": false,
   "/account/own-names/": false,
+  "/account/payment-details": false,
   "/bank-formats/": false,
   "/categories/{cid}/merge/": false,
   "/groups/{group_id}/analytics/people/export/": false,
@@ -56,6 +57,8 @@ export const DECISIONS: Record<string, Keep> = {
   "/groups/{group_id}/expenses/export/": false,
   "/groups/{group_id}/expenses/{eid}/receipts/{public_id}/": false,
   "/groups/{group_id}/merchants/": false,
+  // 083: somebody else's bank details, asked for when they are needed.
+  "/groups/{group_id}/pay/{mid}/": false,
   "/groups/{group_id}/rate/": false,
   "/groups/{group_id}/shop-rules/": false,
   "/groups/{group_id}/summary/": false,

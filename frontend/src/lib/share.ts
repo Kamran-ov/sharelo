@@ -18,12 +18,17 @@ export async function shareText(text: string): Promise<TextOutcome> {
       if (isAbort(e)) return "cancelled";
     }
   }
+  return (await copyText(text)) ? "copied" : "manual";
+}
+
+/** Exists only in secure contexts; false = the person has to copy by hand. */
+export async function copyText(text: string): Promise<boolean> {
   try {
-    if (!navigator.clipboard?.writeText) return "manual";
+    if (!navigator.clipboard?.writeText) return false;
     await navigator.clipboard.writeText(text);
-    return "copied";
+    return true;
   } catch {
-    return "manual";
+    return false;
   }
 }
 

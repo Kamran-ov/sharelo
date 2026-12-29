@@ -5,19 +5,22 @@ import { Navigate, useOutletContext } from "react-router-dom";
 import { api, ApiError, type Balances as BalancesData, type GroupDetail, type SettlementRow, type Transfer } from "../../api";
 import Icon from "../../components/Icon";
 import { LastKnown } from "../../components/Offline";
+import Pay from "../../components/Pay";
+import Remind from "../../components/Remind";
 import Toast from "../../components/Toast";
 import { Amount, Button, ErrorText, type Tone } from "../../components/ui";
 import { moveBadge, topCardText } from "../../lib/balances";
 import { formatMoney } from "../../lib/money";
+import { canPay, canRemind } from "../../lib/pay";
 import { ShareSummaryContent } from "../../pages/ShareSheet";
-import type { SettleDefaults } from "../../pages/useSettleForm";
+import { useSettleFromElsewhere, type SettleDefaults } from "../../pages/useSettleForm";
 import DataTable, { type Column } from "../ui/DataTable";
 import Dialog from "../ui/Dialog";
 import SidePanel from "../ui/SidePanel";
 import { MoveToHomePanel, SettlePanel } from "./BalancePanels";
 
 type Member = BalancesData["members"][number];
-type Panel = { kind: "settle"; defaults: SettleDefaults } | { kind: "move"; transfer: Transfer } | { kind: "share" } | null;
+type Panel = { kind: "settle"; defaults: SettleDefaults } | { kind: "move" | "pay" | "remind"; transfer: Transfer } | { kind: "share" } | null;
 
 const TONE: Record<"owed" | "owe" | "settled", Tone> = { owed: "owed", owe: "owe", settled: "neutral" };
 const ACTION = "min-h-8 rounded-sm border border-line bg-card px-2 text-xs font-medium hover:bg-sunken disabled:opacity-50";
@@ -64,6 +67,7 @@ function SharedBalances({ group }: { group: GroupDetail }) {
   };
   const closeToast = useCallback(() => setToast(null), []);
   const closePanel = useCallback(() => setPanel(null), []);
+  useSettleFromElsewhere((defaults) => setPanel({ kind: "settle", defaults }));
 
   const remove = async () => {
     if (!deleting) return;
@@ -94,6 +98,11 @@ function SharedBalances({ group }: { group: GroupDetail }) {
       header: "Actions",
       cell: (t) => (
         <div className="flex flex-wrap gap-1 py-1" onClick={(e) => e.stopPropagation()}>
+          {canPay(t, group.my_member_id) && (
+            <button type="button" className={`${ACTION} border-primary text-primary`} aria-label={`Pay ${name(t.to_member)}`} onClick={() => setPanel({ kind: "pay", transfer: t })}>
+              Pay
+            </button>
+          )}
           <button
             type="button"
             className={ACTION}
@@ -102,6 +111,11 @@ function SharedBalances({ group }: { group: GroupDetail }) {
           >
             Settle
           </button>
+          {canRemind(t, group.my_member_id) && (
+            <button type="button" className={ACTION} aria-label={`Remind ${name(t.from_member)}`} onClick={() => setPanel({ kind: "remind", transfer: t })}>
+              Remind
+            </button>
+          )}
           {t.can_move_to_home && (
             <button type="button" className={ACTION} aria-label={`Move to Home ${name(t.from_member)} to ${name(t.to_member)}`} onClick={() => setPanel({ kind: "move", transfer: t })}>
               Move to Home
@@ -245,6 +259,25 @@ function SharedBalances({ group }: { group: GroupDetail }) {
             setToast({ id: row.id, message: "Settled" });
           }}
         />
+      )}
+      {panel?.kind === "pay" && (
+        <SidePanel key={`pay-${transferKey(panel.transfer)}`} title={`Pay ${name(panel.transfer.to_member)}`} onClose={closePanel}>
+          <Pay
+            group={group}
+            transfer={panel.transfer}
+            onClose={closePanel}
+            onRecorded={(row) => {
+              setPanel(null);
+              setToast({ id: row.id, message: "Payment recorded" });
+            }}
+            onOther={(defaults) => setPanel({ kind: "settle", defaults })}
+          />
+        </SidePanel>
+      )}
+      {panel?.kind === "remind" && (
+        <SidePanel key={`remind-${transferKey(panel.transfer)}`} title={`Remind ${name(panel.transfer.from_member)}`} onClose={closePanel}>
+          <Remind group={group} transfer={panel.transfer} />
+        </SidePanel>
       )}
       {panel?.kind === "move" && <MoveToHomePanel key={transferKey(panel.transfer)} group={group} transfer={panel.transfer} onClose={closePanel} onDone={closePanel} />}
       {panel?.kind === "share" && (

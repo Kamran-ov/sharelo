@@ -227,6 +227,7 @@ def test_preferences_default_and_patch_persists(world, api_a):
         "weekly": False,
         "budgets": True,
         "prices": True,
+        "reminders": True,
     }
     patched = api_a.patch("/api/notifications", {"weekly": True, "expenses": False}, format="json")
     assert patched.status_code == 200
@@ -236,6 +237,7 @@ def test_preferences_default_and_patch_persists(world, api_a):
         "weekly": True,
         "budgets": True,
         "prices": True,
+        "reminders": True,
     }
     assert push_service.preferences(type(world.a).objects.get(pk=world.a.pk))["weekly"] is True
 

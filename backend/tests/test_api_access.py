@@ -78,6 +78,10 @@ ROUTES = [
     ("groups/{g}/settlements/", "POST", lambda w: {}, 400, 400),
     ("groups/{g}/settlements/{s}/", "DELETE", None, 204, 204),
     ("groups/{g}/move-to-home", "POST", lambda w: {}, 401, 400),
+    # 083: {p} is Bea, whom neither owes (400 no_debt); she owes A, so A may remind her.
+    ("groups/{g}/pay/{p}/", "GET", None, 400, 400),
+    ("groups/{g}/pay/{p}/paid", "POST", lambda w: {}, 400, 400),
+    ("groups/{g}/members/{p}/remind", "POST", None, 400, 200),
     ("groups/{g}/recurring/", "GET", None, 200, 200),
     ("groups/{g}/recurring/status/", "GET", None, 200, 200),
     ("groups/{g}/recurring/upcoming/", "GET", None, 200, 200),
@@ -321,6 +325,8 @@ NON_GROUP_ROUTES = [
     ("auth/email-change/confirm", "POST", 400, 400, 400),
     ("account/email", "POST", 401, 401, 400),
     ("account/password", "POST", 401, 401, 400),
+    ("account/payment-details", "GET", 401, 401, 200),
+    ("account/payment-details", "PATCH", 401, 401, 400),
     ("account/export", "GET", 401, 401, 200),
     # 064: my own names and account numbers. {n} is one of A's.
     ("account/own-names/", "GET", 401, 401, 200),

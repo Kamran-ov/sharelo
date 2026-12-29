@@ -417,6 +417,7 @@ NOT_AN_ID = {
 }
 # Fields whose foreign id has its own test, with the pair that works.
 ELSEWHERE = {
+    ("POST", f"{G}pay/{{mid}}/paid", ".after"): "test_pay.py: only a payment between the two",
     (
         "POST",
         "account/delete",

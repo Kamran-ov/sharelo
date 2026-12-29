@@ -51,6 +51,11 @@ Nothing that is left lets somebody read or change another person's data.
 **Ticket 070** added the first uploaded files that are kept. `tests/test_receipts_private.py` asks for a receipt's full address
 signed out, as an outsider and as every kind of former member. The limits and their reasons are in `docs/adr/028-receipt-files.md`.
 
+## Payment details (ticket 083)
+
+`test_payment_details_are_in_no_answer_for_somebody_who_does_not_owe` calls every route of both access tables as nine kinds of people and searches the answers, unpacked files included, for the details of one person. A new route joins by its row in
+the tables. A source guard lists the modules that may read the table. Changing them: `test_changing_the_iban_needs_the_password_and_sends_one_mail`. Known and accepted: any member can make up a debt and then see the details (ADR 038).
+
 ## Speed
 
 Through gunicorn (2 workers) on the test machine (4 cores), median of 3 requests in ms. 40 groups, 10,000 expenses over

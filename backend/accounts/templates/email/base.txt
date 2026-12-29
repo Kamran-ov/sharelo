@@ -2,5 +2,5 @@
 
 {{ link }}
 
-If you didn't ask for this, ignore this email.
+{% block ignore %}If you didn't ask for this, ignore this email.{% endblock %}
 -- Sharelo

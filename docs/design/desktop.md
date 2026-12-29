@@ -220,6 +220,7 @@ both layouts (deep links keep working); the desktop dashboard never navigates to
   is "Expected by <last day>" with the range below it, unless there are budgets to count. Next 30 days on Recurring is `components/NextPayments.tsx` on both layouts.
 - **Trip card (081):** `components/TripCard.tsx`, the phone's card, is above the filters on the Expenses screen of a trip; its figures stand in three columns, so that the table stays in sight.
   Dates and budgets are edited in a `SidePanel`.
+- **Pay and Remind (083):** `components/{Pay,Remind}.tsx` stand in a `SidePanel` opened from the row's actions, the same content as the phone's sheets. The question "Did you pay …?" of an earlier visit (`PayQuestions`) is a card over any page, not modal. The QR code uses `--qr-dark` on `--qr-light` in both colour schemes.
 - **Finished trip (082):** `components/TripFinished.tsx` takes the trip card's place. The summary (`DesktopTripSummary`, `/g/:id/trip`) is one band and two columns of the year in review's cards; Share is a `SidePanel`.
   Compare trips (`DesktopTripCompare`, `/trips`) is a `DataTable` whose rows come sorted, so that a trip without a rate stays last.
 - Panel rows are read-only; "Open in Expenses" opens the panel's exact filter on the Expenses page.

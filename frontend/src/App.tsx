@@ -5,6 +5,7 @@ import type { GroupDetail } from "./api";
 import { RequireAccess, useMe } from "./auth";
 import InstallHint from "./components/InstallHint";
 import { ConnectionWatch, LastKnown, OfflineBar, OnlineOnly } from "./components/Offline";
+import { PayQuestions } from "./components/PayQuestion";
 import { UploadNotices } from "./components/Receipts";
 import DesktopGroupFrame from "./desktop/DesktopGroupFrame";
 import DesktopShell from "./desktop/DesktopShell";
@@ -76,6 +77,7 @@ export default function App() {
       <InstallHint />
       <UploadNotices />
       <ConnectionWatch />
+      <PayQuestions />
       <OfflineBar />
       <Routes>
         <Route element={desktop ? <AuthFrame /> : <Outlet />}>

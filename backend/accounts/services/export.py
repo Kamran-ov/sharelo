@@ -11,6 +11,7 @@ from django.db.models import Exists, OuterRef, Prefetch, Q
 from django.utils import timezone
 
 from accounts.models import Profile
+from accounts.services import payment_details
 from ledger.errors import LedgerError
 from ledger.models import (
     Budget,
@@ -59,7 +60,10 @@ def _profile_part(profile: Profile) -> dict:
             "weekly": profile.notify_weekly,
             "budgets": profile.notify_budgets,
             "prices": profile.notify_prices,
+            "reminders": profile.notify_reminders,
         },
+        # 083: my own; nobody else's are ever in here.
+        "payment_details": payment_details.read(profile),
         # 060: my bank formats (header names and settings only, never a statement line).
         "bank_formats": _bank_formats(profile),
         # 064: my own names and account numbers, as I typed them.

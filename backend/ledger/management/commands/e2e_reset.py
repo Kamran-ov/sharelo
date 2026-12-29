@@ -14,6 +14,7 @@ from ledger.management import (
     export_seed,
     found_payments_seed,
     look_ahead_seed,
+    pay_seed,
     trip_seed,
     year_review_seed,
 )
@@ -532,6 +533,11 @@ class Command(BaseCommand):
             help="reset Playwright worker N's database instead of DATABASE_URL's (034)",
         )
         parser.add_argument(
+            "--with-payment-details",
+            action="store_true",
+            help="also payment details of Bea, a debt to her and one to Alice (083)",
+        )
+        parser.add_argument(
             "--with-solo",
             action="store_true",
             help="also seed solo@example.com, a profile with no group yet (036)",
@@ -660,6 +666,8 @@ class Command(BaseCommand):
                 seed_bank_formats()
             if options["with_split_payments"]:
                 seed_split_payments()
+            if options["with_payment_details"]:
+                pay_seed.seed_payment_details(Group.objects.get(name="Home"), PASSWORD)
             if options["with_long_text"]:
                 seed_long_text(Group.objects.get(name="Home"))
         self.stdout.write("e2e fixture ready")

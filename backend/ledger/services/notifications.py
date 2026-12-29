@@ -18,6 +18,7 @@ from django.utils import timezone
 
 from accounts.models import NotificationSent, Profile, PushSubscription
 from accounts.push import webpush
+from ledger.errors import LedgerError
 from ledger.models import (
     Budget,
     BudgetPeriod,
@@ -30,12 +31,12 @@ from ledger.models import (
     RecurringRule,
     Settlement,
 )
-from ledger.services import budgets, home, insights, tracked
+from ledger.services import budgets, home, insights, pay, tracked
 from ledger.services.recurring_finder import PriceChange
 
 logger = logging.getLogger(__name__)
 
-PREFS = ("expenses", "payments", "weekly", "budgets", "prices")
+PREFS = ("expenses", "payments", "weekly", "budgets", "prices", "reminders")
 
 
 def format_cents(cents: int) -> str:
@@ -158,6 +159,67 @@ def notify_rules_paused(rules: list[RecurringRule], actor: Member | None = None)
             tag=f"rules-paused-{member_id}",
         )
         transaction.on_commit(partial(deliver, recipients, "expenses", message))
+
+
+# ---- a reminder to pay (083) ----
+
+REMIND_EVERY = datetime.timedelta(hours=72)
+
+
+def _claim_again(profile_id: int, key: str, now: datetime.datetime) -> bool:
+    """Takes `key` when it was never taken or its last time is 72 hours ago. One statement, so of
+    two people who remind at the same moment one gets it."""
+    table = NotificationSent._meta.db_table
+    with connection.cursor() as cursor:
+        cursor.execute(
+            f"INSERT INTO {table} AS t (profile_id, key, created_at) "  # noqa: S608 (table is ours)
+            "VALUES (%s, %s, %s) ON CONFLICT (profile_id, key) "
+            "DO UPDATE SET created_at = EXCLUDED.created_at WHERE t.created_at <= %s "
+            "RETURNING t.id",
+            [profile_id, key, now, now - REMIND_EVERY],
+        )
+        return cursor.fetchone() is not None
+
+
+def _day(at: datetime.datetime) -> str:
+    return f"{at.day} {at:%b}"
+
+
+def remind(group: Group, viewer: Member, member_id: int) -> bool:
+    """Push "still open" to somebody who owes the viewer; False when it reached no device. At most
+    one per person and group in 72 hours, whoever sends it."""
+    debtor = pay.other_member(group, member_id)
+    cents = pay.owed(group, debtor, viewer.pk)
+    if cents is None:
+        raise LedgerError(
+            "no_debt", f"{debtor.display_name} doesn't owe you anything in this group."
+        )
+    wanted = _subscribed([debtor.profile_id], "reminders") if debtor.profile_id else []
+    if not wanted:
+        return False
+    message = Message(
+        title=group.name,
+        body=f"{viewer.display_name} reminds you: {format_cents(cents)} {group.currency} is open",
+        url=f"/g/{group.id}/balances",
+        tag=f"remind-{group.id}",
+    )
+    key, now = f"remind:{group.id}", timezone.now()
+    if not _claim_again(wanted[0], key, now):
+        last = NotificationSent.objects.get(profile_id=wanted[0], key=key).created_at
+        since, until = timezone.localtime(last), timezone.localtime(last + REMIND_EVERY)
+        raise LedgerError(
+            "reminded_recently",
+            f"{debtor.display_name} was already reminded on {_day(since)}. "
+            f"You can send the next one from {_day(until)}, {until:%H:%M}.",
+        )
+    delivered: set[int] = set()
+    try:
+        _push_to(wanted, message, delivered)
+    finally:
+        if not delivered:
+            # Back to how it was: a row this one replaced was too old to count anyway.
+            NotificationSent.objects.filter(profile_id=wanted[0], key=key, created_at=now).delete()
+    return bool(delivered)
 
 
 # ---- scheduled ----

@@ -5,6 +5,7 @@ import { Link } from "react-router-dom";
 
 import type { Me } from "../../api";
 import OwnNames from "../../components/OwnNames";
+import PaymentDetails from "../../components/PaymentDetails";
 import { Button } from "../../components/ui";
 import { ChangeEmailForm, ChangePasswordForm, DeleteAccountForm, MainGroupCard } from "../../pages/Account";
 import { SectionHead } from "./RuleSections";
@@ -51,6 +52,17 @@ export function AccountSection({ profile }: { profile: Profile }) {
       <div className={BOX}>
         <h3 className="font-heading text-md font-semibold">My own names and accounts</h3>
         <OwnNames />
+      </div>
+    </div>
+  );
+}
+
+export function PaymentDetailsSection({ profile }: { profile: Profile }) {
+  return (
+    <div className="space-y-4">
+      <SectionHead title="My payment details" />
+      <div className={BOX}>
+        <PaymentDetails profile={profile} />
       </div>
     </div>
   );

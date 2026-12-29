@@ -5,13 +5,18 @@ import { Navigate, useOutletContext } from "react-router-dom";
 import { api, type Balances as BalancesData, type GroupDetail, type SettlementRow, type Transfer } from "../api";
 import Icon from "../components/Icon";
 import { LastKnown } from "../components/Offline";
+import Pay from "../components/Pay";
+import Remind from "../components/Remind";
+import Sheet from "../components/Sheet";
 import Toast from "../components/Toast";
 import { Amount, Button, List, LoadFailure, SectionTitle, type Tone } from "../components/ui";
 import { moveBadge, topCardText } from "../lib/balances";
 import { formatMoney } from "../lib/money";
+import { canPay, canRemind } from "../lib/pay";
 import MoveToHomeSheet from "./MoveToHomeSheet";
 import SettleSheet, { type SettleDefaults } from "./SettleSheet";
 import ShareSheet from "./ShareSheet";
+import { useSettleFromElsewhere } from "./useSettleForm";
 
 const TONE: Record<"owed" | "owe" | "settled", Tone> = { owed: "owed", owe: "owe", settled: "neutral" };
 
@@ -27,6 +32,9 @@ function SharedBalances({ group }: { group: GroupDetail }) {
   const base = `/groups/${group.id}`;
   const [settle, setSettle] = useState<SettleDefaults | null>(null);
   const [move, setMove] = useState<Transfer | null>(null);
+  const [pay, setPay] = useState<Transfer | null>(null);
+  const [remind, setRemind] = useState<Transfer | null>(null);
+  useSettleFromElsewhere(setSettle);
   const [toast, setToast] = useState<{ id: number; message: string } | null>(null);
   const [sharing, setSharing] = useState(false);
 
@@ -95,9 +103,19 @@ function SharedBalances({ group }: { group: GroupDetail }) {
                 {name(t.from_member)} pays {name(t.to_member)} <span className="font-heading font-semibold">{formatMoney(t.amount_cents)}</span> {bal.data.currency}
               </p>
               <div className="flex flex-wrap gap-2">
-                <Button variant="primary" className="min-h-11" onClick={() => setSettle({ from: t.from_member, to: t.to_member, cents: t.amount_cents })}>
+                {canPay(t, group.my_member_id) && (
+                  <Button variant="primary" className="min-h-11" onClick={() => setPay(t)}>
+                    Pay
+                  </Button>
+                )}
+                <Button variant={canPay(t, group.my_member_id) ? "secondary" : "primary"} className="min-h-11" onClick={() => setSettle({ from: t.from_member, to: t.to_member, cents: t.amount_cents })}>
                   Settle
                 </Button>
+                {canRemind(t, group.my_member_id) && (
+                  <Button className="min-h-11" onClick={() => setRemind(t)}>
+                    Remind
+                  </Button>
+                )}
                 {t.can_move_to_home && (
                   <Button onClick={() => setMove(t)}>
                     <Icon name="home" size={18} />
@@ -147,6 +165,28 @@ function SharedBalances({ group }: { group: GroupDetail }) {
             setToast({ id: row.id, message: "Settled" });
           }}
         />
+      )}
+      {pay && (
+        <Sheet title={`Pay ${name(pay.to_member)}`} onClose={() => setPay(null)}>
+          <Pay
+            group={group}
+            transfer={pay}
+            onClose={() => setPay(null)}
+            onRecorded={(row) => {
+              setPay(null);
+              setToast({ id: row.id, message: "Payment recorded" });
+            }}
+            onOther={(d) => {
+              setPay(null);
+              setSettle(d);
+            }}
+          />
+        </Sheet>
+      )}
+      {remind && (
+        <Sheet title={`Remind ${name(remind.from_member)}`} onClose={() => setRemind(null)}>
+          <Remind group={group} transfer={remind} />
+        </Sheet>
       )}
       {move && (
         <MoveToHomeSheet

@@ -102,6 +102,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/account/payment-details": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description My own (083). Somebody who owes me reads them through `groups/{id}/pay/{member}/`. */
+        get: operations["account_payment_details_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description My own (083). Somebody who owes me reads them through `groups/{id}/pay/{member}/`. */
+        patch: operations["account_payment_details_partial_update"];
+        trace?: never;
+    };
     "/api/auth/email-change/confirm": {
         parameters: {
             query?: never;
@@ -1230,6 +1248,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/groups/{group_id}/members/{mid}/remind": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Every `groups/<group_id>/...` view derives from this; it is the only membership check.
+         *
+         *     CSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.
+         *     A missing group and a non-member get the same 404 so existence is not revealed.
+         */
+        post: operations["groups_members_remind_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/groups/{group_id}/members/{mid}/restore-access": {
         parameters: {
             query?: never;
@@ -1324,6 +1364,40 @@ export interface paths {
          *     A missing group and a non-member get the same 404 so existence is not revealed.
          */
         post: operations["groups_move_to_home_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{group_id}/pay/{mid}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description How I can pay whom I owe (083). The only answer with somebody else's payment details. */
+        get: operations["groups_pay_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{group_id}/pay/{mid}/paid": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description "Yes, I paid": records it once, however often it is sent. */
+        post: operations["groups_pay_paid_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3351,6 +3425,7 @@ export interface components {
             weekly?: boolean;
             budgets?: boolean;
             prices?: boolean;
+            reminders?: boolean;
         };
         /** @enum {unknown} */
         NullEnum: null;
@@ -3360,6 +3435,13 @@ export interface components {
         };
         OwnAccountNameWrite: {
             text: string;
+        };
+        Paid: {
+            amount_cents: number;
+            /** @description `after` of GET groups/{id}/pay/{member}/ */
+            after: number;
+            /** Format: date */
+            date: string;
         };
         PasswordChange: {
             current_password: string;
@@ -3425,6 +3507,17 @@ export interface components {
             weekly?: boolean;
             budgets?: boolean;
             prices?: boolean;
+            reminders?: boolean;
+        };
+        /** @description Only what is sent changes. Not trimmed here: the service refuses a line break. */
+        PatchedPaymentDetailsChange: {
+            revolut?: string;
+            wise?: string;
+            paypal?: string;
+            iban?: string;
+            iban_holder?: string;
+            password?: string;
+            id_token?: string;
         };
         PatchedRuleWrite: {
             description?: string;
@@ -3469,6 +3562,30 @@ export interface components {
             /** @description Resume is refused until another payer or split is chosen */
             needs_change: boolean;
         };
+        PayBank: {
+            iban: string;
+            holder: string;
+            reference: string;
+            /** @description European payment code, one string of 0 and 1 per row, without a margin */
+            qr: string[] | null;
+        };
+        PayOut: {
+            to_member: number;
+            name: string;
+            amount_cents: number;
+            currency: string;
+            /** @description Newest payment from me to this person, 0 = none; send it back with paid */
+            after: number;
+            services: components["schemas"]["PayService"][];
+            bank: components["schemas"]["PayBank"] | null;
+        };
+        PayService: {
+            service: components["schemas"]["ServiceEnum"];
+            name: string;
+            /** @description Null: the service documents no address, copy the name */
+            url: string | null;
+            amount_in_link: boolean;
+        };
         PayerOut: {
             member: number;
             paid_cents: number;
@@ -3496,6 +3613,13 @@ export interface components {
          * @enum {string}
          */
         PaymentCadenceEnum: "weekly" | "monthly" | "yearly";
+        PaymentDetails: {
+            revolut: string;
+            wise: string;
+            paypal: string;
+            iban: string;
+            iban_holder: string;
+        };
         PaymentPart: {
             id: number;
             part: number;
@@ -3749,6 +3873,10 @@ export interface components {
             password: string;
             display_name: string;
         };
+        Reminded: {
+            /** @description False: no notification reached the person, and none was counted */
+            sent: boolean;
+        };
         Resolve: {
             decision: components["schemas"]["ResolveDecisionEnum"];
             category?: number;
@@ -3945,6 +4073,13 @@ export interface components {
          * @enum {string}
          */
         SectionEnum: "main" | "active" | "settled" | "hidden";
+        /**
+         * @description * `revolut` - revolut
+         *     * `wise` - wise
+         *     * `paypal` - paypal
+         * @enum {string}
+         */
+        ServiceEnum: "revolut" | "wise" | "paypal";
         SettlementOut: {
             readonly id: number;
             from_member: number;
@@ -5111,6 +5246,50 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    account_payment_details_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentDetails"];
+                };
+            };
+        };
+    };
+    account_payment_details_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedPaymentDetailsChange"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedPaymentDetailsChange"];
+                "multipart/form-data": components["schemas"]["PatchedPaymentDetailsChange"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentDetails"];
+                };
             };
         };
     };
@@ -6984,6 +7163,28 @@ export interface operations {
             };
         };
     };
+    groups_members_remind_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+                mid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Reminded"];
+                };
+            };
+        };
+    };
     groups_members_restore_access_create: {
         parameters: {
             query?: never;
@@ -7095,6 +7296,64 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SettlementOut"][];
+                };
+            };
+        };
+    };
+    groups_pay_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+                mid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayOut"];
+                };
+            };
+        };
+    };
+    groups_pay_paid_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+                mid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Paid"];
+                "application/x-www-form-urlencoded": components["schemas"]["Paid"];
+                "multipart/form-data": components["schemas"]["Paid"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettlementOut"];
+                };
+            };
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettlementOut"];
                 };
             };
         };

@@ -184,14 +184,19 @@ def delete_preview(profile: Profile) -> DeletePreview:
     return DeletePreview(solo, len(rows) - len(solo))
 
 
-def reauthenticate(profile: Profile, password: str | None, google_claims: dict | None) -> None:
+def reauthenticate(
+    profile: Profile,
+    password: str | None,
+    google_claims: dict | None,
+    what: str = "delete this account",
+) -> None:
     user = profile.user
     if google_claims is not None:
         if not profile.google_sub or google_claims.get("sub") != profile.google_sub:
             raise LedgerError("google_mismatch", "That Google account is not this account.")
         return
     if not user.has_usable_password():
-        raise LedgerError("google_reauth_required", "Confirm with Google to delete this account.")
+        raise LedgerError("google_reauth_required", f"Confirm with Google to {what}.")
     _check_password(user, password or "")
 
 

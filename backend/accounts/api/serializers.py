@@ -108,6 +108,7 @@ class NotificationPrefsSerializer(serializers.Serializer):
     weekly = StrictBooleanField(required=False)
     budgets = StrictBooleanField(required=False)
     prices = StrictBooleanField(required=False)
+    reminders = StrictBooleanField(required=False)
 
 
 class PushKeysSerializer(serializers.Serializer):
@@ -140,6 +141,26 @@ class EmailChangeResultSerializer(serializers.Serializer):
 class PasswordChangeSerializer(serializers.Serializer):
     current_password = serializers.CharField(trim_whitespace=False, allow_blank=True)
     new_password = serializers.CharField(trim_whitespace=False, allow_blank=True)
+
+
+class PaymentDetailsSerializer(serializers.Serializer):
+    revolut = serializers.CharField(allow_blank=True)
+    wise = serializers.CharField(allow_blank=True)
+    paypal = serializers.CharField(allow_blank=True)
+    iban = serializers.CharField(allow_blank=True)
+    iban_holder = serializers.CharField(allow_blank=True)
+
+
+class PaymentDetailsChangeSerializer(serializers.Serializer):
+    """Only what is sent changes. Not trimmed here: the service refuses a line break."""
+
+    revolut = serializers.CharField(required=False, allow_blank=True, trim_whitespace=False)
+    wise = serializers.CharField(required=False, allow_blank=True, trim_whitespace=False)
+    paypal = serializers.CharField(required=False, allow_blank=True, trim_whitespace=False)
+    iban = serializers.CharField(required=False, allow_blank=True, trim_whitespace=False)
+    iban_holder = serializers.CharField(required=False, allow_blank=True, trim_whitespace=False)
+    password = serializers.CharField(required=False, allow_blank=True, trim_whitespace=False)
+    id_token = serializers.CharField(required=False)
 
 
 class SoloGroupSerializer(serializers.Serializer):
