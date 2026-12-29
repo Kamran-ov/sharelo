@@ -169,7 +169,7 @@ test("forgot_password_link_only_in_sign_in_mode", () => {
   mockApi([]);
   renderAt(
     "/login",
-    <Route path="/login" element={<AuthForm googleEnabled={false} canRegister onSignedIn={() => {}} />} />,
+    <Route path="/login" element={<AuthForm googleEnabled={false} canRegister emailEnabled={false} onSignedIn={() => {}} />} />,
   );
   expect(screen.getByRole("link", { name: "Forgot password?" })).toHaveAttribute("href", "/forgot");
   fireEvent.click(screen.getByRole("button", { name: "Create account" }));

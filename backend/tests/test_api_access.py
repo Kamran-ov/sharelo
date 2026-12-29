@@ -286,6 +286,8 @@ NON_GROUP_ROUTES = [
     # 067: development only (DEBUG=1), tests/test_security_headers.py.
     ("docs/", "GET", 404, 404, 404),
     ("auth/register", "POST", 400, 400, 400),
+    ("auth/sign-up", "POST", 400, 400, 400),
+    ("auth/sign-up/confirm", "POST", 400, 400, 400),
     ("auth/login", "POST", 400, 400, 400),
     ("auth/logout", "POST", 200, 200, 200),
     ("auth/google", "POST", 400, 400, 400),

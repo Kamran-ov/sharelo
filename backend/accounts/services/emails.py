@@ -75,8 +75,17 @@ def change_email_message(new_email: str, origin: str, token: str) -> EmailMultiA
     )
 
 
+def sign_up_message(email: str, origin: str, token: str) -> EmailMultiAlternatives:
+    """075. The typed name is left out on purpose: anybody could use it to mail strangers."""
+    link = f"{origin}/sign-up/{token}"
+    return _message(
+        email, "Finish creating your Sharelo account", "sign_up", origin, {"link": link}
+    )
+
+
 def email_taken_message(new_email: str, origin: str) -> EmailMultiAlternatives:
-    """Sent instead of a change link when the address already has an account (043)."""
+    """Sent instead of a change link (043) or a sign-up link (075) when the address already has
+    an account."""
     return _message(
         new_email,
         "This address already has a Sharelo account",

@@ -82,6 +82,8 @@ PARAM_ROUTES: list[tuple[str, str, tuple[str, ...], str, dict, Body, int]] = [
     ("schema/", "GET", ("format", "lang"), "rome", {}, None, 200),
     ("docs/", "GET", (), "rome", {}, None, 404),
     ("auth/register", "POST", (), "rome", {}, lambda w: {}, 400),
+    ("auth/sign-up", "POST", (), "rome", {}, lambda w: {}, 400),
+    ("auth/sign-up/confirm", "POST", (), "rome", {}, lambda w: {}, 400),
     ("auth/login", "POST", (), "rome", {}, lambda w: {}, 400),
     ("auth/logout", "POST", (), "rome", {}, None, 200),
     ("auth/google", "POST", (), "rome", {}, lambda w: {}, 400),

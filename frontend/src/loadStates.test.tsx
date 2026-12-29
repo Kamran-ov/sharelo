@@ -139,7 +139,7 @@ test("test_account_sheet_group_name_failure_shows_retry", async () => {
     ["GET /groups/9/", () => (fail ? SERVER_ERROR : { json: { id: 9, name: "Rome trip" } })],
     ["GET /me", () => ({ json: ME })],
   ]);
-  wrap(<AccountSheet googleEnabled={false} canRegister onClose={() => {}} />);
+  wrap(<AccountSheet googleEnabled={false} canRegister emailEnabled={false} onClose={() => {}} />);
   fireEvent.change(screen.getByLabelText("Your name"), { target: { value: "Gus" } });
   fireEvent.change(screen.getByLabelText("Email"), { target: { value: "g@example.com" } });
   fireEvent.change(screen.getByLabelText("Password"), { target: { value: "correct-horse-battery-9" } });

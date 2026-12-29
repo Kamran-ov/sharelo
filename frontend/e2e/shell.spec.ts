@@ -1,16 +1,17 @@
 
 import { expect, test } from "./fixtures";
 import { expectNoHorizontalScroll, loginAsFixtureUser, resetFixture, shot } from "./helpers";
+import { clearMail } from "./mail";
+import { askForSignUpMail, finishSignUp } from "./signUp";
 
 test.beforeEach(() => resetFixture());
 
 test("test_register_new_account_lands_on_groups", async ({ page }, testInfo) => {
   await page.goto("/login");
   await page.getByRole("button", { name: "Create account" }).click();
-  await page.getByLabel("Your name").fill("Newcomer");
-  await page.getByLabel("Email").fill("new@example.com");
-  await page.getByLabel("Password").fill("Tr0ub4dor&3-horse-staple");
-  await page.getByRole("button", { name: "Create account" }).click();
+  clearMail();
+  await askForSignUpMail(page, "Newcomer", "new@example.com");
+  await finishSignUp(page, "new@example.com", "Tr0ub4dor&3-horse-staple");
   await expect(page).toHaveURL(/\/groups$/);
   await expect(page.getByRole("heading", { name: "Groups" })).toBeVisible();
   await shot(page, testInfo);

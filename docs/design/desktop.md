@@ -226,7 +226,7 @@ both layouts (deep links keep working); the desktop dashboard never navigates to
 | `/g/:id/settings` | `desktop/screens/DesktopSettings.tsx` (+ `desktop/settings/*`) | `pages/Settings.tsx` | `lib/defaultSplits.ts`, `ShopRules.tsx:presetBody`/`whoOf`, `BudgetSettings.tsx:ERRORS`, `pages/useAddPerson.ts` |
 | `/account` | `DesktopSettings.tsx:DesktopAccount` (account sections only) | `pages/Account.tsx` | `Account.tsx:ChangeEmailForm`/`ChangePasswordForm`/`DeleteAccountForm`/`MainGroupCard` |
 | `/g/:id/insights/category/:cat`, `…/trip/:trip` | `desktop/insights/DrillDownRedirect.tsx` → the dashboard with `?panel=` | `pages/InsightsCategory.tsx`, `InsightsTrip.tsx` | `InsightsPanel.tsx:panelParam` |
-| `/login`, `/join/:token`, `/forgot`, `/reset/…`, `/verify/…`, `/confirm-email/…` | `desktop/AuthFrame.tsx` around the unchanged page | the same pages | — |
+| `/login`, `/join/:token`, `/forgot`, `/reset/…`, `/verify/…`, `/confirm-email/…`, `/sign-up/…` | `desktop/AuthFrame.tsx` around the unchanged page | the same pages | — |
 
 Rules these screens add:
 

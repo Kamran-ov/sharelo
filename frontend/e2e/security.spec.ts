@@ -40,7 +40,7 @@ for (const [name, viewport] of [
     const context = await browser.newContext({ viewport, isMobile: false, hasTouch: false });
     const page = await context.newPage();
     const seen = await watchPolicy(page);
-    for (const path of ["/login", "/forgot", "/reset/MQ/abc", "/verify/abc", "/confirm-email/abc", "/join/abc"]) {
+    for (const path of ["/login", "/forgot", "/reset/MQ/abc", "/verify/abc", "/confirm-email/abc", "/sign-up/abc","/join/abc"]) {
       await page.goto(path);
       await page.waitForLoadState("networkidle");
     }

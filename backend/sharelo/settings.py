@@ -218,7 +218,8 @@ EMAIL_FROM = os.environ.get("EMAIL_FROM", "")
 if BREVO_API_KEY and "@" not in EMAIL_FROM:
     raise RuntimeError("EMAIL_FROM is missing or not an address while BREVO_API_KEY is set")
 DEFAULT_FROM_EMAIL = EMAIL_FROM or "Sharelo <no-reply@localhost>"
-EMAIL_ENABLED = bool(BREVO_API_KEY)
+# True under E2E too: mails do arrive there, as files (075).
+EMAIL_ENABLED = bool(BREVO_API_KEY) or E2E
 if BREVO_API_KEY:
     EMAIL_BACKEND = "accounts.email.backend.BrevoEmailBackend"
 elif E2E:

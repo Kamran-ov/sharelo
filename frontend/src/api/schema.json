@@ -579,6 +579,91 @@
                 }
             }
         },
+        "/api/auth/sign-up": {
+            "post": {
+                "operationId": "auth_sign_up_create",
+                "tags": [
+                    "auth"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SignUp"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SignUp"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SignUp"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "description": "No response body"
+                    }
+                }
+            }
+        },
+        "/api/auth/sign-up/confirm": {
+            "post": {
+                "operationId": "auth_sign_up_confirm_create",
+                "tags": [
+                    "auth"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SignUpConfirm"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SignUpConfirm"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SignUpConfirm"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SignUpResult"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/auth/verify-email/confirm": {
             "post": {
                 "operationId": "auth_verify_email_confirm_create",
@@ -12836,6 +12921,59 @@
                     "category",
                     "match_text",
                     "preset"
+                ]
+            },
+            "SignUp": {
+                "type": "object",
+                "properties": {
+                    "email": {
+                        "type": "string"
+                    },
+                    "display_name": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "display_name",
+                    "email"
+                ]
+            },
+            "SignUpConfirm": {
+                "type": "object",
+                "properties": {
+                    "token": {
+                        "type": "string"
+                    },
+                    "password": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "password",
+                    "token"
+                ]
+            },
+            "SignUpResult": {
+                "type": "object",
+                "properties": {
+                    "me": {
+                        "$ref": "#/components/schemas/Me"
+                    },
+                    "group_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "Open this group: the person is in it"
+                    },
+                    "join_token": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Open this share link: invited, but not in the group yet"
+                    }
+                },
+                "required": [
+                    "group_id",
+                    "join_token",
+                    "me"
                 ]
             },
             "SoloGroup": {

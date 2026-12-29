@@ -11,7 +11,7 @@ function renderForm(props: { canRegister: boolean; startCreating?: boolean }) {
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       {/* 028: the form links to /forgot, so it needs a router */}
       <MemoryRouter>
-        <AuthForm googleEnabled={false} onSignedIn={() => {}} {...props} />
+        <AuthForm googleEnabled={false} emailEnabled={false} onSignedIn={() => {}} {...props} />
       </MemoryRouter>
     </QueryClientProvider>,
   );

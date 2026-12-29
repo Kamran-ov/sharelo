@@ -4,6 +4,8 @@ from accounts.api import views
 
 urlpatterns = [
     path("auth/register", views.RegisterView.as_view()),
+    path("auth/sign-up", views.SignUpView.as_view()),
+    path("auth/sign-up/confirm", views.SignUpConfirmView.as_view()),
     path("auth/login", views.LoginView.as_view()),
     path("auth/logout", views.LogoutView.as_view()),
     path("auth/google", views.GoogleView.as_view()),

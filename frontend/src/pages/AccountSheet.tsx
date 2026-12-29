@@ -12,10 +12,12 @@ import { keepThisDevice } from "../lib/push";
 export default function AccountSheet({
   googleEnabled,
   canRegister,
+  emailEnabled,
   onClose,
 }: {
   googleEnabled: boolean;
   canRegister: boolean;
+  emailEnabled: boolean;
   onClose: () => void;
 }) {
   const qc = useQueryClient();
@@ -37,7 +39,7 @@ export default function AccountSheet({
           </button>
         </div>
       ) : (
-        <AuthForm googleEnabled={googleEnabled} canRegister={canRegister} startCreating onSignedIn={signedIn} />
+        <AuthForm googleEnabled={googleEnabled} canRegister={canRegister} emailEnabled={emailEnabled} startCreating onSignedIn={signedIn} />
       )}
     </Sheet>
   );

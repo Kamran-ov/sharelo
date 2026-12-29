@@ -17,6 +17,8 @@ STATUS = {
     "registration_closed": 403,
     "profile_required": 403,
     "google_disabled": 503,
+    # 075: sign-up by mail on a server that sends none.
+    "email_disabled": 503,
     "throttled": 429,
     "email_send_failed": 502,
     "import_conflict": 409,

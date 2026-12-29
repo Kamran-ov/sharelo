@@ -393,7 +393,7 @@ export default function Sidebar({
           <GuestSignOutBody onClose={() => setGuestSignOut(false)} />
         </SidePanel>
       )}
-      {account && me && <AccountSheet googleEnabled={me.google_enabled} canRegister={me.can_register} onClose={() => setAccount(false)} />}
+      {account && me && <AccountSheet googleEnabled={me.google_enabled} canRegister={me.can_register} emailEnabled={me.email_enabled} onClose={() => setAccount(false)} />}
     </nav>
   );
 }
