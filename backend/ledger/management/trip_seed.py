@@ -92,8 +92,8 @@ def seed_finished_trips() -> None:
     food = ("Food and drink", "Dining out")
 
     rome = _Trip("Bea and Alice in Rome", alice, bea)
-    carl = groups.join_group_by_token(rome.group.share_token, "Carl")
-    groups.join_group_by_token(rome.group.share_token, "Dan")
+    carl = groups.add_placeholder_member(rome.group, "Carl", rome.payer)
+    groups.add_placeholder_member(rome.group, "Dan", rome.payer)
     pair = list(Member.objects.filter(group=rome.group, profile__isnull=False).order_by("id"))
     start = today - 12 * DAY
     rome.spend("Flight", 30000, start - 20 * DAY, ("Transportation", "Plane"), who=pair)
