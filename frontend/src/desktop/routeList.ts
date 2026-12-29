@@ -27,6 +27,7 @@ export const DESKTOP_ROUTES: DesktopRoute[] = [
   { path: "/reset/:uid/:token", kind: "screen", screen: "auth", auth: "public", url: "/reset/x/y", shot: "reset" },
   { path: "/verify/:token", kind: "screen", screen: "auth", auth: "public", url: "/verify/x", shot: "verify" },
   { path: "/confirm-email/:token", kind: "screen", screen: "auth", auth: "public", url: "/confirm-email/x", shot: "confirm-email" },
+  { path: "/sign-up/:token", kind: "screen", screen: "auth", auth: "public", url: "/sign-up/x", shot: "sign-up" },
   { path: "/groups", kind: "screen", screen: "groups", auth: "signed-in", url: "/groups", shot: "groups" },
   // 069: the home-screen shortcut; the shell then opens its add panel.
   { path: "/add", kind: "redirect", lands: `/g/${E2E_HOME}/expenses$`, auth: "signed-in", url: "/add" },

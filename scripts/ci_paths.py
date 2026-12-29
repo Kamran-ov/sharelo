@@ -66,7 +66,11 @@ def _requirements(path: str) -> bool:
 
 def needs_images(path: str) -> bool:
     name = path.rsplit("/", 1)[-1]
-    if name.startswith("Dockerfile") or path in IMAGE_FILES or path.startswith(IMAGE_PREFIXES):
+    if (
+        name.startswith("Dockerfile")
+        or path in IMAGE_FILES
+        or path.startswith(IMAGE_PREFIXES)
+    ):
         return True
     if "/" not in path and name.startswith("compose") and name.endswith(".yml"):
         return True
@@ -74,7 +78,11 @@ def needs_images(path: str) -> bool:
 
 
 def needs_selftest(path: str) -> bool:
-    if path in SELFTEST_FILES or path.startswith(SELFTEST_PREFIXES) or _requirements(path):
+    if (
+        path in SELFTEST_FILES
+        or path.startswith(SELFTEST_PREFIXES)
+        or _requirements(path)
+    ):
         return True
     return path.startswith("frontend/tsconfig") and path.endswith(".json")
 
@@ -102,7 +110,9 @@ def changed_paths(base: str, head: str) -> list[str]:
         text=True,
     )
     if done.returncode != 0:
-        raise SystemExit(f"ci_paths: git diff {base}...{head} failed: {done.stderr.strip()}")
+        raise SystemExit(
+            f"ci_paths: git diff {base}...{head} failed: {done.stderr.strip()}"
+        )
     return done.stdout.splitlines()
 
 

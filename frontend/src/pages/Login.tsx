@@ -37,6 +37,7 @@ export default function Login() {
         <AuthForm
           googleEnabled={me?.google_enabled ?? false}
           canRegister={me?.can_register ?? false}
+          emailEnabled={me?.email_enabled ?? false}
           onSignedIn={(signedIn) => {
             qc.setQueryData(meKey, signedIn);
             void keepThisDevice(signedIn);

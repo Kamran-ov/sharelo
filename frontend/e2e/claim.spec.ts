@@ -2,6 +2,8 @@ import type { Browser, Page } from "@playwright/test";
 
 import { expect, test } from "./fixtures";
 import { apiCall, expectNoHorizontalScroll, loginAsFixtureUser, resetFixture, shot } from "./helpers";
+import { clearMail } from "./mail";
+import { askForSignUpMail, finishSignUp } from "./signUp";
 
 test.beforeEach(() => resetFixture());
 
@@ -96,11 +98,10 @@ test("test_guest_banner_then_register_keeps_member", async ({ page, browser }, t
 
   await banner.getByRole("button", { name: "Create account" }).click();
   const sheet = janet.getByRole("dialog", { name: "Create account" });
-  await sheet.getByLabel("Your name").fill("Janet");
-  await sheet.getByLabel("Email").fill("janet@example.com");
-  await sheet.getByLabel("Password").fill("password1234janet");
-  await sheet.getByRole("button", { name: "Create account" }).first().click();
-  await expect(sheet).toHaveCount(0);
+  clearMail();
+  await askForSignUpMail(sheet, "Janet", "janet@example.com");
+  await finishSignUp(janet, "janet@example.com", "password1234janet");
+  await expect(janet).toHaveURL(new RegExp(`/g/${flat.id}/expenses$`));
   await expect(janet.getByRole("region", { name: "Guest" })).toHaveCount(0);
 
   await janet.getByRole("link", { name: "Settings" }).click();

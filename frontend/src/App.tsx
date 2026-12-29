@@ -29,6 +29,7 @@ import CategorySettings from "./pages/CategorySettings";
 import Balances from "./pages/Balances";
 import ConfirmEmail from "./pages/ConfirmEmail";
 import Expenses from "./pages/Expenses";
+import FinishSignUp from "./pages/FinishSignUp";
 import ForgotPassword from "./pages/ForgotPassword";
 import GroupShell from "./pages/GroupShell";
 import Groups from "./pages/Groups";
@@ -80,6 +81,7 @@ export default function App() {
           <Route path="/reset/:uid/:token" element={<ResetPassword />} />
           <Route path="/verify/:token" element={<VerifyEmail />} />
           <Route path="/confirm-email/:token" element={<ConfirmEmail />} />
+          <Route path="/sign-up/:token" element={<FinishSignUp />} />
         </Route>
         <Route element={<RequireAccess />}>
           <Route path="/add" element={<AddShortcut />} />

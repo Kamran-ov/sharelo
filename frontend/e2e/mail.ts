@@ -41,7 +41,7 @@ export async function latestMailWith(email: string, needle: string): Promise<str
   return found!;
 }
 
-export async function latestLink(email: string, prefix: "/reset/" | "/verify/" | "/confirm-email/"): Promise<string> {
+export async function latestLink(email: string, prefix: "/reset/" | "/verify/" | "/confirm-email/" | "/sign-up/"): Promise<string> {
   let link: string | undefined;
   await expect
     .poll(() => {

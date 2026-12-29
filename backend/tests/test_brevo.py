@@ -180,6 +180,19 @@ def test_e2e_mode_writes_mail_files_and_requires_e2e_mail_dir(tmp_path):
     assert "To: ann@example.com" in written.read_text()
 
 
+def test_email_counts_as_on_where_mails_arrive(tmp_path):
+    """075: a key, or E2E's mail files. A server without a key says off, so sign-up stays as it was."""
+    code = "import sharelo.settings as s;print(s.EMAIL_ENABLED)"
+    e2e = {
+        "E2E": "1",
+        "DATABASE_URL": "postgres://sharelo:sharelo@localhost:5432/sharelo_e2e",
+        "ALLOWED_HOSTS": "localhost",
+        "E2E_MAIL_DIR": str(tmp_path),
+    }
+    assert run_python(code, e2e).stdout.strip() == "True"
+    assert run_python(code, {"BREVO_API_KEY": ""}).stdout.strip() == "False"
+
+
 def test_e2e_mode_never_overrides_a_configured_brevo_key(tmp_path):
     code = "import sharelo.settings as s;print(s.EMAIL_BACKEND)"
     r = run_python(

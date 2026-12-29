@@ -7,6 +7,8 @@ import type { Browser, Page } from "@playwright/test";
 
 import { expect, test } from "./fixtures";
 import { apiCall, expectNoHorizontalScroll, HOME, loginAsFixtureUser, resetFixture } from "./helpers";
+import { clearMail } from "./mail";
+import { askForSignUpMail, finishSignUp } from "./signUp";
 
 test.beforeEach(() => resetFixture("--with-insights"));
 
@@ -102,11 +104,9 @@ test("test_cami_joins_home_by_link_and_says_yes_to_main_group", async ({ page, b
   await expect(cami).toHaveURL(/\/g\/\d+\/expenses$/);
   await cami.getByRole("region", { name: "Guest" }).getByRole("button", { name: "Create account" }).click();
   const sheet = cami.getByRole("dialog", { name: "Create account" });
-  await sheet.getByLabel("Your name").fill("Cami");
-  await sheet.getByLabel("Email").fill("cami@example.com");
-  await sheet.getByLabel("Password").fill("password1234cami");
-  await sheet.getByRole("button", { name: "Create account" }).first().click();
-  await expect(sheet).toHaveCount(0);
+  clearMail();
+  await askForSignUpMail(sheet, "Cami", "cami@example.com");
+  await finishSignUp(cami, "cami@example.com", "password1234cami");
 
   const prompt = cami.getByRole("region", { name: "Main group" });
   await expect(prompt).toContainText("Make Home your main group (Home)?");
@@ -131,10 +131,9 @@ test("test_not_now_hides_the_prompt_on_this_device", async ({ page, browser }) =
   await cami.getByRole("button", { name: "Cami", exact: true }).click();
   await cami.getByRole("region", { name: "Guest" }).getByRole("button", { name: "Create account" }).click();
   const sheet = cami.getByRole("dialog", { name: "Create account" });
-  await sheet.getByLabel("Your name").fill("Cami");
-  await sheet.getByLabel("Email").fill("cami@example.com");
-  await sheet.getByLabel("Password").fill("password1234cami");
-  await sheet.getByRole("button", { name: "Create account" }).first().click();
+  clearMail();
+  await askForSignUpMail(sheet, "Cami", "cami@example.com");
+  await finishSignUp(cami, "cami@example.com", "password1234cami");
   const prompt = cami.getByRole("region", { name: "Main group" });
   await prompt.getByRole("button", { name: "Not now" }).click();
   await expect(prompt).toHaveCount(0);

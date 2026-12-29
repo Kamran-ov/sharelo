@@ -710,6 +710,8 @@ CENSUS: list[Entry] = [
 # Every other POST, with why a partial-update census does not apply.
 NOT_UPDATES: dict[str, str] = {
     "auth/register": "creates an account",
+    "auth/sign-up": "sends mail; stores only a rate-limit row",
+    "auth/sign-up/confirm": "creates an account",
     "auth/login": "starts a session; stores nothing sent",
     "auth/logout": "ends a session",
     "auth/google": "starts a session; creates an account at most",
