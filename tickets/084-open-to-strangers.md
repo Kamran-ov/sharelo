@@ -1,7 +1,7 @@
 ---
 id: 084
 title: Ready for strangers — limits, overview for the operator, privacy page
-status: ready
+status: in-review
 risk: risky
 depends_on: [083]
 pr:
