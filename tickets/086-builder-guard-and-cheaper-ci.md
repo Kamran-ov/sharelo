@@ -1,7 +1,7 @@
 ---
 id: 086
 title: Builder no longer stops on its own shell commands; CI runs only when there is something to check
-status: ready
+status: in-review
 risk: normal
 depends_on: [087]
 pr:
