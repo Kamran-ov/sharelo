@@ -1,0 +1,42 @@
+Ticket 075: red runs of the KEY tests, trimmed (2026-12-29). Input for the REPORT.
+
+KEY 5 [register], new test file on develop 7b861d4 (no product code of 075)
+  assert sign_in(OTHER_PASSWORD) == 401  # before the owner does anything
+  E  AssertionError: assert 200 == 401
+  (the [sign-up] case fails there too, but only because the route does not exist)
+
+KEY 5 [register], finished code without sign_up.refuse_direct() in RegisterView
+  E  AssertionError: assert 200 == 401            1 failed, 1 passed
+
+KEY 1 (anybody, invited, guest), each in "assert used == free"
+  (a) first version of the service, a taken address raises email_taken:          3 failed
+      {'mails after it': 0} != {'mails after it': 1}
+      {'body': b'{"code":"email_taken",...}'} != {'body': b'{}'}
+      {'status': 400} != {'status': 200}
+  (b) planted: a taken address returns before the token and the mail:            3 failed
+      {'mails after it': 0} != {'mails after it': 1}, and 'sql' differs
+  (c) planted: the taken branch reads the owner's Profile and user:              3 failed
+      only 'sql' differs (status, body, headers, cookies, mails are equal)
+
+KEY 4
+  without sessions_hold and without forget_guest:
+      assert phone.get(f"/api/groups/{group.id}/").status_code == 404
+      E  assert 200 == 404
+  without sessions_hold only:
+      assert janet.profile is None
+      E  assert <Profile: Profile object (5)> is None
+
+KEY 2 (phone and desktop) and KEY 3, planted: the link carries "j": None, "g": []        3 failed
+  KEY 2  Expected pattern: /\/join\/<token>$/        Received: http://localhost:4100/groups
+  KEY 3  Expected pattern: /\/g\/3\/expenses$/       Received: http://localhost:4101/groups
+
+Every planted change was removed with git checkout, and the tree was clean after it.
+
+Green
+  tests/test_sign_up.py + test_docs_audit.py + test_brevo.py:   81 passed
+  make test-backend: 6482 passed, 1 skipped, 1 failed. The failure was the runbook test, because docs/ops.md was
+      not written yet; it is green since, and CI's backend job is green on db37b01.
+  CI frontend job on db37b01: 1334 passed, 1 unhandled error, so the job is red (see the issue).
+  make e2e on b9ecb2b: 314 passed, 1 failed (10.0m), make e2e: 619 s
+      failed: offline.spec.ts test_removed_from_the_group_while_offline_keeps_the_entry_with_a_reason
+      alone, repeated: 2 of 10 fail on this branch, 1 of 20 on develop 7b861d4, with the same message
