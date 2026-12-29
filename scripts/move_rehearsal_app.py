@@ -97,9 +97,7 @@ def show() -> None:
     for email, name in PEOPLE:
         client = Client()
         client.call("GET", "/api/me")
-        me = client.call(
-            "POST", "/api/auth/login", {"email": email, "password": PASSWORD}
-        )
+        me = client.call("POST", "/api/auth/login", {"email": email, "password": PASSWORD})
         if not me["authenticated"]:
             raise SystemExit(f"{name} is not signed in")
         print(f"{name} signed in")
@@ -114,12 +112,8 @@ def show() -> None:
             )
             for row in client.call("GET", f"{path}/expenses/?has_receipt=1")["results"]:
                 for r in row["receipts"]:
-                    data = client.call(
-                        "GET", f"{path}/expenses/{row['id']}/receipts/{r['id']}/"
-                    )
-                    print(
-                        f"    {r['kind']} {len(data)} bytes {hashlib.sha256(data).hexdigest()}"
-                    )
+                    data = client.call("GET", f"{path}/expenses/{row['id']}/receipts/{r['id']}/")
+                    print(f"    {r['kind']} {len(data)} bytes {hashlib.sha256(data).hexdigest()}")
 
 
 {"fill": fill, "show": show}[sys.argv[1]]()
