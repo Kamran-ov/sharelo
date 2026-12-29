@@ -256,7 +256,9 @@ jobs:
 
   # Ticket 086: writes the commit status `gate`. Not `always()`: a cancelled run must not write,
   # the run that replaced it does. A skipped or cancelled job that was needed is a failure.
-  gate:
+  # Not named `gate` itself: a skipped job of that name would stand beside the status and count
+  # as passed.
+  decide:
     needs: [detect, backend, frontend, docs, selftest, images, server, move-in]
     if: ${{ !cancelled() && needs.detect.outputs.gate == 'true' }}
     runs-on: ubuntu-latest

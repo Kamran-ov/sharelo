@@ -125,7 +125,7 @@ def jobs_of(out: dict) -> set[str]:
 
 
 def finish(github, event, out, **results) -> str:
-    """The `gate` job after `detect`: every job it asked for ends in success unless told."""
+    """The `decide` job after `detect`: every job it asked for ends in success unless told."""
     needs = {"detect": {"result": "success", "outputs": out}}
     for job in ci.JOBS:
         default = "success" if out[job] == "true" else "skipped"
@@ -431,7 +431,9 @@ WORKFLOW = ROOT / ci.WORKFLOW
 def test_the_workflow_matches_the_rules():
     flow = yaml.safe_load(WORKFLOW.read_text())
     jobs = flow["jobs"]
-    assert set(jobs) == {"detect", "gate", *ci.JOBS}
+    assert set(jobs) == {"detect", "decide", *ci.JOBS}
+    # A skipped job counts as passed: none may carry the name of the status.
+    assert ci.GATE not in jobs
     outputs = jobs["detect"]["outputs"]
     for job in ci.JOBS:
         # The gate finds a job by its id, a later run by its name: they must be the same.
@@ -440,10 +442,10 @@ def test_the_workflow_matches_the_rules():
         assert jobs[job]["if"] == f"needs.detect.outputs.{job} == 'true'"
         assert "detect" in jobs[job]["needs"]
         assert "continue-on-error" not in json.dumps(jobs[job])
-    assert set(jobs["gate"]["needs"]) == {"detect", *ci.JOBS}
+    assert set(jobs["decide"]["needs"]) == {"detect", *ci.JOBS}
     # `always()` would let a cancelled run write; without a function a failed job skips the gate.
-    assert jobs["gate"]["if"] == "${{ !cancelled() && needs.detect.outputs.gate == 'true' }}"
-    assert jobs["gate"]["steps"][-1]["run"] == "python3 scripts/ci_paths.py gate"
+    assert jobs["decide"]["if"] == "${{ !cancelled() && needs.detect.outputs.gate == 'true' }}"
+    assert jobs["decide"]["steps"][-1]["run"] == "python3 scripts/ci_paths.py gate"
     triggers = flow[True]["pull_request"]["types"]  # YAML reads the key `on` as true
     assert {"opened", "synchronize", "reopened", "labeled", "unlabeled", "edited"} == set(triggers)
     assert flow["permissions"] == {

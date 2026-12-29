@@ -16,6 +16,7 @@ again for the release PR and for the push to `main`. At the same time nothing in
 3. **When in doubt, the job runs.** An API error, a lost artifact or one older than 14 days means "not passed".
 4. **`gate` is a commit status, not a job.** GitHub counts a *skipped* required job as passed, so a job cannot hold a PR back. A job that
    fails on purpose would be red on every plan push and wake the builder. A status can say `pending`.
+   The job that writes it is called `decide`: a skipped job named `gate` would stand beside the status and count as passed.
 5. **When in doubt, the gate is not green.** It is `success` only when every needed job ended in `success`. Right before writing it, the PR is
    read again: still open, same head, label still there. A cancelled or crashed run leaves `pending`.
 

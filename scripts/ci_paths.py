@@ -260,7 +260,7 @@ def close_gate(github, pull: dict, label_needed: bool, required: set[str], resul
 
 def detect(github, event_name: str, event: dict) -> dict[str, str]:
     """The outputs of the `detect` job: `true`/`false` per job, the fingerprints to record, and
-    whether the `gate` job has to follow."""
+    whether the `decide` job has to follow."""
     out = {job: "false" for job in JOBS} | {"gate": "false", "code": "", "all": ""}
     pull = event["pull_request"] if event_name == "pull_request" else None
     if pull:
