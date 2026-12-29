@@ -46,7 +46,7 @@ def test_changing_the_iban_needs_the_password_and_sends_one_mail(world, api_a, g
         change(api_a, {**body, "id_token": "somebody-else"}, None),
         change(api_a, {"iban": ""}, None),  # removing is a change too
     ]
-    assert [(r.status_code, r.json()["code"]) for r in refused] == [
+    assert [(r.status_code, r.json().get("code")) for r in refused] == [
         (400, "wrong_password"),
         (400, "wrong_password"),
         (400, "wrong_password"),
@@ -67,7 +67,7 @@ def test_changing_the_iban_needs_the_password_and_sends_one_mail(world, api_a, g
 
 
 def test_the_first_entry_needs_the_password_too(world, api_a):
-    assert change(api_a, {"revolut": "ann7"}, None).json()["code"] == "wrong_password"
+    assert change(api_a, {"revolut": "ann7"}, None).json().get("code") == "wrong_password"
     assert stored(world.a) == dict.fromkeys(DETAILS, "")
     assert change(api_a, {"revolut": "ann7"}).status_code == 200
     assert stored(world.a)["revolut"] == "ann7"
@@ -92,14 +92,14 @@ def test_a_mail_that_cannot_be_sent_keeps_the_old_details(world, api_a, settings
     give_details(world.a)
     settings.EMAIL_BACKEND = "tests.email_stubs.FailingBackend"
     failed = change(api_a, {"iban": NEW_IBAN})
-    assert (failed.status_code, failed.json()["code"]) == (502, "email_send_failed")
+    assert (failed.status_code, failed.json().get("code")) == (502, "email_send_failed")
     assert stored(world.a) == DETAILS
 
 
 def test_wrong_passwords_count_towards_the_limit(world, api_a, monkeypatch):
     monkeypatch.setattr(email_limits, "LOGIN_LIMIT", 2)
     for _ in range(2):
-        assert change(api_a, {"revolut": "ann7"}, "wrong").json()["code"] == "wrong_password"
+        assert change(api_a, {"revolut": "ann7"}, "wrong").json().get("code") == "wrong_password"
     # Now the right one is refused as well, as at sign-in (067).
     assert change(api_a, {"revolut": "ann7"}).status_code == 429
 
@@ -113,7 +113,7 @@ def test_an_account_with_google_confirms_with_google(world, api_a, google):
     client = APIClient()
     client.force_login(user)
     ask = change(client, {"revolut": "ann7"}, None)
-    assert (ask.status_code, ask.json()["code"]) == (400, "google_reauth_required")
+    assert (ask.status_code, ask.json().get("code")) == (400, "google_reauth_required")
     assert "delet" not in ask.json()["detail"]
     ok = change(client, {"revolut": "ann7", "id_token": "ann-google"}, None)
     assert ok.status_code == 200, ok.content
@@ -127,10 +127,10 @@ def test_guests_have_no_payment_details(world):
 
 def test_the_iban_goes_with_its_holder(world, api_a):
     alone = change(api_a, {"iban": NEW_IBAN})
-    assert (alone.status_code, alone.json()["code"]) == (400, "iban_holder_required")
+    assert (alone.status_code, alone.json().get("code")) == (400, "iban_holder_required")
     both = change(api_a, {"iban": NEW_IBAN, "iban_holder": "  Ann   Jansen "})
     assert both.json()["iban_holder"] == "Ann Jansen"
-    assert change(api_a, {"iban_holder": ""}).json()["code"] == "iban_holder_required"
+    assert change(api_a, {"iban_holder": ""}).json().get("code") == "iban_holder_required"
     gone = change(api_a, {"iban": ""}).json()
     assert (gone["iban"], gone["iban_holder"]) == ("", "")
 
@@ -242,6 +242,6 @@ def test_a_refused_value_is_not_stored(world, api_a):
     give_details(world.a)
     for body in ({"paypal": "a/b"}, {"iban": "NL00"}):
         assert change(api_a, body).status_code == 400
-    assert change(api_a, {}).json()["code"] == "invalid_request"
+    assert change(api_a, {}).json().get("code") == "invalid_request"
     assert stored(world.a) == DETAILS
     assert mail.outbox == []

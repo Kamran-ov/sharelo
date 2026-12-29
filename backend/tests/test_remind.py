@@ -56,7 +56,7 @@ def test_a_second_reminder_within_three_days_is_refused(world, api_a, debt, push
         assert remind(api_a, world.rome, debt).status_code == 200
         clock.move_to(START + HOURS_72 - datetime.timedelta(minutes=1))
         again = remind(api_a, world.rome, debt)
-        assert (again.status_code, again.json()["code"]) == (409, "reminded_recently")
+        assert (again.status_code, again.json().get("code")) == (409, "reminded_recently")
         assert (
             "Bea was already reminded on 27 Dec. You can send the next one from 30 Dec, 14:05."
             in again.json()["detail"]
@@ -120,7 +120,7 @@ def test_only_somebody_who_owes_me_can_be_reminded(world, api_a, api_b, debt, pu
         (world.guest_client(), debt),  # owes Ann, not Gus
     ):
         refused = remind(client, world.rome, who)
-        assert (refused.status_code, refused.json()["code"]) == (400, "no_debt")
+        assert (refused.status_code, refused.json().get("code")) == (400, "no_debt")
     assert push.calls == []
     assert remind(api_a, world.rome, debt).json() == {"sent": True}
 

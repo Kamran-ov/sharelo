@@ -124,7 +124,7 @@ def test_whoever_owes_sees_all_of_them_until_it_is_settled(world, people):
     amount = dee.get(pay_url(world.rome, bea)).json()["amount_cents"]
     assert say_yes(dee, world.rome, bea, amount).status_code == 201
     after = dee.get(pay_url(world.rome, bea))
-    assert (after.status_code, after.json()["code"]) == (400, "no_debt")
+    assert (after.status_code, after.json().get("code")) == (400, "no_debt")
 
 
 def test_the_owner_sees_and_exports_them(world, api_b):
@@ -189,7 +189,7 @@ def test_two_devices_that_saw_different_debts_record_one(world, debt, api_b):
     _, ann = debt
     assert say_yes(api_b, world.rome, ann, 3000).status_code == 201
     again = say_yes(api_b, world.rome, ann, 3420)
-    assert (again.status_code, again.json()["code"]) == (409, "payment_amount_differs")
+    assert (again.status_code, again.json().get("code")) == (409, "payment_amount_differs")
     assert "30.00" in again.json()["detail"]
     assert rows(world.rome) == [3000]
 
@@ -201,7 +201,7 @@ def test_a_payment_typed_meanwhile_is_not_recorded_again(world, debt, api_a, api
     url = f"/api/groups/{world.rome.id}/settlements/"
     assert api_a.post(url, typed, format="json").status_code == 201
     late = say_yes(api_b, world.rome, ann, 3420)
-    assert (late.status_code, late.json()["code"]) == (409, "payment_recorded_meanwhile")
+    assert (late.status_code, late.json().get("code")) == (409, "payment_recorded_meanwhile")
     assert "34.20 to Ann was recorded on 4 Oct" in late.json()["detail"]
     assert rows(world.rome) == [3420]
 
@@ -211,7 +211,7 @@ def test_a_payment_taken_back_stays_taken_back(world, debt, api_b):
     made = say_yes(api_b, world.rome, ann, 3420).json()["id"]
     assert api_b.delete(f"/api/groups/{world.rome.id}/settlements/{made}/").status_code == 204
     late = say_yes(api_b, world.rome, ann, 3420)
-    assert (late.status_code, late.json()["code"]) == (409, "payment_undone")
+    assert (late.status_code, late.json().get("code")) == (409, "payment_undone")
     assert rows(world.rome) == []
     # Asked anew, it is a new payment.
     seen = api_b.get(pay_url(world.rome, ann)).json()
@@ -229,7 +229,7 @@ def test_only_the_payer_says_yes_and_only_with_an_id_of_theirs(world, debt, api_
     bea, ann = debt
     other = balances.record_settlement(world.rome, ann, bea, 1, DAY)
     wrong = say_yes(api_b, world.rome, ann, 3420, after=other.id)
-    assert (wrong.status_code, wrong.json()["code"]) == (400, "invalid_parameter")
+    assert (wrong.status_code, wrong.json().get("code")) == (400, "invalid_parameter")
     # Ann's Yes is about a payment from Ann, never one in Bea's name.
     assert say_yes(api_a, world.rome, bea, 5).status_code == 409
     assert Settlement.objects.filter(from_member=bea).count() == 0
@@ -366,6 +366,6 @@ def test_a_group_name_cannot_add_a_line():
 def test_a_solo_group_and_a_stranger_in_the_address(world, api_a, api_b, debt):
     alone = groups.create_group(world.a, "Mine", "EUR")
     solo = api_a.get(pay_url(alone, member(world.a, alone)))
-    assert (solo.status_code, solo.json()["code"]) == (400, "solo_group")
+    assert (solo.status_code, solo.json().get("code")) == (400, "solo_group")
     elsewhere = member(world.a, world.home)
     assert api_b.get(pay_url(world.rome, elsewhere)).status_code == 404
