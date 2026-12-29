@@ -4,7 +4,7 @@ title: Trip mode, part 1 — how much can we still spend today?
 status: in-review
 risk: normal
 depends_on: [080]
-pr:
+pr: 136
 ---
 
 ## Goal
