@@ -4,7 +4,7 @@ title: Two expenses typed offline — the second is sometimes missing
 status: in-review
 risk: risky
 depends_on: [075]
-pr:
+pr: 130
 ---
 
 ## Goal
