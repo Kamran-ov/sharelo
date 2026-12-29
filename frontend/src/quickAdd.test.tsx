@@ -10,6 +10,7 @@ import DesktopExpenses from "./desktop/screens/DesktopExpenses";
 import { resetWidth, setWidth } from "./desktop/testing";
 import { makeGroup, mockApi, renderWith, row, tree, type Call, type Routes as ApiRoutes } from "./desktop/testkit";
 import { localToday } from "./lib/dates";
+import { MemoryStore, setStoreForTests } from "./lib/deviceStore";
 import Expenses from "./pages/Expenses";
 
 // Ticket 069: the add form. The line parser and the layers have their own tests in lib/.
@@ -408,12 +409,16 @@ test.each(["Save", "Save and add another"])("test_two_taps_in_one_tick_on_%s_sen
 });
 
 test("test_taps_do_nothing_for_a_moment_after_save_closes_the_form", async () => {
+  setStoreForTests(new MemoryStore());
+  onTestFinished(() => setStoreForTests(null));
   phone(api());
   const form = await openAdd();
   type(form, "12.50 mercato");
   await settle();
   vi.useFakeTimers();
   press(form, "Save");
+  await act(async () => void (await vi.advanceTimersByTimeAsync(0))); // 087: the form closes once it is stored
+  expect(screen.queryByRole("dialog", { name: "New expense" })).toBeNull();
   expect(screen.getByTestId("tap-shield")).toBeInTheDocument();
   await act(async () => void (await vi.advanceTimersByTimeAsync(450)));
   expect(screen.queryByTestId("tap-shield")).toBeNull();

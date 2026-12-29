@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 
 import { expect, test } from "./fixtures";
 import { HOME, resetFixture, today } from "./helpers";
-import { addByLine, appIsKept, backOnline, Device, dumpStorage, openOnline, Server, shots, waiting } from "./offline";
+import { addByLine, appIsKept, backOnline, Device, deviceSpeed, dumpStorage, openOnline, Server, shots, slowDevice, waiting } from "./offline";
 
 // Ticket 073. Every test has a device of its own behind a proxy; see offline.ts.
 let phone: Device;
@@ -53,6 +53,87 @@ test("test_three_added_offline_arrive_exactly_once_after_reopening", async () =>
   await expect(page.getByTestId("expense-row")).toHaveCount(4);
   await expect(waiting(page)).toHaveCount(0);
   expect(await added()).toHaveLength(3);
+});
+
+// ---- 087: what the form says is saved, is stored ----
+
+for (const line of ["offline", "online"] as const)
+  test(`test_the_form_closes_only_after_the_expense_is_on_the_device (${line})`, async () => {
+    test.setTimeout(90_000);
+    const page = await phone.open();
+    await slowDevice(page, 300);
+    await openOnline(page);
+    let answer!: () => void;
+    if (line === "offline") await phone.line.down();
+    else phone.line.break({ ...POST, act: { hold: new Promise<void>((r) => (answer = r)) } });
+    for (const text of ["12.50 mercato", "8 bakery", "5 ice cream"]) {
+      await addByLine(page, text);
+      await page.goto(`/g/${HOME}/expenses`); // the form is gone, and so is the page
+    }
+    await expect(waiting(page)).toHaveCount(3);
+    expect(await alice.rows()).toHaveLength(0);
+    if (line === "offline") await backOnline(page, phone);
+    else {
+      phone.line.heal();
+      answer();
+    }
+    await expect(waiting(page)).toHaveCount(0, { timeout: 45_000 });
+    expect((await alice.rows()).map((r) => r.description).sort()).toEqual(["bakery", "ice cream", "mercato"]);
+  });
+
+test("test_a_slow_device_still_saves_once_and_one_that_never_answers_says_so", async () => {
+  test.setTimeout(90_000);
+  const page = await phone.open();
+  await slowDevice(page, 4_000);
+  await openOnline(page);
+  await phone.line.down();
+  await addByLine(page, "12.50 mercato");
+  await expect(waiting(page)).toHaveCount(1);
+
+  await deviceSpeed(page, 60_000);
+  await page.getByRole("button", { name: "Add expense" }).click();
+  const form = page.getByRole("dialog", { name: "New expense" });
+  await page.getByLabel("In one line").fill("5 ice cream");
+  const save = form.getByRole("button", { name: "Save", exact: true });
+  await save.click();
+  await expect(form.getByText("this browser cannot keep expenses offline", { exact: false })).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByLabel("In one line")).toHaveValue("5 ice cream");
+  await shots(page, "../087/not-stored");
+  await deviceSpeed(page, 0);
+  await save.click();
+  await expect(form).toHaveCount(0);
+  await page.reload();
+  await expect(waiting(page)).toHaveCount(2); // the aborted write left nothing
+  await deviceSpeed(page, 0); // the page was loaded anew
+  await backOnline(page, phone);
+  await expect(waiting(page)).toHaveCount(0);
+  expect((await alice.rows()).map((r) => r.description).sort()).toEqual(["ice cream", "mercato"]);
+});
+
+test("test_an_edit_in_one_tab_while_another_sends_is_not_lost", async () => {
+  test.setTimeout(120_000);
+  const one = await phone.open();
+  await openOnline(one);
+  await phone.line.down();
+  await addByLine(one, "12.50 mercato");
+  const two = await one.context().newPage();
+  await two.goto(`/g/${HOME}/expenses`);
+  await waiting(two).click();
+  const form = two.getByRole("dialog", { name: "Waiting expense" });
+  await form.getByLabel(/^Amount/).fill("13.50");
+
+  let answer!: () => void;
+  phone.line.break({ ...POST, act: { hold: new Promise<void>((r) => (answer = r)) } });
+  await backOnline(one, phone);
+  await expect.poll(() => phone.line.seen.filter((s) => s === `POST /api/groups/${HOME}/expenses/`).length).toBe(1);
+  await form.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(form).toHaveCount(0);
+  phone.line.heal();
+  answer();
+  await expect.poll(async () => (await alice.rows()).map((r) => r.amount_cents), { timeout: 45_000 }).toEqual([1350]);
+  await expect(waiting(one)).toHaveCount(0, { timeout: 45_000 });
+  await expect(waiting(two)).toHaveCount(0);
+  expect((await alice.rows()).map((r) => r.amount_cents)).toEqual([1350]);
 });
 
 async function general(): Promise<number> {

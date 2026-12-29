@@ -5,7 +5,7 @@ import { api, ApiError, type CategoryDefaults, type GroupDetail, type Me } from 
 import type { FormValues } from "../lib/expenseBody";
 import { whoFromDefault } from "../lib/presets";
 import { meKey } from "../auth";
-import { CannotKeep, save, written } from "../lib/outbox";
+import { CannotKeep, save, written, type FormBehind } from "../lib/outbox";
 import { ReceiptFileError } from "../lib/receiptImage";
 import type { SheetSubmit } from "./expenseForm";
 import { groupKey } from "./GroupShell";
@@ -39,7 +39,7 @@ export function useExpenseActions(group: GroupDetail, defaults: CategoryDefaults
     ]);
 
   /** The stored expense, or null when it waits on this device (073). */
-  const create = (s: Pick<SheetSubmit, "values" | "body" | "files">) => save(written(group, qc.getQueryData<Me>(meKey), s.values, s.body), s.files);
+  const create = (s: Pick<SheetSubmit, "values" | "body" | "files">, form?: FormBehind) => save(written(group, qc.getQueryData<Me>(meKey), s.values, s.body), s.files, form);
   const patch = (id: number, body: Record<string, unknown>) => api("PATCH", `${base}/expenses/${id}/`, body);
   const destroy = (id: number) => api("DELETE", `${base}/expenses/${id}/`);
   /** 053 desktop bulk bar: one request, all or nothing on the server. */
