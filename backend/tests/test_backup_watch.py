@@ -243,7 +243,7 @@ def nobody_answers(remote, now, monkeypatch):
 
 
 def too_slow(remote, now, monkeypatch):
-    monkeypatch.setattr(backup_watch, "REMOTE_SECONDS", 0.001)
+    monkeypatch.setattr(backup_watch, "REMOTE_SECONDS", 0.001, raising=False)
 
 
 def no_rclone(remote, now, monkeypatch):
@@ -276,15 +276,30 @@ def test_watch_pushes_when_the_copy_off_the_server_is_missing_or_old(
     assert run.ok is False and words in run.summary
 
 
-def test_watch_is_silent_when_the_copy_is_fresh(clock, folder, remote, boss, push):
-    """36 hours exactly are still fine, here and there."""
+@pytest.mark.parametrize(
+    ("zone", "here", "there"),
+    [
+        ("Europe/Rome", "2026-12-27 04:15", "2026-12-25 20:15"),
+        ("UTC", "2026-12-27 03:15", "2026-12-25 19:15"),
+    ],
+)
+def test_watch_is_silent_when_the_copy_is_fresh(
+    clock, folder, remote, boss, push, settings, zone, here, there
+):
+    """36 hours exactly are still fine, here and there. Both times are in the app's TIME_ZONE,
+    Europe/Rome on the server, whatever the zone of the process is."""
+    settings.TIME_ZONE = zone
     device(boss)
     all_well(folder, clock)
     put_backup(remote, clock - 36 * H)
     assert watch().startswith("0 problems")
     assert push.calls == []
     summary = JobRun.objects.get(name="watch_backups").summary
-    assert "newest copy off the server taken 2026-12-25 19:15" in summary
+    assert summary == (
+        f"newest backup sharelo-2026-12-27.dump, taken {here}; "
+        f"newest copy off the server taken {there}"
+    )
+    assert summary in page(boss).content.decode()
 
 
 def test_without_a_remote_there_is_no_alarm_and_the_page_says_so(
