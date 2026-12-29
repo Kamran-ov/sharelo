@@ -28,6 +28,11 @@ export async function checkEverythingHidden(page: Page) {
   const known = centsOf(await summaryOf(page, id));
   expect(known.filter((c) => c >= 10_000).length).toBeGreaterThan(10); // the fixture is worth searching
   const out = await exportReview(page, "Only percentages", "Hide other names");
+  for (const where of ["image", "pdf", "html", "file", "title"] as const) {
+    expect(amountsIn(out[where], known), `amounts in ${where}`).toEqual([]);
+    expect(out[where].match(NAMES)?.[0], `names in ${where}`).toBeUndefined();
+  }
+  // And it is the whole summary that was searched, not an empty page.
   for (const where of ["image", "pdf", "html"] as const) {
     for (const title of SECTIONS) expect(out[where], `${where} has ${title}`).toContain(title);
     expect(out[where], where).toContain("Person 1");
@@ -35,10 +40,6 @@ export async function checkEverythingHidden(page: Page) {
     expect(out[where], where).toContain("Dining out"); // instead of "Dinner with Carla"
   }
   expect(out.title).toBe("Trip summary – … and Alice in Rome");
-  for (const where of ["image", "pdf", "html", "file", "title"] as const) {
-    expect(amountsIn(out[where], known), where).toEqual([]);
-    expect(out[where], where).not.toMatch(NAMES);
-  }
 }
 
 /** Its companion: the same readers do see amounts and names when they are there. */
