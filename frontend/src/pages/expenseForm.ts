@@ -12,6 +12,7 @@ import { isNoConnection, useOnline } from "../lib/connection";
 import { detectPreset, otherOf, whoFromDefault } from "../lib/presets";
 import { parseQuickLine } from "../lib/quickLine";
 import { ENDED_MARK, endedOthers, sharingIds, splitGroup } from "../lib/sharing";
+import { hasPerDay } from "../lib/trip";
 import { CURRENCIES } from "./Groups";
 
 // Ticket 052: the expense form's state and rules, shared by the phone sheet (ExpenseSheet) and the
@@ -54,6 +55,7 @@ export function editValues(group: GroupDetail, row: ExpenseRow): FormValues {
     percent: detected?.percent ?? 50,
     mode: detected ? "none" : "exact",
     exactTexts,
+    perDay: row.per_day ?? null, // an answer saved on the device before 081 has none
   };
 }
 
@@ -281,6 +283,8 @@ export function useExpenseForm({ group: whole, tree, defaults, editing, draft, d
     splitLost: !editing && resolved.splitLost,
     valid,
     multiPayer,
+    /** 081: only a trip with a first day counts per day. */
+    perDayShown: hasPerDay(whole),
     receipts,
     submit,
   };

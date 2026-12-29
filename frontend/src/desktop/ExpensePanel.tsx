@@ -9,6 +9,7 @@ import { exactSum } from "../lib/expenseBody";
 import { formatMoney } from "../lib/money";
 import { otherOf, type Who } from "../lib/presets";
 import { useExpenseForm, type OnSubmit } from "../pages/expenseForm";
+import PerDayField from "../components/PerDayField";
 import { LastTimeNote, QuickLineField, WhoHowPicker } from "../components/QuickAdd";
 import { NewReceipts, StoredReceipts, type FormFile } from "../components/Receipts";
 import CategoryCombo from "./ui/CategoryCombo";
@@ -300,6 +301,9 @@ export default function ExpensePanel({
             )}
           </fieldset>
         )}
+        <div className="col-span-2 empty:hidden">
+          <PerDayField form={form} />
+        </div>
         <div className="col-span-2">{editing ? <StoredReceipts groupId={group.id} row={editing} desktop /> : <NewReceipts form={form.receipts} desktop />}</div>
       </form>
       {after}

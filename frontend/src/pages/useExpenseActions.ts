@@ -36,6 +36,7 @@ export function useExpenseActions(group: GroupDetail, defaults: CategoryDefaults
       qc.invalidateQueries({ queryKey: ["balances", group.id] }),
       qc.invalidateQueries({ queryKey: ["spent", group.id] }),
       qc.invalidateQueries({ queryKey: ["descriptions", group.id] }),
+      qc.invalidateQueries({ queryKey: ["trip", group.id] }), // the trip card (081)
     ]);
 
   /** The stored expense, or null when it waits on this device (073). */

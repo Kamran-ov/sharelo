@@ -2953,6 +2953,11 @@ export interface components {
             receipt_storage: components["schemas"]["ReceiptStorage"];
             /** @description rules the app paused because they need somebody without access (076) */
             paused_rules: components["schemas"]["PausedRule"][];
+            /**
+             * Format: date
+             * @description set: expenses can be counted per day or in advance (081)
+             */
+            trip_start: string | null;
         };
         /**
          * @description * `home` - home

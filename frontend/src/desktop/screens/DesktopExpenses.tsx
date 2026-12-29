@@ -20,6 +20,7 @@ import { editValues, type SheetSubmit } from "../../pages/expenseForm";
 import { useGroup } from "../../pages/GroupShell";
 import { errorText, useExpenseActions } from "../../pages/useExpenseActions";
 import { LastKnown } from "../../components/Offline";
+import { TripCard } from "../../components/TripCard";
 import { WaitingBlock } from "../../components/Waiting";
 import { useExpenseList, type AnyRow } from "../../pages/useExpenseList";
 import { useAddAgain } from "../addAgain";
@@ -310,6 +311,9 @@ export default function DesktopExpenses() {
         <h1 className="font-heading text-xl font-semibold">{home ? "Expenses with linked trips" : "Expenses"}</h1>
         <ExportButton source={L.source} what={summary ? exportLine(summary, currency) : ""} disabled={!summary?.count} payments={!group.is_solo} />
       </header>
+      <div className="max-w-4xl empty:hidden">
+        <TripCard group={group} />
+      </div>
       <LastKnown groupId={group.id} reads={[`${L.source.route}?`]} />
       <WaitingBlock groupId={group.id} />
       {tree.isError ? (

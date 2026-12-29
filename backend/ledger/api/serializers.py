@@ -350,6 +350,9 @@ class GroupDetailSerializer(GroupSummarySerializer):
     paused_rules = PausedRuleSerializer(
         many=True, help_text="rules the app paused because they need somebody without access (076)"
     )
+    trip_start = serializers.DateField(
+        allow_null=True, help_text="set: expenses can be counted per day or in advance (081)"
+    )
 
 
 class UnclaimedMemberSerializer(serializers.Serializer):

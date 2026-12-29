@@ -10371,6 +10371,12 @@
                             "$ref": "#/components/schemas/PausedRule"
                         },
                         "description": "rules the app paused because they need somebody without access (076)"
+                    },
+                    "trip_start": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true,
+                        "description": "set: expenses can be counted per day or in advance (081)"
                     }
                 },
                 "required": [
@@ -10385,7 +10391,8 @@
                     "name",
                     "paused_rules",
                     "receipt_storage",
-                    "share_token"
+                    "share_token",
+                    "trip_start"
                 ]
             },
             "GroupKindEnum": {

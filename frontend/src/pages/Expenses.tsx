@@ -24,6 +24,7 @@ import { useIsDesktop } from "../desktop/useIsDesktop";
 import { useAddRequest } from "./AddShortcut";
 import { errorText, keptText, useExpenseActions } from "./useExpenseActions";
 import { LastKnown } from "../components/Offline";
+import { TripCard } from "../components/TripCard";
 import { WaitingBlock } from "../components/Waiting";
 import { useExpenseList, type AnyRow } from "./useExpenseList";
 import { importPath } from "../lib/importRoute";
@@ -320,6 +321,7 @@ export default function Expenses() {
 
   return (
     <section className="px-5 pb-4">
+      <TripCard group={group} />
       {solo && spent.data && <SpentHero cents={spent.data.total_cents ?? 0} currency={spent.data.currency} />}
       {!solo && balances.data && group.my_member_id !== null && <Hero data={balances.data} me={group.my_member_id} name={memberName} />}
       <LastKnown className="mt-2" groupId={group.id} reads={[solo ? `${base}/analytics/?by=member` : `${base}/balances/`]} />

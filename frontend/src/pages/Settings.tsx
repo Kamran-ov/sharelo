@@ -6,6 +6,7 @@ import { api, ApiError, type GroupDetail, type Me, type RecurringStatus } from "
 import { useMe, useServerZone } from "../auth";
 import { GroupAccessSheet, LeaveGroup, useGroupAccess } from "../components/groupAccess";
 import { GroupTypeCard } from "../components/groupList";
+import { TripSettingsCard } from "../components/TripCard";
 import Icon from "../components/Icon";
 import { ReceiptStorage } from "../components/Receipts";
 import { Button, Card, ErrorText, INPUT, LoadFailure } from "../components/ui";
@@ -197,6 +198,7 @@ export default function Settings() {
       </p>
       {status.isError && <LoadFailure label="the daily job status" error={status.error} retrying={status.isFetching} onRetry={() => void status.refetch()} />}
       <GroupTypeCard group={group} />
+      <TripSettingsCard group={group} />
       <div className="px-1">
         <ReceiptStorage storage={group.receipt_storage} />
       </div>

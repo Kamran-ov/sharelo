@@ -74,6 +74,12 @@ Every input becomes the same kind of expense record, so balances and analytics n
 - A monthly budget can carry over what is left or overspent; limit and carried amount are shown apart.
 - The app suggests a limit from the last six full months, and warns by push at 80% and when the limit is passed.
 
+**Trips**
+
+- A trip can have a first day, a last day and a budget, for the whole group or only for me (private unless I share it).
+- During the trip a card says what can still be spent today, by the date where the phone is, also in the currency used there. It works offline with the last known numbers.
+- Flights, accommodation and everything dated before the trip are paid in advance and do not count per day. Each expense can be changed.
+
 **Bank import (Revolut, Wise first)**
 
 - Upload the month's CSV; already-imported rows are skipped automatically.
@@ -122,6 +128,7 @@ Expenses are the source of truth: balances are always calculated from them, neve
 | Settlement | A payment from one member to another; a "Move to Home" pair is linked to its twin |
 | Category | Name, parent category (two levels) |
 | Category default | Default split per category, per group |
+| Trip budget | Group, owner (empty for the whole group), amount, shared or not |
 | Recurring rule | Amount, payer, split, category, frequency, next date, paused |
 | Shop rule | Merchant text to category and split |
 | Receipt | Expense, photo or PDF, file name on the server, size, SHA-256 |

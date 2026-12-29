@@ -19,6 +19,8 @@ export interface FormValues {
   exactTexts: Record<number, string>;
   sharesTexts: Record<number, string>;
   subset: number[];
+  /** Whether a trip counts it per day (081). Null, or missing in a form kept by an older version: automatic. */
+  perDay?: boolean | null;
 }
 
 export interface GroupLike {
@@ -69,6 +71,7 @@ export function buildCreateBody(v: FormValues, group: GroupLike, rate: string | 
     description: v.description.trim(),
     date: v.date,
     category: v.category,
+    ...(typeof v.perDay === "boolean" ? { per_day: v.perDay } : {}),
     ...(group.is_solo ? {} : { payer_member: v.payerId }),
     ...(foreign
       ? { original_currency: v.currency, original_amount_cents: cents, ...(rate ? { rate_used: rate } : {}) }
@@ -91,6 +94,7 @@ export function buildPatchBody(v: FormValues, initial: FormValues, group: GroupL
   if (amountChanged) {
     Object.assign(body, foreign ? { original_currency: v.currency, original_amount_cents: cents } : { amount_cents: cents });
   }
+  if ((v.perDay ?? null) !== (initial.perDay ?? null)) body.per_day = v.perDay ?? null;
   if (group.is_solo) return body;
   if (payerChanged) body.payer_member = v.payerId;
   if (amountChanged || payerChanged || splitKey(v) !== splitKey(initial)) {

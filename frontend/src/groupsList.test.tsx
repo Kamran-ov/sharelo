@@ -60,6 +60,8 @@ function routes(over: Routes = {}, list: GroupListRow[] = LIST): Routes {
     "GET /groups/1/": () => ({ json: makeGroup({ kind: "home" } as never) }),
     "GET /groups/3/": () => ({ json: makeGroup({ id: 3, name: "Lisbon", is_main: false, link_active: true, kind: "trip" } as never) }),
     "GET /groups/2/": () => ({ json: makeGroup({ id: 2, name: "Rome", is_main: false, link_active: true, kind: "trip" } as never) }),
+    "GET /groups/2/trip/": () => ({ json: { currency: "EUR", start_date: null, end_date: null, views: [] } }),
+    "GET /groups/3/trip/": () => ({ json: { currency: "EUR", start_date: null, end_date: null, views: [] } }),
     "GET /groups/3/recurring/status/": () => ({ json: { last_run_at: null } }),
     "GET /groups/2/recurring/status/": () => ({ json: { last_run_at: null } }),
     "GET /groups/3/category-defaults/": () => ({ json: {} }),
