@@ -97,6 +97,7 @@ export default defineConfig({
     poolMatchGlobs: [
       ["**/src/lib/lib.test.ts", "forks"],
       ["**/src/lib/trip.test.ts", "forks"],
+      ["**/src/lib/tripSummary.test.ts", "forks"],
     ],
     coverage: { provider: "v8", include: ["src/**"], reporter: ["text-summary", "text"] },
   },

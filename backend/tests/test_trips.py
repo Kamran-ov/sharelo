@@ -382,7 +382,13 @@ def test_phases(bali, start, end, budget, day, expected):
 
 def test_nothing_set_means_no_card(bali):
     bali.prepaid()
-    nothing = {"currency": "EUR", "start_date": None, "end_date": None, "views": []}
+    nothing = {
+        "currency": "EUR",
+        "start_date": None,
+        "end_date": None,
+        "finished_from": None,
+        "views": [],
+    }
     assert bali.ask(dec(14)) == nothing
     bali.plan()
     assert bali.ask(dec(14))["views"]

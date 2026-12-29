@@ -5934,6 +5934,43 @@
                 }
             }
         },
+        "/api/groups/{group_id}/trip/summary/": {
+            "get": {
+                "operationId": "groups_trip_summary_retrieve",
+                "description": "What the trip cost (082). `finished_from` tells the page whether to show it yet.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TripSummary"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/home/analytics/": {
             "get": {
                 "operationId": "home_analytics_retrieve",
@@ -7564,6 +7601,33 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/SplitwiseStats"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/trips/compare/": {
+            "get": {
+                "operationId": "trips_compare_retrieve",
+                "description": "The trips of this session next to each other (082), guests included, as `groups/`.",
+                "tags": [
+                    "trips"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TripCompare"
                                 }
                             }
                         },
@@ -15687,6 +15751,12 @@
                         "format": "date",
                         "nullable": true
                     },
+                    "finished_from": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true,
+                        "description": "finished when the device's date is this or later (082)"
+                    },
                     "views": {
                         "type": "array",
                         "items": {
@@ -15698,6 +15768,7 @@
                 "required": [
                     "currency",
                     "end_date",
+                    "finished_from",
                     "start_date",
                     "views"
                 ]
@@ -15803,6 +15874,106 @@
                 },
                 "required": [
                     "amount_cents"
+                ]
+            },
+            "TripCompare": {
+                "type": "object",
+                "properties": {
+                    "currency": {
+                        "type": "string",
+                        "description": "of the main group, else EUR"
+                    },
+                    "trips": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TripCompareRow"
+                        }
+                    }
+                },
+                "required": [
+                    "currency",
+                    "trips"
+                ]
+            },
+            "TripCompareRow": {
+                "type": "object",
+                "properties": {
+                    "group_id": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "currency": {
+                        "type": "string"
+                    },
+                    "finished_from": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "first": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "last": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "days": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "people_count": {
+                        "type": "integer"
+                    },
+                    "total_cents": {
+                        "type": "integer"
+                    },
+                    "per_person_day_cents": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "converted": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/TripConverted"
+                            }
+                        ],
+                        "nullable": true,
+                        "description": "in the answer's currency; null: a rate is missing"
+                    }
+                },
+                "required": [
+                    "converted",
+                    "currency",
+                    "days",
+                    "finished_from",
+                    "first",
+                    "group_id",
+                    "last",
+                    "name",
+                    "people_count",
+                    "per_person_day_cents",
+                    "total_cents"
+                ]
+            },
+            "TripConverted": {
+                "type": "object",
+                "properties": {
+                    "total_cents": {
+                        "type": "integer"
+                    },
+                    "per_person_day_cents": {
+                        "type": "integer",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "per_person_day_cents",
+                    "total_cents"
                 ]
             },
             "TripDay": {
@@ -15935,6 +16106,242 @@
                 "required": [
                     "cents",
                     "currency"
+                ]
+            },
+            "TripPerson": {
+                "type": "object",
+                "properties": {
+                    "person": {
+                        "type": "integer",
+                        "description": "a member"
+                    },
+                    "label": {
+                        "type": "string"
+                    },
+                    "color_slot": {
+                        "type": "integer"
+                    },
+                    "spent_cents": {
+                        "type": "integer"
+                    },
+                    "paid_cents": {
+                        "type": "integer"
+                    },
+                    "per_day_cents": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "expense_count": {
+                        "type": "integer",
+                        "description": "expenses with a share above 0; 0 = not counted as a person of the trip"
+                    }
+                },
+                "required": [
+                    "color_slot",
+                    "expense_count",
+                    "label",
+                    "paid_cents",
+                    "per_day_cents",
+                    "person",
+                    "spent_cents"
+                ]
+            },
+            "TripPlanned": {
+                "type": "object",
+                "properties": {
+                    "person_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "a member; null: everyone"
+                    },
+                    "person_name": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "mine": {
+                        "type": "boolean"
+                    },
+                    "amount_cents": {
+                        "type": "integer"
+                    },
+                    "spent_cents": {
+                        "type": "integer"
+                    },
+                    "left_cents": {
+                        "type": "integer",
+                        "description": "− over the budget"
+                    }
+                },
+                "required": [
+                    "amount_cents",
+                    "left_cents",
+                    "mine",
+                    "person_id",
+                    "person_name",
+                    "spent_cents"
+                ]
+            },
+            "TripSummary": {
+                "type": "object",
+                "properties": {
+                    "currency": {
+                        "type": "string"
+                    },
+                    "start_date": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true,
+                        "description": "as set by hand"
+                    },
+                    "end_date": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true,
+                        "description": "as set by hand"
+                    },
+                    "finished_from": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "first": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true,
+                        "description": "first day counted"
+                    },
+                    "last": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true,
+                        "description": "last day counted"
+                    },
+                    "days": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "first to last, inclusive"
+                    },
+                    "from": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true,
+                        "description": "Insights over from … to shows the same total"
+                    },
+                    "to": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "expense_count": {
+                        "type": "integer"
+                    },
+                    "total_cents": {
+                        "type": "integer"
+                    },
+                    "per_day_cents": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "people_count": {
+                        "type": "integer",
+                        "description": "people with a share in an expense"
+                    },
+                    "per_person_day_cents": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "advance_cents": {
+                        "type": "integer"
+                    },
+                    "on_spot_cents": {
+                        "type": "integer"
+                    },
+                    "on_spot_per_day_cents": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "categories": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/AnalyticsLeafRow"
+                        }
+                    },
+                    "people": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TripPerson"
+                        }
+                    },
+                    "top_day": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/TripTopDay"
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "top_expenses": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/AnalyticsRow"
+                        }
+                    },
+                    "budgets": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TripPlanned"
+                        },
+                        "description": "those the caller may see"
+                    },
+                    "settled": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "advance_cents",
+                    "budgets",
+                    "categories",
+                    "currency",
+                    "days",
+                    "end_date",
+                    "expense_count",
+                    "finished_from",
+                    "first",
+                    "from",
+                    "last",
+                    "on_spot_cents",
+                    "on_spot_per_day_cents",
+                    "people",
+                    "people_count",
+                    "per_day_cents",
+                    "per_person_day_cents",
+                    "settled",
+                    "start_date",
+                    "to",
+                    "top_day",
+                    "top_expenses",
+                    "total_cents"
+                ]
+            },
+            "TripTopDay": {
+                "type": "object",
+                "properties": {
+                    "date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "cents": {
+                        "type": "integer"
+                    },
+                    "advance_cents": {
+                        "type": "integer",
+                        "description": "the part of it paid in advance"
+                    }
+                },
+                "required": [
+                    "advance_cents",
+                    "cents",
+                    "date"
                 ]
             },
             "TripView": {

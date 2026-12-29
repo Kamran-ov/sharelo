@@ -223,6 +223,8 @@ PARAM_ROUTES: list[tuple[str, str, tuple[str, ...], str, dict, Body, int]] = [
     ("groups/{g}/budgets/{u}/", "PATCH", (), "home", {}, lambda w: {"amount_cents": 1}, 200),
     ("groups/{g}/budgets/{u}/", "DELETE", (), "home", {}, None, 204),
     ("groups/{g}/trip/", "GET", (), "rome", {}, None, 200),
+    ("groups/{g}/trip/summary/", "GET", (), "rome", {}, None, 200),
+    ("trips/compare/", "GET", (), "rome", {}, None, 200),
     ("groups/{g}/trip/", "PATCH", (), "rome", {}, lambda w: {"start_date": "2026-10-01"}, 200),
     ("groups/{g}/trip/budgets/", "POST", (), "rome", {}, lambda w: {}, 400),
     ("groups/{g}/trip/budgets/{v}/", "PATCH", (), "rome", {}, lambda w: {"amount_cents": 1}, 200),

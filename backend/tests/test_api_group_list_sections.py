@@ -8,7 +8,7 @@ from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from ledger.models import Category, GroupPreference
-from ledger.services import balances, expenses, group_list, groups
+from ledger.services import balances, expenses, group_list, groups, trip_summary, trips
 
 pytestmark = pytest.mark.django_db
 
@@ -165,6 +165,74 @@ def test_group_list_query_count_is_constant(world, api_a):
         g = groups.create_group(world.a, f"H{i}", "EUR")
         groups.set_hidden(world.a, g, True)
     assert count() == small
+
+
+# ---- a finished trip (082) ----
+
+
+@pytest.fixture
+def ending_trip(world):
+    """A trip of A and B until 10 December, created today; B owes A 20.00."""
+    trip = groups.create_group(world.a, "Porto", "EUR")
+    groups.join_group_by_token(trip.share_token, "Bea", world.b)
+    groups.set_kind(trip, "trip")
+    trips.set_dates(trip, {"start_date": D(2026, 12, 7), "end_date": TODAY})
+    a, b = world.member(world.a, trip), world.member(world.b, trip)
+    _spend(trip, a, {a.id: 2000, b.id: 2000}, D(2026, 12, 8))
+    return trip, a, b
+
+
+def _section(world, trip, today) -> str:
+    return _service_rows(world.a, today=today)[trip.pk].section
+
+
+TOMORROW = TODAY + datetime.timedelta(days=1)
+
+
+def test_a_finished_settled_trip_is_in_settled_the_next_day(world, ending_trip):
+    trip, a, b = ending_trip
+    balances.record_settlement(trip, b, a, 2000, TODAY)
+    assert _section(world, trip, TODAY) == "active"  # still its last day
+    assert _section(world, trip, TOMORROW) == "settled"
+
+
+def test_a_finished_trip_with_an_open_balance_stays_active(world, ending_trip):
+    assert _section(world, ending_trip[0], TOMORROW) == "active"
+
+
+def test_a_late_expense_brings_it_back_and_is_in_the_summary(world, ending_trip):
+    trip, a, b = ending_trip
+    balances.record_settlement(trip, b, a, 2000, TODAY)
+    before = trip_summary.report(trip, a)["total_cents"]
+    _spend(trip, a, {b.id: 900}, TOMORROW)
+    assert _section(world, trip, TOMORROW) == "active"
+    assert trip_summary.report(trip, a)["total_cents"] == before + 900
+
+
+def test_a_trip_without_a_last_day_is_finished_after_14_days(world, ending_trip):
+    trip, a, b = ending_trip
+    trips.set_dates(trip, {"end_date": None})
+    balances.record_settlement(trip, b, a, 2000, TODAY)
+    assert _section(world, trip, D(2026, 12, 21)) == "active"
+    assert _section(world, trip, D(2026, 12, 22)) == "settled"
+
+
+def test_other_groups_keep_the_60_days(world, ending_trip):
+    trip, a, b = ending_trip
+    balances.record_settlement(trip, b, a, 2000, TODAY)
+    groups.set_kind(trip, "other")
+    assert _section(world, trip, TOMORROW) == "active"
+    assert _section(world, world.rome, TOMORROW) == "active"
+
+
+def test_a_hidden_finished_trip_stays_hidden_and_the_main_group_stays_main(world, ending_trip):
+    trip, a, b = ending_trip
+    balances.record_settlement(trip, b, a, 2000, TODAY)
+    groups.set_hidden(world.a, trip, True)
+    assert _section(world, trip, TOMORROW) == "hidden"
+    groups.set_kind(world.home, "trip")
+    trips.set_dates(world.home, {"start_date": TODAY, "end_date": TODAY})
+    assert _section(world, world.home, TOMORROW) == "main"
 
 
 # ---- hide ----

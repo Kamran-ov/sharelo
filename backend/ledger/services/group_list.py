@@ -9,7 +9,7 @@ rows by `section` and filters them, it never decides one.
 import datetime
 from dataclasses import dataclass
 
-from django.db.models import Count, Exists, Max, Min, OuterRef, Q, Subquery
+from django.db.models import Count, Exists, Max, Min, OuterRef, Q, QuerySet, Subquery
 from django.db.models.functions import ExtractYear
 from django.utils import timezone
 
@@ -24,7 +24,7 @@ from ledger.models import (
     Settlement,
     SplitType,
 )
-from ledger.services import balances
+from ledger.services import balances, trips
 
 # A settled group with activity (or created) this recently still counts as Active. Not 051's
 # span rule: same number, different meaning.
@@ -82,28 +82,38 @@ def section_for(
     last_activity: datetime.date | None,
     created: datetime.date,
     today: datetime.date,
+    finished: bool = False,
 ) -> str:
+    """`finished`: a trip that is over (082) is put away as soon as it is settled."""
     if is_main:
         return MAIN
     if hidden_for_me:
         return HIDDEN
     if not settled:
         return ACTIVE
+    if finished:
+        return SETTLED
     since = today - datetime.timedelta(days=ACTIVE_DAYS)
     recent = max(d for d in (last_activity, created) if d is not None)
     return ACTIVE if recent >= since else SETTLED
 
 
-def list_rows(
-    profile: Profile | None, guest_member_ids: list[int], today: datetime.date
-) -> list[GroupRow]:
+def groups_of(profile: Profile | None, guest_member_ids: list[int]) -> QuerySet[Group]:
+    """The groups this session is in: the account's, and those of the guests it holds. The one
+    condition behind every list of groups (082: also Compare trips)."""
     mine = Q(pk__in=[])
     if profile is not None:
         mine |= Q(members__profile=profile)
     if guest_member_ids:
         mine |= Q(members__id__in=guest_member_ids)
+    return Group.objects.filter(pk__in=Group.objects.filter(mine).values("pk"))
+
+
+def list_rows(
+    profile: Profile | None, guest_member_ids: list[int], today: datetime.date
+) -> list[GroupRow]:
     found = list(
-        Group.objects.filter(pk__in=Group.objects.filter(mine).values("pk"))
+        groups_of(profile, guest_member_ids)
         .annotate(
             member_count=Count("members", distinct=True),
             last_expense=_latest(Expense, OuterRef("pk")),
@@ -168,8 +178,10 @@ def list_rows(
         ):
             hidden[gid] = not (after_e or after_s)
 
+    spans = trips.spans(found)
     rows = []
     for g in found:
+        finished_from = spans[g.pk].finished_from if g.pk in spans else None
         is_main = profile is not None and profile.main_group_id == g.pk
         settled = g.pk not in open_groups
         last_activity = max(
@@ -197,6 +209,7 @@ def list_rows(
                     last_activity=last_activity,
                     created=timezone.localdate(g.created_at),
                     today=today,
+                    finished=finished_from is not None and finished_from <= today,
                 ),
             )
         )

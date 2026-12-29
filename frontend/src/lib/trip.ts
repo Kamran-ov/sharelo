@@ -14,6 +14,29 @@ export const tripPath = (groupId: number) => `/groups/${groupId}/trip/`;
 /** The row of the date where the phone is, never of the server's. */
 export const dayOf = (view: TripView, today: string): TripDay | undefined => view.days.find((d) => d.date === today);
 
+/** The one answer to "is this trip over?" (082, ADR 037), for the card, the summary and the table: by the phone's own date. */
+export const isFinished = (finishedFrom: string | null, today: string): boolean => finishedFrom !== null && finishedFrom <= today;
+
+// Per device, as the main-group question (051). The date is remembered, not only the group: with another last day, or a new
+// expense in a trip without one, the card comes back.
+const dismissKey = (profileId: number | null, groupId: number) => `sharelo.tripFinished.${profileId ?? "guest"}.${groupId}`;
+
+export function finishedDismissed(profileId: number | null, groupId: number, finishedFrom: string): boolean {
+  try {
+    return window.localStorage.getItem(dismissKey(profileId, groupId)) === finishedFrom;
+  } catch {
+    return false;
+  }
+}
+
+export function dismissFinished(profileId: number | null, groupId: number, finishedFrom: string): void {
+  try {
+    window.localStorage.setItem(dismissKey(profileId, groupId), finishedFrom);
+  } catch {
+    // not remembered on this device; the card shows again next time
+  }
+}
+
 export const NO_ROW = "No figures for this date. They need internet.";
 
 /** Which figures are shown first: mine when I have a budget of my own, else everyone's. */

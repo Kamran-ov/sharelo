@@ -4,7 +4,7 @@ import { Link, useNavigate } from "react-router-dom";
 
 import { api, ApiError, type GroupDetail, type GroupListRow } from "../api";
 import { meKey, useMe } from "../auth";
-import { activeFilterCount, hasFilters, NO_FILTERS, openKey, organise, yearOptions, type Sort } from "../lib/groupList";
+import { activeFilterCount, canCompareTrips, hasFilters, NO_FILTERS, openKey, organise, yearOptions, type Sort } from "../lib/groupList";
 import { signOut } from "../lib/push";
 import { useAskBeforeSignOut, WaitingSummary } from "../components/Waiting";
 import { GroupTags, SectionHeading, SectionToggle } from "../components/groupList";
@@ -214,6 +214,11 @@ export default function Groups() {
                 <option value="name">Name</option>
               </select>
             </label>
+            {canCompareTrips(rows) && (
+              <Link to="/trips" className="flex min-h-10 items-center text-sm font-semibold text-primary">
+                Compare trips
+              </Link>
+            )}
             {filtered && (
               <button type="button" className="min-h-10 px-1 text-sm text-muted underline" onClick={() => setFilters(NO_FILTERS)}>
                 Clear all

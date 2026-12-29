@@ -195,6 +195,8 @@ def test_the_markers_are_there_for_a_member(world, marked):
         "home/analytics/people/export/",
         "groups/{g}/summary/",
         "groups/{g}/trip/",
+        "groups/{g}/trip/summary/",
+        "trips/compare/",
         "groups/{g}/analytics/people/",
         "groups/{g}/recurring/",
         "groups/{g}/settlements/",

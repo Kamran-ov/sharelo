@@ -220,6 +220,8 @@ both layouts (deep links keep working); the desktop dashboard never navigates to
   is "Expected by <last day>" with the range below it, unless there are budgets to count. Next 30 days on Recurring is `components/NextPayments.tsx` on both layouts.
 - **Trip card (081):** `components/TripCard.tsx`, the phone's card, is above the filters on the Expenses screen of a trip; its figures stand in three columns, so that the table stays in sight.
   Dates and budgets are edited in a `SidePanel`.
+- **Finished trip (082):** `components/TripFinished.tsx` takes the trip card's place. The summary (`DesktopTripSummary`, `/g/:id/trip`) is one band and two columns of the year in review's cards; Share is a `SidePanel`.
+  Compare trips (`DesktopTripCompare`, `/trips`) is a `DataTable` whose rows come sorted, so that a trip without a rate stays last.
 - Panel rows are read-only; "Open in Expenses" opens the panel's exact filter on the Expenses page.
 
 ## Remaining screens (055)

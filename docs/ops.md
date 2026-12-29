@@ -1193,6 +1193,19 @@ Migration `ledger 0025`: three empty columns and one empty table; no row is chan
 | "Paid in advance", opened | your flights and hotels. An Airbnb filed under another category is missing here: open it and choose "Count per day: No" |
 | Set "Budget for me" without sharing it, then look on the partner's phone | no sign of it |
 
+## Production checks after deploying ticket 082 (expected values)
+
+No migration. On a real trip that is over:
+
+| Check | Expected |
+|---|---|
+| Trip summary › See in Insights, on the desktop | the same total; difference 0.00 |
+| On the summary | Paid in advance + On the spot = the total, and the people add up to it |
+| By hand: total ÷ (people × days) | "per person per day", to the cent, and the same figure in Compare trips |
+| Groups list | a finished trip with every balance at 0.00 is under Settled, with an open balance under Active. No group of another type changed its section |
+| Old trips without dates, also those from Splitwise | show "Trip finished" once on each device, until dismissed |
+| Share › Save as image, with both choices left as they are | no amount, and no name but your own. Read the title: a name of somebody outside the group can only be in there |
+
 ## Merges wait for `gate` (ticket 086, once)
 
 CI writes a commit status `gate` on every pull request. GitHub refuses a merge without it only after these clicks (issue #132), after 086 is merged:

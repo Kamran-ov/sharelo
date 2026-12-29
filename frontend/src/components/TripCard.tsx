@@ -5,10 +5,11 @@ import { Link } from "react-router-dom";
 import type { GroupDetail } from "../api";
 import { useMe } from "../auth";
 import { formatMoney } from "../lib/money";
-import { advanceMeta, datesText, dayOf, facts, firstView, headline, NO_ROW, subLines, tripPath, viewLabel, type Trip, type TripView } from "../lib/trip";
+import { advanceMeta, datesText, dayOf, facts, firstView, headline, isFinished, NO_ROW, subLines, tripPath, viewLabel, type Trip, type TripView } from "../lib/trip";
 import { useTrip } from "../pages/useTrip";
 import Icon from "./Icon";
 import { LastKnown } from "./Offline";
+import TripFinished, { LINK_BUTTON } from "./TripFinished";
 import TripForm from "./TripForm";
 import { Button, LoadFailure, QueryState, Segmented } from "./ui";
 import { useToday } from "./useToday";
@@ -130,7 +131,7 @@ function Figures({ group, trip, today, onEdit }: { group: GroupDetail; trip: Tri
   );
 }
 
-/** On top of the group's expenses. Nothing at all while no dates and no budget are set. */
+/** On top of the group's expenses. While the trip is not over: nothing at all without dates and budgets. */
 export function TripCard({ group }: { group: GroupDetail }) {
   const query = useTrip(group);
   const { data: me } = useMe();
@@ -140,9 +141,14 @@ export function TripCard({ group }: { group: GroupDetail }) {
   if (query.isError && !query.data)
     return group.trip_start ? <LoadFailure className="mt-1" label="the trip" error={query.error} retrying={query.isFetching} onRetry={() => void query.refetch()} /> : null;
   if (!query.data) return null;
+  const onEdit = me?.profile ? () => setEditing(true) : null;
   return (
     <>
-      <Figures group={group} trip={query.data} today={today} onEdit={me?.profile ? () => setEditing(true) : null} />
+      {isFinished(query.data.finished_from, today) ? (
+        <TripFinished group={group} trip={query.data} onEdit={onEdit} />
+      ) : (
+        <Figures group={group} trip={query.data} today={today} onEdit={onEdit} />
+      )}
       {editing && <TripForm group={group} trip={query.data} onClose={() => setEditing(false)} />}
     </>
   );
@@ -152,6 +158,7 @@ export function TripCard({ group }: { group: GroupDetail }) {
 export function TripSettingsCard({ group }: { group: GroupDetail }) {
   const query = useTrip(group);
   const { data: me } = useMe();
+  const today = useToday();
   const [editing, setEditing] = useState(false);
   if (group.kind !== "trip") return null;
   return (
@@ -167,6 +174,11 @@ export function TripSettingsCard({ group }: { group: GroupDetail }) {
                 Budget, {viewLabel(v)}: {formatMoney(v.budget?.amount_cents ?? 0)} {trip.currency}
               </p>
             ))}
+          {isFinished(trip.finished_from, today) && (
+            <Link to={`/g/${group.id}/trip`} className={`${LINK_BUTTON} w-full`}>
+              Trip summary
+            </Link>
+          )}
           {me?.profile ? (
             <Button className="w-full" onClick={() => setEditing(true)}>
               Set dates and budget
