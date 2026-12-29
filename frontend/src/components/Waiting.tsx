@@ -55,49 +55,54 @@ function useMyRows(groupId?: number) {
 /** `groupId` left out = every group, with its name on the row. */
 export function WaitingBlock({ groupId, className = "" }: { groupId?: number; className?: string }) {
   const { rows, busy } = useMyRows(groupId);
-  const [open, setOpen] = useState<string | null>(null);
-  const opened = rows.find((r) => r.id === open);
-  if (rows.length === 0) return null; // load-state: rows of this device, not of a query
+  const [open, setOpen] = useState<Waiting | null>(null);
+  // 087: another tab may send the row while it is open here. The form stays with what was typed, and Save says so.
+  const editor = open && <WaitingEditor key={open.id} row={rows.find((r) => r.id === open.id) ?? open} onClose={() => setOpen(null)} />;
   const hint = rows.some((r) => r.state === "waiting" && !busy.has(r.id));
+  // One place in the tree for the editor, with and without rows: moving it would empty the form.
   return (
-    <section aria-label="Waiting to send" className={className}>
-      <h2 className="px-1 pb-2 font-heading text-md font-semibold">{rows.every((r) => r.state === "refused") ? "Not sent" : "Waiting to send"}</h2>
-      <List>
-        {rows.map((r) => {
-          const refused = r.state === "refused";
-          return (
-            <li key={r.id} data-testid="waiting-row" data-state={r.state}>
-              <button type="button" className={`w-full text-left ${refused ? "border-l-4 border-danger" : ""}`} disabled={busy.has(r.id) || r.state === "deleting"} onClick={() => setOpen(r.id)}>
-                <ListRow
-                  icon={refused || r.state === "error" ? "warning" : "arrowUp"}
-                  tile={refused ? "bg-danger-soft" : null}
-                  title={r.values.description.trim()}
-                  meta={
-                    <>
-                      {groupId === undefined && `${r.groupName} · `}
-                      {shortDay(r.values.date)} · <span className={refused ? "font-semibold text-danger" : undefined}>{stateText(r, busy.has(r.id))}</span>
-                      {r.filesLost && " Its receipts did not fit on this device; add them once it is sent."}
-                    </>
-                  }
-                  right={
-                    <span className="text-md font-medium tabular-nums">
-                      {formatMoney(parseAmount(r.values.amountText) ?? 0)} {r.values.currency}
-                    </span>
-                  }
-                />
-              </button>
-            </li>
-          );
-        })}
-      </List>
-      {hint && (
-        <p className="px-1 pt-2 text-sm text-muted" data-testid="waiting-hint">
-          Open Sharelo when you are online to send them.
-          {isIosSafari(navigator.userAgent) && !isStandalone() && " Add Sharelo to your home screen, or open it within a week: an iPhone clears websites that are not used."}
-        </p>
+    <>
+      {rows.length > 0 && (
+        <section aria-label="Waiting to send" className={className}>
+          <h2 className="px-1 pb-2 font-heading text-md font-semibold">{rows.every((r) => r.state === "refused") ? "Not sent" : "Waiting to send"}</h2>
+          <List>
+            {rows.map((r) => {
+              const refused = r.state === "refused";
+              return (
+                <li key={r.id} data-testid="waiting-row" data-state={r.state}>
+                  <button type="button" className={`w-full text-left ${refused ? "border-l-4 border-danger" : ""}`} disabled={busy.has(r.id) || r.state === "deleting"} onClick={() => setOpen(r)}>
+                    <ListRow
+                      icon={refused || r.state === "error" ? "warning" : "arrowUp"}
+                      tile={refused ? "bg-danger-soft" : null}
+                      title={r.values.description.trim()}
+                      meta={
+                        <>
+                          {groupId === undefined && `${r.groupName} · `}
+                          {shortDay(r.values.date)} · <span className={refused ? "font-semibold text-danger" : undefined}>{stateText(r, busy.has(r.id))}</span>
+                          {r.filesLost && " Its receipts did not fit on this device; add them once it is sent."}
+                        </>
+                      }
+                      right={
+                        <span className="text-md font-medium tabular-nums">
+                          {formatMoney(parseAmount(r.values.amountText) ?? 0)} {r.values.currency}
+                        </span>
+                      }
+                    />
+                  </button>
+                </li>
+              );
+            })}
+          </List>
+          {hint && (
+            <p className="px-1 pt-2 text-sm text-muted" data-testid="waiting-hint">
+              Open Sharelo when you are online to send them.
+              {isIosSafari(navigator.userAgent) && !isStandalone() && " Add Sharelo to your home screen, or open it within a week: an iPhone clears websites that are not used."}
+            </p>
+          )}
+        </section>
       )}
-      {opened && <WaitingEditor key={opened.id} row={opened} onClose={() => setOpen(null)} />}
-    </section>
+      {editor}
+    </>
   );
 }
 
@@ -109,6 +114,7 @@ function WaitingEditor({ row, onClose }: { row: Waiting; onClose: () => void }) 
   const [picked, setPicked] = useState<number | null>(null);
   const groups = useQuery({ queryKey: ["groups"], queryFn: () => api<GroupSummary[]>("GET", "/groups/"), enabled: noAccess });
   useEffect(() => hold(row.id), [row.id]);
+  const [failure, setFailure] = useState<string | null>(null);
   const choices = (groups.data ?? []).filter((g) => g.id !== row.groupId);
   const target = noAccess ? (picked ?? choices[0]?.id ?? null) : row.groupId;
   const notes = noAccess && (
@@ -144,14 +150,12 @@ function WaitingEditor({ row, onClose }: { row: Waiting; onClose: () => void }) 
         ) : (
           <Button
             variant="danger"
-            onClick={() => {
-              onClose();
-              void remove(row.id);
-            }}
+            onClick={() => void remove(row.id).then(onClose, (e: unknown) => setFailure(errorText(e)))}
           >
             Delete
           </Button>
         )}
+        {failure && <ErrorText>{failure}</ErrorText>}
       </Frame>
     );
   return <EditorIn key={target} row={row} groupId={target} notes={notes || undefined} onClose={onClose} />;
@@ -205,6 +209,19 @@ function EditorIn({ row, groupId, notes, onClose }: { row: Waiting; groupId: num
       setBusy(false);
     }
   };
+  // 087: the form goes only when the device has taken the change.
+  const discard = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await remove(row.id);
+      onClose();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
   const Form = desktop ? ExpensePanel : ExpenseSheet;
   return (
     <Form
@@ -218,10 +235,7 @@ function EditorIn({ row, groupId, notes, onClose }: { row: Waiting; groupId: num
       error={error}
       busy={busy}
       onSubmit={save}
-      onDelete={() => {
-        onClose();
-        void remove(row.id);
-      }}
+      onDelete={() => void discard()}
       onClose={onClose}
     />
   );
@@ -233,6 +247,7 @@ export function WaitingSummary() {
   const [open, setOpen] = useState(false);
   const refused = rows.filter((r) => r.state === "refused").length;
   const waiting = rows.length - refused;
+  const allSent = rows.length === 0; // load-state: rows of this device, not of a query
   const text = [waiting > 0 && (waiting === 1 ? "1 expense waiting" : `${waiting} expenses waiting`), refused > 0 && (waiting > 0 ? `${refused} not sent` : refused === 1 ? "1 expense not sent" : `${refused} expenses not sent`)].filter(Boolean).join(", ");
   return (
     <>
@@ -247,7 +262,8 @@ export function WaitingSummary() {
       )}
       {open && (
         <Frame title="Waiting expenses" onClose={() => setOpen(false)}>
-          {rows.length > 0 ? <WaitingBlock /> : <p className="text-muted">Everything is sent.</p>}
+          {allSent && <p className="text-muted">Everything is sent.</p>}
+          <WaitingBlock />
         </Frame>
       )}
       <OthersRows />

@@ -12,6 +12,8 @@ export interface SavedRead {
   at: number;
 }
 
+export type ChangeRow = (stored: Waiting) => Waiting | null | undefined;
+
 export interface DeviceStore {
   /** Raised by every clean-up. An answer asked for before a clean-up is not written after it. */
   epoch(): Promise<number>;
@@ -21,11 +23,15 @@ export interface DeviceStore {
   owner(): Promise<string | null>;
   setOwner(owner: string): Promise<void>;
   waiting(): Promise<Waiting[]>;
-  /** Writes `row` and, in the same transaction, removes `insteadOf`. */
-  putWaiting(row: Waiting, insteadOf?: string): Promise<void>;
-  /** Changes a row that is still there; never brings one back. False when it is gone. */
-  patchWaiting(id: string, patch: Partial<Waiting>): Promise<boolean>;
-  dropWaiting(id: string): Promise<void>;
+  /** Resolves once the row is stored for good. After `signal` has fired it either rejects and nothing was stored, or
+   *  resolves because the write could not be stopped any more. */
+  putWaiting(row: Waiting, signal?: AbortSignal): Promise<void>;
+  /**
+   * The one way to change or remove a waiting row (087). `change` gets the row as it is stored NOW and answers with the
+   * new one (also under a new id), null = remove, undefined = leave it; reading and writing are one transaction, so what
+   * another tab did in between is never overwritten unseen. Resolves to the row afterwards, or null when there is none.
+   */
+  changeWaiting(id: string, change: ChangeRow, signal?: AbortSignal): Promise<Waiting | null>;
   eraseReads(): Promise<void>;
   eraseAll(): Promise<void>;
 }
@@ -44,6 +50,11 @@ const done = (tx: IDBTransaction) =>
   new Promise<void>((resolve, reject) => {
     tx.oncomplete = () => resolve();
     tx.onabort = tx.onerror = () => reject(tx.error ?? new Error("the browser refused to write"));
+  });
+const calledOff = (signal: AbortSignal) =>
+  new Promise<never>((_, reject) => {
+    if (signal.aborted) reject(signal.reason as Error);
+    signal.addEventListener("abort", () => reject(signal.reason as Error), { once: true });
   });
 const result = <T>(r: IDBRequest<T>) =>
   new Promise<T>((resolve, reject) => {
@@ -79,13 +90,35 @@ class IndexedDbStore implements DeviceStore {
     return this.db;
   }
 
-  private async tx(stores: string[], mode: IDBTransactionMode): Promise<IDBTransaction> {
+  private async tx(stores: string[], mode: IDBTransactionMode, options?: IDBTransactionOptions): Promise<IDBTransaction> {
     try {
-      return (await this.open()).transaction(stores, mode);
+      return (await this.open()).transaction(stores, mode, options);
     } catch (e) {
       if (!(e instanceof DOMException && e.name === "InvalidStateError")) throw e;
       this.db = null; // closed under us
-      return (await this.open()).transaction(stores, mode);
+      return (await this.open()).transaction(stores, mode, options);
+    }
+  }
+
+  /** A write of waiting rows that is over only when it is on the disk, and that `signal` can call off. */
+  private async write(signal: AbortSignal | undefined, work: (waiting: IDBObjectStore) => void): Promise<void> {
+    const opening = this.tx(["waiting"], "readwrite", { durability: "strict" });
+    const tx = await (signal ? Promise.race([opening, calledOff(signal)]) : opening);
+    signal?.throwIfAborted();
+    const finished = done(tx);
+    const stop = () => {
+      try {
+        tx.abort();
+      } catch {
+        // It is being completed already: then its result counts.
+      }
+    };
+    signal?.addEventListener("abort", stop);
+    try {
+      work(tx.objectStore("waiting"));
+      await finished;
+    } finally {
+      signal?.removeEventListener("abort", stop);
     }
   }
 
@@ -123,30 +156,24 @@ class IndexedDbStore implements DeviceStore {
     const tx = await this.tx(["waiting"], "readonly");
     return (await result(tx.objectStore("waiting").getAll())) as Waiting[];
   }
-  async putWaiting(row: Waiting, insteadOf?: string) {
-    const tx = await this.tx(["waiting"], "readwrite");
-    if (insteadOf !== undefined) tx.objectStore("waiting").delete(insteadOf);
-    tx.objectStore("waiting").put(row);
-    await done(tx);
+  putWaiting(row: Waiting, signal?: AbortSignal) {
+    return this.write(signal, (waiting) => void waiting.put(row));
   }
-  async patchWaiting(id: string, patch: Partial<Waiting>) {
-    const tx = await this.tx(["waiting"], "readwrite");
-    const finished = done(tx);
-    const store = tx.objectStore("waiting");
-    const req = store.get(id);
-    let there = false;
-    req.onsuccess = () => {
-      if (!req.result) return;
-      there = true;
-      store.put({ ...(req.result as Waiting), ...patch });
-    };
-    await finished;
-    return there;
-  }
-  async dropWaiting(id: string) {
-    const tx = await this.tx(["waiting"], "readwrite");
-    tx.objectStore("waiting").delete(id);
-    await done(tx);
+  async changeWaiting(id: string, change: ChangeRow, signal?: AbortSignal) {
+    let after: Waiting | null = null;
+    await this.write(signal, (waiting) => {
+      const req = waiting.get(id);
+      req.onsuccess = () => {
+        const stored = req.result as Waiting | undefined;
+        if (!stored) return;
+        const next = change(stored);
+        after = next === undefined ? stored : next;
+        if (next === undefined) return;
+        if (next?.id !== id) waiting.delete(id);
+        if (next) waiting.put(next);
+      };
+    });
+    return after;
   }
   private async erase(stores: ("reads" | "waiting")[]) {
     const tx = await this.tx([...stores, "meta"], "readwrite");
@@ -182,16 +209,16 @@ export class MemoryStore implements DeviceStore {
   owner = async () => this.who;
   setOwner = async (owner: string) => void (this.who = owner);
   waiting = async () => [...this.rows.values()].map((r) => ({ ...r }));
-  putWaiting = async (row: Waiting, insteadOf?: string) => {
-    if (insteadOf !== undefined) this.rows.delete(insteadOf);
-    this.rows.set(row.id, { ...row });
+  putWaiting = async (row: Waiting, _signal?: AbortSignal) => void this.rows.set(row.id, { ...row });
+  changeWaiting = async (id: string, change: ChangeRow, _signal?: AbortSignal) => {
+    const stored = this.rows.get(id);
+    if (!stored) return null;
+    const next = change({ ...stored });
+    if (next === undefined) return { ...stored };
+    this.rows.delete(id);
+    if (next) this.rows.set(next.id, { ...next });
+    return next;
   };
-  patchWaiting = async (id: string, patch: Partial<Waiting>) => {
-    const row = this.rows.get(id);
-    if (row) this.rows.set(id, { ...row, ...patch });
-    return row !== undefined;
-  };
-  dropWaiting = async (id: string) => void this.rows.delete(id);
   eraseReads = async () => {
     this.reads.clear();
     this.who = null;

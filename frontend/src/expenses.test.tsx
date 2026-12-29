@@ -5,6 +5,7 @@ import { MemoryRouter, Outlet, Route, Routes } from "react-router-dom";
 import type { CategoryNode, ExpenseRow, GroupDetail } from "./api";
 import CategoryPicker from "./components/CategoryPicker";
 import Toast from "./components/Toast";
+import { MemoryStore, setStoreForTests } from "./lib/deviceStore";
 import Expenses from "./pages/Expenses";
 import Settings from "./pages/Settings";
 
@@ -144,6 +145,9 @@ test("test_undo_sends_delete_within_ten_seconds", async () => {
 });
 
 test("test_pending_row_is_not_tappable_and_toast_waits_for_server_id", async () => {
+  // 087: the row shows once the expense is stored; a browser that stores nothing keeps the form instead.
+  setStoreForTests(new MemoryStore());
+  onTestFinished(() => setStoreForTests(null));
   let release!: () => void;
   const gate = new Promise<void>((r) => (release = r));
   const calls = mockApi(baseRoutes([], { "POST /groups/1/expenses/": () => ({ status: 201, json: row({ id: 77 }) }) }));

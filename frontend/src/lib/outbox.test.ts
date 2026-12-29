@@ -358,7 +358,7 @@ test("a row open in a form is not sent under it", async () => {
 test("a row sent from another tab meanwhile: the edit says so instead of vanishing", async () => {
   await offlineSave();
   const { id } = only();
-  await store.dropWaiting(id);
+  await store.changeWaiting(id, () => null);
   await load();
   await expect(edit(id, edited, [])).rejects.toBeInstanceOf(CannotKeep);
 });
@@ -501,13 +501,68 @@ test("no room offline: Save says so and nothing half-kept stays", async () => {
   expect(rows()).toEqual([]);
 });
 
+test("online with a device that refuses: sent at once, one expense, and the form was never told that it is stored (087)", async () => {
+  store.putWaiting = async () => {
+    throw new DOMException("no", "UnknownError");
+  };
+  const stored = vi.fn();
+  expect(await save(w(), [], { stored })).toMatchObject({ id: 70 });
+  expect(there.size).toBe(1);
+  expect(stored).not.toHaveBeenCalled();
+  expect(store.rows.size).toBe(0);
+});
+
+test.each([true, false])("the form is told once the expense is stored, before anything is sent (online: %s) (087)", async (online) => {
+  if (!online) {
+    faults.push(() => "cut before");
+    noAnswer();
+  }
+  const stored = vi.fn(() => {
+    expect(store.rows.size).toBe(1);
+    expect(posts()).toEqual([]);
+  });
+  await save(w(), [], { stored });
+  expect(stored).toHaveBeenCalledTimes(1);
+});
+
+test("the device fails after it has stored the expense: it waits, and is not offered to be typed again (087)", async () => {
+  const change = store.changeWaiting;
+  store.changeWaiting = async () => {
+    throw new DOMException("no", "UnknownError");
+  };
+  expect(await save(w(), [])).toBeNull();
+  store.changeWaiting = change;
+  await flush();
+  expect(there.size).toBe(1);
+});
+
+test("a read of the device that ends after a newer one shows nothing old (087)", async () => {
+  await store.putWaiting({ ...w(), v: 1, id: "a", files: [], createdAt: 1, state: "waiting", tries: 0, maybe: false, replaces: [] });
+  const read = store.waiting;
+  let late!: () => void;
+  const old = await read();
+  store.waiting = async () => {
+    await new Promise<void>((r) => (late = r));
+    return old;
+  };
+  const slow = load();
+  store.waiting = read;
+  await store.putWaiting({ ...w(), v: 1, id: "b", files: [], createdAt: 2, state: "waiting", tries: 0, maybe: false, replaces: [] });
+  await load();
+  late();
+  await slow;
+  expect(rows().map((r) => r.id)).toEqual(["a", "b"]);
+});
+
 test("no room for the receipts after a lost answer: the expense waits and says what is missing", async () => {
   faults.push(isPost("cut after"));
-  const patch = store.patchWaiting;
-  store.patchWaiting = async (id, p) => {
-    if (p.files) throw new DOMException("full", "QuotaExceededError");
-    return patch(id, p);
-  };
+  const change = store.changeWaiting;
+  store.changeWaiting = (id, to) =>
+    change(id, (s) => {
+      const next = to(s);
+      if (next && next.files.length > 0) throw new DOMException("full", "QuotaExceededError");
+      return next;
+    });
   await save(w(), [photo("r1")]);
   expect(only()).toMatchObject({ filesLost: true, files: [] });
 });

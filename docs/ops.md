@@ -1069,6 +1069,30 @@ The phone gets the new version the second time it opens the app after the deploy
 **On the iPhone, use the app from the home screen.** Safari clears websites that were not opened for 7 days, and with them expenses that still wait. The installed app and Safari
 do not share their data.
 
+## v0.7.0 could lose an expense typed on a phone (fixed by ticket 087)
+
+**Text for the release notes, and for people who use Sharelo on a phone:**
+
+> Version 0.7.0 could lose an expense on a phone if you closed or reloaded the app within a moment after tapping Save, with or without internet. With two browser tabs open, a change to an expense that was still
+> waiting to be sent, or its deletion, could be lost as well. This is fixed. A lost expense cannot be restored. Please compare the expenses you typed on a phone since you got version 0.7.0 (released on
+> 28 December 2026) with your bank statement or receipts, and add what is missing.
+
+- Affected: only the phone layout, for the loss at Save. The desktop panel waited for the storing already.
+- No query finds a lost expense: it was never on the server, and nothing is left on the device.
+- The phone gets the fixed version the second time it opens the app after the deploy. Until then the old one still runs.
+
+## Production checks after deploying ticket 087 (expected values)
+
+Open the installed app twice first, so that it runs the new version.
+
+| Do | Expected |
+|---|---|
+| Flight mode on. Add `1.11 test a`, Save, and swipe the app away the moment the form is gone. Open it again. Five times, with 1.11, 1.12, 1.13, 1.14 and 1.15 | **5** rows "Waiting to send" |
+| Flight mode off, app in front | within 30 seconds **0** rows; the group has exactly **5** more expenses, together **5.65** |
+| Online: `2.22 test b`, Save, swipe away at once, open again | within 30 seconds exactly **1** expense of 2.22 |
+| `sudo $COMPOSE exec db psql -U sharelo -c "SELECT count(*), count(DISTINCT external_id) FROM ledger_expense WHERE external_id LIKE 'app:%'"` | two equal numbers |
+| Delete the 6 test expenses | the balance is as before |
+
 ## Production checks after deploying ticket 078 (expected values)
 
 | Do | Expected |

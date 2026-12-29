@@ -148,6 +148,18 @@ export default function Expenses() {
   );
 
   const actions = useExpenseActions(group, defaults.data);
+  // 087: a refusal comes back into the form only while this page still shows the group it was written in; after that
+  // the expense stays in the list with its reason.
+  const shownGroup = useRef<number | null>(null);
+  useEffect(() => {
+    shownGroup.current = group.id;
+    return () => void (shownGroup.current = null);
+  }, [group.id]);
+  const stillHere = () => shownGroup.current === group.id;
+  const sheetNow = useRef(sheet);
+  useEffect(() => {
+    sheetNow.current = sheet;
+  }, [sheet]);
   const refreshReceipts = useReceiptRefresh();
   const { refresh } = actions;
 
@@ -173,7 +185,7 @@ export default function Expenses() {
   const addAnother = async (s: SheetSubmit): Promise<boolean> => {
     setBusy(true);
     try {
-      const row = await actions.create(s);
+      const row = await actions.create(s, { open: stillHere });
       setSheet((cur) => (cur?.kind === "add" ? { ...cur, error: null } : cur));
       if (!row) {
         setToast({ id: -++counter.current, message: keptText(s.values.description.trim()), until: Date.now() + NOTICE_MS, plain: true });
@@ -205,18 +217,39 @@ export default function Expenses() {
     if (s.another) return addAnother(s);
     const tempId = -++counter.current;
     const { values } = s;
-    setPending((p) => [
-      { tempId, description: values.description.trim(), date: values.date, category: values.category, cents: parseAmount(values.amountText), currency: values.currency, preview: s.foreignPreview },
-      ...p,
-    ]);
-    setSheet(null);
-    setShield(true);
+    const form = sheet?.kind === "add" ? sheet.n : null;
+    const isForm = (cur: SheetState) => cur?.kind === "add" && cur.n === form;
+    // 087: the form goes only when the expense is safe, on this device or at the server. Until then closing the app
+    // would lose it, and the person must see that it is not saved yet.
+    let closed = false;
+    const close = () => {
+      if (closed) return;
+      closed = true;
+      setBusy(false);
+      setSheet((cur) => (isForm(cur) ? null : cur));
+      setShield(true);
+    };
+    const stored = () => {
+      close();
+      setPending((p) => [
+        { tempId, description: values.description.trim(), date: values.date, category: values.category, cents: parseAmount(values.amountText), currency: values.currency, preview: s.foreignPreview },
+        ...p,
+      ]);
+    };
+    setBusy(true);
     try {
-      const row = await actions.create(s);
+      const row = await actions.create(s, { stored, open: stillHere });
+      close();
       if (row) await saved(row, s.files);
     } catch (e) {
       const back = await actions.reopenAfter(values, e);
-      setRefused((r) => [...r, { ...back, draftFiles: s.files }]);
+      if (isForm(sheetNow.current) && back.draft === values) setSheet((cur) => (cur?.kind === "add" ? { ...cur, error: back.error } : cur));
+      else {
+        // Closed after storing, closed by hand, or the group changed under it (036): a new form with the text.
+        setSheet((cur) => (isForm(cur) ? null : cur));
+        setRefused((r) => [...r, { ...back, draftFiles: s.files }]);
+      }
+      if (!closed) setBusy(false);
     } finally {
       setPending((p) => p.filter((x) => x.tempId !== tempId));
     }

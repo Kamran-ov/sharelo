@@ -145,6 +145,8 @@ test("test_undo_answers_while_other_taps_are_ignored", async ({ page }) => {
     look();
   });
   await save(page).click();
+  // 087: the form closes and the shield goes up once the expense is stored, so "no shield" right after the tap says nothing.
+  await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
   await expect(page.getByTestId("tap-shield")).toHaveCount(0);
   const seen = await page.evaluate(() => (window as unknown as { seen: { undo: boolean; nav: boolean }[] }).seen);
   expect(seen.length).toBeGreaterThan(0);

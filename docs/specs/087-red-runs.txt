@@ -1,0 +1,123 @@
+Ticket 087: the tests on the code of 22e08ce (develop c79c530, app code unchanged)
+
+1. (First version of the test file; the run with the final files is in 3.) Browser, before any app code was changed: `npx playwright test --no-deps offline.spec.ts --project phone --trace off --grep "form_closes_only|slow_device|edit_in_one_tab"`
+
+  ✘  3 [phone] › e2e/offline.spec.ts:61:3 › test_the_form_closes_only_after_the_expense_is_on_the_device (offline) (11.4s)
+  ✘  4 [phone] › e2e/offline.spec.ts:61:3 › test_the_form_closes_only_after_the_expense_is_on_the_device (online) (12.3s)
+  ✘  2 [phone] › e2e/offline.spec.ts:84:1 › test_a_slow_device_still_saves_once_and_one_that_never_answers_says_so (20.6s)
+  ✘  1 [phone] › e2e/offline.spec.ts:111:1 › test_an_edit_in_one_tab_while_another_sends_is_not_lost (50.3s)
+    Error: expect(locator).toHaveCount(expected) failed
+    Expected: 3
+    Received: 0
+    > 73 |     await expect(waiting(page)).toHaveCount(3);
+    Error: expect(locator).toHaveCount(expected) failed
+    Expected: 3
+    Received: 0
+    > 73 |     await expect(waiting(page)).toHaveCount(3);
+    Error: expect(locator).toBeVisible() failed
+    Expected: visible
+    Error: expect(received).toEqual(expected) // deep equality
+    - Expected  - 1
+    + Received  + 1
+    > 131 |   await expect.poll(async () => (await alice.rows()).map((r) => r.amount_cents), { timeout: 45_000 }).toEqual([1350]);
+  4 failed
+
+2. vitest, the final test files in a separate worktree of 22e08ce:
+   `npx vitest run src/offline.test.tsx src/lib/outbox.tabs.test.ts src/lib/outbox.test.ts`
+   "store.changeWaiting is not a function" and the "filesLost" line are old tests whose set-up uses the new store method; they passed before in their old form.
+   The two tests "deleted while a request runs that ends with ..." were sharpened after this run; their red run is in 3.
+
+   × test_a_change_in_another_tab_is_never_lost > edited before the request: the server has exactly the new text 29ms
+     → expected [ 'old' ] to deeply equal [ 'new' ]
+   × test_a_change_in_another_tab_is_never_lost > deleted before the request: the server has nothing 15ms
+     → expected [ 'old' ] to deeply equal []
+   × test_a_change_in_another_tab_is_never_lost > edited while it runs: the server has exactly the new text 7ms
+     → expected [ 'old' ] to deeply equal [ 'new' ]
+   × test_a_change_in_another_tab_is_never_lost > deleted while it runs: the server has nothing 21ms
+     → expected [ 'old' ] to deeply equal []
+   × changed after another tab has sent it: the person is told where it is, and nothing is sent twice 9ms
+     → promise resolved "undefined" instead of rejecting
+   × a row sent from another tab meanwhile: the edit says so instead of vanishing 6ms
+     → store.changeWaiting is not a function
+   × the form is told once the expense is stored, before anything is sent (online: true) (087) 1ms
+     → expected "spy" to be called 1 times, but got 0 times
+   × the form is told once the expense is stored, before anything is sent (online: false) (087) 1ms
+     → expected "spy" to be called 1 times, but got 0 times
+   × the device fails after it has stored the expense: it waits, and is not offered to be typed again (087) 3ms
+     → expected { id: 70, description: 'Mercato' } to be null
+   × a read of the device that ends after a newer one shows nothing old (087) 2ms
+     → expected [ 'a' ] to deeply equal [ 'a', 'b' ]
+   × no room for the receipts after a lost answer: the expense waits and says what is missing 3ms
+     → expected { Object (groupId, groupName, ...) } to match object { filesLost: true, files: [] }
+   × test_storing_fails_and_the_form_keeps_everything > full 5236ms
+     → Unable to find an element with the text: This device is full, so the expense is not saved. Free some space, or save when you are online.. This could be because the text is broken up b
+   × test_storing_fails_and_the_form_keeps_everything > refused 5203ms
+     → Unable to find an element with the text: There is no connection, and this browser cannot keep expenses offline.. This could be because the text is broken up by multiple elements. In t
+   × test_storing_fails_and_the_form_keeps_everything > no answer 5214ms
+     → Unable to find an element with the text: There is no connection, and this browser cannot keep expenses offline.. This could be because the text is broken up by multiple elements. In t
+   × offline: the form is there until the expense is stored, and a second tap stores nothing more 80ms
+     → expect(received).toBeInTheDocument()
+   × online: the form is there until the expense is stored, and a second tap stores nothing more 81ms
+     → expect(received).toBeInTheDocument()
+   × a device that needs four seconds is slow, not broken: one row 117ms
+     → expect(received).toBeInTheDocument()
+   × refused after the phone page was left: the expense is in the list with its reason 5110ms
+     → expected [] to match object [ { state: 'refused', …(2) } ]
+   × refused after the desktop panel was left: the expense is in the list with its reason 5092ms
+     → expected [] to match object [ { state: 'refused', …(2) } ]
+   × Delete of a waiting expense when the device refuses (true): said in the form, and nothing is gone 5098ms
+     → Unable to find an element with the text: This device did not accept the change. Try again.. This could be because the text is broken up by multiple elements. In this case, you can pro
+   × a waiting expense that another tab sends while it is open here: the form stays, and Save says where it is 65ms
+     → Unable to find an accessible element with the role "button" and name "Save"
+      Tests  21 failed | 82 passed (103)
+
+3. The final test files on the old app code (after result review 1). Nothing but the test files differs from 22e08ce:
+
+   git worktree add --detach <tmp>/old 22e08ce          # app code before the fix
+   git checkout 7b27d1b -- frontend/e2e/offline.spec.ts frontend/e2e/offline.ts frontend/src/lib/outbox.tabs.test.ts
+   npm run build                                        # in <tmp>/old/frontend, so the browser gets the old app
+   npx playwright test --no-deps offline.spec.ts --project phone --trace off --grep "form_closes_only|slow_device|edit_in_one_tab"
+
+  ✘  1 [phone] › e2e/offline.spec.ts:61:3 › test_the_form_closes_only_after_the_expense_is_on_the_device (online) (10.7s)
+  ✘  4 [phone] › e2e/offline.spec.ts:61:3 › test_the_form_closes_only_after_the_expense_is_on_the_device (offline) (10.7s)
+  ✘  3 [phone] › e2e/offline.spec.ts:84:1 › test_a_slow_device_still_saves_once_and_one_that_never_answers_says_so (19.7s)
+  ✘  2 [phone] › e2e/offline.spec.ts:113:1 › test_an_edit_in_one_tab_while_another_sends_is_not_lost (50.6s)
+    Error: expect(locator).toHaveCount(expected) failed
+    Expected: 3
+    Received: 0
+    > 73 |     await expect(waiting(page)).toHaveCount(3);
+    Error: expect(locator).toHaveCount(expected) failed
+    Expected: 3
+    Received: 0
+    > 73 |     await expect(waiting(page)).toHaveCount(3);
+    Error: expect(locator).toBeVisible() failed
+    Expected: visible
+    Error: expect(received).toEqual(expected) // deep equality
+    - Expected  - 1
+    + Received  + 1
+    > 133 |   await expect.poll(async () => (await alice.rows()).map((r) => r.amount_cents), { timeout: 45_000 }).toEqual([1350]);
+  4 failed
+
+   npx vitest run src/lib/outbox.tabs.test.ts
+
+   × test_a_change_in_another_tab_is_never_lost > edited before the request: the server has exactly the new text 24ms
+     → expected [ 'old' ] to deeply equal [ 'new' ]
+   × test_a_change_in_another_tab_is_never_lost > deleted before the request: the server has nothing 8ms
+     → expected [ 'old' ] to deeply equal []
+   × test_a_change_in_another_tab_is_never_lost > edited while it runs: the server has exactly the new text 6ms
+     → expected [ 'old' ] to deeply equal [ 'new' ]
+   × test_a_change_in_another_tab_is_never_lost > deleted while it runs: the server has nothing 4ms
+     → expected [ 'old' ] to deeply equal []
+   × deleted while a request runs that ends with an error: it stays deleted 13ms
+     → expected [ { groupId: 1, …(17) } ] to deeply equal []
+   × deleted while a request runs that ends with a refusal: it stays deleted 7ms
+     → expected [ { groupId: 1, …(17) } ] to deeply equal []
+   × changed after another tab has sent it: the person is told where it is, and nothing is sent twice 8ms
+     → promise resolved "undefined" instead of rejecting
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 7 ⎯⎯⎯⎯⎯⎯⎯
+      Tests  7 failed | 1 passed (8)
+
+   The one that passes is the partner, "nobody changes it: it is sent once".
+
+   Afterwards: git worktree remove --force <tmp>/old
+   `git worktree list` shows only the repository, at 7b27d1b; `git status --short` prints nothing.

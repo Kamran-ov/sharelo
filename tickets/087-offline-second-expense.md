@@ -1,10 +1,10 @@
 ---
 id: 087
 title: Two expenses typed offline — the second is sometimes missing
-status: ready
+status: done
 risk: risky
 depends_on: [075]
-pr:
+pr: 130
 ---
 
 ## Goal
