@@ -29,7 +29,7 @@ export const DESKTOP_ROUTES: DesktopRoute[] = [
   { path: "/confirm-email/:token", kind: "screen", screen: "auth", auth: "public", url: "/confirm-email/x", shot: "confirm-email" },
   { path: "/sign-up/:token", kind: "screen", screen: "auth", auth: "public", url: "/sign-up/x", shot: "sign-up" },
   { path: "/groups", kind: "screen", screen: "groups", auth: "signed-in", url: "/groups", shot: "groups" },
-  { path: "/trips", kind: "screen", screen: "trip-compare", auth: "signed-in", url: "/trips", shot: "trip-compare" },
+  { path: "/trips", kind: "screen", screen: "trip-compare", auth: "signed-in", url: "/trips" },
   // 069: the home-screen shortcut; the shell then opens its add panel.
   { path: "/add", kind: "redirect", lands: `/g/${E2E_HOME}/expenses$`, auth: "signed-in", url: "/add" },
   // 058: the app's Settings and Import; the account and the old Splitwise URLs redirect into them.
@@ -63,7 +63,7 @@ export const DESKTOP_ROUTES: DesktopRoute[] = [
     url: `/g/${E2E_HOME}/insights/trip/2?view=year&period=2026`,
   },
   // The frame is there for any group; this one is no trip, so it shows the refusal with Retry (082).
-  { path: "trip", kind: "screen", screen: "trip-summary", auth: "signed-in", url: `/g/${E2E_HOME}/trip`, shot: "trip-summary" },
+  { path: "trip", kind: "screen", screen: "trip-summary", auth: "signed-in", url: `/g/${E2E_HOME}/trip` },
   { path: "recurring", kind: "screen", screen: "recurring", auth: "signed-in", url: `/g/${E2E_HOME}/recurring`, shot: "recurring" },
   { path: "settings", kind: "screen", screen: "settings", auth: "signed-in", url: `/g/${E2E_HOME}/settings`, shot: "settings" },
   { path: "splitwise-import", kind: "redirect", lands: `/import\\?source=splitwise-csv&group=${E2E_HOME}$`, auth: "signed-in", url: `/g/${E2E_HOME}/splitwise-import` },
