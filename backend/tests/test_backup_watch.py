@@ -284,7 +284,7 @@ def test_watch_is_silent_when_the_copy_is_fresh(clock, folder, remote, boss, pus
     assert watch().startswith("0 problems")
     assert push.calls == []
     summary = JobRun.objects.get(name="watch_backups").summary
-    assert "newest copy off the server taken 2026-12-25 20:15" in summary
+    assert "newest copy off the server taken 2026-12-25 19:15" in summary
 
 
 def test_without_a_remote_there_is_no_alarm_and_the_page_says_so(

@@ -245,7 +245,7 @@ def test_copies_go_to_the_remote_and_erased_ones_are_removed_by_name(tmp_path, r
     env = with_stubs(stub_bin(tmp_path, "rclone"), clean_env(), log)
     env = {k: env[k] for k in ("PATH", "STUB_LOG")} | {"BACKUP_REMOTE": "r2:b"}
     backed_up(tmp_path, **env)
-    assert f"rclone copy {pool} r2:b/receipts" in calls(log)
+    assert f"rclone copy --checksum {pool} r2:b/receipts" in calls(log)
     assert not any("rclone delete" in c for c in calls(log))
     erase(rows[0])
     backed_up(tmp_path, **env)

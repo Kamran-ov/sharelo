@@ -171,6 +171,8 @@ Every morning at 08:15 `watch_backups` looks at them. It sends superusers a push
 |---|---|
 | `The restore check failed: …` | the reason is in the message and in `verify.log`; `docs/deploy.md` section 9 explains each one |
 | `The restore check has never run`, or `last ran N days ago` | run it by hand: `sudo $COMPOSE exec cron /app/deploy/verify-backup.sh` |
+| `The newest backup off the server is N hours old` (more than 36), or `There is no backup off the server` | the copy to R2 fails: a backup by hand says why (`docs/deploy.md` section 7) |
+| `The backups off the server cannot be read` | R2 did not answer or refused: `sudo $COMPOSE logs cron`, look for `rclone`. A token that was removed or `rclone.conf` are the usual reasons |
 | `The newest backup is N hours old` (more than 36), or `There is no backup` | `sudo $COMPOSE logs --tail 100 cron`, then a backup by hand |
 
 The push needs a superuser with notifications turned on in Settings; the health page says when there is none. It cannot report that
@@ -276,7 +278,8 @@ backend logs one warning per worker at start: `BREVO_API_KEY is empty: …`.
    Back in Brevo press **Authenticate**; wait until the domain shows **Authenticated** (minutes,
    sometimes an hour).
 4. **Senders → Add a sender**: `no-reply@<your domain>`, name `Sharelo`.
-5. **SMTP & API → API keys → Generate a new API key**, name it `sharelo`. Copy it once.
+5. **SMTP & API → API keys → Generate a new API key**, name it `sharelo`. Copy it once. Which key, its
+   permission, and the monthly test that keeps it alive: [`docs/deploy.md`](deploy.md) "Email: the right Brevo key".
 6. In `/opt/sharelo/.env`:
    ```sh
    BREVO_API_KEY=xkeysib-…
@@ -971,7 +974,7 @@ One migration, `ledger 0022`: a new, empty table. The deploy creates a new volum
 
 | Check | Expected |
 |---|---|
-| Cloudflare → R2 → bucket → Settings → Object lifecycle rules | the 30-day rule has the prefix `sharelo-`. Until then R2 drops receipts after 30 days, and the next night copies them again |
+| Cloudflare → R2 → bucket → Settings → Object lifecycle rules | the rule (30 days then, 90 since ticket 079) has the prefix `sharelo-`. Until then R2 drops receipts after 30 days, and the next night copies them again |
 | `sudo docker volume ls`, look for `receipts` | one volume ending in `_receipts` |
 | iPhone and Android: add an expense with "Take photo", held sideways | the photo is upright in the expense and full screen; pinching zooms. **Not testable here**: no real camera |
 | iPhone: "Choose files" → a photo taken outdoors; download it again from the expense and look at its details in Photos | no map |
@@ -1147,6 +1150,19 @@ sudo $COMPOSE exec backend python manage.py shell -c "from sharelo.logs import r
 
 sudo $COMPOSE logs backend | grep -cP '(?<!/auth)/sign-up/(?!\[hidden\])'   # after step 4: 0
 ```
+
+## Production checks after deploying ticket 079 (expected values)
+
+No migration. First, once: change the lifecycle rule in R2 to **90 days** (prefix `sharelo-`), and add `no_check_bucket = true` to
+`/etc/sharelo/rclone.conf`.
+
+| Check | Expected |
+|---|---|
+| `sudo $COMPOSE exec cron rclone version` | first line `rclone v1.76.1` |
+| `sudo $COMPOSE exec cron /app/deploy/backup.sh > /tmp/b 2>&1; tail -n 1 /tmp/b; grep -c ERROR /tmp/b` | `backup: … copied and checked: r2:sharelo-backups …`, then `0`. Before 079 there was a `501` line for every new file. **Not testable here**: tests use a folder as the remote |
+| `time sudo $COMPOSE exec cron python manage.py watch_backups` | `0 problems; newest backup …; newest copy off the server taken <today> …; pushes sent: 0`, in a few seconds. It asks R2 only for the list of names and for one file, however many days are there, and gives up after 120 s. Put the measured time into PR #134 |
+| `sudo $COMPOSE exec -e BACKUP_REMOTE=r2:does-not-exist cron python manage.py watch_backups` | `1 problems`, `The backups off the server cannot be read`, and **one push** on your phone (none if today's alarm was already sent). Then run the row above again, so the health page is right |
+| The compare command in `docs/deploy.md` section 7 | `0 differences found`, and two matching files for every day since R2 was set up, at most 28 |
 
 ## Merges wait for `gate` (ticket 086, once)
 

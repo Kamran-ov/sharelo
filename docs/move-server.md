@@ -144,7 +144,7 @@ same, only the machine at its end is new.
 |---|---|
 | Open the app on your phone | you are still signed in; Balances and the last expenses are the ones you know |
 | `sudo $COMPOSE ps` | `db`, `backend`, `cron`, `cloudflared` running |
-| `sudo $COMPOSE exec cron /app/deploy/backup.sh` | `backup: …` without `no figures`; with R2: `copied to …` |
+| `sudo $COMPOSE exec cron /app/deploy/backup.sh` | `backup: …` without `no figures`; with R2: `copied and checked: …` |
 | `sudo $COMPOSE exec cron /app/deploy/verify-backup.sh` | last line `OK: …` |
 | `https://<your host>/admin/health/` | `verify_backup` is OK today, and alarms go to at least 1 device |
 | Next morning after 08:15, the same page | all four jobs ran today |

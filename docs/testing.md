@@ -192,7 +192,9 @@ explicitly (`override_settings`, or the subprocess `env`). `CONN_MAX_AGE = 0` is
 
 ## Cloud session setup
 
-`scripts/cloud-setup.sh` starts Postgres. In the cloud image, `make install` then fails twice
+`scripts/cloud-setup.sh` starts Postgres and installs the server's rclone (ticket 079). The backup tests need that
+program, as they need `pg_dump`: without it, or with another version, `test_backup_remote.py` fails and names
+`deploy/install-rclone.sh`; it never skips. CI installs it in the job `backend`. In the cloud image, `make install` then fails twice
 on Debian's system Python, a property of the image and not of the pins (a clean
 `python3.12 -m venv` installs them with `--no-deps` and `pip check` is clean):
 

@@ -18,7 +18,7 @@ arch=${1:-$(dpkg --print-architecture)}
 case "$arch" in
   amd64) sha256=$sha256_amd64 ;;
   arm64) sha256=$sha256_arm64 ;;
-  *) fail "no checksum for the architecture $arch" ;;
+  *) fail "unknown architecture $arch" ;;
 esac
 
 work=$(mktemp -d)

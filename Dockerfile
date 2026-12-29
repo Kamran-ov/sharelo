@@ -22,12 +22,16 @@ CMD ["gunicorn", "sharelo.wsgi", "--bind", "0.0.0.0:8000", "--workers", "2", "--
 
 FROM app AS cron
 # pg_dump must be at least the server's major version (postgres:17); Debian's own client is 15,
-# so it comes from the PostgreSQL apt repository. rclone copies backups off the server.
+# so it comes from the PostgreSQL apt repository.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends postgresql-common ca-certificates curl \
  && /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y \
- && apt-get install -y --no-install-recommends postgresql-client-17 rclone \
+ && apt-get install -y --no-install-recommends postgresql-client-17 \
  && rm -rf /var/lib/apt/lists/*
+# rclone copies backups off the server. Version and checksums are in the script; a wrong one stops
+# the build (079).
+COPY deploy/install-rclone.sh /app/deploy/
+RUN /app/deploy/install-rclone.sh
 # Literal version and checksums from https://github.com/aptible/supercronic/releases.
 # TARGETARCH is set by buildx (amd64 or arm64); any other arch fails the checksum step.
 ARG TARGETARCH
