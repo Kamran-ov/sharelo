@@ -19,7 +19,7 @@ export async function startDemo(page: Page): Promise<string> {
   await page.goto(served("/"));
   await page.getByRole("button", { name: "Try the demo" }).first().click();
   await expect(page).toHaveURL(/\/demo\/g\/\d+\/expenses$/, { timeout: 60_000 });
-  await expect(bar(page)).toContainText("Demo · Invented data, deleted");
+  await expect(bar(page)).toContainText("Demo · Invented data until");
   return page.url().replace(/\/expenses$/, "");
 }
 

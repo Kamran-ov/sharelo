@@ -56,9 +56,11 @@ test("test_nothing_is_wider_than_the_phone", async ({ page }) => {
   const home = await startDemo(page);
   for (const address of [`${home}/expenses`, `${home}/insights`, served("/demo/groups"), served("/demo/import")]) {
     await page.goto(address);
-    await expect(bar(page)).toBeVisible();
+    await expect(bar(page)).toContainText("until");
     await page.waitForLoadState("networkidle");
     await expectNoHorizontalScroll(page);
+    // One line, or it takes a tenth of the screen from the app.
+    expect((await bar(page).boundingBox())!.height).toBeLessThan(50);
   }
 });
 

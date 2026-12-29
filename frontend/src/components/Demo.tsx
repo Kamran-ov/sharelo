@@ -12,7 +12,7 @@ import { stamp } from "./Offline";
 import { Button, Card, ErrorText } from "./ui";
 
 const LINK = "inline-flex min-h-11 items-center font-semibold text-primary underline";
-const BUTTON = "inline-flex min-h-11 w-full items-center justify-center rounded-md border border-line bg-card px-4 font-medium";
+const BUTTON = "inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md border border-line bg-card px-4 font-medium";
 
 /** On top of every page of a demo (085). */
 export function DemoBar() {
@@ -22,7 +22,7 @@ export function DemoBar() {
   return (
     <div role="region" aria-label="Demo" data-testid="demo-bar" className="flex flex-wrap items-center justify-center gap-x-3 bg-highlight-soft px-2 text-sm text-ink">
       <p className="py-1">
-        <strong className="font-semibold">Demo</strong> · Invented data{ends ? `, deleted ${stamp(Date.parse(ends))}` : ""}
+        <strong className="font-semibold">Demo</strong> · Invented data{ends ? ` until ${stamp(Date.parse(ends))}` : ""}
       </p>
       {me?.can_register && (
         <a href={SIGN_UP} className={LINK}>

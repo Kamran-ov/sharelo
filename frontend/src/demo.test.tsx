@@ -173,7 +173,7 @@ test("the line on top, with and without a way to sign up", async () => {
   demoApi();
   const { unmount } = renderWith(<App />, "/groups");
   const bar = await screen.findByTestId("demo-bar");
-  await waitFor(() => expect(bar).toHaveTextContent("Demo · Invented data, deleted 30 Dec, 14:05"));
+  await waitFor(() => expect(bar).toHaveTextContent("Demo · Invented data until 30 Dec, 14:05"));
   expect(within(bar).getByRole("link", { name: "Create account" })).toHaveAttribute("href", "/login?new");
   expect(screen.getByRole("button", { name: "Leave the demo" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
@@ -181,7 +181,7 @@ test("the line on top, with and without a way to sign up", async () => {
 
   demoApi({ can_register: false });
   renderWith(<App />, "/groups");
-  await waitFor(() => expect(screen.getByTestId("demo-bar")).toHaveTextContent("deleted"));
+  await waitFor(() => expect(screen.getByTestId("demo-bar")).toHaveTextContent("until"));
   expect(within(screen.getByTestId("demo-bar")).queryByRole("link")).toBeNull();
 });
 
