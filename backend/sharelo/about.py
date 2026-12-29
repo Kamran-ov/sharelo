@@ -31,6 +31,7 @@ class AboutSerializer(serializers.Serializer):
     email_enabled = serializers.BooleanField()
     push_enabled = serializers.BooleanField()
     google_enabled = serializers.BooleanField()
+    demo_enabled = serializers.BooleanField()
     limits = LimitsSerializer()
 
 
@@ -54,6 +55,7 @@ class AboutView(APIView):
                 "email_enabled": settings.EMAIL_ENABLED,
                 "push_enabled": settings.PUSH_ENABLED,
                 "google_enabled": bool(settings.GOOGLE_CLIENT_ID),
+                "demo_enabled": settings.DEMO_OPEN,
                 "limits": {
                     "groups": settings.LIMIT_GROUPS,
                     "group_members": settings.LIMIT_GROUP_MEMBERS,

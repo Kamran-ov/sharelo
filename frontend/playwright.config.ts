@@ -57,18 +57,20 @@ export default defineConfig<E2EOptions>({
     { name: "isolation", testMatch: "isolation.spec.ts" },
     {
       name: "phone",
-      testIgnore: ["pwa.spec.ts", "security.spec.ts", "desktop*.spec.ts", "isolation.spec.ts"],
+      testIgnore: ["pwa.spec.ts", "security.spec.ts", "landing.spec.ts", "desktop*.spec.ts", "isolation.spec.ts"],
       dependencies: ["isolation"],
     },
     // Django serving the built SPA itself (no vite preview): the worker's backend port.
     // Only here do the pages carry the server's headers (067: security.spec.ts).
-    { name: "served", testMatch: ["pwa.spec.ts", "security.spec.ts"], dependencies: ["isolation"], use: { target: "backend" } },
+    { name: "served", testMatch: ["pwa.spec.ts", "security.spec.ts", "landing.spec.ts"], dependencies: ["isolation"], use: { target: "backend" } },
     {
       name: "desktop",
       testMatch: "desktop*.spec.ts",
       dependencies: ["isolation"],
       use: { viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false },
     },
+    // 085: makes the pictures of the landing page (`make landing-shots`), checks nothing.
+    ...(process.env.LANDING_SHOTS ? [{ name: "pictures", testMatch: "landing-pictures.shots.ts" }] : []),
   ],
   // Playwright owns every server: it starts them and stops them. Nobody runs them by hand.
   webServer: Array.from({ length: WORKERS }, (_, worker): NonNullable<PlaywrightTestConfig["webServer"]> => [

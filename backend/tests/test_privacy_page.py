@@ -10,6 +10,7 @@ from rest_framework.test import APIClient
 
 from accounts.services import clean_up, email_limits, limits, operator_overview, verification
 from ledger.services import receipts
+from sharelo.demo import demos
 from tests.source_scan import BACKEND, backend_sources
 
 ROOT = Path(BACKEND).parent
@@ -115,6 +116,16 @@ def test_the_days_in_the_words_are_the_days_in_the_code():
     assert email_limits.WINDOW.total_seconds() == 3600  # run_daily removes what is left
 
 
+def test_the_words_about_the_demo_are_what_it_does():
+    assert demos.LIFETIME.total_seconds() == 24 * 3600
+    for words in (
+        "After 24 hours all of it is deleted",
+        "a scrambled form of your network address",
+        "It is in no backup",
+    ):
+        assert words in WORDS
+
+
 # ---- GET /api/about/ ----
 
 
@@ -143,6 +154,7 @@ def test_about_says_what_the_settings_say(full, settings, django_assert_num_quer
         "email_enabled": False,
         "push_enabled": False,
         "google_enabled": False,
+        "demo_enabled": True,
         "limits": {
             "groups": settings.LIMIT_GROUPS,
             "group_members": settings.LIMIT_GROUP_MEMBERS,

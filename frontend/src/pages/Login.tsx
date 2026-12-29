@@ -19,6 +19,8 @@ export default function Login() {
   // 069: the home-screen shortcut goes on after signing in; every other page still leads to Groups.
   const from = (useLocation().state as { from?: string } | null)?.from;
   const next = from === "/add" ? "/add" : "/groups";
+  // 085: "Create account" on the landing page and in the demo.
+  const [creating] = useState(new URLSearchParams(useLocation().search).has("new"));
   const [notice] = useState(peekLoginNotice);
   useEffect(clearLoginNotice, []);
   if (me && hasAccess(me)) return <Navigate to={next} replace />;
@@ -39,6 +41,7 @@ export default function Login() {
           googleEnabled={me?.google_enabled ?? false}
           canRegister={me?.can_register ?? false}
           emailEnabled={me?.email_enabled ?? false}
+          startCreating={creating}
           onSignedIn={(signedIn) => {
             qc.setQueryData(meKey, signedIn);
             void keepThisDevice(signedIn);

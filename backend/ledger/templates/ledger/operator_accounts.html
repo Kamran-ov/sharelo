@@ -8,7 +8,7 @@
     <span{% if totals.near %} class="bad"{% endif %}>{{ totals.near }} near a limit.</span>
   </p>
   <p>
-    Database {{ server.database|filesizeformat }}, free on the disk {{ server.free|filesizeformat }},
+    Size of the data {{ server.database|filesizeformat }}, free on the disk {{ server.free|filesizeformat }},
     receipts that count for no account {{ server.nobody|filesizeformat }}.
   </p>
 

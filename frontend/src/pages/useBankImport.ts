@@ -8,6 +8,7 @@ import { editableFormat, mismatchLines, type FormatRef, type MismatchData } from
 import { reviewState, serverMessage, uploadLine } from "../lib/bankImport";
 import { useCategories } from "../lib/categories";
 import { useMyBankFormats } from "./BankFormatsSettings";
+import { kept } from "../lib/demo";
 
 // Ticket 053: the bank page's upload, review list and bulk accept, shared by the phone page
 // (`BankImport.tsx`) and the desktop table (`DesktopBankImport.tsx`). Since 060 an upload names
@@ -55,7 +56,7 @@ const FORMAT_KEY = "sharelo.bank.format";
 
 function readFormat(): number | null {
   try {
-    const v = Number(window.localStorage.getItem(FORMAT_KEY));
+    const v = Number(kept.getItem(FORMAT_KEY));
     return Number.isInteger(v) && v > 0 ? v : null;
   } catch {
     return null;
@@ -64,7 +65,7 @@ function readFormat(): number | null {
 
 function writeFormat(id: number): void {
   try {
-    window.localStorage.setItem(FORMAT_KEY, String(id));
+    kept.setItem(FORMAT_KEY, String(id));
   } catch {
     // a blocked storage only loses the remembered choice
   }

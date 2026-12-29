@@ -218,7 +218,7 @@ const FULL: About = {
   behind_cloudflare: true,
   email_enabled: true,
   push_enabled: true,
-  google_enabled: true,
+  demo_enabled: true, google_enabled: true,
   limits: { groups: 100, group_members: 50, expenses_per_day: 300, import_rows: 10000, receipt_mb: 500 },
 };
 const EMPTY: About = {

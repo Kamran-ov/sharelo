@@ -87,10 +87,12 @@ def _group_detail(request, group: Group, me: Member | None) -> dict:
         else None
     )
     slots = people.color_slots(group, profile)
-    can_invite = profile is None or is_confirmed(profile)
+    in_demo = getattr(request, "demo", None) is not None
+    can_invite = not in_demo and (profile is None or is_confirmed(profile))
     return {
         **_group_summary(profile, group, link.active if link is not None else None),
-        # 084: an account that never confirmed its address cannot invite anybody.
+        # 084: an account that never confirmed its address cannot invite anybody;
+        # 085: nor can a demo.
         "share_token": group.share_token if can_invite else None,
         "can_invite": can_invite,
         "members": [

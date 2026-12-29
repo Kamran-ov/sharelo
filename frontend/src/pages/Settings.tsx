@@ -19,6 +19,8 @@ import DefaultSplits from "./DefaultSplits";
 import ShopRules from "./ShopRules";
 import { groupKey } from "./GroupShell";
 import { useAddPerson } from "./useAddPerson";
+import { inDemo } from "../lib/demo";
+import { NotInDemo } from "../components/Demo";
 
 const STATUS_LABEL: Record<GroupDetail["members"][number]["status"], string> = {
   joined: "joined",
@@ -88,7 +90,7 @@ export const EMAIL_OFF_TEXT = "Email is off on this server: password reset and e
 /** 044 class 11: a server without an email key sends no mail at all (067).
  * Shown over https only, so a laptop or dev run (http) stays quiet. */
 export function EmailOffBanner({ me, protocol = window.location.protocol }: { me: Me | undefined; protocol?: string }) {
-  if (!me || me.email_enabled || protocol !== "https:") return null;
+  if (!me || me.demo || me.email_enabled || protocol !== "https:") return null;
   return (
     <div role="alert" className="rounded-card border border-danger bg-card p-4">
       <p className="break-words text-md text-danger">
@@ -134,7 +136,7 @@ export default function Settings() {
       <div className="space-y-2 rounded-card border border-line bg-card p-4">
         <h2 className="font-heading text-lg font-semibold">Share link</h2>
         {group.can_invite === false ? (
-          <ConfirmFirst to="invite people" />
+          inDemo() ? <NotInDemo what="invite" /> : <ConfirmFirst to="invite people" />
         ) : (
           <>
             <p className="break-all rounded-md bg-sunken p-3 text-sm" data-testid="share-url">

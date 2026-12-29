@@ -4,6 +4,7 @@
 
 import type { GroupKind, GroupListRow, GroupSummary } from "../api";
 import { foldText } from "./highlight";
+import { kept } from "./demo";
 
 /** A row as the list screens get it; the sidebar's rows may lack the list-only columns. */
 export type ListRow = GroupSummary & Partial<Omit<GroupListRow, keyof GroupSummary>>;
@@ -145,7 +146,7 @@ export const openKey = (scope: "groups" | "sidebar", section: string) => `sharel
 
 export function readStored(key: string): string | null {
   try {
-    return window.localStorage.getItem(key);
+    return kept.getItem(key);
   } catch {
     return null;
   }
@@ -153,7 +154,7 @@ export function readStored(key: string): string | null {
 
 export function writeStored(key: string, value: string): void {
   try {
-    window.localStorage.setItem(key, value);
+    kept.setItem(key, value);
   } catch {
     // Not remembered on this device.
   }

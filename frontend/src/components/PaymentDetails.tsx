@@ -7,6 +7,8 @@ import { groupedIban, said, type PaymentDetails as Details } from "../lib/pay";
 import ConfirmFirst from "./ConfirmFirst";
 import GoogleButton from "./GoogleButton";
 import { Button, ErrorText, Field, QueryState } from "./ui";
+import { inDemo } from "../lib/demo";
+import { NotInDemo } from "./Demo";
 
 type Profile = NonNullable<Me["profile"]>;
 const KEY = ["payment-details"] as const;
@@ -21,11 +23,11 @@ const NAMES: [keyof Details, string, string][] = [
 
 /** Account › My payment details (083), the same form on both layouts. */
 export default function PaymentDetails({ profile }: { profile: Profile }) {
-  const details = useQuery({ queryKey: KEY, queryFn: () => api<Details>("GET", "/account/payment-details"), gcTime: 0 });
+  const details = useQuery({ queryKey: KEY, queryFn: () => api<Details>("GET", "/account/payment-details"), gcTime: 0, enabled: !inDemo() });
   return (
     <div className="space-y-3">
       <p className="text-sm text-muted">{WHO_SEES_THEM}</p>
-      {profile.must_confirm ? <ConfirmFirst to="store payment details" /> : <QueryState query={details} label="your payment details">
+      {inDemo() ? <NotInDemo what="payment" /> : profile.must_confirm ? <ConfirmFirst to="store payment details" /> : <QueryState query={details} label="your payment details">
         {(d) => <Form saved={d} profile={profile} />}
       </QueryState>}
     </div>

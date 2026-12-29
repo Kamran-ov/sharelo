@@ -6,6 +6,7 @@ import { useMemo, useSyncExternalStore } from "react";
 
 import { api, ApiError, type ExpenseRow, type Schemas } from "../api";
 import { ReceiptFileError, type Prepared, type ReceiptKind } from "./receiptImage";
+import { apiUrl } from "./demo";
 
 export type Receipt = Schemas["ReceiptOut"];
 
@@ -146,6 +147,6 @@ export function useReceipts(row: WithReceipts): Receipt[] {
   }, [row, added, removed]);
 }
 
-export const receiptUrl = (groupId: number, expenseId: number, id: string, query = "") => `/api/groups/${groupId}/expenses/${expenseId}/receipts/${id}/${query}`;
+export const receiptUrl = (groupId: number, expenseId: number, id: string, query = "") => apiUrl(`/groups/${groupId}/expenses/${expenseId}/receipts/${id}/${query}`);
 
 export type { ReceiptKind };

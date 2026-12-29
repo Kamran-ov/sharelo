@@ -24,6 +24,8 @@ READERS = {
     "ledger/management/year_review_seed.py": "test data: joins right after creating",
     "ledger/models.py": "the column",
     "ledger/services/groups.py": "join, claim and replace",
+    "sharelo/demo/household.py": "invented data: joins right after creating",
+    "sharelo/demo/rules.py": "whether a link is one of the demo's own: 404 before the refusal",
 }
 
 

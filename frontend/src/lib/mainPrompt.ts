@@ -1,11 +1,13 @@
 // The one-time "Make <group> your main group (Home)?" prompt (051). "Not now" is remembered per
 // device, per profile and group. Storage can throw (private mode): then the prompt simply shows.
 
+import { kept } from "./demo";
+
 const key = (profileId: number, groupId: number) => `sharelo.mainPrompt.${profileId}.${groupId}`;
 
 export function promptDismissed(profileId: number, groupId: number): boolean {
   try {
-    return window.localStorage.getItem(key(profileId, groupId)) === "dismissed";
+    return kept.getItem(key(profileId, groupId)) === "dismissed";
   } catch {
     return false;
   }
@@ -13,7 +15,7 @@ export function promptDismissed(profileId: number, groupId: number): boolean {
 
 export function dismissPrompt(profileId: number, groupId: number): void {
   try {
-    window.localStorage.setItem(key(profileId, groupId), "dismissed");
+    kept.setItem(key(profileId, groupId), "dismissed");
   } catch {
     // not remembered on this device; the prompt shows again next time
   }

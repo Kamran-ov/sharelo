@@ -67,6 +67,7 @@ else
   no_receipts="RECEIPTS_DIR is missing or empty"
 fi
 
+# Demos (ticket 085) are schemas named demo_*: never in a backup, here and in db_figures.
 # Dump and figures in one snapshot. Whatever goes wrong with the figures never costs the backup:
 # exit 3 = the dump is there without them, anything else = dump again without the app.
 no_figures=""
@@ -76,7 +77,7 @@ if [ "$rc" != 0 ]; then
   no_figures=", no figures"
   rm -f "$figures_partial"
   if [ "$rc" != 3 ]; then
-    pg_dump --format=custom --no-owner --file "$partial" "$DATABASE_URL" ||
+    pg_dump --format=custom --no-owner --exclude-schema='demo_*' --file "$partial" "$DATABASE_URL" ||
       fail "pg_dump failed; no backup written"
   fi
 fi

@@ -3,6 +3,7 @@ import { Navigate, Outlet, Route, Routes, useOutletContext } from "react-router-
 
 import type { GroupDetail } from "./api";
 import { RequireAccess, useMe } from "./auth";
+import { DemoBar, DemoEnded, NoImportInDemo, useDemoEnded } from "./components/Demo";
 import InstallHint from "./components/InstallHint";
 import { ConnectionWatch, LastKnown, OfflineBar, OnlineOnly } from "./components/Offline";
 import { PayQuestions } from "./components/PayQuestion";
@@ -22,6 +23,7 @@ import { CategoryDrillDownRedirect, TripDrillDownRedirect } from "./desktop/insi
 import DesktopGroups from "./desktop/screens/DesktopGroups";
 import DesktopSettings, { DesktopAccount } from "./desktop/screens/DesktopSettings";
 import { useIsDesktop } from "./desktop/useIsDesktop";
+import { inDemo } from "./lib/demo";
 import Account from "./pages/Account";
 import AddShortcut from "./pages/AddShortcut";
 import AppSettings from "./pages/AppSettings";
@@ -73,15 +75,18 @@ function WithInsightsNote({ children }: { children: ReactNode }) {
 
 export default function App() {
   const desktop = useIsDesktop();
+  const demo = inDemo();
+  if (useDemoEnded()) return <DemoEnded />;
   return (
     <div className={desktop ? DESKTOP_ROOT : PHONE_ROOT} data-layout={desktop ? "desktop" : "phone"}>
-      <InstallHint />
+      {demo ? <DemoBar /> : <InstallHint />}
       <UploadNotices />
       <ConnectionWatch />
       <PayQuestions />
       <OfflineBar />
       <Routes>
-        <Route element={desktop ? <AuthFrame /> : <Outlet />}>
+        {/* 085: a demo has nobody to sign in; these addresses of a demo lead to its groups. */}
+        <Route element={demo ? <Navigate to="/groups" replace /> : desktop ? <AuthFrame /> : <Outlet />}>
           <Route path="/login" element={<Login />} />
           <Route path="/join/:token" element={<Join />} />
           <Route path="/forgot" element={<ForgotPassword />} />
@@ -101,14 +106,14 @@ export default function App() {
             <Route path="/settings" element={desktop ? <DesktopAccount /> : <AppSettings />} />
             <Route path="/settings/categories" element={desktop ? <Navigate to="/settings?section=categories" replace /> : <CategorySettings />} />
             <Route path="/settings/bank-formats" element={desktop ? <Navigate to="/settings?section=bank-formats" replace /> : <BankFormatsSettings />} />
-            <Route path="/settings/bank-formats/new" element={<BankFormatEditPage />} />
-            <Route path="/settings/bank-formats/:fid" element={<BankFormatEditPage />} />
-            <Route path="/import" element={<OnlineOnly what="Importing"><ImportPage desktop={desktop} /></OnlineOnly>} />
+            <Route path="/settings/bank-formats/new" element={demo ? <NoImportInDemo /> : <BankFormatEditPage />} />
+            <Route path="/settings/bank-formats/:fid" element={demo ? <NoImportInDemo /> : <BankFormatEditPage />} />
+            <Route path="/import" element={demo ? <NoImportInDemo /> : <OnlineOnly what="Importing"><ImportPage desktop={desktop} /></OnlineOnly>} />
             <Route path="/import/splitwise" element={<LegacyImportRedirect kind="splitwise-api" />} />
             <Route path="/g/:id" element={desktop ? <DesktopGroupFrame /> : <GroupShell />}>
               <Route index element={<Navigate to="expenses" replace />} />
               <Route path="expenses" element={desktop ? <DesktopExpenses /> : <Expenses />} />
-              <Route path="bank-import" element={<OnlineOnly what="Importing">{desktop ? <DesktopBankImport /> : <BankImport />}</OnlineOnly>} />
+              <Route path="bank-import" element={demo ? <NoImportInDemo /> : <OnlineOnly what="Importing">{desktop ? <DesktopBankImport /> : <BankImport />}</OnlineOnly>} />
               <Route path="balances" element={desktop ? <DesktopBalances /> : <Balances />} />
               <Route path="insights" element={<WithInsightsNote>{desktop ? <DesktopInsights /> : <Insights />}</WithInsightsNote>} />
               <Route path="insights/year" element={<WithInsightsNote>{desktop ? <DesktopYearReview /> : <YearReview />}</WithInsightsNote>} />

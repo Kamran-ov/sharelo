@@ -12,6 +12,8 @@ import { useAddPerson } from "../../pages/useAddPerson";
 import DataTable, { type Column } from "../ui/DataTable";
 import Dialog from "../ui/Dialog";
 import { SectionHead } from "./RuleSections";
+import { inDemo } from "../../lib/demo";
+import { NotInDemo } from "../../components/Demo";
 
 type Member = GroupDetail["members"][number];
 
@@ -122,7 +124,7 @@ export function MembersSection({ group }: { group: GroupDetail }) {
         <aside className="space-y-2 rounded-card border border-line bg-card p-4" aria-label="Share link">
           <h3 className="font-heading text-md font-semibold">Share link</h3>
           {group.can_invite === false ? (
-            <ConfirmFirst to="invite people" />
+            inDemo() ? <NotInDemo what="invite" /> : <ConfirmFirst to="invite people" />
           ) : (
             <>
               <p className="break-all rounded-md bg-sunken p-3 text-sm" data-testid="share-url">

@@ -97,7 +97,11 @@ def sign_ups() -> list[tuple[datetime.date, int]]:
 
 def server() -> dict[str, int]:
     with connection.cursor() as cursor:
-        cursor.execute("SELECT pg_database_size(current_database())")
+        # Only our own tables: pg_database_size would count the demos too (085).
+        cursor.execute(
+            "SELECT coalesce(sum(pg_total_relation_size(c.oid)), 0)::bigint FROM pg_class c "
+            "WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r'"
+        )
         database = cursor.fetchone()[0]
     # Receipts from before 084, and those of accounts that were deleted.
     nobody = Receipt.all_objects.filter(counts_for__isnull=True).aggregate(n=Sum("bytes"))["n"]

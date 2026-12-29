@@ -821,6 +821,7 @@ NOT_UPDATES: dict[str, str] = {
     "groups/{g}/pay/{p}/paid": "creates a settlement, once per `after`",
     "groups/{g}/members/{p}/remind": "sends a push; stores only when",
     "auth/register": "creates an account",
+    "demo/start": "makes a demo or opens the running one; takes no body",
     "auth/sign-up": "sends mail; stores only a rate-limit row",
     "auth/sign-up/confirm": "creates an account",
     "auth/login": "starts a session; stores nothing sent",

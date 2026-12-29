@@ -70,6 +70,10 @@ class VersionSerializer(serializers.Serializer):
     deployed_at = serializers.CharField(allow_null=True)
 
 
+class MeDemoSerializer(serializers.Serializer):
+    ends_at = serializers.DateTimeField()
+
+
 class MeSerializer(serializers.Serializer):
     authenticated = serializers.BooleanField()
     profile = MeProfileSerializer(allow_null=True)
@@ -82,6 +86,7 @@ class MeSerializer(serializers.Serializer):
     push_public_key = serializers.CharField(allow_null=True)
     time_zone = serializers.CharField(help_text="IANA zone timestamps' dates are shown in (044)")
     version = VersionSerializer()
+    demo = MeDemoSerializer(required=False, allow_null=True, help_text="Only in a demo (085)")
 
 
 class SignUpResultSerializer(serializers.Serializer):

@@ -36,6 +36,11 @@ markup for exact layout, sizes and values. They are not app code and are not ser
 - Icons: simple 2 px stroke line icons, round caps; no emoji.
 - Touch targets ≥ `--tap-min`.
 
+## Landing page (ticket 085)
+
+`frontend/landing.html` with `src/landing/landing.css`: the tokens and no Tailwind, under 200,000 bytes before the pictures (`scripts/check-landing.mjs`). Its pictures and the
+preview for shared links (`frontend/public/landing/`) are taken from the demo with `make landing-shots`; take them again after a change of the look.
+
 ## How to change the look
 
 After **every** edit of `tokens.css` or `logo-mark.svg` here, run both steps:

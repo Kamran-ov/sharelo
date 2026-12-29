@@ -40,7 +40,7 @@ timed = start=$$(date +%s); trap 'echo "make $(1): $$(( $$(date +%s) - start )) 
 
 .PHONY: install install-backend install-frontend test test-all test-changed test-backend \
 	test-frontend test-frontend-one test-docs lint lint-backend lint-frontend selftest \
-	frontend-build cron-smoke schema e2e e2e-one e2e-prepare build-frontend icons
+	frontend-build cron-smoke landing-shots schema e2e e2e-one e2e-prepare build-frontend icons
 
 install: install-backend install-frontend
 
@@ -91,9 +91,10 @@ cron-smoke:
 	scripts/cron-smoke.sh
 
 # The production build of the SPA (tsc + vite build), without copying it anywhere.
-# The second command: what an offline start needs is precached together (073, ADR 030).
+# The second command: what an offline start needs is precached together (073, ADR 030). The third: the
+# landing page is small and does not load the app (085).
 frontend-build:
-	cd frontend && npm run build && node scripts/check-shell.mjs
+	cd frontend && npm run build && node scripts/check-shell.mjs && node scripts/check-landing.mjs
 
 # Quick loop: only tests whose code changed (pytest-testmon; the first run is a full serial run
 # that builds .testmondata) + vitest --changed against git. Exit 5 = nothing affected.
@@ -125,9 +126,9 @@ icons:
 # own database sharelo_w<N>_e2e, cloned from the migrated sharelo_e2e by `e2e_prepare --workers`
 # BEFORE Playwright starts (its servers start at the same time, so none of them may prepare).
 # The settings refuse any database whose name does not end in _e2e.
-e2e e2e-one e2e-prepare: export E2E = 1
-e2e e2e-one e2e-prepare: export DATABASE_URL = postgres://sharelo:sharelo@localhost:5432/sharelo_e2e
-e2e e2e-one e2e-prepare: export E2E_MAIL_DIR = $(CURDIR)/frontend/.e2e-mail
+e2e e2e-one e2e-prepare landing-shots: export E2E = 1
+e2e e2e-one e2e-prepare landing-shots: export DATABASE_URL = postgres://sharelo:sharelo@localhost:5432/sharelo_e2e
+e2e e2e-one e2e-prepare landing-shots: export E2E_MAIL_DIR = $(CURDIR)/frontend/.e2e-mail
 e2e-prepare:
 	cd backend && $(PYTHON) manage.py e2e_prepare --workers $(E2E_WORKERS)
 
@@ -140,6 +141,12 @@ e2e-one:
 	@$(call timed,e2e-one,\
 	  { [ -d frontend/dist ] || (cd frontend && npm run build); } && $(MAKE) --no-print-directory e2e-prepare && \
 	  cd frontend && case "$(T)" in (*.spec.ts) npx playwright test --no-deps "$(T)";; (*) npx playwright test --no-deps --grep "$(T)";; esac)
+
+# The pictures of the landing page (085), taken from the demo of the current build. Look at them, then
+# commit frontend/public/landing/.
+landing-shots:
+	@$(call timed,landing-shots,(cd frontend && npm run build) && $(MAKE) --no-print-directory e2e-prepare && \
+	  cd frontend && LANDING_SHOTS=1 npx playwright test --no-deps --project=pictures)
 
 # The production image does this in its multi-stage build; this is the same sequence for a bare checkout.
 # Django serves backend/frontend_dist (settings.FRONTEND_DIST) at the site root.

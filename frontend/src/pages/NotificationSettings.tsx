@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { api, ApiError, type Me, type Schemas } from "../api";
 import { Button, ErrorText, LoadFailure } from "../components/ui";
 import { currentSubscription, enableOnThisDevice, forgetDevice, pushSupported } from "../lib/push";
+import { inDemo } from "../lib/demo";
+import { NotInDemo } from "../components/Demo";
 
 type Prefs = Required<Schemas["NotificationPrefs"]>;
 export const prefsKey = ["notification-prefs"] as const;
@@ -41,6 +43,13 @@ function useDeviceState(): [DeviceState, (s: DeviceState) => void] {
 
 /** Settings → Notifications (ticket 033): hidden without VAPID keys and for guests. */
 export default function NotificationSettings({ me }: { me: Me | undefined }) {
+  if (inDemo())
+    return (
+      <div className="space-y-3 rounded-card border border-line bg-card p-4">
+        <h2 className="font-heading text-lg font-semibold">Notifications</h2>
+        <NotInDemo what="push" />
+      </div>
+    );
   if (!me?.profile || !me.push_public_key) return null;
   return <Section publicKey={me.push_public_key} />;
 }

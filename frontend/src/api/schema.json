@@ -1322,6 +1322,32 @@
                 }
             }
         },
+        "/api/demo/start": {
+            "post": {
+                "operationId": "demo_start_create",
+                "tags": [
+                    "demo"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DemoStart"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/groups/": {
             "get": {
                 "operationId": "groups_list",
@@ -7937,6 +7963,9 @@
                     "google_enabled": {
                         "type": "boolean"
                     },
+                    "demo_enabled": {
+                        "type": "boolean"
+                    },
                     "limits": {
                         "$ref": "#/components/schemas/Limits"
                     }
@@ -7945,6 +7974,7 @@
                     "backup_days",
                     "backup_remote_days",
                     "behind_cloudflare",
+                    "demo_enabled",
                     "email_enabled",
                     "google_enabled",
                     "hosting",
@@ -10022,6 +10052,24 @@
                 "type": "string",
                 "description": "* `,` - ,\n* `;` - ;\n* `\t` - \t\n* `|` - |"
             },
+            "DemoStart": {
+                "type": "object",
+                "properties": {
+                    "group_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "The household; null when the visitor left it"
+                    },
+                    "ends_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                },
+                "required": [
+                    "ends_at",
+                    "group_id"
+                ]
+            },
             "Described": {
                 "type": "object",
                 "properties": {
@@ -11532,6 +11580,15 @@
                     },
                     "version": {
                         "$ref": "#/components/schemas/Version"
+                    },
+                    "demo": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/MeDemo"
+                            }
+                        ],
+                        "nullable": true,
+                        "description": "Only in a demo (085)"
                     }
                 },
                 "required": [
@@ -11546,6 +11603,18 @@
                     "registration_open",
                     "time_zone",
                     "version"
+                ]
+            },
+            "MeDemo": {
+                "type": "object",
+                "properties": {
+                    "ends_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                },
+                "required": [
+                    "ends_at"
                 ]
             },
             "MeProfile": {
