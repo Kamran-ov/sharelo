@@ -1,5 +1,6 @@
 # Production image for compose.prod.yml. The dev images stay in backend/ and frontend/.
 FROM node:22-slim AS web
+RUN false  # planted for the trial of ticket 086
 WORKDIR /app
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
