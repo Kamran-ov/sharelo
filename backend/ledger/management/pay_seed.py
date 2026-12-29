@@ -48,5 +48,5 @@ def seed_payment_details(home: Group, password: str) -> None:
     )
     _owes(home, alice, bea, 3420, "Concert tickets")
     weekend = groups.create_group(alice, "Weekend", "EUR")
-    groups.join_group_by_token(weekend.share_token, "Bea", bea)
+    groups.add_profile_member(weekend, bea, Member.objects.get(group=weekend, profile=alice))
     _owes(weekend, bea, alice, 1200, "Ferry")
