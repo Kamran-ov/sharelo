@@ -328,6 +328,7 @@ def test_expense_stores_its_merchant_key(db, monkeypatch):
         splits={sw.ann.id: e.amount_cents},
         split_type="personal",
         notes="",
+        per_day=None,
         original_amount_cents=None,
         original_currency=None,
         rate_used=None,

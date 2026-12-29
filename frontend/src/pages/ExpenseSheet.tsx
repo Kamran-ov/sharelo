@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 
 import type { CategoryDefaults, CategoryNode, ExpenseRow, GroupDetail } from "../api";
 import CategoryPicker from "../components/CategoryPicker";
+import PerDayField from "../components/PerDayField";
 import { LastTimeNote, QuickLineField, WhoHowPicker } from "../components/QuickAdd";
 import { NewReceipts, StoredReceipts, type FormFile } from "../components/Receipts";
 import Sheet from "../components/Sheet";
@@ -131,6 +132,7 @@ export default function ExpenseSheet({ group, tree, defaults, editing, draft, dr
         <details open={v.mode !== "none"} className="rounded-card border border-line bg-card px-4 py-1">
           <summary className="min-h-11 cursor-pointer font-medium leading-[2.75rem]">More</summary>
           <div className="space-y-3 pb-3">
+            <PerDayField form={form} />
             {!solo && (
             <div>
               <span className="text-sm text-muted">Who paid</span>

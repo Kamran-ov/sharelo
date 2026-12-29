@@ -1,0 +1,161 @@
+// Ticket 081: every sentence of the trip card, for both layouts. No arithmetic about money: the
+// server answers with one row per date and the card prints the row of the phone's own date.
+import type { GroupDetail, Schemas } from "../api";
+import { shortDay } from "./dates";
+import { formatMoney, parseAmountForSubmit } from "./money";
+
+export type Trip = Schemas["Trip"];
+export type TripView = Trip["views"][number];
+export type TripDay = TripView["days"][number];
+export type AdvanceRow = TripView["advance"]["rows"][number];
+
+export const tripPath = (groupId: number) => `/groups/${groupId}/trip/`;
+
+/** The row of the date where the phone is, never of the server's. */
+export const dayOf = (view: TripView, today: string): TripDay | undefined => view.days.find((d) => d.date === today);
+
+export const NO_ROW = "No figures for this date. They need internet.";
+
+/** Which figures are shown first: mine when I have a budget of my own, else everyone's. */
+export function firstView(trip: Trip): TripView | undefined {
+  return trip.views.find((v) => v.mine && v.budget) ?? trip.views[0];
+}
+
+export const viewLabel = (v: TripView): string => (v.person_id === null ? "Everyone" : v.mine ? "Me" : (v.person_name ?? "?"));
+
+export interface Headline {
+  text: string;
+  over: boolean;
+}
+
+export function headline(d: TripDay, currency: string): Headline {
+  const money = (cents: number) => `${formatMoney(cents)} ${currency}`;
+  if (d.state === "over_budget") return { text: `Over budget by ${money(d.over_cents ?? 0)}`, over: true };
+  if (d.phase === "before") return { text: d.days_to_go === 1 ? "1 day to go" : `${d.days_to_go} days to go`, over: false };
+  if (d.state === "over_today") return { text: `${money(d.over_cents ?? 0)} over for today`, over: true };
+  if (d.can_spend_cents !== null) return { text: `You can still spend ${money(d.can_spend_cents)} today`, over: false };
+  if (d.phase !== "none" && d.average_cents !== null) return { text: `${money(d.average_cents)} a day so far`, over: false };
+  if (d.phase !== "none") return { text: `${money(d.today_cents)} spent today`, over: false };
+  return { text: `${money(d.total_cents)} spent`, over: false };
+}
+
+/** The lines under the headline, in the order they are read. */
+export function subLines(d: TripDay): string[] {
+  const out: string[] = [];
+  if (d.local) out.push(`≈ ${formatMoney(d.local.cents)} ${d.local.currency}`);
+  if (d.coming_days_cents !== null && d.phase === "before") out.push(`${formatMoney(d.coming_days_cents)} a day during the trip`);
+  if (d.coming_days_cents !== null && d.state === "over_today") out.push(`${formatMoney(d.coming_days_cents)} a day from tomorrow`);
+  if (d.plan_diff_cents !== null && d.state !== "over_budget") out.push(planText(d.plan_diff_cents));
+  return out;
+}
+
+export function planText(diff: number): string {
+  if (diff === 0) return "On plan";
+  return `${formatMoney(Math.abs(diff))} ${diff > 0 ? "under" : "over"} the plan`;
+}
+
+export interface Fact {
+  key: string;
+  label: string;
+  value: string;
+  note?: string;
+}
+
+/** The figures below. "Paid in advance" is not here: it opens its list. */
+export function facts(v: TripView, d: TripDay): Fact[] {
+  const out: Fact[] = [];
+  if (d.phase !== "none") {
+    const daily = d.before_cents + d.today_cents;
+    const note = d.phase !== "before" && d.today_cents > 0 ? `${formatMoney(d.today_cents)} of it today` : undefined;
+    if (d.phase !== "before" || daily > 0) out.push({ key: "daily", label: "Daily spending so far", value: formatMoney(daily), note });
+    if (d.later_cents > 0) out.push({ key: "later", label: "Dated later", value: formatMoney(d.later_cents) });
+  }
+  out.push({ key: "total", label: d.phase === "before" ? "Already paid" : "Total", value: formatMoney(d.total_cents) });
+  // Without a budget the average is the headline already.
+  if (d.average_cents !== null && d.state !== null) out.push({ key: "average", label: "Average per day so far", value: formatMoney(d.average_cents) });
+  if (d.days_left !== null) out.push({ key: "days", label: "Days left, with today", value: String(d.days_left) });
+  if (v.budget) out.push({ key: "budget", label: "Budget", value: formatMoney(v.budget.amount_cents) });
+  return out;
+}
+
+const REASON: Record<AdvanceRow["reason"], string> = {
+  before_start: "before the trip",
+  category: "flight or accommodation",
+  by_hand: "chosen by hand",
+};
+export const advanceMeta = (r: AdvanceRow): string => `${shortDay(r.date)} · ${REASON[r.reason]}`;
+
+/** What the settings say about the dates. */
+export function datesText(trip: Pick<Trip, "start_date" | "end_date">): string {
+  if (!trip.start_date) return "No dates set";
+  const day = (d: string) => `${shortDay(d)} ${d.slice(0, 4)}`;
+  return trip.end_date ? `${day(trip.start_date)} to ${day(trip.end_date)}` : `From ${day(trip.start_date)}`;
+}
+
+// ---- the form ----
+
+export interface TripDraft {
+  start: string;
+  end: string;
+  /** Whole group's and my own budget as typed; empty = none. */
+  group: string;
+  mine: string;
+  visible: boolean;
+}
+
+const budgetOf = (trip: Trip, mine: boolean) => trip.views.find((v) => (mine ? v.mine : v.person_id === null))?.budget ?? null;
+
+export function draftOf(trip: Trip, toInput: (cents: number) => string): TripDraft {
+  const group = budgetOf(trip, false);
+  const mine = budgetOf(trip, true);
+  return {
+    start: trip.start_date ?? "",
+    end: trip.end_date ?? "",
+    group: group ? toInput(group.amount_cents) : "",
+    mine: mine ? toInput(mine.amount_cents) : "",
+    visible: mine?.visible_to_others ?? false,
+  };
+}
+
+export interface Request {
+  method: "PATCH" | "POST" | "DELETE";
+  path: string;
+  body?: Record<string, unknown>;
+}
+
+export const AMOUNT_HINT = "Enter an amount like 800 or 800.50, or leave it empty.";
+export const ERRORS: Record<string, string> = {
+  trip_needs_start: "Set a start date too.",
+  invalid_range: "The trip ends before it starts.",
+  invalid_amount: AMOUNT_HINT,
+  budget_exists: "Somebody has just set this budget. Close the form and look again.",
+  not_a_trip: "This group is not a trip any more.",
+};
+
+/** What has to be sent, against what is stored now; or why it cannot be. */
+export function changes(trip: Trip, draft: TripDraft, groupId: number): Request[] | string {
+  const base = tripPath(groupId);
+  const out: Request[] = [];
+  if (draft.end && !draft.start) return ERRORS.trip_needs_start;
+  if (draft.end && draft.end < draft.start) return ERRORS.invalid_range;
+  const dates = { start_date: draft.start || null, end_date: draft.end || null };
+  if (dates.start_date !== trip.start_date || dates.end_date !== trip.end_date) out.push({ method: "PATCH", path: base, body: dates });
+  for (const mine of [false, true]) {
+    const stored = budgetOf(trip, mine);
+    const text = (mine ? draft.mine : draft.group).trim();
+    if (text === "") {
+      if (stored) out.push({ method: "DELETE", path: `${base}budgets/${stored.id}/` });
+      continue;
+    }
+    const cents = parseAmountForSubmit(text);
+    if (cents === null || cents <= 0) return AMOUNT_HINT;
+    const shown = mine ? { visible_to_others: draft.visible } : {};
+    if (!stored) out.push({ method: "POST", path: `${base}budgets/`, body: { amount_cents: cents, person: mine ? "me" : "group", ...shown } });
+    else if (stored.amount_cents !== cents || (mine && stored.visible_to_others !== draft.visible))
+      out.push({ method: "PATCH", path: `${base}budgets/${stored.id}/`, body: { amount_cents: cents, ...shown } });
+  }
+  return out;
+}
+
+/** Whether an expense of this group can be counted per day or in advance. */
+export const hasPerDay = (group: Pick<GroupDetail, "kind" | "trip_start">): boolean => group.kind === "trip" && !!group.trip_start;

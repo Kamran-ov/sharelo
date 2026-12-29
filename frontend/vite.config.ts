@@ -94,7 +94,10 @@ export default defineConfig({
     pool: "threads",
     // A worker thread cannot change its time zone by assigning process.env.TZ (only the main
     // thread of a process can), and lib.test.ts switches zones mid-test: it runs in a fork.
-    poolMatchGlobs: [["**/src/lib/lib.test.ts", "forks"]],
+    poolMatchGlobs: [
+      ["**/src/lib/lib.test.ts", "forks"],
+      ["**/src/lib/trip.test.ts", "forks"],
+    ],
     coverage: { provider: "v8", include: ["src/**"], reporter: ["text-summary", "text"] },
   },
 });

@@ -5686,6 +5686,254 @@
                 }
             }
         },
+        "/api/groups/{group_id}/trip/": {
+            "get": {
+                "operationId": "groups_trip_retrieve",
+                "description": "What can still be spent today, for every date a device can have now (081).",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Trip"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
+            "patch": {
+                "operationId": "groups_trip_partial_update",
+                "description": "What can still be spent today, for every date a device can have now (081).",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedTripDates"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedTripDates"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedTripDates"
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Trip"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/groups/{group_id}/trip/budgets/": {
+            "post": {
+                "operationId": "groups_trip_budgets_create",
+                "description": "Every write answers with the whole card, so the screen needs no second request.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/TripBudgetWrite"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/TripBudgetWrite"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/TripBudgetWrite"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Trip"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/groups/{group_id}/trip/budgets/{tid}/": {
+            "patch": {
+                "operationId": "groups_trip_budgets_partial_update",
+                "description": "Every write answers with the whole card, so the screen needs no second request.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "tid",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedTripBudgetUpdate"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedTripBudgetUpdate"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedTripBudgetUpdate"
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Trip"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
+            "delete": {
+                "operationId": "groups_trip_budgets_destroy",
+                "description": "Every write answers with the whole card, so the screen needs no second request.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "tid",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No response body"
+                    }
+                }
+            }
+        },
         "/api/home/analytics/": {
             "get": {
                 "operationId": "home_analytics_retrieve",
@@ -9785,6 +10033,11 @@
                     "notes": {
                         "type": "string"
                     },
+                    "per_day": {
+                        "type": "boolean",
+                        "nullable": true,
+                        "description": "whether a trip counts it per day (081); null = by date and category"
+                    },
                     "client_id": {
                         "type": "string",
                         "format": "uuid",
@@ -9851,6 +10104,10 @@
                     },
                     "notes": {
                         "type": "string"
+                    },
+                    "per_day": {
+                        "type": "boolean",
+                        "nullable": true
                     },
                     "payers": {
                         "type": "array",
@@ -10114,6 +10371,12 @@
                             "$ref": "#/components/schemas/PausedRule"
                         },
                         "description": "rules the app paused because they need somebody without access (076)"
+                    },
+                    "trip_start": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true,
+                        "description": "set: expenses can be counted per day or in advance (081)"
                     }
                 },
                 "required": [
@@ -10128,7 +10391,8 @@
                     "name",
                     "paused_rules",
                     "receipt_storage",
-                    "share_token"
+                    "share_token",
+                    "trip_start"
                 ]
             },
             "GroupKindEnum": {
@@ -10383,6 +10647,10 @@
                     },
                     "notes": {
                         "type": "string"
+                    },
+                    "per_day": {
+                        "type": "boolean",
+                        "nullable": true
                     },
                     "payers": {
                         "type": "array",
@@ -11433,6 +11701,11 @@
                     },
                     "notes": {
                         "type": "string"
+                    },
+                    "per_day": {
+                        "type": "boolean",
+                        "nullable": true,
+                        "description": "whether a trip counts it per day (081); null = by date and category"
                     }
                 }
             },
@@ -11535,6 +11808,34 @@
                     "params": {
                         "type": "object",
                         "additionalProperties": {}
+                    }
+                }
+            },
+            "PatchedTripBudgetUpdate": {
+                "type": "object",
+                "properties": {
+                    "amount_cents": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": -2147483648
+                    },
+                    "visible_to_others": {
+                        "type": "boolean"
+                    }
+                }
+            },
+            "PatchedTripDates": {
+                "type": "object",
+                "properties": {
+                    "start_date": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "end_date": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
                     }
                 }
             },
@@ -12049,6 +12350,17 @@
                     "shared_cents",
                     "spent_cents"
                 ]
+            },
+            "PhaseEnum": {
+                "enum": [
+                    "none",
+                    "before",
+                    "running",
+                    "open",
+                    "after"
+                ],
+                "type": "string",
+                "description": "* `none` - none\n* `before` - before\n* `running` - running\n* `open` - open\n* `after` - after"
             },
             "PlannedPayment": {
                 "type": "object",
@@ -15357,6 +15669,315 @@
                     "from_member",
                     "to_member",
                     "to_profile"
+                ]
+            },
+            "Trip": {
+                "type": "object",
+                "properties": {
+                    "currency": {
+                        "type": "string"
+                    },
+                    "start_date": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "end_date": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "views": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TripView"
+                        },
+                        "description": "empty: nothing is set, so no card"
+                    }
+                },
+                "required": [
+                    "currency",
+                    "end_date",
+                    "start_date",
+                    "views"
+                ]
+            },
+            "TripAdvance": {
+                "type": "object",
+                "properties": {
+                    "cents": {
+                        "type": "integer"
+                    },
+                    "count": {
+                        "type": "integer"
+                    },
+                    "rows": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TripAdvanceRow"
+                        },
+                        "description": "the 20 largest"
+                    }
+                },
+                "required": [
+                    "cents",
+                    "count",
+                    "rows"
+                ]
+            },
+            "TripAdvanceRow": {
+                "type": "object",
+                "properties": {
+                    "expense_id": {
+                        "type": "integer"
+                    },
+                    "description": {
+                        "type": "string"
+                    },
+                    "date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "cents": {
+                        "type": "integer"
+                    },
+                    "reason": {
+                        "$ref": "#/components/schemas/TripAdvanceRowReasonEnum"
+                    }
+                },
+                "required": [
+                    "cents",
+                    "date",
+                    "description",
+                    "expense_id",
+                    "reason"
+                ]
+            },
+            "TripAdvanceRowReasonEnum": {
+                "enum": [
+                    "before_start",
+                    "category",
+                    "by_hand"
+                ],
+                "type": "string",
+                "description": "* `before_start` - before_start\n* `category` - category\n* `by_hand` - by_hand"
+            },
+            "TripBudget": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "amount_cents": {
+                        "type": "integer"
+                    },
+                    "visible_to_others": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "amount_cents",
+                    "id",
+                    "visible_to_others"
+                ]
+            },
+            "TripBudgetWrite": {
+                "type": "object",
+                "properties": {
+                    "amount_cents": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": -2147483648
+                    },
+                    "person": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/PersonEnum"
+                            }
+                        ],
+                        "default": "group"
+                    },
+                    "visible_to_others": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "amount_cents"
+                ]
+            },
+            "TripDay": {
+                "type": "object",
+                "properties": {
+                    "date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "phase": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/PhaseEnum"
+                            }
+                        ],
+                        "description": "none: no dates; open: running without an end date\n\n* `none` - none\n* `before` - before\n* `running` - running\n* `open` - open\n* `after` - after"
+                    },
+                    "days_to_go": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "days_left": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "with this day"
+                    },
+                    "total_cents": {
+                        "type": "integer",
+                        "description": "in advance + before + today + later"
+                    },
+                    "before_cents": {
+                        "type": "integer",
+                        "description": "per day, dated before this day"
+                    },
+                    "today_cents": {
+                        "type": "integer"
+                    },
+                    "later_cents": {
+                        "type": "integer",
+                        "description": "per day, dated after this day"
+                    },
+                    "average_cents": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "over the finished days"
+                    },
+                    "state": {
+                        "nullable": true,
+                        "description": "null: no budget\n\n* `ok` - ok\n* `over_today` - over_today\n* `over_budget` - over_budget",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/TripDayStateEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "can_spend_cents": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "still today; never negative, see over_cents"
+                    },
+                    "over_cents": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "coming_days_cents": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "a day: from tomorrow, or on the whole trip before it starts"
+                    },
+                    "plan_diff_cents": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "+ under, − over an even plan at the start of this day"
+                    },
+                    "budget_left_cents": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "local": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/TripLocal"
+                            }
+                        ],
+                        "nullable": true,
+                        "description": "the main figure in the currency used most in the last 3 days"
+                    }
+                },
+                "required": [
+                    "average_cents",
+                    "before_cents",
+                    "budget_left_cents",
+                    "can_spend_cents",
+                    "coming_days_cents",
+                    "date",
+                    "days_left",
+                    "days_to_go",
+                    "later_cents",
+                    "local",
+                    "over_cents",
+                    "phase",
+                    "plan_diff_cents",
+                    "state",
+                    "today_cents",
+                    "total_cents"
+                ]
+            },
+            "TripDayStateEnum": {
+                "enum": [
+                    "ok",
+                    "over_today",
+                    "over_budget"
+                ],
+                "type": "string",
+                "description": "* `ok` - ok\n* `over_today` - over_today\n* `over_budget` - over_budget"
+            },
+            "TripLocal": {
+                "type": "object",
+                "properties": {
+                    "currency": {
+                        "type": "string"
+                    },
+                    "cents": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "cents",
+                    "currency"
+                ]
+            },
+            "TripView": {
+                "type": "object",
+                "properties": {
+                    "person_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "a member; null: everyone"
+                    },
+                    "person_name": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "mine": {
+                        "type": "boolean"
+                    },
+                    "budget": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/TripBudget"
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "advance": {
+                        "$ref": "#/components/schemas/TripAdvance"
+                    },
+                    "days": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TripDay"
+                        },
+                        "description": "the device takes the row of its own date"
+                    }
+                },
+                "required": [
+                    "advance",
+                    "budget",
+                    "days",
+                    "mine",
+                    "person_id",
+                    "person_name"
                 ]
             },
             "UnansweredPayment": {

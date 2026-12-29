@@ -1,6 +1,6 @@
 from django.urls import path
 
-from ledger.api import category_views, export_views, receipt_views, views
+from ledger.api import category_views, export_views, receipt_views, trip_views, views
 
 urlpatterns = [
     path("groups/", views.GroupListView.as_view()),
@@ -66,6 +66,11 @@ urlpatterns = [
     path("groups/<int:group_id>/budgets/status/", views.BudgetStatusView.as_view()),
     path("groups/<int:group_id>/budgets/suggestion/", views.BudgetSuggestionView.as_view()),
     path("groups/<int:group_id>/budgets/<int:bid>/", views.BudgetDetailView.as_view()),
+    path("groups/<int:group_id>/trip/", trip_views.TripView.as_view()),
+    path("groups/<int:group_id>/trip/budgets/", trip_views.TripBudgetListView.as_view()),
+    path(
+        "groups/<int:group_id>/trip/budgets/<int:tid>/", trip_views.TripBudgetDetailView.as_view()
+    ),
     path("groups/<int:group_id>/settlements/", views.SettlementListView.as_view()),
     path("groups/<int:group_id>/settlements/<int:sid>/", views.SettlementDetailView.as_view()),
     path("groups/<int:group_id>/move-to-home", views.MoveToHomeView.as_view()),

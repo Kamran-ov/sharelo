@@ -205,6 +205,32 @@ def test_e2e_reset_with_look_ahead_says_the_same_whatever_today_is(e2e_on, as_e2
     assert [r["label"] for r in found["unanswered"]] == ["Landlord"]
 
 
+@pytest.mark.calendar_matrix
+def test_e2e_reset_with_trip_says_the_same_whatever_today_is(e2e_on, as_e2e_database):
+    """081: the specs and the screenshots read these figures."""
+    from django.utils import timezone
+
+    from ledger.models import Group, Member
+    from ledger.services import trips
+
+    call_command("e2e_reset", "--with-trip")
+    today = timezone.localdate()
+
+    def card(name):
+        group = Group.objects.get(name=name)
+        me = Member.objects.get(group=group, display_name="Alice")
+        found = trips.report(group, me)["views"]
+        return found and next(d for d in found[0]["days"] if d["date"] == today)
+
+    bali = card("Bali")
+    assert (bali["can_spend_cents"], bali["plan_diff_cents"]) == (3000, -1200)
+    assert bali["local"] == {"currency": "USD", "cents": 3300}
+    assert (card("Lisbon")["state"], card("Lisbon")["over_cents"]) == ("over_budget", 3000)
+    assert (card("Oslo")["state"], card("Oslo")["average_cents"]) == (None, 5300)
+    assert (card("Paris")["phase"], card("Paris")["days_to_go"]) == ("before", 12)
+    assert card("Plain") == []
+
+
 def test_e2e_reset_with_solo_seeds_a_profile_without_groups(e2e_on, as_e2e_database):
     from accounts.models import Profile
     from ledger.models import Member

@@ -28,6 +28,7 @@ from ledger.models import (
     ExpensePayer,
     ExpenseSplit,
     Group,
+    GroupKind,
     GroupLink,
     Member,
     Receipt,
@@ -93,6 +94,7 @@ def _group_detail(request, group: Group, me: Member | None) -> dict:
         "my_member_id": me.id if me else None,
         "receipt_storage": vars(receipts.storage(group)),
         "paused_rules": recurring.paused_by_the_app(group),
+        "trip_start": group.trip_start if group.kind == GroupKind.TRIP else None,
     }
 
 
@@ -637,6 +639,7 @@ def _create_expense(
         "date": d["date"],
         "category": d["category"],
         "notes": d.get("notes", ""),
+        "per_day": d.get("per_day"),
         "external_id": external_id,
         **{k: d[k] for k in _ORIGINAL_KEYS if k in d},
     }

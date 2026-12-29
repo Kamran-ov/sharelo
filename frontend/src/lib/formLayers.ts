@@ -119,6 +119,8 @@ export function resolveLayers({ hand, line, copied, start }: Layers, ctx: LayerC
       date: hand.date ?? line.date ?? start.date,
       payerId,
       ...split,
+      // Only by hand: a copy has another date, so the trip decides again (081).
+      ...(typeof hand.perDay === "boolean" ? { perDay: hand.perDay } : {}),
     },
     fromLastTime: { category: !!last && last.category !== null, split: !byHand && remembered !== null },
     splitLost: memberIds.length > 1 && !byHand && ((!!last && remembered === null) || (!!copy && usable(copy.split) === null)),

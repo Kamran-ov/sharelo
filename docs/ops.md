@@ -1179,6 +1179,20 @@ No migration, nothing stored.
 | Time of `/api/home/analytics/look-ahead/` in the browser's network tab | under 1 second |
 | "On track for" | nowhere, also not in the year view |
 
+## Production checks after deploying ticket 081 (expected values)
+
+Migration `ledger 0025`: three empty columns and one empty table; no row is changed.
+
+| Check | Expected |
+|---|---|
+| `python manage.py db_figures` before and after the deploy | the same expenses, sums and balances. The only new table is `ledger_tripbudget` with 0 rows; `django_migrations` has one more |
+| `SELECT count(*) FROM ledger_expense WHERE per_day IS NOT NULL` and `SELECT count(*) FROM ledger_group WHERE trip_start IS NOT NULL`, right after the deploy | 0 and 0 |
+| Any trip group, Expenses | looks as before, no trip card. Settings has a new "Trip" card with "No dates set" |
+| Set dates and a budget on a trip | Paid in advance + Daily spending so far + Dated later = Total = the group's total in Insights over the whole trip, to the cent |
+| The figure by hand | (budget − paid in advance − daily spending before today − dated later) ÷ days left, rounded down, minus today = "You can still spend …" |
+| "Paid in advance", opened | your flights and hotels. An Airbnb filed under another category is missing here: open it and choose "Count per day: No" |
+| Set "Budget for me" without sharing it, then look on the partner's phone | no sign of it |
+
 ## Merges wait for `gate` (ticket 086, once)
 
 CI writes a commit status `gate` on every pull request. GitHub refuses a merge without it only after these clicks (issue #132), after 086 is merged:

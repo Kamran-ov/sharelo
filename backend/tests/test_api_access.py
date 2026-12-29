@@ -9,7 +9,16 @@ from rest_framework.test import APIClient
 
 from importers.banks import own_names, shop_rules
 from ledger.models import Category, Expense, ImportBatch, RecurringRule, SubscriptionAnswer
-from ledger.services import balances, budgets, expenses, merchants, receipts, recurring
+from ledger.services import (
+    balances,
+    budgets,
+    expenses,
+    groups,
+    merchants,
+    receipts,
+    recurring,
+    trips,
+)
 from tests.bank_formats_kit import make_format, stage
 from tests.receipts_kit import photo
 
@@ -116,6 +125,12 @@ ROUTES = [
     ("groups/{g}/budgets/suggestion/", "GET", None, 401, 404),
     ("groups/{g}/budgets/{u}/", "PATCH", lambda w: {"amount_cents": 1}, 401, 404),
     ("groups/{g}/budgets/{u}/", "DELETE", None, 401, 404),
+    # Trip (081): a guest sees the card; dates and budgets need an account. {v} is Rome's budget.
+    ("groups/{g}/trip/", "GET", None, 200, 200),
+    ("groups/{g}/trip/", "PATCH", lambda w: {"start_date": "2026-10-01"}, 401, 200),
+    ("groups/{g}/trip/budgets/", "POST", lambda w: {"amount_cents": 1, "person": "me"}, 401, 201),
+    ("groups/{g}/trip/budgets/{v}/", "PATCH", lambda w: {"amount_cents": 1}, 401, 200),
+    ("groups/{g}/trip/budgets/{v}/", "DELETE", None, 401, 204),
     # Splitwise CSV import (035) rewrites the group's balances: a profile member only.
     ("groups/{g}/splitwise-csv/preview", "POST", lambda w: {}, 401, 415),
     ("groups/{g}/splitwise-csv/import", "POST", lambda w: {}, 401, 415),
@@ -182,7 +197,10 @@ def rome_ids(world):
     dismissed = SubscriptionAnswer.objects.create(
         **{**paid, "merchant_key": "gym"}, status="dismissed"
     )
+    groups.set_kind(rome, "trip")
+    trip_budget = trips.create_budget(rome, 50000, world.a, personal=False)
     return {
+        "v": trip_budget.id,
         "p": b_rome.id,
         "a": tracked.id,
         "d": dismissed.id,
@@ -266,6 +284,7 @@ def test_route_table_covers_every_group_url():
             .replace("<int:row_id>", "{w}")
             .replace("<int:rule_id>", "{h}")
             .replace("<int:bid>", "{u}")
+            .replace("<int:tid>", "{v}")
             .replace("<int:merchant_id>", "{m}")
             .replace("<int:format_id>", "{f}")
             .replace("<int:name_id>", "{n}")

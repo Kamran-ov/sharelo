@@ -822,6 +822,30 @@ payment has no rate), `projected_over`, `projected_estimated` (false: no estimat
 - **Suggestion:** the average of the last six full months, counted as the budget would be; up to and including the month of Home's first
   expense nothing is full. Yearly: the sum × 12 / months, divided once. Both amounts are null without full months or spending.
 
+## Trips (ticket 081, ADR 036)
+
+Only for groups of kind `trip`. Members and guests read; dates and budgets need an account (guest: 401).
+
+| Route | Notes |
+|---|---|
+| `GET groups/{id}/trip/` | `{currency, start_date, end_date, views}`. `views` is empty while no date and no budget the caller sees is set, and for a group of another kind |
+| `PATCH groups/{id}/trip/` | `{start_date?, end_date?}`, each a date or null. 400 `trip_needs_start`, `invalid_range`, `not_a_trip` |
+| `POST groups/{id}/trip/budgets/` | `{amount_cents, person: "group" or "me", visible_to_others?}`. 409 `budget_exists`; 400 `invalid_amount`, `not_personal` (only a personal one is shared), `solo_group` (alone in the group: `me`), `not_a_trip` |
+| `PATCH`, `DELETE groups/{id}/trip/budgets/{b}/` | `{amount_cents?, visible_to_others?}`. The whole group's: any member with an account; a personal one: its owner. Shared by somebody else 403 `not_your_budget`, hidden 404 as an unknown id |
+
+`PATCH` and `POST` answer with the whole trip, as `GET`.
+
+- **Views:** everyone (`person_id` null), me, and each person who shares a budget. In a group of one only me. Amounts are owed shares, as "Spent" in Insights.
+- **`days`:** one row per date, from the earliest date on earth now to two weeks after the latest, as if nothing more is recorded. The device takes the row of its own date.
+- **In advance:** `per_day` on the expense when set; else dated before `start_date`, or category Plane or Hotel (the default ones). `advance.rows` holds the 20 largest with the reason.
+- **A row:** `advance.cents + before_cents + today_cents + later_cents = total_cents`. With `left = budget − advance − before − later` and `n = days_left`:
+  `can_spend_cents = ⌊left / n⌋ − today`. Below 0 it is null and `over_cents` says how much, with `state` `over_today`, or `over_budget` when `left − today` is below 0.
+  `coming_days_cents` = `⌊(left − today) / (n − 1)⌋`; before the trip, what the budget leaves for each day of it.
+  `average_cents` = before / finished days. `plan_diff_cents` = left − (budget − advance) × n / all days; plus is under the plan.
+- **`local`:** the main figure in the currency most expenses of the last three days were paid in, at the latest stored rate. Null for the group's own currency or without a rate.
+
+`per_day` (true, false or null = automatic) is a field of every expense, on `POST` and `PATCH expenses/`. `GET groups/{id}/` has `trip_start`.
+
 ## Push notifications (ticket 033)
 
 Profiles only (a guest session gets 401 `not_authenticated`). `GET /api/me` has
