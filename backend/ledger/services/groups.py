@@ -642,6 +642,7 @@ def purge_order() -> tuple:
         MerchantMemory,
         RecurringRule,
         SubscriptionAnswer,
+        TripBudget,
     )
 
     return (
@@ -654,6 +655,7 @@ def purge_order() -> tuple:
         SubscriptionAnswer,  # before RecurringRule: it may name one (066)
         RecurringRule,
         Budget,  # limits cascade
+        TripBudget,
         ImportBatch,
         CategoryDefault,
         GroupLink,

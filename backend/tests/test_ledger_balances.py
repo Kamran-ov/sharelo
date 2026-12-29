@@ -158,6 +158,7 @@ def test_edit_and_delete_change_nets(group, members, category, day):
         splits={ann.id: 1000, ben.id: 1000},
         split_type="equal",
         notes="",
+        per_day=None,
         original_amount_cents=None,
         original_currency=None,
         rate_used=None,

@@ -637,6 +637,7 @@ def _create_expense(
         "date": d["date"],
         "category": d["category"],
         "notes": d.get("notes", ""),
+        "per_day": d.get("per_day"),
         "external_id": external_id,
         **{k: d[k] for k in _ORIGINAL_KEYS if k in d},
     }

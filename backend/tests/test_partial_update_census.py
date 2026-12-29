@@ -43,8 +43,9 @@ from ledger.models import (
     Group,
     GroupLink,
     RecurringRule,
+    TripBudget,
 )
-from ledger.services import budgets, categories, expenses, groups, receipts, recurring
+from ledger.services import budgets, categories, expenses, groups, receipts, recurring, trips
 from tests.receipts_kit import PDF
 from tests.test_api_access import _routes
 
@@ -88,6 +89,7 @@ class Ctx:
             splits={m: 300 for m in everyone},
             split_type="equal",
             notes="keep me",
+            per_day=False,
         )
         self.foreign_expense = expenses.create_expense(
             rome,
@@ -103,6 +105,7 @@ class Ctx:
             splits={m: 330 for m in everyone},
             split_type="equal",
             notes="keep me",
+            per_day=False,
         )
         self.rule = recurring.create_rule(
             rome,
@@ -143,6 +146,14 @@ class Ctx:
         self.budget = budgets.create_budget(world.home, world.groceries, 40000, world.a, TODAY)
         self.my_budget = budgets.create_budget(
             world.home, world.groceries, 41000, world.a, TODAY, personal=True, carry_over=True
+        )
+        self.trip = groups.create_group(world.a, "Oslo", "EUR")
+        groups.join_group_by_token(self.trip.share_token, "Bea", world.b)
+        groups.set_kind(self.trip, "trip")
+        trips.set_dates(self.trip, {"start_date": DAY, "end_date": TODAY})
+        self.trip_budget = trips.create_budget(self.trip, 40000, world.a, personal=False)
+        self.my_trip_budget = trips.create_budget(
+            self.trip, 41000, world.a, personal=True, visible_to_others=True
         )
         from tests.test_api_bank_formats import read
         from tests.test_importers_bank_formats import INTESA
@@ -189,6 +200,10 @@ def _row_snapshot(model, pk) -> dict:
 
 def _budget_obj(c: Ctx, target: str) -> Budget:
     return c.my_budget if target == "mine" else c.budget
+
+
+def _trip_budget(c: Ctx, target: str) -> TripBudget:
+    return c.my_trip_budget if target == "mine" else c.trip_budget
 
 
 def _budget_snapshot(c: Ctx, target: str) -> dict:
@@ -320,6 +335,7 @@ EXPENSE = Entry(
         Row(("date",), lambda c: {"date": str(NEXT)}),
         Row(("category",), lambda c: {"category": c.dining.id}),
         Row(("notes",), lambda c: {"notes": "changed"}),
+        Row(("per_day",), lambda c: {"per_day": None}),
         Row(("payer_member",), lambda c: {"payer_member": c.b.id}, F("payers")),
         Row(
             ("preset",),
@@ -371,6 +387,7 @@ EXPENSE = Entry(
         "date",
         "category",
         "notes",
+        "per_day",
         "original_currency",
         "original_amount_cents",
         "rate_used",
@@ -502,6 +519,52 @@ BUDGET = Entry(
         ),
     ],
     echoed=("amount_cents", "carry_over", "visible_to_others"),
+)
+
+TRIP = Entry(
+    "groups/{g}/trip/",
+    "PATCH",
+    sz.TripDatesSerializer,
+    lambda c, t: f"/api/groups/{c.trip.id}/trip/",
+    lambda c, t: model_to_dict(Group.objects.get(pk=c.trip.pk), exclude=["id"]),
+    lambda client, c, t: client.get(f"/api/groups/{c.trip.id}/trip/").json(),
+    [
+        Row(("start_date",), lambda c: {"start_date": "2026-10-02"}),
+        Row(("end_date",), lambda c: {"end_date": None}),
+        Row(
+            ("start_date",),
+            lambda c: {"start_date": None},
+            status=400,
+            code="trip_needs_start",
+            companion=lambda c: {"start_date": None, "end_date": None},
+            companion_derived=F("trip_start", "trip_end"),
+            note="the end stays",
+        ),
+    ],
+    echoed=("start_date", "end_date"),
+)
+
+TRIP_BUDGET = Entry(
+    "groups/{g}/trip/budgets/{v}/",
+    "PATCH",
+    sz.TripBudgetUpdateSerializer,
+    lambda c, t: f"/api/groups/{c.trip.id}/trip/budgets/{_trip_budget(c, t).id}/",
+    lambda c, t: _row_snapshot(TripBudget, _trip_budget(c, t).pk),
+    lambda client, c, t: client.get(f"/api/groups/{c.trip.id}/trip/").json(),
+    [
+        Row(("amount_cents",), lambda c: {"amount_cents": 50000}),
+        Row(("amount_cents",), lambda c: {"amount_cents": 50000}, target="mine", note="shared"),
+        Row(("visible_to_others",), lambda c: {"visible_to_others": False}, target="mine"),
+        Row(
+            ("visible_to_others",),
+            lambda c: {"visible_to_others": True},
+            status=400,
+            code="not_personal",
+            companion=lambda c: {"amount_cents": 50000},
+            companion_derived=F("amount_cents"),
+            note="whole group",
+        ),
+    ],
 )
 
 SHOP_RULE = Entry(
@@ -698,6 +761,8 @@ CENSUS: list[Entry] = [
     _rule_action("resume", "paused", F("paused") | SCHEDULE),
     _rule_action("skip", "", SCHEDULE),
     BUDGET,
+    TRIP,
+    TRIP_BUDGET,
     SHOP_RULE,
     BANK_FORMAT,
     NOTIFICATIONS,
@@ -734,6 +799,7 @@ NOT_UPDATES: dict[str, str] = {
     "groups/{g}/expenses/": "creates an expense",
     "groups/{g}/expenses/{e}/receipts/": "stores a new file; the same upload_id changes nothing",
     "groups/{g}/budgets/": "creates a budget",
+    "groups/{g}/trip/budgets/": "creates a trip budget",
     "groups/{g}/settlements/": "creates a settlement",
     "groups/{g}/move-to-home": "creates a twin settlement pair",
     "groups/{g}/share-link": "an action without a body: a new share token",
@@ -794,6 +860,7 @@ ID_LETTERS = (
     ("<int:row_id>", "{w}"),
     ("<int:rule_id>", "{h}"),
     ("<int:bid>", "{u}"),
+    ("<int:tid>", "{v}"),
     ("<int:merchant_id>", "{m}"),
     ("<int:format_id>", "{f}"),
     ("<int:cid>", "{c}"),
@@ -854,6 +921,8 @@ COLUMNS = {
     "payer_member": {"payers"},
     "preset": {"split_type", "splits"},
     "params": {"split_type", "splits"},
+    "start_date": {"trip_start"},
+    "end_date": {"trip_end"},
     **{n: {f"notify_{n}"} for n in ("expenses", "payments", "weekly", "budgets", "prices")},
 }
 
@@ -863,7 +932,7 @@ def _expected_columns(entry: Entry, row: Row) -> set[str]:
         return {"active"}
     out: set[str] = set()
     for f in row.fields:
-        out |= COLUMNS.get(f, {f}) if entry in (EXPENSE, NOTIFICATIONS) else {f}
+        out |= COLUMNS.get(f, {f}) if entry in (EXPENSE, NOTIFICATIONS, TRIP) else {f}
     return out
 
 
@@ -974,6 +1043,7 @@ SCHEMA_PATHS = {
     "e": "{eid}",
     "r": "{rid}",
     "u": "{bid}",
+    "v": "{tid}",
     "h": "{rule_id}",
     "f": "{format_id}",
     "c": "{cid}",
@@ -1122,8 +1192,20 @@ def shapes(world, ctx, api_a):
         date=datetime.date(2026, 8, 3),
         category=w.groceries,
     )
+    # Paid in advance, so the trip card has a row there (081).
+    expenses.create_expense_from_preset(
+        ctx.trip,
+        preset="personal",
+        payer_id=w.member(w.a, ctx.trip).id,
+        description="Flight",
+        amount_cents=300,
+        currency="EUR",
+        date=datetime.date(2026, 8, 3),
+        category=w.groceries,
+    )
     month = (TODAY.replace(day=1).isoformat(), TODAY.isoformat())
     gets = [
+        ("/api/groups/{group_id}/trip/", f"/api/groups/{ctx.trip.id}/trip/"),
         ("/api/groups/{group_id}/balances/", f"/api/groups/{rome.id}/balances/"),
         ("/api/groups/{group_id}/settlements/", f"/api/groups/{rome.id}/settlements/"),
         ("/api/groups/{group_id}/summary/", f"/api/groups/{rome.id}/summary/"),

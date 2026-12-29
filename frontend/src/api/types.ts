@@ -1754,6 +1754,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/groups/{group_id}/trip/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description What can still be spent today, for every date a device can have now (081). */
+        get: operations["groups_trip_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description What can still be spent today, for every date a device can have now (081). */
+        patch: operations["groups_trip_partial_update"];
+        trace?: never;
+    };
+    "/api/groups/{group_id}/trip/budgets/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Every write answers with the whole card, so the screen needs no second request. */
+        post: operations["groups_trip_budgets_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{group_id}/trip/budgets/{tid}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Every write answers with the whole card, so the screen needs no second request. */
+        delete: operations["groups_trip_budgets_destroy"];
+        options?: never;
+        head?: never;
+        /** @description Every write answers with the whole card, so the screen needs no second request. */
+        patch: operations["groups_trip_budgets_partial_update"];
+        trace?: never;
+    };
     "/api/home/analytics/": {
         parameters: {
             query?: never;
@@ -2798,6 +2851,8 @@ export interface components {
             };
             split_type?: components["schemas"]["SplitTypeEnum"];
             notes?: string;
+            /** @description whether a trip counts it per day (081); null = by date and category */
+            per_day?: boolean | null;
             /**
              * Format: uuid
              * @description made on the device; the same id again answers 200 with the first expense
@@ -2820,6 +2875,7 @@ export interface components {
             source?: components["schemas"]["SourceEnum"];
             recurring_rule?: number | null;
             notes?: string;
+            per_day?: boolean | null;
             payers: components["schemas"]["PayerOut"][];
             splits: components["schemas"]["SplitOut"][];
             receipts: components["schemas"]["ReceiptOut"][];
@@ -2998,6 +3054,7 @@ export interface components {
             source?: components["schemas"]["SourceEnum"];
             recurring_rule?: number | null;
             notes?: string;
+            per_day?: boolean | null;
             payers: components["schemas"]["PayerOut"][];
             splits: components["schemas"]["SplitOut"][];
             receipts: components["schemas"]["ReceiptOut"][];
@@ -3317,6 +3374,8 @@ export interface components {
             };
             split_type?: components["schemas"]["SplitTypeEnum"];
             notes?: string;
+            /** @description whether a trip counts it per day (081); null = by date and category */
+            per_day?: boolean | null;
         };
         PatchedGroupPatch: {
             kind?: string;
@@ -3352,6 +3411,16 @@ export interface components {
             params?: {
                 [key: string]: unknown;
             };
+        };
+        PatchedTripBudgetUpdate: {
+            amount_cents?: number;
+            visible_to_others?: boolean;
+        };
+        PatchedTripDates: {
+            /** Format: date */
+            start_date?: string | null;
+            /** Format: date */
+            end_date?: string | null;
         };
         PausedRule: {
             id: number;
@@ -3506,6 +3575,15 @@ export interface components {
             personal_cents: number;
             paid_cents: number;
         };
+        /**
+         * @description * `none` - none
+         *     * `before` - before
+         *     * `running` - running
+         *     * `open` - open
+         *     * `after` - after
+         * @enum {string}
+         */
+        PhaseEnum: "none" | "before" | "running" | "open" | "after";
         PlannedPayment: {
             key: string;
             label: string;
@@ -4488,6 +4566,112 @@ export interface components {
             amount_cents: number;
             can_move_to_home: boolean;
             to_profile: number | null;
+        };
+        Trip: {
+            currency: string;
+            /** Format: date */
+            start_date: string | null;
+            /** Format: date */
+            end_date: string | null;
+            /** @description empty: nothing is set, so no card */
+            views: components["schemas"]["TripView"][];
+        };
+        TripAdvance: {
+            cents: number;
+            count: number;
+            /** @description the 20 largest */
+            rows: components["schemas"]["TripAdvanceRow"][];
+        };
+        TripAdvanceRow: {
+            expense_id: number;
+            description: string;
+            /** Format: date */
+            date: string;
+            cents: number;
+            reason: components["schemas"]["TripAdvanceRowReasonEnum"];
+        };
+        /**
+         * @description * `before_start` - before_start
+         *     * `category` - category
+         *     * `by_hand` - by_hand
+         * @enum {string}
+         */
+        TripAdvanceRowReasonEnum: "before_start" | "category" | "by_hand";
+        TripBudget: {
+            id: number;
+            amount_cents: number;
+            visible_to_others: boolean;
+        };
+        TripBudgetWrite: {
+            amount_cents: number;
+            /** @default group */
+            person: components["schemas"]["PersonEnum"];
+            visible_to_others?: boolean;
+        };
+        TripDay: {
+            /** Format: date */
+            date: string;
+            /**
+             * @description none: no dates; open: running without an end date
+             *
+             *     * `none` - none
+             *     * `before` - before
+             *     * `running` - running
+             *     * `open` - open
+             *     * `after` - after
+             */
+            phase: components["schemas"]["PhaseEnum"];
+            days_to_go: number | null;
+            /** @description with this day */
+            days_left: number | null;
+            /** @description in advance + before + today + later */
+            total_cents: number;
+            /** @description per day, dated before this day */
+            before_cents: number;
+            today_cents: number;
+            /** @description per day, dated after this day */
+            later_cents: number;
+            /** @description over the finished days */
+            average_cents: number | null;
+            /**
+             * @description null: no budget
+             *
+             *     * `ok` - ok
+             *     * `over_today` - over_today
+             *     * `over_budget` - over_budget
+             */
+            state: (components["schemas"]["TripDayStateEnum"] | components["schemas"]["NullEnum"]) | null;
+            /** @description still today; never negative, see over_cents */
+            can_spend_cents: number | null;
+            over_cents: number | null;
+            /** @description a day: from tomorrow, or on the whole trip before it starts */
+            coming_days_cents: number | null;
+            /** @description + under, − over an even plan at the start of this day */
+            plan_diff_cents: number | null;
+            budget_left_cents: number | null;
+            /** @description the main figure in the currency used most in the last 3 days */
+            local: components["schemas"]["TripLocal"] | null;
+        };
+        /**
+         * @description * `ok` - ok
+         *     * `over_today` - over_today
+         *     * `over_budget` - over_budget
+         * @enum {string}
+         */
+        TripDayStateEnum: "ok" | "over_today" | "over_budget";
+        TripLocal: {
+            currency: string;
+            cents: number;
+        };
+        TripView: {
+            /** @description a member; null: everyone */
+            person_id: number | null;
+            person_name: string | null;
+            mine: boolean;
+            budget: components["schemas"]["TripBudget"] | null;
+            advance: components["schemas"]["TripAdvance"];
+            /** @description the device takes the row of its own date */
+            days: components["schemas"]["TripDay"][];
         };
         UnansweredPayment: {
             label: string;
@@ -7341,6 +7525,130 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ShareSummary"];
+                };
+            };
+        };
+    };
+    groups_trip_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Trip"];
+                };
+            };
+        };
+    };
+    groups_trip_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedTripDates"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedTripDates"];
+                "multipart/form-data": components["schemas"]["PatchedTripDates"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Trip"];
+                };
+            };
+        };
+    };
+    groups_trip_budgets_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TripBudgetWrite"];
+                "application/x-www-form-urlencoded": components["schemas"]["TripBudgetWrite"];
+                "multipart/form-data": components["schemas"]["TripBudgetWrite"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Trip"];
+                };
+            };
+        };
+    };
+    groups_trip_budgets_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+                tid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    groups_trip_budgets_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+                tid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedTripBudgetUpdate"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedTripBudgetUpdate"];
+                "multipart/form-data": components["schemas"]["PatchedTripBudgetUpdate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Trip"];
                 };
             };
         };

@@ -27,6 +27,19 @@ class Group(models.Model):
     share_token = models.CharField(max_length=40, unique=True, default=new_share_token)
     created_at = models.DateTimeField(auto_now_add=True)
     kind = models.CharField(max_length=10, choices=GroupKind.choices, default=GroupKind.OTHER)
+    # A trip's first and last day (081), set by hand; read only while `kind` is trip.
+    trip_start = models.DateField(null=True, blank=True)
+    trip_end = models.DateField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            # `trip_start__isnull` is spelled out: a comparison with NULL passes a CHECK.
+            models.CheckConstraint(
+                condition=Q(trip_end__isnull=True)
+                | Q(trip_start__isnull=False, trip_end__gte=F("trip_start")),
+                name="group_trip_end_after_start",
+            ),
+        ]
 
 
 class Member(models.Model):
@@ -311,6 +324,9 @@ class Expense(models.Model):
         RecurringRule, null=True, blank=True, on_delete=models.PROTECT, related_name="expenses"
     )
     notes = models.TextField(blank=True)
+    # Whether a trip counts it per day (081); null = decided by date and category
+    # (`services.trips.counts_per_day`).
+    per_day = models.BooleanField(null=True, blank=True)
     # `merchants.merchant_key(description)`, written only by create_expense/update_expense (032).
     # Derived text for the indexed `merchant=` filter and search; not money, not a balance.
     merchant_key = models.CharField(max_length=300, blank=True, default="")
@@ -574,6 +590,52 @@ class BudgetLimit(models.Model):
             ),
             models.CheckConstraint(
                 condition=Q(valid_from__day=1), name="budget_limit_starts_on_first"
+            ),
+        ]
+
+
+class TripBudget(models.Model):
+    """What a trip may cost (081, ADR 036): one amount for the whole trip.
+
+    `owner` null = the whole group's. A personal one is private to its owner unless
+    `visible_to_others`: never read this table without `services.trips.visible`. The owner is an
+    account, not a member: a guest's name can be freed and taken by somebody else.
+    """
+
+    group = models.ForeignKey(Group, on_delete=models.PROTECT, related_name="trip_budgets")
+    owner = models.ForeignKey(
+        "accounts.Profile", null=True, blank=True, on_delete=models.CASCADE, related_name="+"
+    )
+    amount_cents = models.IntegerField()
+    visible_to_others = models.BooleanField(default=False)
+    created_by = models.ForeignKey(
+        "accounts.Profile", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    deleted_at = models.DateTimeField(null=True, blank=True)
+
+    objects = ActiveBudgetManager()
+    all_objects = models.Manager()
+
+    class Meta:
+        base_manager_name = "all_objects"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["group"],
+                condition=Q(deleted_at__isnull=True, owner__isnull=True),
+                name="uniq_live_group_trip_budget",
+            ),
+            models.UniqueConstraint(
+                fields=["group", "owner"],
+                condition=Q(deleted_at__isnull=True, owner__isnull=False),
+                name="uniq_live_personal_trip_budget",
+            ),
+            models.CheckConstraint(
+                condition=Q(amount_cents__gt=0), name="trip_budget_amount_positive"
+            ),
+            models.CheckConstraint(
+                condition=Q(visible_to_others=False) | Q(owner__isnull=False),
+                name="trip_budget_only_personal_is_shared",
             ),
         ]
 

@@ -142,6 +142,7 @@ def create_expense(
     import_batch: ImportBatch | None = None,
     recurring_rule: RecurringRule | None = None,
     notes: str = "",
+    per_day: bool | None = None,
 ) -> Expense:
     _validate(
         group,
@@ -171,6 +172,7 @@ def create_expense(
                     import_batch=import_batch,
                     recurring_rule=recurring_rule,
                     notes=notes,
+                    per_day=per_day,
                     merchant_key=merchants.merchant_key(description),
                     **_original_fields(
                         amount_cents, currency, original_amount_cents, original_currency, rate_used
@@ -250,6 +252,7 @@ def update_expense(
     original_currency: str | None,
     rate_used: Decimal | None,
     notes: str,
+    per_day: bool | None,
     solo_member: Member | None = None,
 ) -> Expense:
     """Writes every column it is handed: no defaults, so a caller that forgets `notes` or the
@@ -287,6 +290,7 @@ def update_expense(
         expense.category = category
         expense.split_type = split_type
         expense.notes = notes
+        expense.per_day = per_day
         for field, value in _original_fields(
             amount_cents, currency, original_amount_cents, original_currency, rate_used
         ).items():
@@ -311,7 +315,7 @@ def patch_expense(
     """Apply a partial edit: every key absent from `changes` keeps its stored value (039).
 
     `changes` holds the keys given (`description`, `amount_cents`, `date`, `category`, `notes`,
-    `payer_member`, `preset`+`params` already in service vocabulary, `payers`+`splits`+
+    `per_day`, `payer_member`, `preset`+`params` already in service vocabulary, `payers`+`splits`+
     `split_type`, and the original-amount keys). `member_ids` are those who share now; whoever is
     in the expense already stays in its split (`sharing.people_of`, 076). An expense keeps its
     `split_type` but not the
@@ -360,6 +364,7 @@ def patch_expense(
         splits=splits,
         split_type=split_type,
         notes=d.get("notes", expense.notes),
+        per_day=d.get("per_day", expense.per_day),
         solo_member=solo_member,
         **original,
     )
@@ -565,6 +570,7 @@ def revive_expense_from_preset(
             split_type=preset,
             # A revive is a new decision on an imported row, which carries no notes.
             notes=rest.get("notes", ""),
+            per_day=None,
             original_amount_cents=rest.get("original_amount_cents"),
             original_currency=rest.get("original_currency"),
             rate_used=rest.get("rate_used"),

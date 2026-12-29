@@ -216,6 +216,8 @@ PERSON_FKS = {
     ("ledger.GroupPreference", "profile", "CASCADE"): "own view of a group (056), nobody else's",
     ("ledger.Budget", "created_by", "SET_NULL"): "budget kept without a creator",
     ("ledger.Budget", "owner", "CASCADE"): "my personal budgets removed (071), nobody else's",
+    ("ledger.TripBudget", "created_by", "SET_NULL"): "trip budget kept without a creator",
+    ("ledger.TripBudget", "owner", "CASCADE"): "my personal trip budgets removed (081)",
     ("accounts.PushSubscription", "profile", "CASCADE"): "devices removed",
     ("accounts.NotificationSent", "profile", "CASCADE"): "claims removed",
     ("importers.SplitwisePersonMap", "owner", "CASCADE"): "my remembered matches removed (050)",

@@ -222,6 +222,11 @@ PARAM_ROUTES: list[tuple[str, str, tuple[str, ...], str, dict, Body, int]] = [
     ),
     ("groups/{g}/budgets/{u}/", "PATCH", (), "home", {}, lambda w: {"amount_cents": 1}, 200),
     ("groups/{g}/budgets/{u}/", "DELETE", (), "home", {}, None, 204),
+    ("groups/{g}/trip/", "GET", (), "rome", {}, None, 200),
+    ("groups/{g}/trip/", "PATCH", (), "rome", {}, lambda w: {"start_date": "2026-10-01"}, 200),
+    ("groups/{g}/trip/budgets/", "POST", (), "rome", {}, lambda w: {}, 400),
+    ("groups/{g}/trip/budgets/{v}/", "PATCH", (), "rome", {}, lambda w: {"amount_cents": 1}, 200),
+    ("groups/{g}/trip/budgets/{v}/", "DELETE", (), "rome", {}, None, 204),
     ("groups/{g}/settlements/", "GET", (), "rome", {}, None, 200),
     ("groups/{g}/settlements/", "POST", (), "rome", {}, lambda w: {}, 400),
     ("groups/{g}/settlements/{s}/", "DELETE", (), "rome", {}, None, 204),
@@ -311,7 +316,7 @@ QUERY_IDS = [f"{m} {t} {p}" for t, m, p, *_ in QUERY_CASES]
 # Read by DRF itself on every request (URL_FORMAT_OVERRIDE), not by any view.
 FRAMEWORK_PARAMS = {"format"}
 
-ID_LETTERS = ("g", "e", "r", "s", "b", "w", "h", "u", "m", "f", "n", "p")
+ID_LETTERS = ("g", "e", "r", "s", "b", "w", "h", "u", "v", "m", "f", "n", "p")
 ID_CASES = [
     (t, m, letter, g, body)
     for t, m, _, g, _, body, _ in PARAM_ROUTES
@@ -493,6 +498,7 @@ def _templates() -> set[tuple[str, str]]:
             ("<int:row_id>", "{w}"),
             ("<int:rule_id>", "{h}"),
             ("<int:bid>", "{u}"),
+            ("<int:tid>", "{v}"),
             ("<int:merchant_id>", "{m}"),
             ("<int:format_id>", "{f}"),
             ("<int:name_id>", "{n}"),

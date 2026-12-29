@@ -17,7 +17,7 @@ from ledger.models import (
     Receipt,
     SubscriptionAnswer,
 )
-from ledger.services import budgets, groups, merchants, recurring
+from ledger.services import budgets, groups, merchants, recurring, trips
 
 pytestmark = pytest.mark.django_db
 
@@ -187,6 +187,19 @@ def test_looking_ahead_needs_the_same_number_of_queries_for_more_rows(
     add_expenses(world, world.home, 240, 120)
     add_expenses(world, world.rome, 240, 120)
     add_bank_rows(world, 100, 10)
+    assert queries(api_a, url) == few
+
+
+def test_the_trip_card_needs_the_same_number_of_queries_for_more_rows(world, api_a):
+    groups.set_kind(world.rome, "trip")
+    trips.set_dates(world.rome, {"start_date": DAY})
+    trips.create_budget(world.rome, 100000, world.a, personal=False)
+    trips.create_budget(world.rome, 100000, world.b, personal=True, visible_to_others=True)
+    add_expenses(world, world.rome, 10, 0)
+    url = f"/api/groups/{world.rome.id}/trip/"
+    queries(api_a, url)
+    few = queries(api_a, url)
+    add_expenses(world, world.rome, 90, 10)
     assert queries(api_a, url) == few
 
 

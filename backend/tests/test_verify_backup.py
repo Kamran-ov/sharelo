@@ -363,6 +363,7 @@ def test_changes_since_the_backup_are_listed_and_ok(tmp_path, backed_up):
         original_currency=None,
         rate_used=None,
         notes="",
+        per_day=None,
         **kwargs,
     )
     delete_expense(Expense.objects.get(description="e3"))

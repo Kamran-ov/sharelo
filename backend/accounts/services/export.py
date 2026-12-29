@@ -24,6 +24,7 @@ from ledger.models import (
     Receipt,
     RecurringRule,
     Settlement,
+    TripBudget,
 )
 from ledger.services import receipts
 from ledger.services.sharing import sharing_ids
@@ -117,6 +118,7 @@ def _expenses(
             "date": e.date.isoformat(),
             "description": e.description,
             "notes": e.notes,
+            "per_day": e.per_day,
             "amount_cents": e.amount_cents,
             "currency": e.currency,
             "original_amount_cents": e.original_amount_cents,
@@ -220,6 +222,23 @@ def _budgets(group: Group, profile: Profile, labels: dict[int, str]) -> list[dic
     ]
 
 
+def _trip(group: Group, profile: Profile) -> dict:
+    """The dates, the whole group's budget and my own; never another person's (081)."""
+    rows = TripBudget.objects.filter(group=group).filter(Q(owner=None) | Q(owner=profile))
+    return {
+        "start_date": group.trip_start.isoformat() if group.trip_start else None,
+        "end_date": group.trip_end.isoformat() if group.trip_end else None,
+        "budgets": [
+            {
+                "amount_cents": b.amount_cents,
+                "personal": b.owner_id is not None,
+                "visible_to_others": b.visible_to_others,
+            }
+            for b in rows.order_by("id")
+        ],
+    }
+
+
 def _group_part(
     group: Group, me: Member, profile: Profile, labels: dict[int, str], files: dict[str, Path]
 ) -> dict:
@@ -237,6 +256,7 @@ def _group_part(
         "settlements": _settlements(group, me),
         "recurring_rules": _rules(group, me, sharing, named, labels),
         "budgets": _budgets(group, profile, labels),
+        "trip": _trip(group, profile),
     }
 
 
