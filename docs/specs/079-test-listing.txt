@@ -1,4 +1,4 @@
-pytest -v on commit 7544eb3 (Python 3.12, rclone 1.76.1): 151 passed
+pytest -v on commit 364d959 (Python 3.12, rclone 1.76.1): 152 passed
 
 tests/test_backup_remote.py::test_a_copy_that_cannot_be_read_back_is_reported_as_failed PASSED
 tests/test_backup_remote.py::test_a_copy_that_differs_is_reported_as_failed PASSED
@@ -30,7 +30,8 @@ tests/test_backup_watch.py::test_the_newest_copy_is_chosen_by_name_and_other_fil
 tests/test_backup_watch.py::test_two_problems_are_one_push PASSED
 tests/test_backup_watch.py::test_watch_is_silent_when_all_is_well[False] PASSED
 tests/test_backup_watch.py::test_watch_is_silent_when_all_is_well[True] PASSED
-tests/test_backup_watch.py::test_watch_is_silent_when_the_copy_is_fresh PASSED
+tests/test_backup_watch.py::test_watch_is_silent_when_the_copy_is_fresh[Europe/Rome-2026-12-27 04:15-2026-12-25 20:15] PASSED
+tests/test_backup_watch.py::test_watch_is_silent_when_the_copy_is_fresh[UTC-2026-12-27 03:15-2026-12-25 19:15] PASSED
 tests/test_backup_watch.py::test_watch_pushes_when[failed-The restore check failed: the backup does not restore] PASSED
 tests/test_backup_watch.py::test_watch_pushes_when[missing-The restore check last ran 8 days ago] PASSED
 tests/test_backup_watch.py::test_watch_pushes_when[never_run-The restore check has never run] PASSED
