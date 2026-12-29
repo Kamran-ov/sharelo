@@ -282,6 +282,39 @@ def datetime_range_offenders(source: Source, names: set[str]) -> list[str]:
     return out
 
 
+# ---- 083: who may touch somebody's payment details ----
+
+PAYMENT_DETAILS_READERS = {
+    "accounts/models.py": "the model",
+    "accounts/services/payment_details.py": "the owner reads and changes them",
+    "ledger/services/pay.py": "`details`: only for somebody who owes the owner now",
+}
+
+
+def _names_payment_details(tree: ast.AST) -> bool:
+    return any(
+        (isinstance(n, ast.Name) and n.id == "PaymentDetails")
+        or (isinstance(n, ast.ClassDef) and n.name == "PaymentDetails")
+        or (isinstance(n, ast.alias) and n.name == "PaymentDetails")
+        # the way from a profile, also as `select_related("payment_details")` or a lookup
+        or (isinstance(n, ast.Constant) and str(n.value).startswith("payment_details__"))
+        for n in ast.walk(tree)
+    )
+
+
+def test_only_listed_modules_touch_payment_details():
+    found = {
+        s.path for s in backend_sources() if not s.is_migration and _names_payment_details(s.tree)
+    }
+    assert found == set(PAYMENT_DETAILS_READERS)
+
+
+def test_the_payment_details_guard_catches_a_planted_reader():
+    assert _names_payment_details(ast.parse("from accounts.models import PaymentDetails"))
+    assert _names_payment_details(ast.parse("Member.objects.values('payment_details__iban')"))
+    assert not _names_payment_details(ast.parse("payment_details.read(profile)"))
+
+
 def test_no_date_range_filter_on_a_datetime_column():
     """A [from, to] DATE range on a DateTimeField drops the last day (to = 00:00) and is
     evaluated in UTC; every date filter must be on a DateField (`Expense.date`, …)."""

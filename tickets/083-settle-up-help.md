@@ -1,10 +1,10 @@
 ---
 id: 083
 title: Settle up — open the payment app with the amount, and a friendly reminder
-status: ready
+status: done
 risk: normal
 depends_on: [082]
-pr:
+pr: 139
 ---
 
 ## Goal

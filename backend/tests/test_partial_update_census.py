@@ -28,6 +28,7 @@ from drf_spectacular.generators import SchemaGenerator
 from rest_framework import serializers as drf
 
 from accounts.api import serializers as account_sz
+from accounts.models import PaymentDetails
 from importers.api import serializers as importer_sz
 from importers.banks import formats, shop_rules
 from importers.models import BankFormat, ShopRule
@@ -46,6 +47,7 @@ from ledger.models import (
     TripBudget,
 )
 from ledger.services import budgets, categories, expenses, groups, receipts, recurring, trips
+from tests.pay_kit import DETAILS, PASSWORD, give_details
 from tests.receipts_kit import PDF
 from tests.test_api_access import _routes
 
@@ -171,7 +173,9 @@ class Ctx:
         profile.notify_weekly = True
         profile.notify_budgets = False
         profile.notify_prices = False
+        profile.notify_reminders = False
         profile.save()
+        give_details(profile)
         CategoryDefault.objects.create(
             group=world.home, category=world.groceries, split_type="personal", split_params={}
         )
@@ -226,6 +230,7 @@ def _prefs_snapshot(c: Ctx) -> dict:
             "notify_weekly",
             "notify_budgets",
             "notify_prices",
+            "notify_reminders",
         )
     }
 
@@ -612,10 +617,48 @@ NOTIFICATIONS = Entry(
         Row(("weekly",), lambda c: {"weekly": False}),
         Row(("budgets",), lambda c: {"budgets": True}),
         Row(("prices",), lambda c: {"prices": True}),
+        Row(("reminders",), lambda c: {"reminders": True}),
     ],
-    echoed=("expenses", "payments", "weekly", "budgets", "prices"),
+    echoed=("expenses", "payments", "weekly", "budgets", "prices", "reminders"),
 )
-_PREF_COLUMN = {n: f"notify_{n}" for n in ("expenses", "payments", "weekly", "budgets", "prices")}
+_PREF_COLUMN = {
+    n: f"notify_{n}" for n in ("expenses", "payments", "weekly", "budgets", "prices", "reminders")
+}
+
+PAYMENT_DETAILS = Entry(
+    "account/payment-details",
+    "PATCH",
+    account_sz.PaymentDetailsChangeSerializer,
+    lambda c, t: "/api/account/payment-details",
+    lambda c, t: {
+        k: v
+        for k, v in model_to_dict(PaymentDetails.objects.get(profile=c.w.a)).items()
+        if k in DETAILS
+    },
+    lambda client, c, t: client.get("/api/account/payment-details").json(),
+    [
+        Row((f,), lambda c, f=f, v=v: {f: v, "password": PASSWORD})
+        for f, v in {
+            "revolut": "ann7",
+            "wise": "ann8",
+            "paypal": "ann9",
+            "iban": "DE89370400440532013000",
+            "iban_holder": "Ann Jansen",
+        }.items()
+    ]
+    + [
+        # The confirmation is no detail: sent alone it changes nothing.
+        Row(
+            ("password", "id_token"),
+            lambda c: {"password": PASSWORD},
+            status=400,
+            code="invalid_request",
+            companion=lambda c: {"wise": "ann8", "password": PASSWORD},
+            companion_derived=F("wise"),
+        ),
+    ],
+    echoed=tuple(DETAILS),
+)
 
 # PUT replaces the group's whole set by contract: the census checks that only this group's
 # defaults change and that they become exactly the body.
@@ -766,6 +809,7 @@ CENSUS: list[Entry] = [
     SHOP_RULE,
     BANK_FORMAT,
     NOTIFICATIONS,
+    PAYMENT_DETAILS,
     DEFAULTS,
     LINK,
     GROUP,
@@ -774,6 +818,8 @@ CENSUS: list[Entry] = [
 
 # Every other POST, with why a partial-update census does not apply.
 NOT_UPDATES: dict[str, str] = {
+    "groups/{g}/pay/{p}/paid": "creates a settlement, once per `after`",
+    "groups/{g}/members/{p}/remind": "sends a push; stores only when",
     "auth/register": "creates an account",
     "auth/sign-up": "sends mail; stores only a rate-limit row",
     "auth/sign-up/confirm": "creates an account",
@@ -923,7 +969,10 @@ COLUMNS = {
     "params": {"split_type", "splits"},
     "start_date": {"trip_start"},
     "end_date": {"trip_end"},
-    **{n: {f"notify_{n}"} for n in ("expenses", "payments", "weekly", "budgets", "prices")},
+    **{
+        n: {f"notify_{n}"}
+        for n in ("expenses", "payments", "weekly", "budgets", "prices", "reminders")
+    },
 }
 
 

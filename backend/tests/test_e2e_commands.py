@@ -370,3 +370,23 @@ def test_e2e_reset_with_found_payments_seeds_each_case(e2e_on, as_e2e_database):
     ]
     call_command("e2e_reset", "--tracked-payments", "10")
     assert len(tracked.report(Group.objects.get(name="Home"), [], today)["tracked"]) == 10
+
+
+def test_e2e_reset_with_payment_details_makes_both_debts(e2e_on, as_e2e_database):
+    """083: what the specs and the screenshots start from."""
+    from accounts.models import Profile
+    from accounts.services import payment_details
+    from ledger.models import Group, Member
+    from ledger.services import pay
+
+    call_command("e2e_reset", "--with-payment-details")
+
+    def owed(name, debtor, creditor):
+        group = Group.objects.get(name=name)
+        who = {m.display_name: m for m in Member.objects.filter(group=group)}
+        return pay.owed(group, who[debtor], who[creditor].id)
+
+    assert owed("Home", "Alice", "Bea") == 3420
+    assert owed("Weekend", "Bea", "Alice") == 1200
+    bea = Profile.objects.get(user__email="b@example.com")
+    assert payment_details.read(bea)["iban"] == "NL91ABNA0417164300"

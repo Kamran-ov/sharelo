@@ -8,7 +8,7 @@
       <p style="font-size:15px;line-height:1.5;margin:0 0 20px;">{% block body %}{% endblock %}</p>
       <a href="{{ link }}" style="display:inline-block;background:{{ brand.primary }};color:{{ brand.text_on_primary }};text-decoration:none;font-weight:600;padding:12px 20px;border-radius:10px;">{% block button %}{% endblock %}</a>
       <p style="font-size:13px;color:{{ brand.text_muted }};margin:20px 0 0;word-break:break-all;">Or open this link: {{ link }}</p>
-      <p style="font-size:13px;color:{{ brand.text_muted }};margin:12px 0 0;">If you didn't ask for this, ignore this email.</p>
+      <p style="font-size:13px;color:{{ brand.text_muted }};margin:12px 0 0;">{% block ignore %}If you didn't ask for this, ignore this email.{% endblock %}</p>
     </td></tr>
   </table>
 </body>

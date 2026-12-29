@@ -62,6 +62,11 @@ STATUS = {
     "splitwise_unavailable": 502,
     # 048: Splitwise itself refused (403); an upstream refusal, not "not allowed in Sharelo".
     "splitwise_forbidden": 502,
+    # "Did you pay?" (083): answered already, with another amount, taken back, or typed by hand.
+    "payment_amount_differs": 409,
+    "payment_undone": 409,
+    "payment_recorded_meanwhile": 409,
+    "reminded_recently": 409,
     # Receipts (070). 404: the row is there, its file is not.
     "receipt_file_missing": 404,
     "too_many_receipts": 409,

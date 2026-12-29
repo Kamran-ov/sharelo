@@ -22,6 +22,8 @@
   --danger-soft: #FDE7E5;
   --tag-main: #0B6F6A;             /* 056: "Main · Home" tag, unlike the grey tags */
   --tag-main-text: #FFFFFF;
+  --qr-dark: #000000;              /* 083: a QR code is dark on light in dark mode too, or phones cannot read it */
+  --qr-light: #FFFFFF;
   /* 058: tiles a household can give its own categories (soft, icon stays --text) */
   --category-1: #DDEFE9;
   --category-2: #FBE3D2;

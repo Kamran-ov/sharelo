@@ -207,6 +207,50 @@ class SettlementWriteSerializer(serializers.Serializer):
     notes = serializers.CharField(required=False, allow_blank=True)
 
 
+class PaidSerializer(serializers.Serializer):
+    amount_cents = StrictInt()
+    after = StrictInt(help_text="`after` of GET groups/{id}/pay/{member}/")
+    date = BoundedDate()
+
+
+class PayServiceSerializer(serializers.Serializer):
+    service = serializers.ChoiceField(choices=("revolut", "wise", "paypal"))
+    name = serializers.CharField()
+    url = serializers.CharField(
+        allow_null=True, help_text="Null: the service documents no address, copy the name"
+    )
+    amount_in_link = serializers.BooleanField()
+
+
+class PayBankSerializer(serializers.Serializer):
+    iban = serializers.CharField()
+    holder = serializers.CharField()
+    reference = serializers.CharField()
+    qr = serializers.ListField(
+        child=serializers.CharField(),
+        allow_null=True,
+        help_text="European payment code, one string of 0 and 1 per row, without a margin",
+    )
+
+
+class PayOutSerializer(serializers.Serializer):
+    to_member = serializers.IntegerField()
+    name = serializers.CharField()
+    amount_cents = serializers.IntegerField()
+    currency = serializers.CharField()
+    after = serializers.IntegerField(
+        help_text="Newest payment from me to this person, 0 = none; send it back with paid"
+    )
+    services = PayServiceSerializer(many=True)
+    bank = PayBankSerializer(allow_null=True)
+
+
+class RemindedSerializer(serializers.Serializer):
+    sent = serializers.BooleanField(
+        help_text="False: no notification reached the person, and none was counted"
+    )
+
+
 class MoveToHomeSerializer(serializers.Serializer):
     to_profile = StrictInt()
     amount_cents = StrictInt()

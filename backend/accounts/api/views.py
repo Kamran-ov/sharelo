@@ -18,6 +18,7 @@ from accounts.services import (
     export,
     google,
     password_reset,
+    payment_details,
     push,
     sign_up,
     verification,
@@ -332,6 +333,32 @@ class PasswordChangeView(CsrfProtectedAPIView):
         # This session keeps working; every other session's auth hash no longer matches.
         update_session_auth_hash(request, profile.user)
         return Response({})
+
+
+class PaymentDetailsView(CsrfProtectedAPIView):
+    """My own (083). Somebody who owes me reads them through `groups/{id}/pay/{member}/`."""
+
+    def get_throttles(self):
+        return [AuthThrottle()] if self.request.method == "PATCH" else []
+
+    @extend_schema(responses=serializers.PaymentDetailsSerializer)
+    def get(self, request):
+        return Response(payment_details.read(_me(request)))
+
+    @extend_schema(
+        request=serializers.PaymentDetailsChangeSerializer,
+        responses=serializers.PaymentDetailsSerializer,
+    )
+    def patch(self, request):
+        profile = _me(request)
+        data = serializers.PaymentDetailsChangeSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        changes = dict(data.validated_data)
+        password, token = changes.pop("password", None), changes.pop("id_token", None)
+        claims = google.verify_id_token(token) if token else None
+        return Response(
+            payment_details.change(profile, changes, password, claims, emails.origin_of(request))
+        )
 
 
 class ExportView(APIView):

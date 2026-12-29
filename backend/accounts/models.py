@@ -24,6 +24,7 @@ class Profile(models.Model):
     notify_weekly = models.BooleanField(default=False)
     notify_budgets = models.BooleanField(default=True)
     notify_prices = models.BooleanField(default=True)  # a tracked subscription's price (066)
+    notify_reminders = models.BooleanField(default=True)  # an open payment (083)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -34,6 +35,21 @@ class Profile(models.Model):
                 name="uniq_profile_google_sub",
             )
         ]
+
+
+class PaymentDetails(models.Model):
+    """How somebody can be paid (083, ADR 038). A table of its own, so that no answer about a
+    profile carries it by accident. Written by `services/payment_details.py` only."""
+
+    profile = models.OneToOneField(
+        Profile, on_delete=models.CASCADE, related_name="payment_details"
+    )
+    revolut = models.CharField(max_length=40, blank=True, default="")
+    wise = models.CharField(max_length=40, blank=True, default="")
+    paypal = models.CharField(max_length=40, blank=True, default="")
+    iban = models.CharField(max_length=34, blank=True, default="")
+    iban_holder = models.CharField(max_length=70, blank=True, default="")
+    updated_at = models.DateTimeField(auto_now=True)
 
 
 class EmailRequestKind(models.TextChoices):
@@ -83,7 +99,8 @@ class PushSubscription(models.Model):
 class NotificationSent(models.Model):
     """The only idempotence guard for scheduled pushes: one row per (profile, key), claimed
     before sending. Keys: `weekly:<ISO year>-W<ww>`, `budget:<id>:<YYYY-MM or YYYY>:warning|over`,
-    `price:<answer id>:<old>:<new>:<YYYY-MM>` (066)."""
+    `price:<answer id>:<old>:<new>:<YYYY-MM>` (066). `remind:<group>` (083) is taken again after
+    72 hours, so its `created_at` is the last reminder."""
 
     profile = models.ForeignKey(Profile, on_delete=models.CASCADE, related_name="+")
     key = models.CharField(max_length=100)

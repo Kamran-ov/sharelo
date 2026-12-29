@@ -99,6 +99,8 @@ Every input becomes the same kind of expense record, so balances and analytics n
 - Who owes whom, per group, in the group currency.
 - Recording a payment between people brings balances back to zero.
 - With three or more people, debts are simplified to the fewest transfers.
+- **Pay** shows how the other person can be paid: PayPal with the amount filled in, the Revolut or Wise name, the IBAN with the European QR code. Only somebody who owes a person sees these details. The payment is made in the bank's app; Sharelo asks afterwards and records it once.
+- **Remind** shares a friendly text, and sends a notification to people with an account, at most once in 3 days.
 
 **Export**
 
@@ -121,6 +123,7 @@ Expenses are the source of truth: balances are always calculated from them, neve
 | Table | Holds |
 | --- | --- |
 | Profile | Google identity, name, main group |
+| Payment details | Profile, Revolut, Wise and PayPal.Me name, IBAN with holder |
 | Group | Name, currency, share link token |
 | Member | Name, group, optional profile (empty for guests) |
 | Group link | Profile, sub-group, main group, active |

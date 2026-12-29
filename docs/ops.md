@@ -1206,6 +1206,20 @@ No migration. On a real trip that is over:
 | Old trips without dates, also those from Splitwise | show "Trip finished" once on each device, until dismissed |
 | Share › Save as image, with both choices left as they are | no amount, and no name but your own. Read the title: a name of somebody outside the group can only be in there |
 
+## Production checks after deploying ticket 083 (expected values)
+
+One migration (`accounts 0012`), one new package (`segno`, in the image).
+
+| Check | Expected |
+|---|---|
+| Account › My payment details: enter your PayPal.Me name. On your partner's phone, who owes you: Balances › Pay › Open PayPal | PayPal shows **your** name and the exact amount. This is the real confirmation of the link format (ADR 038). If not, remove the name and report it |
+| The same with a Revolut and a Wise name | the name shown, and the name pasted after Copy, is exactly the one you stored |
+| Scan the QR code with a banking app, do not send | holder, IBAN, the amount to the cent and "Sharelo: <group>" are filled in |
+| Balances before and after opening PayPal | the same; difference 0.00, no new row in History |
+| Yes on two devices of the payer | one new row in History, the debt is 0.00 |
+| Change one detail | one mail, without the IBAN in it. With a wrong password nothing changes and no mail comes |
+| Remind twice | one notification, then "was already reminded on …" with the date of the next one |
+
 ## Merges wait for `gate` (ticket 086, once)
 
 CI writes a commit status `gate` on every pull request. GitHub refuses a merge without it only after these clicks (issue #132), after 086 is merged:

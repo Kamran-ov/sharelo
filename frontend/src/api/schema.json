@@ -284,6 +284,77 @@
                 }
             }
         },
+        "/api/account/payment-details": {
+            "get": {
+                "operationId": "account_payment_details_retrieve",
+                "description": "My own (083). Somebody who owes me reads them through `groups/{id}/pay/{member}/`.",
+                "tags": [
+                    "account"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PaymentDetails"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
+            "patch": {
+                "operationId": "account_payment_details_partial_update",
+                "description": "My own (083). Somebody who owes me reads them through `groups/{id}/pay/{member}/`.",
+                "tags": [
+                    "account"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedPaymentDetailsChange"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedPaymentDetailsChange"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedPaymentDetailsChange"
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PaymentDetails"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/auth/email-change/confirm": {
             "post": {
                 "operationId": "auth_email_change_confirm_create",
@@ -4324,6 +4395,51 @@
                 }
             }
         },
+        "/api/groups/{group_id}/members/{mid}/remind": {
+            "post": {
+                "operationId": "groups_members_remind_create",
+                "description": "Every `groups/<group_id>/...` view derives from this; it is the only membership check.\n\nCSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.\nA missing group and a non-member get the same 404 so existence is not revealed.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "mid",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Reminded"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/groups/{group_id}/members/{mid}/restore-access": {
             "post": {
                 "operationId": "groups_members_restore_access_create",
@@ -4551,6 +4667,126 @@
                                     "items": {
                                         "$ref": "#/components/schemas/SettlementOut"
                                     }
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/groups/{group_id}/pay/{mid}/": {
+            "get": {
+                "operationId": "groups_pay_retrieve",
+                "description": "How I can pay whom I owe (083). The only answer with somebody else's payment details.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "mid",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PayOut"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/groups/{group_id}/pay/{mid}/paid": {
+            "post": {
+                "operationId": "groups_pay_paid_create",
+                "description": "\"Yes, I paid\": records it once, however often it is sent.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "mid",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Paid"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Paid"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Paid"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SettlementOut"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SettlementOut"
                                 }
                             }
                         },
@@ -11555,6 +11791,9 @@
                     },
                     "prices": {
                         "type": "boolean"
+                    },
+                    "reminders": {
+                        "type": "boolean"
                     }
                 }
             },
@@ -11590,6 +11829,31 @@
                 },
                 "required": [
                     "text"
+                ]
+            },
+            "Paid": {
+                "type": "object",
+                "properties": {
+                    "amount_cents": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": -2147483648
+                    },
+                    "after": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": -2147483648,
+                        "description": "`after` of GET groups/{id}/pay/{member}/"
+                    },
+                    "date": {
+                        "type": "string",
+                        "format": "date"
+                    }
+                },
+                "required": [
+                    "after",
+                    "amount_cents",
+                    "date"
                 ]
             },
             "PasswordChange": {
@@ -11799,6 +12063,36 @@
                     },
                     "prices": {
                         "type": "boolean"
+                    },
+                    "reminders": {
+                        "type": "boolean"
+                    }
+                }
+            },
+            "PatchedPaymentDetailsChange": {
+                "type": "object",
+                "description": "Only what is sent changes. Not trimmed here: the service refuses a line break.",
+                "properties": {
+                    "revolut": {
+                        "type": "string"
+                    },
+                    "wise": {
+                        "type": "string"
+                    },
+                    "paypal": {
+                        "type": "string"
+                    },
+                    "iban": {
+                        "type": "string"
+                    },
+                    "iban_holder": {
+                        "type": "string"
+                    },
+                    "password": {
+                        "type": "string"
+                    },
+                    "id_token": {
+                        "type": "string"
                     }
                 }
             },
@@ -11928,6 +12222,103 @@
                     "needs_change"
                 ]
             },
+            "PayBank": {
+                "type": "object",
+                "properties": {
+                    "iban": {
+                        "type": "string"
+                    },
+                    "holder": {
+                        "type": "string"
+                    },
+                    "reference": {
+                        "type": "string"
+                    },
+                    "qr": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "nullable": true,
+                        "description": "European payment code, one string of 0 and 1 per row, without a margin"
+                    }
+                },
+                "required": [
+                    "holder",
+                    "iban",
+                    "qr",
+                    "reference"
+                ]
+            },
+            "PayOut": {
+                "type": "object",
+                "properties": {
+                    "to_member": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "amount_cents": {
+                        "type": "integer"
+                    },
+                    "currency": {
+                        "type": "string"
+                    },
+                    "after": {
+                        "type": "integer",
+                        "description": "Newest payment from me to this person, 0 = none; send it back with paid"
+                    },
+                    "services": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PayService"
+                        }
+                    },
+                    "bank": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/PayBank"
+                            }
+                        ],
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "after",
+                    "amount_cents",
+                    "bank",
+                    "currency",
+                    "name",
+                    "services",
+                    "to_member"
+                ]
+            },
+            "PayService": {
+                "type": "object",
+                "properties": {
+                    "service": {
+                        "$ref": "#/components/schemas/ServiceEnum"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "url": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Null: the service documents no address, copy the name"
+                    },
+                    "amount_in_link": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "amount_in_link",
+                    "name",
+                    "service",
+                    "url"
+                ]
+            },
             "PayerOut": {
                 "type": "object",
                 "properties": {
@@ -12004,6 +12395,33 @@
                 ],
                 "type": "string",
                 "description": "* `weekly` - Weekly\n* `monthly` - Monthly\n* `yearly` - Yearly"
+            },
+            "PaymentDetails": {
+                "type": "object",
+                "properties": {
+                    "revolut": {
+                        "type": "string"
+                    },
+                    "wise": {
+                        "type": "string"
+                    },
+                    "paypal": {
+                        "type": "string"
+                    },
+                    "iban": {
+                        "type": "string"
+                    },
+                    "iban_holder": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "iban",
+                    "iban_holder",
+                    "paypal",
+                    "revolut",
+                    "wise"
+                ]
             },
             "PaymentPart": {
                 "type": "object",
@@ -12780,6 +13198,18 @@
                     "password"
                 ]
             },
+            "Reminded": {
+                "type": "object",
+                "properties": {
+                    "sent": {
+                        "type": "boolean",
+                        "description": "False: no notification reached the person, and none was counted"
+                    }
+                },
+                "required": [
+                    "sent"
+                ]
+            },
             "Resolve": {
                 "type": "object",
                 "properties": {
@@ -13479,6 +13909,15 @@
                 ],
                 "type": "string",
                 "description": "* `main` - main\n* `active` - active\n* `settled` - settled\n* `hidden` - hidden"
+            },
+            "ServiceEnum": {
+                "enum": [
+                    "revolut",
+                    "wise",
+                    "paypal"
+                ],
+                "type": "string",
+                "description": "* `revolut` - revolut\n* `wise` - wise\n* `paypal` - paypal"
             },
             "SettlementOut": {
                 "type": "object",

@@ -16,7 +16,7 @@ import { groupKey } from "../../pages/GroupShell";
 import { ReceiptStorage } from "../../components/Receipts";
 import NotificationSettings from "../../pages/NotificationSettings";
 import { EmailOffBanner, VerifyEmailGate } from "../../pages/Settings";
-import { AccountSection, DangerSection, ExportSection, MainGroupSection } from "../settings/AccountSections";
+import { AccountSection, DangerSection, ExportSection, MainGroupSection, PaymentDetailsSection } from "../settings/AccountSections";
 import { MembersSection } from "../settings/MembersSection";
 import { BankFormatsList } from "../../pages/BankFormatsSettings";
 import { BudgetsSection, CategoriesSection, SectionHead, ShopRulesSection } from "../settings/RuleSections";
@@ -46,6 +46,7 @@ export function settingsSections(group: GroupDetail | null, me: Me | undefined, 
   }
   if (profile && me) {
     out.push({ key: "account", label: "Account", render: () => <AccountSection profile={profile} /> });
+    out.push({ key: "payment-details", label: "Payment details", render: () => <PaymentDetailsSection profile={profile} /> });
     out.push({ key: "main-group", label: "Main group", render: () => <MainGroupSection profile={profile} /> });
     out.push({ key: "categories", label: "Categories", render: () => <CategoriesAppSection /> });
     out.push({ key: "bank-formats", label: "Bank formats", render: () => <BankFormatsAppSection /> });

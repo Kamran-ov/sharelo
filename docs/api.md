@@ -864,6 +864,18 @@ Only for groups of kind `trip`. Members and guests read; dates and budgets need 
 - **`budgets`:** those the caller may see (ADR 036); `left_cents` below 0 = over.
 - **`converted`** (compare): total and average in `currency` (the main group's, else EUR), each day at its own rate; null without a rate.
 
+## Paying and reminding (ticket 083, ADR 038)
+
+| Route | |
+|---|---|
+| `GET account/payment-details` | mine: `{revolut, wise, paypal, iban, iban_holder}`, `""` = not entered. Accounts only |
+| `PATCH account/payment-details` | the fields that change, and `password` (or `id_token` for an account with Google). `wrong_password`, `google_reauth_required`, `google_mismatch`, 429 after 20 wrong passwords an hour; `invalid_payment_name`, `invalid_iban`, `invalid_iban_holder`, `iban_holder_required`; 502 `email_send_failed` = nothing was changed. One mail to the owner per change |
+| `GET groups/{id}/pay/{member}/` | only while Balances suggests a payment from me to that member, else 400 `no_debt`: `{to_member, name, amount_cents, currency, after, services: [{service, name, url, amount_in_link}], bank: {iban, holder, reference, qr} \| null}`. `url` null = copy the name. `qr` = rows of 0 and 1 without margin, null when no code can be made. Never kept on the device |
+| `POST groups/{id}/pay/{member}/paid` | `{amount_cents, after, date}`, `after` as received. 201 recorded, 200 = it was recorded already (same row). 409 `payment_amount_differs`, `payment_undone`, `payment_recorded_meanwhile` |
+| `POST groups/{id}/members/{member}/remind` | a push to somebody who owes me (`no_debt` otherwise): `{sent}`; false = it reached no device and does not count. 409 `reminded_recently` within 72 hours, per person reminded and group |
+
+The setting `reminders` of `notifications` turns the last one off.
+
 ## Push notifications (ticket 033)
 
 Profiles only (a guest session gets 401 `not_authenticated`). `GET /api/me` has
