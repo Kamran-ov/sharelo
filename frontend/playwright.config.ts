@@ -23,6 +23,10 @@ export const BACKEND_ENV = {
   // The specs create accounts through the UI; registration.spec.ts covers the closed switch by
   // rewriting /api/me (ticket 025).
   REGISTRATION_OPEN: "true",
+  // 084: what the privacy page says about this server; the limits are the defaults.
+  OPERATOR_NAME: "Ada Example",
+  OPERATOR_CONTACT: "ada@example.com",
+  HOSTING: "Example Host, Milan",
   // No BREVO_API_KEY: Django's file backend writes every email into the worker's mailDir;
   // password-reset.spec.ts reads the links (ticket 028).
   // Ticket 033: a throwaway test-only VAPID pair so Settings shows Notifications. E2E mode never

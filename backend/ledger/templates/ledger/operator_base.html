@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{% endblock %}</title>
+  <style>
+    /* The browser's own colours, so the page follows the device's light or dark mode. */
+    :root { color-scheme: light dark; }
+    body { font: 16px/1.5 system-ui, sans-serif; margin: 1.5rem auto; max-width: 75rem; padding: 0 1rem; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { border-bottom: 1px solid; padding: .5rem; text-align: left; vertical-align: top; overflow-wrap: break-word; }
+    button, input { font: inherit; min-height: 2.75rem; padding: 0 .75rem; }
+    form { display: inline-block; margin: .25rem .25rem .25rem 0; }
+    nav { margin-bottom: 1rem; }
+    .bad { font-weight: bold; }
+    .number { text-align: right; }
+    /* A phone, where the alarm opens this page: one block per row instead of narrow columns. */
+    @media (max-width: 40rem) {
+      tr:first-child { display: none; }
+      table, tbody, tr, td { display: block; }
+      tr { border-bottom: 1px solid; padding: .75rem 0; }
+      td { border: 0; padding: 0; text-align: left; }
+      td:first-child { font-weight: bold; }
+      td[data-label]::before { content: attr(data-label) " "; }
+    }
+  </style>
+</head>
+<body>
+  <nav><a href="/admin/health/">Health</a> · <a href="/admin/accounts/">Accounts</a></nav>
+  {% block body %}{% endblock %}
+</body>
+</html>

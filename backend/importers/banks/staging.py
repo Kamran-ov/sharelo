@@ -15,6 +15,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
+from accounts.services import limits
 from importers.banks import formats, mapped, shop_rules
 from importers.banks.common import BankRow
 from importers.models import (
@@ -282,6 +283,7 @@ def stage_bank_file(
             label=(file.name or "")[:200],
             file_sha256=parsed.file_sha256,
             from_date=from_date,
+            counts_for=member.profile,
         )
         # No lookup first: the unique constraint is the only duplicate guard, so a concurrent
         # upload of the same file and in-file repeats are both absorbed by ON CONFLICT.
@@ -322,6 +324,8 @@ def stage_bank_file(
             ignore_conflicts=True,
         )
         created = batch.bank_rows.count()
+        # Only now is it known which rows are new; a refusal takes the whole upload back (084).
+        limits.check_import_rows(limits.whom(group, member.profile), created)
         skipped_now = batch.bank_rows.filter(skip_reason="always_skip").count()
         batch.rows_seen = len(parsed.rows)
         batch.rows_created = created

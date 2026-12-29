@@ -2,6 +2,12 @@ from django.conf import settings
 from django.db import models
 
 
+class NoLimits(models.TextChoices):
+    NONE = "", "limits apply"
+    BEFORE_084 = "before_084"
+    OPERATOR = "operator"
+
+
 class Profile(models.Model):
     """One person across every group; their per-group identity is `ledger.Member`."""
 
@@ -26,6 +32,13 @@ class Profile(models.Model):
     notify_prices = models.BooleanField(default=True)  # a tracked subscription's price (066)
     notify_reminders = models.BooleanField(default=True)  # an open payment (083)
     created_at = models.DateTimeField(auto_now_add=True)
+    # Why this account has no limits, needs no confirmed address and is never cleaned up (084).
+    # `before_084` is written by migration 0013 only; the operator can give or take `operator`.
+    no_limits = models.CharField(
+        max_length=12, choices=NoLimits.choices, blank=True, default=NoLimits.NONE
+    )
+    # When the mail before a clean-up went out; set only when sending worked (084).
+    clean_up_reminded_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         constraints = [
@@ -35,6 +48,16 @@ class Profile(models.Model):
                 name="uniq_profile_google_sub",
             )
         ]
+
+
+class OperatorSwitch(models.Model):
+    """What the operator turned on or off on their page (084); it works from the next request."""
+
+    SIGN_UP_CLOSED = "sign_up_closed"
+
+    name = models.CharField(max_length=30, unique=True)
+    on = models.BooleanField(default=False)
+    changed_at = models.DateTimeField(auto_now=True)
 
 
 class PaymentDetails(models.Model):

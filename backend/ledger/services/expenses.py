@@ -10,6 +10,8 @@ from django.db.models import QuerySet, Sum
 from django.db.models.functions import TruncMonth
 from django.utils import timezone
 
+from accounts.models import Profile
+from accounts.services import limits
 from ledger.errors import LedgerError
 from ledger.models import (
     Category,
@@ -143,6 +145,7 @@ def create_expense(
     recurring_rule: RecurringRule | None = None,
     notes: str = "",
     per_day: bool | None = None,
+    counts_for: Profile | None = None,
 ) -> Expense:
     _validate(
         group,
@@ -173,6 +176,7 @@ def create_expense(
                     recurring_rule=recurring_rule,
                     notes=notes,
                     per_day=per_day,
+                    counts_for=counts_for,
                     merchant_key=merchants.merchant_key(description),
                     **_original_fields(
                         amount_cents, currency, original_amount_cents, original_currency, rate_used
@@ -207,16 +211,22 @@ def find_by_client_id(group: Group, client_id: uuid.UUID) -> Expense | None:
 
 
 def create_once(
-    group: Group, client_id: uuid.UUID | None, create: Callable[[str | None], Expense]
+    group: Group,
+    client_id: uuid.UUID | None,
+    create: Callable[[str | None], Expense],
+    who: limits.Whom | None = None,
 ) -> tuple[Expense, bool]:
     """`create(external_id)` unless this id already made an expense; the expense, and whether it is
     new. Two requests at once both find nothing; the unique constraint lets one of them through
-    and the other reads the winner."""
-    if client_id is None:
-        return create(None), True
-    known = find_by_client_id(group, client_id)
+    and the other reads the winner. `who`: the account whose day the expense counts for (084),
+    asked after the id, because a repeat adds nothing."""
+    known = find_by_client_id(group, client_id) if client_id is not None else None
     if known is not None:
         return known, False
+    if who is not None:
+        limits.check_expenses(who)
+    if client_id is None:
+        return create(None), True
     try:
         return create(_client_external_id(client_id)), True
     except LedgerError as exc:

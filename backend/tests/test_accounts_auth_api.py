@@ -134,6 +134,7 @@ def test_me_authenticated_shape():
         "email",
         "main_group_id",
         "email_verified",
+        "must_confirm",
         "has_password",
         "google_linked",
     }

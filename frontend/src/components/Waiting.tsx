@@ -11,7 +11,7 @@ import { useOnline } from "../lib/connection";
 import { shortDay } from "../lib/dates";
 import type { FormValues } from "../lib/expenseBody";
 import { formatMoney, parseAmount } from "../lib/money";
-import { deleteRows, edit, flush, hold, isMine, mayBeThere, remove, useOutbox, written, type Waiting } from "../lib/outbox";
+import { dayIsFull, deleteRows, edit, flush, hold, isMine, mayBeThere, remove, useOutbox, written, type Waiting } from "../lib/outbox";
 import type { SheetSubmit } from "../pages/expenseForm";
 import ExpenseSheet from "../pages/ExpenseSheet";
 import { useGroup } from "../pages/GroupShell";
@@ -43,6 +43,7 @@ export function stateText(r: Waiting, busy: boolean): string {
   if (r.state === "refused") return `Not sent: ${r.reason?.text ?? "the server refused it"}`;
   if (r.state === "deleting") return trouble ? `Deleting… Not done yet: ${trouble}` : "Deleting…";
   if (busy) return "Sending…";
+  if (dayIsFull(r)) return `Not sent yet: ${r.reason?.text} It waits here and is sent by itself.`;
   return r.state === "error" && trouble ? `Not sent yet: ${trouble}` : "Waiting to send";
 }
 

@@ -41,6 +41,7 @@ import Insights from "./pages/Insights";
 import InsightsCategory from "./pages/InsightsCategory";
 import InsightsTrip from "./pages/InsightsTrip";
 import Join from "./pages/Join";
+import Legal from "./pages/Legal";
 import Login from "./pages/Login";
 import Recurring from "./pages/Recurring";
 import ResetPassword from "./pages/ResetPassword";
@@ -89,6 +90,8 @@ export default function App() {
           <Route path="/confirm-email/:token" element={<ConfirmEmail />} />
           <Route path="/sign-up/:token" element={<FinishSignUp />} />
         </Route>
+        <Route path="/privacy" element={<Legal page="privacy" />} />
+        <Route path="/terms" element={<Legal page="terms" />} />
         <Route element={<RequireAccess />}>
           <Route path="/add" element={<AddShortcut />} />
           <Route element={desktop ? <DesktopShell /> : <Outlet />}>

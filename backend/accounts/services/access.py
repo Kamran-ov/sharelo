@@ -5,6 +5,8 @@ from django.contrib.sessions.models import Session
 from django.db.models import Q
 from django.utils import timezone
 
+from accounts.models import OperatorSwitch, Profile
+from accounts.services import limits
 from ledger.errors import LedgerError
 from ledger.models import Group, Member
 
@@ -108,10 +110,45 @@ def invited_group(token: str | None) -> Group | None:
     return Group.objects.filter(share_token=token).first() if token else None
 
 
+def is_confirmed(profile: Profile) -> bool:
+    """Whether the account may invite, upload and cause mails (084). On a server without email
+    nobody could confirm, so nobody has to."""
+    return (
+        profile.email_verified_at is not None
+        or not settings.EMAIL_ENABLED
+        or limits.exempt(profile)
+    )
+
+
+def require_confirmed(profile: Profile) -> None:
+    if not is_confirmed(profile):
+        raise LedgerError(
+            "email_not_confirmed",
+            "Confirm your email first. You can send the mail again in your account settings.",
+        )
+
+
+def refuse_blocked(user) -> None:
+    """Only for somebody who has proved who they are: it says that the account exists (084)."""
+    if user.is_active:
+        return
+    contact = settings.OPERATOR_CONTACT
+    how = f" Contact the operator: {contact}" if contact else ""
+    raise LedgerError("account_blocked", f"This account is blocked.{how}")
+
+
+def sign_up_open() -> bool:
+    """`.env` allows it and the operator has not closed it on the page (084). The one reader of
+    both."""
+    if not settings.REGISTRATION_OPEN:
+        return False
+    return not OperatorSwitch.objects.filter(name=OperatorSwitch.SIGN_UP_CLOSED, on=True).exists()
+
+
 def can_register(request) -> bool:
     """The one sign-up rule: the switch is open, or this session came through a share link
     (opened one that still works, or holds a guest membership)."""
-    if settings.REGISTRATION_OPEN:
+    if sign_up_open():
         return True
     invites = request.session.get(INVITE_KEY) or []
     if invites and Group.objects.filter(share_token__in=invites).exists():

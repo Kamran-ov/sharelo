@@ -87,7 +87,7 @@ def confirm(token: str, password: str) -> SignedUp:
         raise LedgerError("email_taken", TAKEN)
     with transaction.atomic():
         held = _still_held(names)
-        if not (settings.REGISTRATION_OPEN or held or access.invited_group(invite)):
+        if not (access.sign_up_open() or held or access.invited_group(invite)):
             raise access.closed()
         try:
             profile = auth.register(email, password, display_name, verified_at=timezone.now())

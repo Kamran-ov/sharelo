@@ -54,6 +54,7 @@ class MeProfileSerializer(serializers.Serializer):
     email = serializers.CharField()
     main_group_id = serializers.IntegerField(allow_null=True)
     email_verified = serializers.BooleanField()
+    must_confirm = serializers.BooleanField()
     has_password = serializers.BooleanField()
     google_linked = serializers.BooleanField()
 

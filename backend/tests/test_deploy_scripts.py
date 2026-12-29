@@ -11,6 +11,7 @@ import os
 import re
 import shutil
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -722,6 +723,21 @@ def test_nightly_backup_leaves_predeploy_dump_alone(tmp_path):
     # Retention counts only dated dumps: predeploy.* are neither counted nor removed.
     expected = [*names[-13:], *todays_pair(), "notes.txt"]
     assert dumps(tmp_path) == sorted([*expected, "predeploy.dump", "predeploy.sha"])
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(("days", "stays"), [(13, True), (14, False)])
+def test_an_old_predeploy_dump_goes_after_the_days_of_the_privacy_page(tmp_path, days, stays):
+    folder = tmp_path / "backups"
+    folder.mkdir()
+    at = time.time() - days * 24 * 3600 - 60
+    for name in ("predeploy.dump", "predeploy.sha", "notes.txt"):
+        (folder / name).write_text("x")
+        os.utime(folder / name, (at, at))
+    assert backup(tmp_path).returncode == 0
+    left = {"predeploy.dump", "predeploy.sha"} & set(dumps(tmp_path))
+    assert left == ({"predeploy.dump", "predeploy.sha"} if stays else set())
+    assert (folder / "notes.txt").exists()
 
 
 def test_predeploy_backup_removes_old_dump_when_pg_dump_fails(tmp_path):

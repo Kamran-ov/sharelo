@@ -19,6 +19,7 @@ from django.utils.crypto import constant_time_compare, salted_hmac
 
 from accounts.models import EmailRequestKind, Profile
 from accounts.services import email_limits, emails, push
+from accounts.services.access import require_confirmed
 from accounts.services.auth import USERNAME_CONSTRAINT, normalize_email
 from ledger.errors import LedgerError
 from ledger.models import Group, Member
@@ -63,6 +64,8 @@ def request_email_change(
     user = profile.user
     if not user.has_usable_password():
         raise LedgerError("google_account", GOOGLE_ACCOUNT)
+    # 084: the mail goes to an address nobody proved, asked for by an account nobody proved.
+    require_confirmed(profile)
     new_email = normalize_email(new_email)
     if new_email == user.email:
         raise LedgerError("email_unchanged", "That is already your email.")
@@ -231,11 +234,11 @@ def delete_account(profile: Profile, solo_group_ids: list[int]) -> None:
     # Explicit, not left to the 0009 data invariant: a member without a claim stamp would
     # otherwise be offered on the join page to anyone with the link.
     mine.update(profile=None, guest_claimed_at=Coalesce("guest_claimed_at", Now()))
-    _delete_sessions(profile.user_id)
+    delete_sessions(profile.user_id)
     User.objects.filter(pk=profile.user_id).delete()
 
 
-def _delete_sessions(user_id: int) -> None:
+def delete_sessions(user_id: int) -> None:
     """DB sessions (no SESSION_ENGINE override); decoding each is fine at this size."""
     doomed = [
         s.session_key

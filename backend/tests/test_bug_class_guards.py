@@ -235,6 +235,36 @@ ALLOWED_DATETIME_RANGES = {
         "return Q(expense__isnull=True) | Q(deleted_at__lte=limit) | "
         "Q(expense__deleted_at__lte=limit)",
     ): "070: a datetime vs a datetime window (now − 30 days), no date involved",
+    # 084: midnight in the server's zone as a datetime (`limits.day_start`), tested at 23:59 and
+    # 00:00 Rome in test_limits.
+    (
+        "accounts/services/limits.py",
+        "return Expense.all_objects.filter(source=Source.MANUAL, created_at__gte=day_start())",
+    ): "084: the start of today as a datetime",
+    (
+        "accounts/services/limits.py",
+        "return ImportBatch.objects.filter(started_at__gte=day_start())",
+    ): "084: the start of today as a datetime",
+    (
+        "accounts/services/operator_overview.py",
+        'new = Profile.objects.filter(created_at__gte=since).annotate(day=TruncDate("created_at"))',
+    ): "084: the start of a day as a datetime; TruncDate cuts in the server's zone",
+    (
+        "accounts/services/clean_up.py",
+        "return candidates(now).filter(",
+    ): "084: datetimes vs datetime windows (now − 30 and − 8 days)",
+    (
+        "accounts/services/clean_up.py",
+        'Q(user__last_login__isnull=True) | Q(user__last_login__lt=F("clean_up_reminded_at")),',
+    ): "084: two datetimes of the same row",
+    (
+        "accounts/services/clean_up.py",
+        "Profile.objects.filter(",
+    ): "084: a datetime vs a datetime window (now − 22 days)",
+    (
+        "accounts/services/clean_up.py",
+        ".filter(Q(user__last_login__isnull=True) | Q(user__last_login__lte=quiet))",
+    ): "084: a datetime vs a datetime window (now − 22 days)",
     (
         "accounts/services/account.py",
         "for s in Session.objects.filter(expire_date__gt=timezone.now()).iterator()",

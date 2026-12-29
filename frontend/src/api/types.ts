@@ -4,6 +4,22 @@
  */
 
 export interface paths {
+    "/api/about/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["about_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/account/delete": {
         parameters: {
             query?: never;
@@ -2232,6 +2248,21 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        About: {
+            operator_name: string | null;
+            operator_contact: string | null;
+            hosting: string | null;
+            backup_days: number;
+            /** @description null: backups do not leave the server */
+            backup_remote_days: number | null;
+            /** @description until a deleted receipt is erased */
+            receipt_days: number;
+            behind_cloudflare: boolean;
+            email_enabled: boolean;
+            push_enabled: boolean;
+            google_enabled: boolean;
+            limits: components["schemas"]["Limits"];
+        };
         Analytics: {
             currency: string;
             /** Format: date */
@@ -3055,7 +3086,8 @@ export interface components {
              *     * `other` - other
              */
             kind: components["schemas"]["GroupKindEnum"];
-            share_token: string;
+            share_token: string | null;
+            can_invite: boolean;
             members: components["schemas"]["GroupMember"][];
             my_member_id: number;
             receipt_storage: components["schemas"]["ReceiptStorage"];
@@ -3252,6 +3284,13 @@ export interface components {
             date: string;
             cents: number;
         };
+        Limits: {
+            groups: number;
+            group_members: number;
+            expenses_per_day: number;
+            import_rows: number;
+            receipt_mb: number;
+        };
         Link: {
             active: boolean;
         };
@@ -3315,6 +3354,7 @@ export interface components {
             email: string;
             main_group_id: number | null;
             email_verified: boolean;
+            must_confirm: boolean;
             has_password: boolean;
             google_linked: boolean;
         };
@@ -5074,6 +5114,25 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    about_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["About"];
+                };
+            };
+        };
+    };
     account_delete_retrieve: {
         parameters: {
             query?: never;

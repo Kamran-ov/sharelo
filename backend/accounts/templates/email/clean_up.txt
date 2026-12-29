@@ -1,0 +1,1 @@
+{% extends "email/base.txt" %}{% block body %}You made a Sharelo account with this address, but never confirmed the address and never added anything. On {{ day }} we delete the account. To keep it, open this link within 7 days:{% endblock %}{% block ignore %}If you do not need the account, you have nothing to do.{% endblock %}

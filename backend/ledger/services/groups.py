@@ -27,7 +27,8 @@ from django.db.models import Exists, OuterRef
 from django.utils import timezone
 
 from accounts.models import Profile
-from accounts.services.access import forget_guest
+from accounts.services import limits
+from accounts.services.access import forget_guest, require_confirmed
 from ledger.errors import LedgerError
 from ledger.models import (
     Group,
@@ -146,8 +147,9 @@ def set_main_group(profile: Profile, group: Group) -> Profile:
 def create_group(profile: Profile, name: str, currency: str, as_main: bool = False) -> Group:
     if as_main and profile.main_group_id is not None:
         raise LedgerError("main_group_exists", f"profile {profile.pk} already has a main group")
+    limits.check_groups(profile)
     kind = GroupKind.HOME if as_main else GroupKind.OTHER
-    group = Group.objects.create(name=name, currency=currency, kind=kind)
+    group = Group.objects.create(name=name, currency=currency, kind=kind, created_by=profile)
     Member.objects.create(
         group=group,
         display_name=profile.display_name,
@@ -171,23 +173,30 @@ def join_group_by_token(
     if profile is None:
         if as_main:
             raise LedgerError("guest_cannot_have_main", "a guest has no profile")
-        return _new_member(group, display_name, None)
+        return _new_member(group, display_name, None, acting=None)
     member = Member.objects.filter(group=group, profile=profile).first()
     if as_main and profile.main_group_id != group.pk:
         _adopt_main(profile, group)
     if member is not None:
         return member
-    member = _new_member(group, display_name, profile)
+    member = _new_member(group, display_name, profile, acting=profile)
     if not as_main:
         _auto_link(profile, group)
     return member
 
 
 def _new_member(
-    group: Group, display_name: str, profile: Profile | None, claimed: bool = True
+    group: Group,
+    display_name: str,
+    profile: Profile | None,
+    claimed: bool = True,
+    *,
+    acting: Profile | None,
 ) -> Member:
+    """`acting`: the account that adds the name, for the limit (084); None for a guest."""
     if Member.objects.filter(group=group, display_name=display_name).exists():
         raise LedgerError("name_taken", f"{display_name!r} is already in group {group.pk}")
+    limits.check_members(group, acting)
     return Member.objects.create(
         group=group,
         display_name=display_name,
@@ -208,7 +217,8 @@ def add_placeholder_member(group: Group, display_name: str, by_member: Member) -
     """A name only; anyone with the share link may later claim it."""
     if by_member.group_id != group.pk:
         raise LedgerError("not_a_member", f"member {by_member.pk} is not in group {group.pk}")
-    return _new_member(group, _clean_name(display_name), None, claimed=False)
+    name = _clean_name(display_name)
+    return _new_member(group, name, None, claimed=False, acting=by_member.profile)
 
 
 PROFILE_NOT_SHARED = "Choose someone you already share a group with"
@@ -238,7 +248,9 @@ def add_profile_member(group: Group, profile: Profile, by_member: Member) -> Mem
     existing = Member.objects.filter(group=group, profile=profile).first()
     if existing is not None:
         return existing
-    member = _new_member(group, _clean_name(profile.display_name), profile)
+    require_confirmed(by_member.profile)
+    name = _clean_name(profile.display_name)
+    member = _new_member(group, name, profile, acting=by_member.profile)
     _auto_link(profile, group)
     return member
 

@@ -387,7 +387,8 @@ class LeaveResultSerializer(serializers.Serializer):
 
 
 class GroupDetailSerializer(GroupSummarySerializer):
-    share_token = serializers.CharField()
+    share_token = serializers.CharField(allow_null=True)
+    can_invite = serializers.BooleanField()
     members = GroupMemberSerializer(many=True)
     my_member_id = serializers.IntegerField()
     receipt_storage = ReceiptStorageSerializer()

@@ -4,6 +4,7 @@ import { Navigate, useLocation, useNavigate } from "react-router-dom";
 
 import { hasAccess, meKey, useMe } from "../auth";
 import AuthForm from "../components/AuthForm";
+import { LegalLinks } from "../components/LegalLinks";
 import Logo from "../components/Logo";
 import { OthersRows } from "../components/Waiting";
 import { Card, LoadFailure } from "../components/ui";
@@ -45,6 +46,7 @@ export default function Login() {
           }}
         />
       </Card>
+      <LegalLinks className="text-center" />
     </main>
   );
 }

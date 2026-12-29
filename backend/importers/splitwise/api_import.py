@@ -22,6 +22,8 @@ from typing import Any
 from django.db import IntegrityError, transaction
 
 from accounts.models import Profile
+from accounts.services import limits
+from accounts.services.access import require_confirmed
 from ledger.errors import LedgerError
 from ledger.models import (
     Category,
@@ -552,6 +554,13 @@ def evaluate(
         )
     if target.is_new and not result.to_write:
         preview.refuse("nothing_to_import", "This Splitwise group has nothing to import.")
+    try:
+        if res.new_accounts:
+            require_confirmed(profile)
+        new_people = [*res.new_accounts, *res.new_people]
+        limits.check_import(target.group, profile, len(result.to_write), new_people)
+    except LedgerError as exc:
+        preview.refuse(exc.code, exc.message, exc.data)
     return preview
 
 
@@ -842,7 +851,7 @@ def import_group(
             result = pre.result
             assert result is not None
             rates_needed.store_typed(pre.manual)
-            importer._write(result, group)
+            importer._write(result, group, profile)
             after = importer.balance_rows(
                 group,
                 fetched.sw_group,

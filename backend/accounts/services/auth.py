@@ -8,8 +8,8 @@ from django.core.validators import validate_email
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-from accounts.models import Profile
-from accounts.services import email_limits, push
+from accounts.models import EmailRequestKind, Profile
+from accounts.services import access, email_limits, push
 from ledger.errors import LedgerError
 
 User = get_user_model()
@@ -69,6 +69,15 @@ def register(
         raise
 
 
+def register_here(email: str, password: str, display_name: str, ip: str | None) -> Profile:
+    """Sign-up on a server without email. Counted like a sign-up mail (084), but only when it
+    worked: five passwords that are too weak must not lock anybody out."""
+    with transaction.atomic():
+        profile = register(email, password, display_name)
+        email_limits.record(EmailRequestKind.SIGNUP, profile.user.email, ip)
+    return profile
+
+
 def authenticate_email(email: str, password: str):
     try:
         email = normalize_email(email)
@@ -81,24 +90,29 @@ def authenticate_email(email: str, password: str):
         make_password(password or "")
         ok = False
     else:
-        ok = user.check_password(password or "") and user.is_active
+        ok = user.check_password(password or "")
+        if ok:
+            access.refuse_blocked(user)
     if not ok:
         email_limits.wrong_password(email)
         raise LedgerError("invalid_credentials")
     return user
 
 
-def login_with_google(claims: dict, allow_create: bool) -> Profile:
-    """Existing accounts always sign in; only creating a new one needs `allow_create`."""
+def login_with_google(claims: dict, allow_create: bool, ip: str | None = None) -> Profile:
+    """Existing accounts always sign in; only creating a new one needs `allow_create`, and counts
+    for the sign-up limit (084)."""
     if not claims.get("email_verified"):
         raise LedgerError("google_invalid", "email not verified")
     sub = claims["sub"]
     email = normalize_email(claims["email"])
     profile = Profile.objects.select_related("user").filter(google_sub=sub).first()
     if profile is not None:
+        access.refuse_blocked(profile.user)
         return _mark_verified(profile, email)
     user = User.objects.filter(username=email).first()
     if user is not None:
+        access.refuse_blocked(user)
         profile = Profile.objects.select_related("user").filter(user=user).first()
         if profile is None:
             profile = Profile.objects.create(
@@ -121,6 +135,7 @@ def login_with_google(claims: dict, allow_create: bool) -> Profile:
     if not allow_create:
         raise LedgerError("registration_closed", "Sign-up is closed. Ask for a group link to join.")
     with transaction.atomic():
+        email_limits.record(EmailRequestKind.SIGNUP, email, ip)
         user = User(username=email, email=email)
         user.set_unusable_password()
         user.save()

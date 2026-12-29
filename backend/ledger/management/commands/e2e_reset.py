@@ -9,11 +9,12 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import connection, transaction
 from django.utils import timezone
 
-from accounts.models import Profile
+from accounts.models import NoLimits, Profile
 from ledger.management import (
     export_seed,
     found_payments_seed,
     look_ahead_seed,
+    operator_seed,
     pay_seed,
     trip_seed,
     year_review_seed,
@@ -72,7 +73,10 @@ def wipe() -> None:
 def _profile(email: str, display_name: str) -> Profile:
     # Direct creation, not `register`: the ticket's fixture password is on the common-password list.
     user = get_user_model().objects.create_user(username=email, email=email, password=PASSWORD)
-    return Profile.objects.create(user=user, display_name=display_name)
+    # As accounts from before 084: their address is not confirmed, and that restricts nothing.
+    return Profile.objects.create(
+        user=user, display_name=display_name, no_limits=NoLimits.BEFORE_084
+    )
 
 
 def seed() -> None:
@@ -538,6 +542,11 @@ class Command(BaseCommand):
             help="also payment details of Bea, a debt to her and one to Alice (083)",
         )
         parser.add_argument(
+            "--with-operator",
+            action="store_true",
+            help="also the operator, an account whose day is full and an unconfirmed one (084)",
+        )
+        parser.add_argument(
             "--with-solo",
             action="store_true",
             help="also seed solo@example.com, a profile with no group yet (036)",
@@ -668,6 +677,8 @@ class Command(BaseCommand):
                 seed_split_payments()
             if options["with_payment_details"]:
                 pay_seed.seed_payment_details(Group.objects.get(name="Home"), PASSWORD)
+            if options["with_operator"]:
+                operator_seed.seed_operator(PASSWORD, settings.LIMIT_EXPENSES_PER_DAY)
             if options["with_long_text"]:
                 seed_long_text(Group.objects.get(name="Home"))
         self.stdout.write("e2e fixture ready")

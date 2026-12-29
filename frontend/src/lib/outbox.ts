@@ -20,6 +20,12 @@ export const SEND_TIMEOUT_MS = 20_000;
 export const QUICK_TRIES = 5;
 export const SLOW_RETRY_MS = 5 * 60_000;
 
+/** 084: the day's limit is reached. Asked again once an hour, one request per group: the next day begins at the server's
+ *  midnight, and the operator can lift the limit any time. */
+export const LIMIT_RETRY_MS = 60 * 60_000;
+export const DAY_LIMIT = "limit_expenses";
+export const dayIsFull = (r: Pick<Waiting, "state" | "reason">) => r.state === "error" && r.reason?.code === DAY_LIMIT;
+
 /** A line can carry small requests and lose this one: after QUICK_MISSES tries without an answer, wait before the next. */
 export const QUICK_MISSES = 2;
 export const MISS_PAUSE_MS = 30_000;
@@ -365,7 +371,8 @@ export async function deleteRows(ids: string[]): Promise<void> {
 
 // ---- sending ----
 
-type Sent = { kind: "sent"; expense: ExpenseRow } | { kind: "refused"; error: ApiError } | { kind: "no answer" } | { kind: "error" } | Gone;
+type Reason = NonNullable<Waiting["reason"]>;
+type Sent = { kind: "sent"; expense: ExpenseRow } | { kind: "refused"; error: ApiError } | { kind: "no answer" } | { kind: "error"; full?: Reason } | Gone;
 /** Nothing was sent: another tab changed, deleted or sent this row. */
 type Gone = { kind: "gone" };
 type Unsent = Exclude<Sent, { kind: "sent" } | Gone>;
@@ -382,6 +389,7 @@ const undecided = (e: ApiError) =>
 
 const failed = (e: unknown): Unsent => {
   if (!(e instanceof ApiError) || e.status === 0) return { kind: "no answer" };
+  if (e.code === DAY_LIMIT) return { kind: "error", full: { code: e.code, text: e.detail } };
   return undecided(e) ? { kind: "error" } : { kind: "refused", error: e };
 };
 
@@ -422,8 +430,8 @@ async function sendAlone(store: DeviceStore, id: string): Promise<Sent> {
       const sent = failed(e);
       // The server looks the id up before it checks anything else, so a refusal means it is not there. Only 404 comes
       // earlier: it says nothing about a request that got through before.
-      const refused = sent.kind === "refused" && sent.error.status !== 404;
-      return await after(store, id, sent, sent.kind === "refused" ? !refused && before.maybe : true);
+      const refused = (sent.kind === "refused" && sent.error.status !== 404) || (sent.kind === "error" && sent.full !== undefined);
+      return await after(store, id, sent, sent.kind === "refused" || refused ? !refused && before.maybe : true);
     }
   } finally {
     put({ busy: withId(state.busy, id, false) });
@@ -451,7 +459,7 @@ const patch = (store: DeviceStore, id: string, now: Partial<Waiting>) => store.c
 
 async function after<T extends Unsent>(store: DeviceStore, id: string, sent: T, maybe: boolean): Promise<T> {
   await patch(store, id, sent.kind === "refused" ? { maybe, state: "refused", reason: { code: sent.error.code, text: sent.error.detail || sent.error.code } } : { maybe });
-  if (sent.kind === "error") await gotError(store, [id]);
+  if (sent.kind === "error") await gotError(store, [id], sent.full);
   if (sent.kind === "no answer") misses.set(id, { n: (misses.get(id)?.n ?? 0) + 1, at: Date.now() });
   else misses.delete(id);
   return sent;
@@ -482,7 +490,11 @@ const rested = (id: string, now: number) => {
   const m = misses.get(id);
   return !m || m.n < QUICK_MISSES || now - m.at >= MISS_PAUSE_MS;
 };
-const due = (r: Waiting, now: number) => r.state !== "refused" && rested(r.id, now) && (r.tries < QUICK_TRIES || now - (r.lastTry ?? 0) >= SLOW_RETRY_MS);
+const due = (r: Waiting, now: number) => {
+  const waited = now - (r.lastTry ?? 0);
+  if (dayIsFull(r)) return waited >= LIMIT_RETRY_MS;
+  return r.state !== "refused" && rested(r.id, now) && (r.tries < QUICK_TRIES || waited >= SLOW_RETRY_MS);
+};
 
 let running: Promise<void> | null = null;
 
@@ -508,9 +520,18 @@ async function run(all: boolean): Promise<void> {
   try {
     const me = await fresh<Me>("GET", "/me", undefined, quick());
     await adopt(store, me);
+    /** Groups whose day is full in this round: their other new expenses get the same answer without a request. */
+    const full = new Map<number, Reason>();
     for (const { id } of queue()) {
       const r = state.rows.find((x) => x.id === id); // it may have been edited or deleted meanwhile
       if (!r || !isMine(r, me)) continue;
+      const same = full.get(r.groupId);
+      // One that may have arrived is asked for all the same: the server knows its id and answers with it.
+      if (same && r.state !== "deleting" && !mayBeThere(r)) {
+        await gotError(store, [r.id], same);
+        await changed();
+        continue;
+      }
       const answer = await groupNow(r.groupId).then(
         (group) => sendRow(store, r, group),
         async (e: unknown) => {
@@ -521,6 +542,8 @@ async function run(all: boolean): Promise<void> {
       );
       await changed();
       if (answer === "no answer") return;
+      const now = state.rows.find((x) => x.id === id);
+      if (now?.reason && dayIsFull(now)) full.set(r.groupId, now.reason);
     }
   } catch (e) {
     // Who is signed in is not known, so nothing was sent and everything still waits.
@@ -530,9 +553,11 @@ async function run(all: boolean): Promise<void> {
   }
 }
 
-/** The server answers, but with errors only. Said on the rows, or it would look like being offline. */
-async function gotError(store: DeviceStore, ids: string[]) {
-  for (const id of ids) await store.changeWaiting(id, (s) => ({ ...s, state: s.state === "deleting" ? "deleting" : "error", tries: s.tries + 1, lastTry: Date.now() }));
+/** The server answers, but with errors only. Said on the rows, or it would look like being offline. `full`: the day's limit,
+ *  which is an answer in words and no trouble of the server (084). */
+async function gotError(store: DeviceStore, ids: string[], full?: Reason) {
+  for (const id of ids)
+    await store.changeWaiting(id, (s) => ({ ...s, state: s.state === "deleting" ? "deleting" : "error", reason: full, tries: full ? 0 : s.tries + 1, lastTry: Date.now() }));
 }
 
 /** null = this person has no access (a group that is not theirs and one that does not exist answer the same). */

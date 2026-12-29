@@ -372,6 +372,26 @@ def test_e2e_reset_with_found_payments_seeds_each_case(e2e_on, as_e2e_database):
     assert len(tracked.report(Group.objects.get(name="Home"), [], today)["tracked"]) == 10
 
 
+def test_e2e_reset_with_operator_makes_a_full_day_and_an_unconfirmed_account(
+    e2e_on, as_e2e_database, settings
+):
+    """084: what the specs and the screenshots start from."""
+    from accounts.models import Profile
+    from accounts.services import limits
+    from accounts.services.access import is_confirmed
+    from ledger.errors import LedgerError
+
+    settings.EMAIL_ENABLED = True
+    settings.LIMIT_EXPENSES_PER_DAY = 7
+    call_command("e2e_reset", "--with-operator")
+    people = {p.display_name: p for p in Profile.objects.select_related("user")}
+    assert people["Olga"].user.is_superuser
+    with pytest.raises(LedgerError, match="limit_expenses"):
+        limits.check_expenses(limits.whom(people["Nora"].main_group, people["Nora"]))
+    assert not is_confirmed(people["Uma"])
+    assert is_confirmed(people["Alice"]) and limits.exempt(people["Alice"])
+
+
 def test_e2e_reset_with_payment_details_makes_both_debts(e2e_on, as_e2e_database):
     """083: what the specs and the screenshots start from."""
     from accounts.models import Profile

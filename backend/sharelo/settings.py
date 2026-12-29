@@ -29,6 +29,16 @@ def env_bool(name: str, default: bool = False) -> bool:
     raise RuntimeError(f"{name}={value!r} is not one of 1, true, 0, false")
 
 
+def env_number(name: str, default: int) -> int:
+    """A whole number above 0. Anything else refuses to boot: "no limit" is never a typo away."""
+    value = os.environ.get(name, "").strip()
+    if value == "":
+        return default
+    if not (value.isascii() and value.isdigit() and int(value) > 0):
+        raise RuntimeError(f"{name}={value!r} is not a whole number above 0")
+    return int(value)
+
+
 SECRET_KEY = required_env("SECRET_KEY")
 DEBUG = os.environ.get("DEBUG", "") == "1"
 ALLOWED_HOSTS = [h for h in os.environ.get("ALLOWED_HOSTS", "localhost,127.0.0.1").split(",") if h]
@@ -203,6 +213,23 @@ if E2E:
 # Closed unless Kamran opens it; a session that opened a share link may still register
 # (accounts/services/access.py:can_register).
 REGISTRATION_OPEN = env_bool("REGISTRATION_OPEN", False)
+
+# What one account may add (084; counted in accounts/services/limits.py, docs/ops.md "Limits").
+LIMIT_GROUPS = env_number("LIMIT_GROUPS", 100)
+LIMIT_GROUP_MEMBERS = env_number("LIMIT_GROUP_MEMBERS", 50)
+LIMIT_EXPENSES_PER_DAY = env_number("LIMIT_EXPENSES_PER_DAY", 300)
+LIMIT_IMPORT_ROWS = env_number("LIMIT_IMPORT_ROWS", 10_000)
+LIMIT_RECEIPT_MB = env_number("LIMIT_RECEIPT_MB", 500)
+
+# What the privacy page says about this server (084). An empty one is a problem on /admin/health/.
+OPERATOR_NAME = os.environ.get("OPERATOR_NAME", "").strip()
+OPERATOR_CONTACT = os.environ.get("OPERATOR_CONTACT", "").strip()
+HOSTING = os.environ.get("HOSTING", "").strip()
+# How long backups stay: here (deploy/backup.sh reads the same variable) and at BACKUP_REMOTE, where
+# a rule of the storage removes them. watch_backups reports a file that is older.
+BACKUP_KEEP = env_number("BACKUP_KEEP", 14)
+BACKUP_REMOTE_DAYS = env_number("BACKUP_REMOTE_DAYS", 90)
+BACKUP_REMOTE_ON = bool(os.environ.get("BACKUP_REMOTE", ""))
 
 # Trust Cloudflare's CF-Connecting-IP (sharelo/net.py:client_ip). Safe only on the server, where
 # no service publishes a host port, so every request comes through cloudflared and Cloudflare

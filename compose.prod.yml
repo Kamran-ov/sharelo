@@ -16,6 +16,19 @@ x-app-env: &app-env
   VAPID_SUBJECT: ${VAPID_SUBJECT:-}
   # Closed unless .env opens it (deploy/registration.sh); share-link sessions may still sign up.
   REGISTRATION_OPEN: ${REGISTRATION_OPEN:-false}
+  # What one account may add (ticket 084); empty = the defaults in backend/sharelo/settings.py.
+  LIMIT_GROUPS: ${LIMIT_GROUPS:-}
+  LIMIT_GROUP_MEMBERS: ${LIMIT_GROUP_MEMBERS:-}
+  LIMIT_EXPENSES_PER_DAY: ${LIMIT_EXPENSES_PER_DAY:-}
+  LIMIT_IMPORT_ROWS: ${LIMIT_IMPORT_ROWS:-}
+  LIMIT_RECEIPT_MB: ${LIMIT_RECEIPT_MB:-}
+  # For the privacy page (ticket 084). Empty = shown as missing there and on /admin/health/.
+  OPERATOR_NAME: ${OPERATOR_NAME:-}
+  OPERATOR_CONTACT: ${OPERATOR_CONTACT:-}
+  HOSTING: ${HOSTING:-}
+  # Backups: days here (backup.sh deletes) and at BACKUP_REMOTE (a rule of the storage deletes).
+  BACKUP_KEEP: ${BACKUP_KEEP:-14}
+  BACKUP_REMOTE_DAYS: ${BACKUP_REMOTE_DAYS:-90}
   # Django's "today" and the cron schedule (TZ drives supercronic and `date`).
   TIME_ZONE: ${TIME_ZONE:-Europe/Rome}
   TZ: ${TIME_ZONE:-Europe/Rome}

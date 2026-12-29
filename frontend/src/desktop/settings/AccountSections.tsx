@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 
 import type { Me } from "../../api";
+import { LegalLinks } from "../../components/LegalLinks";
 import OwnNames from "../../components/OwnNames";
 import PaymentDetails from "../../components/PaymentDetails";
 import { Button } from "../../components/ui";
@@ -53,6 +54,7 @@ export function AccountSection({ profile }: { profile: Profile }) {
         <h3 className="font-heading text-md font-semibold">My own names and accounts</h3>
         <OwnNames />
       </div>
+      <LegalLinks />
     </div>
   );
 }

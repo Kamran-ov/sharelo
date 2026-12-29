@@ -26,6 +26,9 @@ from django.db import transaction
 from django.db.models import Count, Q, Sum
 from django.utils import timezone
 
+from accounts.models import Profile
+from accounts.services import limits
+from accounts.services.access import require_confirmed
 from ledger.errors import LedgerError
 from ledger.models import Expense, Group, Receipt, ReceiptKind
 from ledger.services import receipt_images
@@ -56,13 +59,21 @@ def path_of(receipt: Receipt) -> Path:
 
 
 def add_receipt(
-    group: Group, expense_id: int, upload: BinaryIO, size: int, upload_id: uuid.UUID
+    group: Group,
+    expense_id: int,
+    upload: BinaryIO,
+    size: int,
+    upload_id: uuid.UUID,
+    acting: Profile | None = None,
 ) -> tuple[Receipt, bool]:
     """The stored receipt, and whether it is new. The same `upload_id` again on this expense is
-    the answer that got lost: the first receipt, no second copy."""
+    the answer that got lost: the first receipt, no second copy. `acting`: the account that adds
+    it, None for a guest (084)."""
     known = _known(group, expense_id, upload_id)
     if known is not None:
         return known, False
+    if acting is not None:
+        require_confirmed(acting)
     _check_room(expense_id)
     if size > MAX_FILE_BYTES:
         raise LedgerError("file_too_large", "The file is larger than 10 MB.", status=413)
@@ -77,6 +88,9 @@ def add_receipt(
     else:
         upload.seek(0)
         data = upload.read()
+    # As stored: a photo is redrawn and much smaller than what was sent.
+    who = limits.whom(group, acting)
+    limits.check_receipts(who, len(data))
     name = f"{uuid.uuid4()}.{'jpg' if kind == ReceiptKind.PHOTO else 'pdf'}"
     _write(folder() / name, data)
     try:
@@ -97,6 +111,7 @@ def add_receipt(
                     width=width,
                     height=height,
                     upload_id=upload_id,
+                    counts_for=who.profile,
                 )
     except BaseException:
         (folder() / name).unlink(missing_ok=True)

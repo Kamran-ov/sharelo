@@ -11,7 +11,7 @@ const ENDPOINT = "https://fcm.googleapis.com/fcm/send/this-device";
 
 const ME = {
   authenticated: true,
-  profile: { id: 1, display_name: "Ann", email: "a@example.com", main_group_id: 1, email_verified: true, has_password: true, google_linked: false },
+  profile: { id: 1, display_name: "Ann", email: "a@example.com", main_group_id: 1, email_verified: true, must_confirm: false, has_password: true, google_linked: false },
   guest_memberships: [],
   guest_refused: [],
   google_enabled: false,
