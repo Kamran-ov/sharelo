@@ -71,6 +71,7 @@ sudo nano /opt/sharelo/.env
 - `TUNNEL_TOKEN`: the token from step 2.
 - `OPERATOR_NAME`, `OPERATOR_CONTACT`, `HOSTING`: who runs the server, an address to write to, and where it stands. The privacy
   page shows them to everybody (`docs/ops.md` "Privacy page and terms").
+- `DEMO_OPEN=false` if strangers should not get a demo; without it the landing page offers one (`docs/ops.md` "Demo and landing page").
 - Leave `BACKUP_REMOTE` empty for now (step 7).
 
 ## 5. First start
