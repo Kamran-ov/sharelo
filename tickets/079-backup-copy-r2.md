@@ -1,7 +1,7 @@
 ---
 id: 079
 title: Off-server backup copy — current rclone, and an alert when it fails
-status: in-review
+status: done
 risk: normal
 depends_on: [086]
 pr: 134
