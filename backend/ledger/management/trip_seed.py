@@ -26,9 +26,9 @@ class _Trip:
     def __init__(self, name: str, alice: Profile, bea: Profile) -> None:
         self.owner = alice
         self.group: Group = groups.create_group(alice, name, "EUR")
-        groups.join_group_by_token(self.group.share_token, "Bea", bea)
         groups.set_kind(self.group, GroupKind.TRIP)
         self.payer = Member.objects.get(group=self.group, profile=alice)
+        groups.add_profile_member(self.group, bea, self.payer)
 
     def spend(self, description: str, cents: int, day, category: tuple[str, str], usd=False):
         foreign = {}
