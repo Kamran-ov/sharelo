@@ -539,7 +539,6 @@ Built in `ledger/services/insights.py` from the same `analytics`/`home` reads; a
 | Param / by | Where | What |
 |---|---|---|
 | `total_cents` (response) | every report except `top_expenses` | sum of the rows' `cents` |
-| `projection_cents` | whole current month or year (`from ≤ today ≤ to`) | `total × days_in_period / days_elapsed`, integer half-even; `null` for a past/future period or a free range. `by=year`: the current year's |
 | `per_month_cents` | whole year | total / months elapsed (12 for a past year, today's month number for the current one), half-even; else `null` |
 | `compare=prev\|last_year` | `by=category` over a whole calendar month or year | `prev`: previous month / year; `last_year`: same month a year earlier (a year: the previous year). Adds `compare: {from, to, total_cents}`, per row `compare_cents` + `diff_cents` (a key in one period only counts 0 in the other; rows with `cents: 0` sort last), and `changes`: the top 3 rows by `\|diff_cents\|` (then key; unchanged rows never listed). In `trips=lines` a trip line takes part like a category. Any other `by` or a free range → 400 `invalid_compare` |
 | `category=<level-1 id>` | `by=category\|month\|member\|member_category\|fixed_flexible\|top_expenses` | that category and its children only; with `level=2` the labels are the child names only. In Home `trips=lines` mode trips are left out (there a trip is its own line, so the figures match the category's bar); `trips=spread` includes the trips' expenses of that category. A child or unknown id → 400 `invalid_category` |
@@ -674,6 +673,24 @@ rule and the answer in one transaction. Refusals write nothing:
 | `from_tracked` already became a rule | 409 `already_a_rule` |
 | DELETE on something not dismissed | 409 `not_dismissed` |
 
+### Look ahead (ticket 080, ADR 035)
+
+| Route | Who | Answer |
+|---|---|---|
+| `GET groups/{id}/analytics/look-ahead/`, `GET home/analytics/look-ahead/` | members and guests; a profile with a Home | the running month. Params `person`, `measure`, `kind` as on the other reports |
+| `GET groups/{id}/recurring/upcoming/` | members and guests | `{currency, today, to, total_cents, rows}`: known payments up to today + 29 days, whole amounts of the group |
+
+The first answers `{currency, today, from, to, spent_cents, dated_later_cents, known {total_cents, rows}, known_end_cents, estimate, expected, usual_month_cents, unanswered}`.
+
+- `spent_cents` = the month's `total_cents` of the other reports; `dated_later_cents` is its part dated after today.
+- A known row: `{key, label, date, cents, rule_id, tracked_id, group_id, group_name, state}`; one of the two ids is set. `state`: `due`; `late` (expected before today, not recorded);
+  `in_review` (waits in the CALLER's own bank review, with the row's amount). Dates before the 1st are never listed. Foreign groups at today's rate, per member.
+- `estimate` (null with fewer than 2 full months): `{cents, months ["YYYY-MM"], days_left, left_out [{expense_id, label, date, cents}]}`. `cents` = everyday spending of the last 3 (or 2) full months ×
+  days left / days in them, half-even. Everyday leaves out recurring payments, linked trips and the one-off purchases in `left_out`.
+- `expected` (null together with `estimate`): `{cents, low_cents, high_cents}`; `cents` = spent + known + estimate, always the middle.
+- `usual_month_cents`: the middle total of those months (two: their average). `unanswered`: payments that look recurring and are in no part, `[{label, group_id, group_name}]`.
+- 400 `invalid_member` (`person` is nobody here), `no_rate` (a planned foreign payment without a rate).
+
 ## Search and filters (ticket 032)
 
 `GET groups/{id}/expenses/` — every parameter is optional and they AND together:
@@ -784,7 +801,8 @@ not exist (404). A personal budget whose owner no longer has this group as Home 
 
 A status row has the fields of the list row plus `budget_id`, `category_id`, `period_from`, `period_to`, `limit_cents`, `carried_cents`, `available_cents`,
 `spent_cents`, `remaining_cents` (negative when over), `over_by_cents` (≥ 0), `percent_tenths` (spent / available in tenths of a percent, floored; null when
-nothing is available), `state`, `projected_cents` (027's half-even projection; the current month of a monthly budget only), `projected_over`,
+nothing is available), `state`, `projected_cents` (080: spent + known payments + everyday estimate of its categories and owner; the running month of a monthly budget only, null when a planned
+payment has no rate), `projected_over`, `projected_estimated` (false: no estimate, so the end is "at least" this),
 `year_passed_tenths`, `expected_cents`, `ahead_cents` (the current year of a yearly budget only).
 
 - **Spent** is the Insights figure with trips spread: our shares (profiles of the main group, never

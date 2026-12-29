@@ -216,6 +216,8 @@ both layouts (deep links keep working); the desktop dashboard never navigates to
   currencies differ). Fixed uses `source=recurring`, which is the rule-created set
   (`tests/test_insights_fixed_list.py` guards it). Flexible, member figures and subscriptions are
   not links: no list filter shows exactly those amounts.
+- **Look ahead (080):** `components/LookAhead.tsx`, the phone's card, is the first of the details, only in the running month, and also when nothing is spent yet. The last tile
+  is "Expected by <last day>" with the range below it, unless there are budgets to count. Next 30 days on Recurring is `components/NextPayments.tsx` on both layouts.
 - Panel rows are read-only; "Open in Expenses" opens the panel's exact filter on the Expenses page.
 
 ## Remaining screens (055)

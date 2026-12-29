@@ -1164,6 +1164,21 @@ No migration. First, once: change the lifecycle rule in R2 to **90 days** (prefi
 | `sudo $COMPOSE exec -e BACKUP_REMOTE=r2:does-not-exist cron python manage.py watch_backups` | `1 problems`, `The backups off the server cannot be read`, and **one push** on your phone (none if today's alarm was already sent). Then run the row above again, so the health page is right |
 | The compare command in `docs/deploy.md` section 7 | `0 differences found`, and two matching files for every day since R2 was set up, at most 28 |
 
+## Production checks after deploying ticket 080 (expected values)
+
+No migration, nothing stored.
+
+| Check | Expected |
+|---|---|
+| Insights › Home, this month, Look ahead | "Spent so far" = the number at the top of the page. Spent + Known + Everyday = the middle of the range, to the cent |
+| The same card, "Known, still to come" | every active rule and tracked payment with a date left this month, once; none that is already in the expense list |
+| The day after a rule's date | it left Known and is in Spent; the middle changed only by the everyday part (one day less) |
+| "Usual month" | the middle one of the last three month totals in Insights |
+| "Without one-off purchases" | the large purchases you remember. A regular bill in this list means it is not tracked: track it on the Recurring page |
+| Recurring › Next 30 days, "waiting in your bank review" | only on the phone of the person who uploaded the file |
+| Time of `/api/home/analytics/look-ahead/` in the browser's network tab | under 1 second |
+| "On track for" | nowhere, also not in the year view |
+
 ## Merges wait for `gate` (ticket 086, once)
 
 CI writes a commit status `gate` on every pull request. GitHub refuses a merge without it only after these clicks (issue #132), after 086 is merged:

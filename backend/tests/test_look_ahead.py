@@ -356,6 +356,14 @@ def test_a_hand_typed_rule_stands_for_its_tracked_payment(h):
     assert known(h.report()) == [("Netflix", dec(20), 1799, "due")]
 
 
+def test_a_tracked_payment_does_not_hide_a_rule_of_the_same_shop(h):
+    """Two subscriptions in one shop: tracked on the 10th (in December three days late), a rule on
+    the 16th. The payment of the 13th is near the rule's date and still not the rule's."""
+    h.track("Phone", 1500, [D(2026, 9, 10), D(2026, 10, 10), D(2026, 11, 10), dec(13)])
+    h.rule("Phone", 1500, 16, dec(16))
+    assert known(h.report()) == [("Phone", dec(16), 1500, "due")]
+
+
 # ---- the figures ----
 
 
