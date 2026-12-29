@@ -43,8 +43,8 @@
     {% for a in page.rows %}
     <tr>
       <td>{{ a.user.email }}</td>
-      <td data-label="created">{{ a.created_at|date:"Y-m-d" }}</td>
-      <td data-label="last sign-in">{{ a.user.last_login|date:"Y-m-d"|default:"–" }}</td>
+      <td class="day" data-label="created">{{ a.created_at|date:"Y-m-d" }}</td>
+      <td class="day" data-label="last sign-in">{{ a.user.last_login|date:"Y-m-d"|default:"–" }}</td>
       <td{% if not a.user.is_active %} class="bad"{% endif %}>
         {% if not a.user.is_active %}⚠ blocked, {% endif %}{% if a.email_verified_at %}confirmed{% else %}not confirmed{% endif %}{% if a.user.is_superuser %}, operator{% elif a.no_limits == "before_084" %}, no limits (old account){% elif a.no_limits %}, no limits{% endif %}
       </td>

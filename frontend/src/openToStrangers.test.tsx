@@ -15,6 +15,7 @@ import { privacy, terms, type About } from "./lib/legal";
 import type { Waiting } from "./lib/outbox";
 import { forgetUploads, sendReceipts } from "./lib/receiptUploads";
 import Account from "./pages/Account";
+import BankImport from "./pages/BankImport";
 import { groupKey } from "./pages/GroupShell";
 import Groups from "./pages/Groups";
 import Join from "./pages/Join";
@@ -24,6 +25,7 @@ import Settings from "./pages/Settings";
 
 afterEach(() => {
   forgetUploads();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -160,6 +162,32 @@ test("receipt limit: the sentence, and Retry sends the same file", async () => {
   expect(calls.filter((c) => c.method === "POST")).toHaveLength(2);
 });
 
+test("import limit: the sentence, and the file and the date stay chosen", async () => {
+  mockApi({
+    "GET ": () => ({ json: [] }),
+    "GET /me": () => ({ json: meBody(profile({ must_confirm: false })) }),
+    "GET /bank-formats/": () => ({ json: [{ id: 4, name: "Wise" }] }),
+    "GET /groups/1/bank-rows/": () => ({ json: { rows: [], counts: { to_review: 0, suggested: 0, possibly_added: 0, done: 0, skipped: 0 }, bulk: { count: 0, totals: [] }, category_splits: {} } }),
+    "POST /groups/1/bank-imports/": refusal(409, "limit_import_rows", "This would add 12,000 new rows. 10,000 can be imported in one day. Nothing was imported."),
+  });
+  const parse = JSON.parse;
+  vi.spyOn(JSON, "parse").mockImplementation((text, ...rest) => (typeof text === "string" ? parse(text, ...rest) : null));
+  renderWith(
+    <Routes>
+      <Route element={<Outlet context={makeGroup()} />}>
+        <Route path="*" element={<BankImport />} />
+      </Route>
+    </Routes>,
+  );
+  fireEvent.change(await screen.findByLabelText("Bank file"), { target: { files: [new File(["x"], "five-years.csv")] } });
+  fireEvent.change(screen.getByTestId("from-date"), { target: { value: "2026-01-01" } });
+  fireEvent.click(screen.getByTestId("bank-import-file"));
+  expect(await screen.findByTestId("upload-error")).toHaveTextContent(/^This would add 12,000 new rows\. 10,000 can be imported in one day\. Nothing was imported\.$/);
+  expect(screen.getByText("five-years.csv")).toBeInTheDocument();
+  expect(screen.getByTestId("from-date")).toHaveValue("2026-01-01");
+  expect(screen.getByTestId("bank-import-file")).toBeEnabled();
+});
+
 test("a waiting expense says why, and not that the server had a problem", () => {
   const row = { state: "error", tries: 0, lastTry: Date.now(), reason: said("limit_expenses", "300 expenses were added today, the most for one day. This one can be added tomorrow.") } as Waiting;
   expect(stateText(row, false)).toBe("Not sent yet: 300 expenses were added today, the most for one day. This one can be added tomorrow. It waits here and is sent by itself.");
@@ -252,6 +280,21 @@ test("no sentence of either page is empty or has a hole", () => {
         expect(line).not.toMatch(/null|undefined|NaN|\.\.| {2}/);
       }
     }
+});
+
+test("from one page to the other, in a browser whose scrollTo answers with a promise", async () => {
+  vi.stubGlobal("scrollTo", vi.fn(async () => undefined));
+  mockApi({ "GET /about/": () => ({ json: FULL }) });
+  renderWith(
+    <Routes>
+      <Route path="/privacy" element={<Legal page="privacy" />} />
+      <Route path="/terms" element={<Legal page="terms" />} />
+    </Routes>,
+    "/privacy",
+  );
+  await screen.findByRole("heading", { name: "Who runs this server" });
+  fireEvent.click(screen.getByRole("link", { name: "Terms" }));
+  expect(await screen.findByRole("heading", { name: "What this is" })).toBeInTheDocument();
 });
 
 test("the page can be asked for again when the facts do not come", async () => {

@@ -123,10 +123,11 @@ def check_import_rows(who: Whom, new_rows: int) -> None:
     before = who.rows(imports_today(), "group").aggregate(n=Sum("rows_created"))["n"] or 0
     if before + new_rows <= limit:
         return
+    rows = "1 new row" if new_rows == 1 else f"{new_rows:,} new rows"
     already = f" You have imported {before:,} today." if before else ""
     raise _refuse(
         "limit_import_rows",
-        f"This would add {new_rows:,} rows. {limit:,} can be imported in one day.{already} "
+        f"This would add {rows}. {limit:,} can be imported in one day.{already} "
         "Nothing was imported.",
         limit,
     )

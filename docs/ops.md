@@ -50,6 +50,54 @@ mail could not be sent. So if somebody says no mail came: look at Brevo's log, t
 `create_account` always. Closing sign-up also stops links already sent, except those of people who
 were invited by a share link that still works.
 
+**At once, without a shell** (084): `/admin/accounts/` › **Close sign-up now**. It works from the next request. The page can only close
+and reopen what `.env` allows; share links keep working.
+
+## Accounts of strangers (ticket 084)
+
+`https://<host>/admin/accounts/`, for superusers: how many accounts, sign-ups per day, storage and today's use of each, who is near a limit
+(80 % or more). It shows addresses and numbers, no names, expenses or amounts.
+
+**Block** signs the account out everywhere and refuses every new sign-in. Its groups and balances stay for the others, and its recurring rules
+go on. The person is told to write to `OPERATOR_CONTACT`. A block is for the account: with a share link they can come back as a guest, so
+replace that link too. **Unblock** gives everything back except the devices for notifications.
+
+### Limits
+
+| `.env` | Default | Counts |
+|---|---|---|
+| `LIMIT_GROUPS` | 100 | groups the account created |
+| `LIMIT_GROUP_MEMBERS` | 50 | people in a group, also those who left |
+| `LIMIT_EXPENSES_PER_DAY` | 300 | typed expenses since midnight, deleted ones too |
+| `LIMIT_IMPORT_ROWS` | 10000 | new rows of one import, and of all imports since midnight |
+| `LIMIT_RECEIPT_MB` | 500 | receipt files, deleted ones for 30 more days |
+
+After a change: `sudo $COMPOSE up -d backend cron`. Anything but a whole number above 0 stops the app from starting. Lowering a limit deletes
+nothing. What guests do counts for the account that made the group (ADR 039).
+
+Accounts from before 084, accounts made with `create_account`, superusers, and accounts with **No limits** on the page have none. With 500 MB,
+about 40 full accounts fill 20 GB. The app stops taking receipts below 2 GB free, whatever the limits say.
+
+### Accounts nobody uses
+
+`run_daily` deletes an account that was never confirmed, never used and not signed in to for 22 days: a mail on day 22, the account on day 30
+at the earliest. Any expense, rule, format or second person in a group keeps it. It prints `accounts reminded: N, deleted: N`. Without email
+nothing is deleted.
+
+### Privacy page and terms
+
+`/privacy` and `/terms`. The words are in `frontend/src/lib/legal.ts`. **Read and approve both before you open sign-up**; they are a draft, not
+legal advice. What differs per server comes from `.env`:
+
+| `.env` | Example |
+|---|---|
+| `OPERATOR_NAME` | the name of the person who runs the server |
+| `OPERATOR_CONTACT` | an address people can write to; it is public |
+| `HOSTING` | `Amazon Web Services, Frankfurt. Backups at Cloudflare R2`: who has the disk, and who has the second copy |
+| `BACKUP_REMOTE_DAYS` | 90, the same number as the lifecycle rule in R2 |
+
+`/admin/health/` says which are missing. When the page says something else than what happens, the daily "Backup problem" push says so (below).
+
 ## Import Splitwise history on the server
 
 Three steps: dry run, import, check. The API key is passed for each command only and is never
@@ -173,6 +221,9 @@ Every morning at 08:15 `watch_backups` looks at them. It sends superusers a push
 | `The restore check has never run`, or `last ran N days ago` | run it by hand: `sudo $COMPOSE exec cron /app/deploy/verify-backup.sh` |
 | `The newest backup off the server is N hours old` (more than 36), or `There is no backup off the server` | the copy to R2 fails: a backup by hand says why (`docs/deploy.md` section 7) |
 | `The backups off the server cannot be read` | R2 did not answer or refused: `sudo $COMPOSE logs cron`, look for `rclone`. A token that was removed or `rclone.conf` are the usual reasons |
+| `<name> is still on this server, but the privacy page says 14 days` (084) | an old dump or move package: delete the named file. After days without backups the old ones stay longer; that ends by itself |
+| `<name> is still off the server, but the privacy page says 90 days` | the lifecycle rule in R2 is missing or has another number (`docs/deploy.md` section 7) |
+| `sharelo_failed_… is still as a database, but …` | a rollback set it aside: look, then drop it (next section) |
 | `The newest backup is N hours old` (more than 36), or `There is no backup` | `sudo $COMPOSE logs --tail 100 cron`, then a backup by hand |
 
 The push needs a superuser with notifications turned on in Settings; the health page says when there is none. It cannot report that
@@ -1219,6 +1270,23 @@ One migration (`accounts 0012`), one new package (`segno`, in the image).
 | Yes on two devices of the payer | one new row in History, the debt is 0.00 |
 | Change one detail | one mail, without the IBAN in it. With a wrong password nothing changes and no mail comes |
 | Remind twice | one notification, then "was already reminded on …" with the date of the next one |
+
+## Production checks after deploying ticket 084 (expected values)
+
+Two migrations (`accounts 0013`, `ledger 0026`); both only add columns and one table. **Before the deploy** write down N:
+`sudo $COMPOSE exec db psql -U sharelo -d sharelo -tc "SELECT count(*) FROM accounts_profile"`.
+
+| Check | Expected |
+|---|---|
+| `https://<host>/admin/accounts/` | "N accounts", "N without limits", "0 near a limit" |
+| `/admin/health/` before `OPERATOR_NAME`, `OPERATOR_CONTACT` and `HOSTING` are in `.env`, and after | 3 lines "… is empty", then none |
+| The morning after, `sudo $COMPOSE logs cron \| grep accounts` | `accounts reminded: 0, deleted: 0` |
+| Both partners add an expense and a receipt; balances before and after the deploy | works as before; difference 0.00 |
+| A test account through a share link, `LIMIT_EXPENSES_PER_DAY=2` in `.env`, three expenses; then take the line out | 2 in the group, 1 waiting with the reason; after opening it and Save: 3 |
+| Block the test account while it is open on a phone, then unblock | the next page is the sign-in page; your group and balances are unchanged; after unblocking it signs in again |
+| Close sign-up on the page, `/login` in a private window | no "Create account"; after opening a share link there it is back. Open sign-up again |
+| `/privacy` | your name, contact and host; "14 days on the server, and 90 days in a second place". **Compare 90 with the rule in R2 by eye**: the app sees only the files |
+| 15 days after a deploy: `ls -l /var/backups/sharelo/predeploy.*` | no such file |
 
 ## Merges wait for `gate` (ticket 086, once)
 

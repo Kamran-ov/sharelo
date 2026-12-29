@@ -81,7 +81,7 @@ export function privacy(a: About): Section[] {
     {
       title: "How long it is kept",
       list: [
-        "Expenses, payments and groups: as long as the group exists. A deleted expense is hidden, but stays in the database until the group is deleted.",
+        "Expenses, payments and groups: as long as the group exists. A group is deleted only together with the account of the person who is alone in it. A deleted expense is hidden, but stays in the database for just as long.",
         `A deleted receipt: ${days(a.receipt_days)}, then the file is erased.`,
         "For limits on sign-in and mails: a scrambled form of the address and your network address, for up to about a day.",
         "An account that was never confirmed and never used is deleted after 30 days. A mail comes 8 days before.",

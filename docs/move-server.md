@@ -170,3 +170,6 @@ instead: `sudo deploy/move-out.sh` on the new server; on the old one `sudo rm /v
 
 Not before the new one has done all of this: one week without an alarm, one Sunday check with `OK` in
 `/var/log/sharelo/verify.log`, and, if you use R2, a backup from the new server in the bucket. Until then leave the old one stopped.
+
+And not later than **14 days** after the move: the privacy page promises that deleted data is gone from the server after that time, and the
+old server still holds all of it.

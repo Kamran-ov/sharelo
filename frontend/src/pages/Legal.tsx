@@ -36,7 +36,8 @@ export default function Legal({ page }: { page: keyof typeof PAGES }) {
   const { title, sections } = PAGES[page];
   const about = useQuery({ queryKey: ["about"], queryFn: () => api<About>("GET", "/about/") });
   // The same component serves both addresses, so going from one to the other keeps the scroll.
-  useEffect(() => window.scrollTo(0, 0), [page]);
+  // `void`: newer browsers answer scrollTo with a promise, which React would call as a clean-up.
+  useEffect(() => void window.scrollTo(0, 0), [page]);
   return (
     <main className="mx-auto max-w-2xl space-y-6 break-words px-5 pb-10 pt-6 text-md" data-desktop-screen="legal" data-testid={`legal-${page}`}>
       <Link to="/" aria-label="Sharelo" className="inline-block">

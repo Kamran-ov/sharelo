@@ -51,6 +51,18 @@ Nothing that is left lets somebody read or change another person's data.
 **Ticket 070** added the first uploaded files that are kept. `tests/test_receipts_private.py` asks for a receipt's full address
 signed out, as an outsider and as every kind of former member. The limits and their reasons are in `docs/adr/028-receipt-files.md`.
 
+## Strangers (ticket 084)
+
+| Area | How it is checked now |
+|---|---|
+| The operator's pages and buttons | `tests/test_operator_page.py`: signed out, member and staff are refused, a button needs the CSRF token, and no text or amount of any group is in any answer |
+| Accounts deleted by themselves | `tests/test_clean_up.py`: one run over 26 kinds of account deletes exactly one |
+| One account cannot fill the disk | `tests/test_limits.py`; a new way to create groups, people, expenses, receipts or imports fails a guard |
+| A blocked account | `tests/test_unconfirmed_and_blocked.py` |
+| The privacy page is true | `tests/test_privacy_page.py`: a new table or outgoing address needs a sentence |
+
+Known and accepted: settlements, rules and categories have no limit of their own, and there is no limit on requests. A block is for the account, not the person.
+
 ## Payment details (ticket 083)
 
 `test_payment_details_are_in_no_answer_for_somebody_who_does_not_owe` calls every route of both access tables as nine kinds of people and searches the answers, unpacked files included, for the details of one person. A new route joins by its row in

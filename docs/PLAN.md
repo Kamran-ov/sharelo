@@ -102,6 +102,13 @@ Every input becomes the same kind of expense record, so balances and analytics n
 - **Pay** shows how the other person can be paid: PayPal with the amount filled in, the Revolut or Wise name, the IBAN with the European QR code. Only somebody who owes a person sees these details. The payment is made in the bank's app; Sharelo asks afterwards and records it once.
 - **Remind** shares a friendly text, and sends a notification to people with an account, at most once in 3 days.
 
+**Open to strangers**
+
+- Limits per account for groups, people in a group, expenses a day, imported rows and receipt storage. Accounts from before, and those the operator marks, have none. At a limit nothing typed is lost.
+- An address that was never confirmed cannot invite or upload. An account nobody confirmed and nobody used is deleted after 30 days, with a mail before.
+- The operator has a page with accounts and numbers, never expenses or names, and can block an account or close sign-up at once.
+- A privacy page and terms, written from what the app does, with the operator's name and contact.
+
 **Export**
 
 - Any expense list, as filtered and sorted on the screen, as an Excel file or a CSV; also the tables of Compare people and Year in review.

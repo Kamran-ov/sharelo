@@ -11,7 +11,9 @@
     table { border-collapse: collapse; width: 100%; }
     th, td { border-bottom: 1px solid; padding: .5rem; text-align: left; vertical-align: top; overflow-wrap: break-word; }
     button, input { font: inherit; min-height: 2.75rem; padding: 0 .75rem; }
+    input[type=checkbox] { min-height: 0; vertical-align: middle; }
     form { display: inline-block; margin: .25rem .25rem .25rem 0; }
+    .day { white-space: nowrap; }
     nav { margin-bottom: 1rem; }
     .bad { font-weight: bold; }
     .number { text-align: right; }
@@ -20,7 +22,7 @@
       tr:first-child { display: none; }
       table, tbody, tr, td { display: block; }
       tr { border-bottom: 1px solid; padding: .75rem 0; }
-      td { border: 0; padding: 0; text-align: left; }
+      td, td.number { border: 0; padding: 0; text-align: left; }
       td:first-child { font-weight: bold; }
       td[data-label]::before { content: attr(data-label) " "; }
     }
