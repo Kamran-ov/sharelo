@@ -40,3 +40,11 @@ Green
   make e2e on b9ecb2b: 314 passed, 1 failed (10.0m), make e2e: 619 s
       failed: offline.spec.ts test_removed_from_the_group_while_offline_keeps_the_entry_with_a_reason
       alone, repeated: 2 of 10 fail on this branch, 1 of 20 on develop 7b861d4, with the same message
+
+CI frontend, the unhandled error in DesktopRemaining.test.tsx (2026-12-29, second session)
+  mockApi answers with the longest matching prefix, so GET /groups/9/expenses/ got the group object of
+  GET /groups/9/, which has no results. The test ended before the list was drawn, except on a slow machine.
+  test waits for the list, answer still wrong:   1 failed, 1 error
+      TypeError: Cannot read properties of undefined (reading 'length')  src/pages/useExpenseList.ts:26:105
+      (the same error and line as CI run 52490993711)
+  with the right answer:                         24 passed (24), no error
