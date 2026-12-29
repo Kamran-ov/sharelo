@@ -6,7 +6,7 @@ the yearly total; `subscriptions.subscriptions` adds them to the rules.
 """
 
 import datetime
-from collections.abc import Collection, Iterable
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -21,6 +21,7 @@ from ledger.models import (
     ExpenseSplit,
     Frequency,
     Group,
+    Member,
     MerchantMemory,
     PaymentCadence,
     RecurringRule,
@@ -186,6 +187,74 @@ def counted(
     ]
 
 
+@dataclass(frozen=True)
+class Waiting:
+    """A bank row its uploader has not decided yet (080), as the payment it will be."""
+
+    payment: Payment
+    group_id: int
+    uploader: int  # member id
+    group_cents: int | None  # None: no rate for its currency on its date
+
+
+def _waiting(group_ids: Collection[int], uploaders: Mapping[int, Member]) -> list[Waiting]:
+    # The importers app sits on top of the ledger, so it is imported late (as in purge_order).
+    from importers.banks.review import waiting_payments
+
+    return [
+        w
+        for group_id in sorted(set(group_ids) & set(uploaders))
+        for w in waiting_payments(uploaders[group_id])
+    ]
+
+
+def scheduled(
+    group_ids: Collection[int],
+    rules: list[RecurringRule],
+    today: datetime.date,
+    uploaders: Mapping[int, Member],
+) -> tuple[list[tuple[Tracked, Series]], dict[int, Waiting]]:
+    """What `counted` counts, each with its payments INCLUDING the waiting bank rows of
+    `uploaders` (group id → that person's member), and those rows by payment id (080).
+
+    A waiting payment has arrived, so its series is not stopped and its next date comes after it.
+    Recorded payments win: a row close to one of them is that payment, or another person's
+    purchase, and joins nothing. Which rule covers what is asked of recorded payments only.
+    """
+    answers = _answers(group_ids)
+    if not any(a.status == AnswerStatus.TRACKED for a in answers):
+        return [], {}
+    keys = {a.merchant_key for a in answers if a.status != AnswerStatus.DISMISSED}
+    pool = _payments({a.group_id for a in answers}, keys)
+    items, _, _ = _tracked(answers, pool, rules)
+    recorded = _follow(pool, answers)
+    shops: dict[Shop, list[Series]] = {}
+    for a in answers:
+        if a.id in recorded:
+            shops.setdefault((a.group_id, a.merchant_key, a.currency), []).append(recorded[a.id])
+    joined = {shop: list(payments) for shop, payments in pool.items()}
+    rows: dict[int, Waiting] = {}
+    for w in _waiting({a.group_id for a in answers if a.status == AnswerStatus.TRACKED}, uploaders):
+        shop = (w.group_id, w.payment.key, w.payment.currency)
+        if shop not in shops or any(
+            abs((p.date - w.payment.date).days) < finder.CADENCES[s.frequency].min_gap
+            and finder._near(p.cents, w.payment.cents)
+            for s in shops[shop]
+            for p in s.payments
+        ):
+            continue
+        joined.setdefault(shop, []).append(w.payment)
+        rows[w.payment.id] = w
+    series = _follow(joined, answers) if rows else recorded
+    return [
+        (t, series[t.answer.id])
+        for t in items
+        if t.series is not None
+        and t.covered_by is None
+        and not finder.stopped(series[t.answer.id], today)
+    ], rows
+
+
 Parts = dict[int, dict[int, int]]
 
 
@@ -211,17 +280,21 @@ def _yearly(series: Series) -> int:
     return series.newest.group_cents * finder.CADENCES[series.frequency].per_year
 
 
-def overview(group: Group, rules: list[RecurringRule], today: datetime.date) -> Overview:
-    """Everything the Recurring page shows besides the rules. `rules` are the active ones."""
-    pool = _payments([group.id])
-    answers = _answers([group.id])
+def _find(
+    group_ids: Collection[int],
+    rules: list[RecurringRule],
+    today: datetime.date,
+    keys: Collection[str] | None = None,
+) -> tuple[list[SubscriptionAnswer], list[Tracked], list[tuple[int, Suggestion]], set[int]]:
+    """The answers, the tracked payments, what else repeats (group id, suggestion; one a rule
+    stands for is marked), and the payments the answers already explain."""
+    pool = _payments(group_ids, keys)
+    answers = _answers(group_ids)
     items, rules_left, taken = _tracked(answers, pool, rules)
-    dismissed = [a for a in answers if a.status == AnswerStatus.DISMISSED]
-    never = {a.merchant_key for a in dismissed}
-
-    found: list[Suggestion] = []
-    for (_, key, _), payments in pool.items():
-        if key in never:
+    never = {(a.group_id, a.merchant_key) for a in answers if a.status == AnswerStatus.DISMISSED}
+    found: list[tuple[int, Suggestion]] = []
+    for (group_id, key, _), payments in pool.items():
+        if (group_id, key) in never:
             continue
         rest = [p for p in payments if p.id not in taken]
         anchors = [
@@ -230,15 +303,39 @@ def overview(group: Group, rules: list[RecurringRule], today: datetime.date) -> 
         ]
         for series in finder.follow(rest, anchors).values():
             if series.prices and not finder.stopped(series, today):
-                found.append(Suggestion(key, "", series))
-    _cover([(group.id, s.key, s) for s in found], rules_left)
-    found = [s for s in found if s.covered_by is None]
-    labels = _labels(s.expense_id for s in found)
-    for s in found:
-        s.label = labels[s.expense_id]
+                found.append((group_id, Suggestion(key, "", series)))
+    _cover([(group_id, s.key, s) for group_id, s in found], rules_left)
+    labels = _labels(s.expense_id for _, s in found if s.covered_by is None)
+    for _, s in found:
+        s.label = labels.get(s.expense_id, "")
+    return answers, items, found, taken
+
+
+def overview(group: Group, rules: list[RecurringRule], today: datetime.date) -> Overview:
+    """Everything the Recurring page shows besides the rules. `rules` are the active ones."""
+    answers, items, everything, _ = _find([group.id], rules, today)
+    dismissed = [a for a in answers if a.status == AnswerStatus.DISMISSED]
+    found = [s for _, s in everything if s.covered_by is None]
     found.sort(key=lambda s: (-_yearly(s.series), s.expense_id))
     items.sort(key=lambda t: (-_yearly(t.series) if t.series else 0, t.answer.id))
     return Overview(found, items, dismissed)
+
+
+def recurring_payments(
+    group_ids: Collection[int],
+    keys: Collection[str],
+    rules: list[RecurringRule],
+    today: datetime.date,
+) -> tuple[set[int], list[tuple[int, Suggestion]]]:
+    """For the shops `keys` (080): the ids of every payment that belongs to something recurring,
+    whether tracked, turned into a rule, covered by one or only found; and the found ones nobody
+    has answered yet, as (group id, suggestion)."""
+    if not keys:
+        return set(), []
+    _, _, found, taken = _find(group_ids, rules, today, keys)
+    ids = taken | {p.id for _, s in found for p in s.series.payments}
+    open_ones = [(g, s) for g, s in found if s.covered_by is None]
+    return ids, sorted(open_ones, key=lambda x: (x[0], -_yearly(x[1].series), x[1].expense_id))
 
 
 # ---- rows for the API ----

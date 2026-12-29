@@ -13,7 +13,7 @@ import YearReview from "./pages/YearReview";
 const member = (id: number, name: string, profile: number | null) => ({ id, display_name: name, profile_id: profile, is_guest: profile === null, status: "joined", color_slot: id });
 const HOME = { id: 7, name: "Life", currency: "EUR", is_main: true, link_active: null, is_solo: false, my_member_id: 1, members: [member(1, "Ann", 11), member(2, "Bea", 12)] } as unknown as GroupDetail;
 const ME = { authenticated: true, profile: { id: 11, main_group_id: 7 }, guest_memberships: [] };
-const report = (over: object = {}) => ({ currency: "EUR", from: "2025-01-01", to: "2025-12-31", rows: [], total_cents: 0, projection_cents: null, per_month_cents: null, ...over });
+const report = (over: object = {}) => ({ currency: "EUR", from: "2025-01-01", to: "2025-12-31", rows: [], total_cents: 0, per_month_cents: null, ...over });
 
 let days = 61;
 function mockApi(year: (path: string) => { status: number; body: unknown } = (path) => ({ status: 200, body: { ...REPORT, year: Number(/year=(\d+)/.exec(path)?.[1] ?? 2025) } })) {

@@ -16,7 +16,7 @@ const SOLO = { ...HOME, is_solo: true, members: [member(1, "Ann", 71, 1)] } as u
 const ME = { authenticated: true, profile: { id: 71, main_group_id: 7 }, guest_memberships: [] };
 const MONTH = "view=month&period=2026-11";
 
-const base = (over: object = {}) => ({ currency: "EUR", from: "2026-11-01", to: "2026-11-30", rows: [], total_cents: 0, projection_cents: null, per_month_cents: null, ...over });
+const base = (over: object = {}) => ({ currency: "EUR", from: "2026-11-01", to: "2026-11-30", rows: [], total_cents: 0, per_month_cents: null, ...over });
 const CATS = base({
   total_cents: 9000,
   compare: { from: "2026-10-01", to: "2026-10-31", total_cents: 8000 },

@@ -4,6 +4,7 @@ import { useLocation, useOutletContext } from "react-router-dom";
 
 import { api, ApiError, type CategoryNode, type GroupDetail, type RuleOut } from "../api";
 import { FoundFailure, NotRecurring, Suggestions, Tracked, YearlyTotal } from "../components/FoundPayments";
+import NextPayments from "../components/NextPayments";
 import { NeedsInternet, useNeedsInternet } from "../components/Offline";
 import { Button, ErrorText, Fab, IconTile, LoadFailure, SectionTitle } from "../components/ui";
 import { formatMoney } from "../lib/money";
@@ -98,6 +99,7 @@ export default function Recurring() {
       <NeedsInternet what="Changing recurring expenses" className="mb-3" />
       <YearlyTotal subs={subs} />
       <FoundFailure subs={subs} className="mt-2" />
+      {(rules.length > 0 || tracked > 0) && <NextPayments groupId={group.id} className="mt-3" />}
       <Suggestions subs={subs} currency={group.currency} onRule={openDraft} />
       <Tracked subs={subs} currency={group.currency} onRule={openDraft} highlight={hash} />
       {hasFound && <SectionTitle>Recurring rules</SectionTitle>}

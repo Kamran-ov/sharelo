@@ -370,6 +370,8 @@ for _name in ("category", "member", "payer", "share_of"):
 row("GET", f"{G}analytics/", "?category", lambda o, x: {"category": x.parent})
 row("GET", f"{G}analytics/", "?person", lambda o, x: {"person": x.member})
 row("GET", f"{G}analytics/year/", "?person", lambda o, x: {"person": x.member, "year": 2026})
+row("GET", f"{G}analytics/look-ahead/", "?person", lambda o, x: {"person": x.member})
+row("GET", "home/analytics/look-ahead/", "?person", lambda o, x: {"person": x.profile})
 row("GET", "home/analytics/", "?category", lambda o, x: {"category": x.parent})
 row("GET", "home/analytics/", "?person", lambda o, x: {"person": x.profile})
 row("GET", "home/analytics/year/", "?person", lambda o, x: {"person": x.profile, "year": 2026})

@@ -60,7 +60,7 @@ def active_rules(group_ids: Collection[int], today: datetime.date) -> list[Recur
     return list(
         RecurringRule.objects.filter(group_id__in=list(group_ids), paused=False)
         .filter(Q(end_date__isnull=True) | Q(end_date__gte=today))
-        .select_related("group")
+        .select_related("group", "category")
         .order_by("id")
     )
 

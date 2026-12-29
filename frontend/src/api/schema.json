@@ -1532,6 +1532,76 @@
                 }
             }
         },
+        "/api/groups/{group_id}/analytics/look-ahead/": {
+            "get": {
+                "operationId": "groups_analytics_look_ahead_retrieve",
+                "description": "The running month of this group: spent, still to come, expected end (080).",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "kind",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "all",
+                                "personal",
+                                "shared"
+                            ]
+                        },
+                        "description": "personal = exactly one member has a share > 0; default all (063)"
+                    },
+                    {
+                        "in": "query",
+                        "name": "measure",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "paid",
+                                "spent"
+                            ]
+                        },
+                        "description": "spent = own shares (default); paid"
+                    },
+                    {
+                        "in": "query",
+                        "name": "person",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "one person's figures (063): a member id in a group, a profile id in Home"
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/LookAhead"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/groups/{group_id}/analytics/people/": {
             "get": {
                 "operationId": "groups_analytics_people_retrieve",
@@ -4908,6 +4978,43 @@
                 }
             }
         },
+        "/api/groups/{group_id}/recurring/upcoming/": {
+            "get": {
+                "operationId": "groups_recurring_upcoming_retrieve",
+                "description": "The next 30 days of known payments, whole amounts (080).",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UpcomingPayments"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/groups/{group_id}/settlements/": {
             "get": {
                 "operationId": "groups_settlements_list",
@@ -5713,6 +5820,68 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/Analytics"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/home/analytics/look-ahead/": {
+            "get": {
+                "operationId": "home_analytics_look_ahead_retrieve",
+                "description": "The running month of the caller's Home (080).",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "kind",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "all",
+                                "personal",
+                                "shared"
+                            ]
+                        },
+                        "description": "personal = exactly one member has a share > 0; default all (063)"
+                    },
+                    {
+                        "in": "query",
+                        "name": "measure",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "paid",
+                                "spent"
+                            ]
+                        },
+                        "description": "spent = own shares (default); paid"
+                    },
+                    {
+                        "in": "query",
+                        "name": "person",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "one person's figures (063): a member id in a group, a profile id in Home"
+                    }
+                ],
+                "tags": [
+                    "home"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/LookAhead"
                                 }
                             }
                         },
@@ -7183,10 +7352,6 @@
                     "total_cents": {
                         "type": "integer"
                     },
-                    "projection_cents": {
-                        "type": "integer",
-                        "nullable": true
-                    },
                     "per_month_cents": {
                         "type": "integer",
                         "nullable": true
@@ -8588,14 +8753,19 @@
                         "description": "spent / available in tenths of %, floored; null: none available"
                     },
                     "state": {
-                        "$ref": "#/components/schemas/StateEnum"
+                        "$ref": "#/components/schemas/BudgetStatusRowStateEnum"
                     },
                     "projected_cents": {
                         "type": "integer",
-                        "nullable": true
+                        "nullable": true,
+                        "description": "expected end (080): the running month of a monthly budget only"
                     },
                     "projected_over": {
                         "type": "boolean"
+                    },
+                    "projected_estimated": {
+                        "type": "boolean",
+                        "description": "false: spent and known payments only, so the end is at least this"
                     }
                 },
                 "required": [
@@ -8618,6 +8788,7 @@
                     "person_id",
                     "person_name",
                     "projected_cents",
+                    "projected_estimated",
                     "projected_over",
                     "remaining_cents",
                     "spent_cents",
@@ -8625,6 +8796,15 @@
                     "visible_to_others",
                     "year_passed_tenths"
                 ]
+            },
+            "BudgetStatusRowStateEnum": {
+                "enum": [
+                    "ok",
+                    "warning",
+                    "over"
+                ],
+                "type": "string",
+                "description": "* `ok` - ok\n* `warning` - warning\n* `over` - over"
             },
             "BudgetSuggestion": {
                 "type": "object",
@@ -9439,6 +9619,57 @@
                 ],
                 "type": "string",
                 "description": "* `utf-8` - utf-8\n* `cp1252` - cp1252\n* `latin-1` - latin-1"
+            },
+            "EverydayEstimate": {
+                "type": "object",
+                "properties": {
+                    "cents": {
+                        "type": "integer"
+                    },
+                    "months": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "YYYY-MM, oldest first"
+                    },
+                    "days_left": {
+                        "type": "integer",
+                        "description": "after today"
+                    },
+                    "left_out": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/LeftOut"
+                        }
+                    }
+                },
+                "required": [
+                    "cents",
+                    "days_left",
+                    "left_out",
+                    "months"
+                ]
+            },
+            "ExpectedEnd": {
+                "type": "object",
+                "properties": {
+                    "cents": {
+                        "type": "integer",
+                        "description": "spent + known + estimate"
+                    },
+                    "low_cents": {
+                        "type": "integer"
+                    },
+                    "high_cents": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "cents",
+                    "high_cents",
+                    "low_cents"
+                ]
             },
             "ExpenseBulk": {
                 "type": "object",
@@ -10326,6 +10557,24 @@
                     "member_id"
                 ]
             },
+            "KnownPayments": {
+                "type": "object",
+                "properties": {
+                    "total_cents": {
+                        "type": "integer"
+                    },
+                    "rows": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PlannedPayment"
+                        }
+                    }
+                },
+                "required": [
+                    "rows",
+                    "total_cents"
+                ]
+            },
             "LastUpload": {
                 "type": "object",
                 "properties": {
@@ -10381,6 +10630,30 @@
                     "left"
                 ]
             },
+            "LeftOut": {
+                "type": "object",
+                "properties": {
+                    "expense_id": {
+                        "type": "integer"
+                    },
+                    "label": {
+                        "type": "string"
+                    },
+                    "date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "cents": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "cents",
+                    "date",
+                    "expense_id",
+                    "label"
+                ]
+            },
             "Link": {
                 "type": "object",
                 "properties": {
@@ -10416,6 +10689,81 @@
                 "required": [
                     "email",
                     "password"
+                ]
+            },
+            "LookAhead": {
+                "type": "object",
+                "properties": {
+                    "currency": {
+                        "type": "string"
+                    },
+                    "today": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "from": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "to": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "spent_cents": {
+                        "type": "integer"
+                    },
+                    "dated_later_cents": {
+                        "type": "integer",
+                        "description": "part of spent, after today"
+                    },
+                    "known": {
+                        "$ref": "#/components/schemas/KnownPayments"
+                    },
+                    "known_end_cents": {
+                        "type": "integer",
+                        "description": "spent + known"
+                    },
+                    "estimate": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/EverydayEstimate"
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "expected": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ExpectedEnd"
+                            }
+                        ],
+                        "nullable": true,
+                        "description": "null without an estimate"
+                    },
+                    "usual_month_cents": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "unanswered": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/UnansweredPayment"
+                        }
+                    }
+                },
+                "required": [
+                    "currency",
+                    "dated_later_cents",
+                    "estimate",
+                    "expected",
+                    "from",
+                    "known",
+                    "known_end_cents",
+                    "spent_cents",
+                    "to",
+                    "today",
+                    "unanswered",
+                    "usual_month_cents"
                 ]
             },
             "MakeMainResult": {
@@ -11701,6 +12049,67 @@
                     "shared_cents",
                     "spent_cents"
                 ]
+            },
+            "PlannedPayment": {
+                "type": "object",
+                "properties": {
+                    "key": {
+                        "type": "string"
+                    },
+                    "label": {
+                        "type": "string"
+                    },
+                    "date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "cents": {
+                        "type": "integer"
+                    },
+                    "rule_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "this or tracked_id is set"
+                    },
+                    "tracked_id": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "group_id": {
+                        "type": "integer"
+                    },
+                    "group_name": {
+                        "type": "string"
+                    },
+                    "state": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/PlannedPaymentStateEnum"
+                            }
+                        ],
+                        "description": "in_review: waits in the caller's own bank review\n\n* `due` - due\n* `late` - late\n* `in_review` - in_review"
+                    }
+                },
+                "required": [
+                    "cents",
+                    "date",
+                    "group_id",
+                    "group_name",
+                    "key",
+                    "label",
+                    "rule_id",
+                    "state",
+                    "tracked_id"
+                ]
+            },
+            "PlannedPaymentStateEnum": {
+                "enum": [
+                    "due",
+                    "late",
+                    "in_review"
+                ],
+                "type": "string",
+                "description": "* `due` - due\n* `late` - late\n* `in_review` - in_review"
             },
             "PossiblyRecorded": {
                 "type": "object",
@@ -14581,15 +14990,6 @@
                     }
                 }
             },
-            "StateEnum": {
-                "enum": [
-                    "ok",
-                    "warning",
-                    "over"
-                ],
-                "type": "string",
-                "description": "* `ok` - ok\n* `warning` - warning\n* `over` - over"
-            },
             "StatusEnum": {
                 "enum": [
                     "joined",
@@ -14959,6 +15359,25 @@
                     "to_profile"
                 ]
             },
+            "UnansweredPayment": {
+                "type": "object",
+                "properties": {
+                    "label": {
+                        "type": "string"
+                    },
+                    "group_id": {
+                        "type": "integer"
+                    },
+                    "group_name": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "group_id",
+                    "group_name",
+                    "label"
+                ]
+            },
             "UnclaimedMember": {
                 "type": "object",
                 "properties": {
@@ -14981,6 +15400,38 @@
                 ],
                 "type": "string",
                 "description": "* `day` - day\n* `month` - month"
+            },
+            "UpcomingPayments": {
+                "type": "object",
+                "properties": {
+                    "currency": {
+                        "type": "string"
+                    },
+                    "today": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "to": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "total_cents": {
+                        "type": "integer"
+                    },
+                    "rows": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PlannedPayment"
+                        }
+                    }
+                },
+                "required": [
+                    "currency",
+                    "rows",
+                    "to",
+                    "today",
+                    "total_cents"
+                ]
             },
             "VerifyEmailConfirm": {
                 "type": "object",

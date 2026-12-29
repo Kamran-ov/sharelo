@@ -59,6 +59,7 @@ ROUTES = [
     ("groups/{g}/balances/", "GET", None, 200, 200),
     ("groups/{g}/summary/", "GET", None, 200, 200),
     ("groups/{g}/analytics/", "GET", None, 200, 200),
+    ("groups/{g}/analytics/look-ahead/", "GET", None, 200, 200),
     ("groups/{g}/analytics/people/", "GET", None, 200, 200),
     # 400: the world's group is shorter than 60 days, which only a member is told (065).
     ("groups/{g}/analytics/year/", "GET", None, 400, 400),
@@ -70,6 +71,7 @@ ROUTES = [
     ("groups/{g}/move-to-home", "POST", lambda w: {}, 401, 400),
     ("groups/{g}/recurring/", "GET", None, 200, 200),
     ("groups/{g}/recurring/status/", "GET", None, 200, 200),
+    ("groups/{g}/recurring/upcoming/", "GET", None, 200, 200),
     ("groups/{g}/recurring/", "POST", lambda w: {}, 400, 400),
     # 066: {a} is a tracked payment of Rome, {d} a dismissed one.
     ("groups/{g}/subscriptions/", "GET", None, 200, 200),
@@ -322,6 +324,7 @@ NON_GROUP_ROUTES = [
     ("categories/{c}/merge/", "GET", 401, 401, 400),
     ("categories/{c}/merge/", "POST", 401, 401, 400),
     ("home/analytics/", "GET", 401, 401, 200),
+    ("home/analytics/look-ahead/", "GET", 401, 401, 200),
     ("home/analytics/people/", "GET", 401, 401, 200),
     ("home/analytics/year/", "GET", 401, 401, 200),
     ("home/expenses/", "GET", 401, 401, 200),

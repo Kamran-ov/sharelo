@@ -116,25 +116,18 @@ def test_recurring_rule_expense_counts_as_fixed_in_api(w):
     assert cents(group) == {"fixed": 100000, "flexible": 39000}
 
 
-# ---- projection ----
+# ---- average a month ----
 
 
-def test_projection_on_day_28_of_current_month(w):
+def test_a_month_has_no_average_per_month(w):
     body = get(w, "home/analytics/", **MONTH)
-    assert body["projection_cents"] == insights.div_half_even(138013 * 30, 28) == 147871
     assert body["per_month_cents"] is None
 
 
-def test_projection_is_null_for_past_month(w):
-    body = get(w, "home/analytics/", **{"from": "2026-10-01", "to": "2026-10-31"})
-    assert body["projection_cents"] is None
-
-
-def test_year_report_has_projection_and_per_month(w):
+def test_year_report_has_per_month(w):
     body = get(w, "home/analytics/", **{"from": "2026-01-01", "to": "2026-12-31"})
     total = 124000 + 138013 + 8000
     assert body["total_cents"] == total
-    assert body["projection_cents"] == insights.div_half_even(total * 365, 332)
     assert body["per_month_cents"] == insights.div_half_even(total, 11)
 
 
@@ -145,7 +138,6 @@ def test_years_cover_every_year_with_data_beyond_five_years(w):
     body = get(w, "home/analytics/", by="year")
     assert (body["from"], body["to"]) == ("2020-01-01", "2026-12-31")
     assert cents(body) == {"2020": 1000, "2025": 225000, "2026": 270013}
-    assert body["projection_cents"] == insights.div_half_even(270013 * 365, 332)
 
 
 def test_range_limit_still_applies_to_other_by(w):
@@ -347,11 +339,7 @@ def test_home_subscriptions_report_rows_and_totals(subs):
         "monthly",
     )
     assert body["rows"][1]["frequency"] == "yearly"
-    assert (body["total_cents"], body["per_month_cents"], body["projection_cents"]) == (
-        592794,
-        49400,
-        None,
-    )
+    assert (body["total_cents"], body["per_month_cents"]) == (592794, 49400)
     assert body["currency"] == "EUR"
 
 

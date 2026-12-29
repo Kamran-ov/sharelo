@@ -40,14 +40,16 @@ from ledger.models import (
     SplitType,
 )
 from ledger.services import categories as category_rules
-from ledger.services import merchants
+from ledger.services import merchants, rates
 from ledger.services.expenses import (
     create_expense_from_preset,
     delete_expense,
     revive_expense_from_preset,
 )
 from ledger.services.groups import is_solo
+from ledger.services.recurring_finder import Payment
 from ledger.services.sharing import ended_members, fits, sharing_ids
+from ledger.services.tracked import Waiting
 
 SHARED = "shared"
 PERSONAL = "personal"
@@ -489,6 +491,51 @@ def suggest_many(
             saved_rule=shop_rules.saved_rule(rules, row),
             draft=kept.get(row.id),
         )
+    return out
+
+
+def waiting_payments(uploader: Member) -> list[Waiting]:
+    """This person's undecided money-out rows as the payments they will be (080). A merged payment
+    (061) is one. The ids are negative, so none is ever an expense's. Only ever ask for the person
+    who is looking: rows are private to their uploader."""
+    group = uploader.group
+    rows = list(
+        PendingBankRow.objects.filter(
+            group=group,
+            uploaded_by=uploader,
+            status=BankRowStatus.PENDING,
+            direction=BankDirection.OUT,
+        ).order_by("id")
+    )
+    merged = payments.merged_parts_by_lead(group, rows)
+    hidden = payments.hidden_ids(merged)
+    memory = merchants.lookup_many(group, [shop_rules.row_text(r) for r in rows])
+    out = []
+    for row in rows:
+        if row.id in hidden:
+            continue
+        # The key of the description the expense will get: a learned shop has its own.
+        key = _row_key(row)
+        if key in memory:
+            key = merchants.merchant_key(memory[key].description)
+        cents, currency = row.amount_cents, row.currency
+        total: int | None = None
+        try:
+            if row.id in merged:
+                whole = payments.merged_amount(group, merged[row.id])
+                total = whole.amount_cents
+                cents, currency = whole.shown or (total, group.currency)
+            else:
+                total = (
+                    cents
+                    if currency == group.currency
+                    else rates.convert(cents, row.date, currency, group.currency)
+                )
+        except LedgerError as exc:
+            if exc.code != "no_rate":
+                raise
+        payment = Payment(-row.id, row.date, cents, currency, key, total or 0)
+        out.append(Waiting(payment, group.id, uploader.id, total))
     return out
 
 

@@ -44,6 +44,7 @@ from ledger.services import (
     expenses,
     group_list,
     groups,
+    look_ahead,
     notifications,
     people,
     rates,
@@ -56,6 +57,7 @@ from ledger.services import (
     year_review,
 )
 from ledger.services.analytics import KINDS, MEASURES, Lens
+from ledger.services.insights import Scope
 from ledger.services.sharing import all_ids, default_split, people_of, sharing_ids
 from ledger.services.splits import split_for_preset
 from sharelo import params as params_
@@ -963,6 +965,15 @@ class RecurringStatusView(GroupScopedView):
         return Response({"last_run_at": recurring.job_status("run_daily")})
 
 
+class UpcomingPaymentsView(GroupScopedView):
+    """The next 30 days of known payments, whole amounts (080)."""
+
+    @extend_schema(responses=sz.UpcomingPaymentsSerializer)
+    def get(self, request, group_id):
+        found = look_ahead.upcoming(self.group, self.me, today())
+        return Response(sz.UpcomingPaymentsSerializer(found).data)
+
+
 class PauseView(RuleActionView):
     action = "pause"
 
@@ -1101,6 +1112,31 @@ class HomeAnalyticsView(CsrfProtectedAPIView):
             lens=_lens(params, home=True),
         )
         return Response(sz.AnalyticsSerializer(report).data)
+
+
+class GroupLookAheadView(GroupScopedView):
+    """The running month of this group: spent, still to come, expected end (080)."""
+
+    @extend_schema(parameters=_LENS_PARAMS, responses=sz.LookAheadSerializer)
+    def get(self, request, group_id):
+        lens = _lens(request.query_params, home=False)
+        analytics_report.check_person(self.group, lens)
+        scope = Scope(self.group, home=False, lens=lens)
+        found = look_ahead.report(scope, today(), self.me)
+        return Response(sz.LookAheadSerializer(found).data)
+
+
+class HomeLookAheadView(CsrfProtectedAPIView):
+    """The running month of the caller's Home (080)."""
+
+    @extend_schema(parameters=_LENS_PARAMS, responses=sz.LookAheadSerializer)
+    def get(self, request):
+        main_group = _home_group(request)
+        lens = _lens(request.query_params, home=True)
+        analytics_report.check_person(main_group, lens)
+        scope = Scope(main_group, home=True, viewer=require_profile(request), lens=lens)
+        found = look_ahead.report(scope, today(), None)
+        return Response(sz.LookAheadSerializer(found).data)
 
 
 class HomeTripAnalyticsView(CsrfProtectedAPIView):
@@ -1398,7 +1434,9 @@ class BudgetStatusView(BudgetScopedView):
         if year is None:
             month = params_.month_param(query, default=today().replace(day=1))
             year = month.year
-            rows = budgets.budget_status(self.group, month, today(), viewer=self.profile)
+            rows = budgets.budget_status(
+                self.group, month, today(), viewer=self.profile, ahead=True
+            )
         else:
             rows = budgets.year_status(self.group, year, today(), viewer=self.profile)
         body = {

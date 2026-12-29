@@ -12,7 +12,7 @@ from django.utils import timezone
 
 from ledger.errors import LedgerError
 from ledger.models import Budget, BudgetLimit, Expense, GroupLink
-from ledger.services import analytics_report
+from ledger.services import analytics_report, insights
 from ledger.services.budgets import (
     budget_status,
     budgets_for_month,
@@ -23,13 +23,14 @@ from ledger.services.budgets import (
 )
 from ledger.services.groups import create_group
 from tests.insights_world import NOV, TOKYO_DAY, InsightsWorld, cat, make_profile
+from tests.test_look_ahead import House
 
 D = datetime.date
 NOV_1 = D(2026, 11, 1)
 DEC_1 = D(2026, 12, 1)
 OCT_1 = D(2026, 10, 1)
 NOV_5 = D(2026, 11, 5)
-AFTER = D(2027, 1, 15)  # a "today" after November: no projection
+AFTER = D(2027, 1, 15)  # a "today" after November: no expected end
 
 pytestmark = [pytest.mark.django_db, pytest.mark.calendar_matrix]  # 044 class 20
 
@@ -236,31 +237,90 @@ def test_edit_and_delete_at_utc_month_end_land_in_rome_month(solo, settings):
     assert solo.status(DEC_1) == {}
 
 
-# --- projection ----------------------------------------------------------------------------
+# --- expected end (080) --------------------------------------------------------------------
 
 
-def test_projection_flags_on_track_over_for_current_month(solo):
-    create_budget(solo.home, solo.groceries, 40000, solo.p, NOV_1)
-    solo.spend(14001)
-    row = solo.status(NOV_1, today=D(2026, 11, 10))
-    # 14001 * 30 / 10 = 42003 exactly
-    assert (row[solo.groceries.id].projected_cents, row[solo.groceries.id].projected_over) == (
-        42003,
-        True,
+def ahead(world, viewer=None):
+    today = D(2026, 12, 15)
+    rows = budget_status(
+        world.home, today.replace(day=1), today, viewer=viewer or world.a, ahead=True
     )
-    row = solo.status(NOV_1, today=D(2026, 11, 20))
-    # 14001 * 30 / 20 = 21001.5 → half-even 21002
-    assert (row[solo.groceries.id].projected_cents, row[solo.groceries.id].projected_over) == (
-        21002,
-        False,
+    return {(r.category_id, r.person_id): r for r in rows}
+
+
+def test_a_one_off_in_the_budgets_category_does_not_lift_its_expected_end():
+    """9100 of Furniture in three months and a sofa of 90000: 3000 + 9100 × 16 / 91 = 4600. With
+    the sofa it would be 3000 + 99100 × 16 / 91 = 20424, over the limit."""
+    h = House().worked_example()
+    h.spend(3000, D(2026, 12, 7), "Stool", category=h.furniture)
+    create_budget(h.home, h.furniture, 10000, h.a, D(2026, 12, 1))
+    row = ahead(h)[(h.furniture.id, None)]
+    assert (row.spent_cents, row.projected_cents) == (3000, 4600)
+    assert (row.projected_over, row.projected_estimated) == (False, True)
+
+    # The same sofa bought this month counts in full.
+    Expense.objects.filter(description="Sofa").update(date=D(2026, 12, 10))
+    row = ahead(h)[(h.furniture.id, None)]
+    assert (row.spent_cents, row.projected_cents, row.projected_over) == (93000, 94600, True)
+
+
+def test_the_expected_end_is_spent_known_and_everyday_of_the_category_and_its_children():
+    h = House().worked_example()
+    create_budget(h.home, h.groceries, 60000, h.a, D(2026, 12, 1))
+    create_budget(h.home, h.groceries.parent, 90000, h.a, D(2026, 12, 1))
+    rows = ahead(h)
+    # Everyday groceries 235900 in 91 days; Netflix (1799) is filed under Groceries here.
+    expected = 38000 + 1799 + insights.div_half_even(235900 * 16, 91)
+    for category, over in ((h.groceries, True), (h.groceries.parent, False)):
+        row = rows[(category.id, None)]
+        assert (row.projected_cents, row.projected_over) == (expected, over)
+    assert expected == 81276
+
+
+def test_without_an_estimate_the_expected_end_is_at_least_spent_and_known():
+    h = House()
+    h.spend(1000, D(2026, 12, 2), "Market")
+    h.rule("Vegetable box", 5000, 20, D(2026, 12, 20), category=h.groceries)
+    create_budget(h.home, h.groceries, 5999, h.a, D(2026, 12, 1))
+    row = ahead(h)[(h.groceries.id, None)]
+    assert (row.projected_cents, row.projected_over, row.projected_estimated) == (6000, True, False)
+
+
+def test_a_personal_budget_expects_its_owners_part():
+    h = House().worked_example()
+    create_budget(h.home, h.groceries, 40000, h.a, D(2026, 12, 1), personal=True)
+    row = ahead(h)[(h.groceries.id, h.a.id)]
+    assert row.projected_cents == 19000 + 900 + insights.div_half_even(117950 * 16, 91)
+
+
+def test_a_shared_personal_budget_is_expected_through_the_viewers_home():
+    """A rule in a trip only Bea is in counts in her figure and is not revealed by Ann's."""
+    h = House().worked_example()
+    create_budget(
+        h.home, h.dining, 5000, h.b, D(2026, 12, 1), personal=True, visible_to_others=True
     )
+    key = (h.dining.id, h.b.id)
+    assert ahead(h, h.a)[key].projected_cents == ahead(h, h.b)[key].projected_cents == 0
+    secret = create_group(h.b, "Secret trip", "EUR")
+    h.rule("Dinner club", 7000, 20, D(2026, 12, 20), group=secret, category=h.dining)
+    assert ahead(h, h.a)[key].projected_cents == 0
+    bea = ahead(h, h.b)[key]
+    assert (bea.projected_cents, bea.projected_over) == (7000, True)
 
 
-def test_projection_is_null_for_past_month(solo):
+def test_expected_end_is_null_for_other_months_and_when_not_asked_for(solo):
     create_budget(solo.home, solo.groceries, 40000, solo.p, NOV_1)
     solo.spend(39000)
-    row = solo.status(NOV_1, today=D(2026, 12, 1))[solo.groceries.id]
-    assert (row.projected_cents, row.projected_over) == (None, False)
+
+    def row(month, today, asked):
+        (found,) = budget_status(solo.home, month, today, viewer=solo.p, ahead=asked)
+        return found.projected_cents, found.projected_over, found.projected_estimated
+
+    today = D(2026, 11, 20)
+    assert row(NOV_1, today, True) == (39000, False, False)
+    assert row(NOV_1, today, False) == (None, False, False)
+    assert row(NOV_1, D(2026, 12, 1), True) == (None, False, False)
+    assert row(DEC_1, today, True) == (None, False, False)
 
 
 # --- refusals and their successes ----------------------------------------------------------

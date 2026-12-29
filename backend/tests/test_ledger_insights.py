@@ -99,7 +99,7 @@ def test_differences_include_keys_on_either_side_only():
     }
 
 
-# ---- projection ----
+# ---- rounding and averages ----
 
 
 def test_div_half_even_rounds_ties_to_even():
@@ -108,29 +108,14 @@ def test_div_half_even_rounds_ties_to_even():
     assert insights.div_half_even(11, 3) == 4
 
 
-def test_projection_day_28_of_30_is_total_over_28_times_30_half_even():
-    # A tie needs (total * 30) % 28 == 14: 7 → 7.5 → 8 (7 is odd); 21 → 22.5 → 22 (even).
-    today = D(2026, 11, 28)
-    assert insights.projection(7, *NOV, today) == 8
-    assert insights.projection(21, *NOV, today) == 22  # half-up would give 23
-    assert insights.projection(138013, *NOV, today) == insights.div_half_even(138013 * 30, 28)
-    assert insights.projection(138013, *NOV, today) == 147871
+def test_div_half_even_is_not_half_up():
+    """What the projection of 027 guarded until 080: 7.5 → 8 (7 is odd), 22.5 → 22 (even)."""
+    assert insights.div_half_even(7 * 30, 28) == 8
+    assert insights.div_half_even(21 * 30, 28) == 22  # half-up would give 23
 
 
-def test_projection_is_null_for_past_and_future_month():
-    assert insights.projection(1000, *OCT, D(2026, 11, 28)) is None
-    assert insights.projection(1000, *NOV, D(2026, 10, 28)) is None
-    assert insights.projection(1000, D(2026, 11, 2), D(2026, 11, 30), D(2026, 11, 28)) is None
-
-
-def test_projection_is_set_for_current_month():
-    assert insights.projection(1000, *NOV, D(2026, 11, 30)) == 1000
-    assert insights.projection(1000, *NOV, D(2026, 11, 1)) == 30000
-
-
-def test_year_projection_and_per_month_for_current_year():
-    today = D(2026, 11, 28)  # day 332 of 365, month 11
-    assert insights.projection(332, *YEAR, today) == 365
+def test_per_month_for_the_current_year():
+    today = D(2026, 11, 28)  # month 11
     assert insights.per_month(1100, *YEAR, today) == 100
 
 

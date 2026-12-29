@@ -5,16 +5,16 @@ import { MemoryRouter, Outlet, Route, Routes, useLocation } from "react-router-d
 
 import type { GroupDetail } from "../../api";
 import Insights from "../../pages/Insights";
+import { lookAhead } from "../../lib/lookAhead.fixture";
 import DesktopInsights from "../screens/DesktopInsights";
 
 const HOME_GROUP = { id: 7, name: "Home", currency: "EUR", is_main: true, link_active: null, is_solo: false, my_member_id: 1, members: [] } as unknown as GroupDetail;
 const TRIP_GROUP = { id: 5, name: "Rome", currency: "EUR", is_main: false, link_active: true, is_solo: false, my_member_id: 1, members: [] } as unknown as GroupDetail;
 const ME = { authenticated: true, profile: { id: 1, main_group_id: 7 }, guest_memberships: [] };
 
-const empty = (over: object = {}) => ({ currency: "EUR", from: "2026-11-01", to: "2026-11-30", rows: [], total_cents: 0, projection_cents: null, per_month_cents: null, ...over });
+const empty = (over: object = {}) => ({ currency: "EUR", from: "2026-11-01", to: "2026-11-30", rows: [], total_cents: 0, per_month_cents: null, ...over });
 const NOV = empty({
   total_cents: 184230,
-  projection_cents: 197389,
   compare: { from: "2026-10-01", to: "2026-10-31", total_cents: 170510 },
   rows: [
     { key: "10", label: "Home", cents: 95000, compare_cents: 95000, diff_cents: 0 },
@@ -57,12 +57,13 @@ function routes(path: string): unknown {
   if (path.includes("/budgets/status/")) return { month: "2026-11", currency: "EUR", rows: [] };
   if (path.includes("/expenses/")) return path.startsWith("/home/") ? LIST({ currency: "EUR" }) : LIST();
   if (path.includes("by=day")) return path.startsWith("/groups/5/") ? TRIP_DAYS : empty({ from: "2025-01-02", to: "2026-11-20", days: 688, per_day_cents: null, tallest: [] });
+  if (path.includes("/look-ahead/")) return lookAhead();
   if (path.includes("by=subscriptions")) return empty();
   if (path.includes("by=top_merchants")) return empty();
   if (path.includes("by=top_expenses")) return empty({ rows: [{ key: "expense:9", label: "Hotel", cents: 30000, date: "2026-07-02", category: "Hotel" }] });
   if (path.includes("by=fixed_flexible")) return empty({ rows: [{ key: "fixed", label: "Fixed", cents: 108440 }, { key: "flexible", label: "Flexible", cents: 75790 }], total_cents: 184230 });
   if (path.includes("by=month")) return empty({ rows: [{ key: "2026-10", label: "2026-10", cents: 170510 }, { key: "2026-11", label: "2026-11", cents: 184230 }] });
-  if (path.includes("by=year")) return empty({ rows: [{ key: "2025", label: "2025", cents: 2288000 }, { key: "2026", label: "2026", cents: 2066200 }], projection_cents: 2250000 });
+  if (path.includes("by=year")) return empty({ rows: [{ key: "2025", label: "2025", cents: 2288000 }, { key: "2026", label: "2026", cents: 2066200 }] });
   if (path.includes("by=trip")) return empty({ rows: [{ key: "trip:5", label: "Rome", cents: 162000, first: "2026-07-01", last: "2026-07-05", days: 5, per_day_cents: 32400 }] });
   if (path.includes("by=member_category")) return empty({ rows: [{ key: "1", label: "Ann", cents: 9000, rows: [{ key: "20", label: "Food and drink", cents: 9000 }] }] });
   if (path.includes("by=category")) return empty({ rows: [{ key: "20", label: "Food and drink", cents: 9000 }], total_cents: 9000 });
@@ -230,14 +231,14 @@ test("kpi strip takes every figure from the api", async () => {
   await waitFor(() => expect(within(strip).getByTestId("kpi-average")).toHaveTextContent("1,878.36"));
   expect(within(strip).getByText("vs October")).toBeInTheDocument();
   expect(within(strip).getByText("vs November 2025")).toBeInTheDocument();
-  // No budgets: the current month's projection takes the last tile.
-  expect(within(strip).getByTestId("kpi-track")).toHaveTextContent("~1,973.89");
+  // No budgets: the expected end of the running month takes the last tile (080).
+  expect(within(strip).getByTestId("kpi-expected")).toHaveTextContent("~1,828.76");
 });
 
 test("month view shows both compare tiles", async () => {
   renderAt("/g/7/insights?view=month&period=2026-11");
   const strip = await screen.findByTestId("kpi-strip");
-  expect(within(strip).getAllByTestId("kpi-tile").map((t) => t.dataset.kpi)).toEqual(["total", "prev", "last_year", "average", "track"]);
+  await waitFor(() => expect(within(strip).getAllByTestId("kpi-tile").map((t) => t.dataset.kpi)).toEqual(["total", "prev", "last_year", "average", "expected"]));
   expect(within(strip).queryByText("Compare needs a whole month or year")).toBeNull();
 });
 

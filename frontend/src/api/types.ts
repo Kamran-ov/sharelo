@@ -467,6 +467,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/groups/{group_id}/analytics/look-ahead/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The running month of this group: spent, still to come, expected end (080). */
+        get: operations["groups_analytics_look_ahead_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/groups/{group_id}/analytics/people/": {
         parameters: {
             query?: never;
@@ -1479,6 +1496,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/groups/{group_id}/recurring/upcoming/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The next 30 days of known payments, whole amounts (080). */
+        get: operations["groups_recurring_upcoming_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/groups/{group_id}/settlements/": {
         parameters: {
             query?: never;
@@ -1728,6 +1762,23 @@ export interface paths {
             cookie?: never;
         };
         get: operations["home_analytics_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/home/analytics/look-ahead/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The running month of the caller's Home (080). */
+        get: operations["home_analytics_look_ahead_retrieve"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2028,7 +2079,6 @@ export interface components {
             to: string | null;
             rows: components["schemas"]["AnalyticsRow"][];
             total_cents?: number;
-            projection_cents?: number | null;
             per_month_cents?: number | null;
             compare?: components["schemas"]["AnalyticsCompare"];
             changes?: components["schemas"]["AnalyticsRow"][];
@@ -2435,10 +2485,20 @@ export interface components {
             over_by_cents: number;
             /** @description spent / available in tenths of %, floored; null: none available */
             percent_tenths: number | null;
-            state: components["schemas"]["StateEnum"];
+            state: components["schemas"]["BudgetStatusRowStateEnum"];
+            /** @description expected end (080): the running month of a monthly budget only */
             projected_cents: number | null;
             projected_over: boolean;
+            /** @description false: spent and known payments only, so the end is at least this */
+            projected_estimated: boolean;
         };
+        /**
+         * @description * `ok` - ok
+         *     * `warning` - warning
+         *     * `over` - over
+         * @enum {string}
+         */
+        BudgetStatusRowStateEnum: "ok" | "warning" | "over";
         BudgetSuggestion: {
             currency: string;
             months: components["schemas"]["BudgetSuggestionMonth"][];
@@ -2683,6 +2743,20 @@ export interface components {
          * @enum {string}
          */
         EncodingEnum: "utf-8" | "cp1252" | "latin-1";
+        EverydayEstimate: {
+            cents: number;
+            /** @description YYYY-MM, oldest first */
+            months: string[];
+            /** @description after today */
+            days_left: number;
+            left_out: components["schemas"]["LeftOut"][];
+        };
+        ExpectedEnd: {
+            /** @description spent + known + estimate */
+            cents: number;
+            low_cents: number;
+            high_cents: number;
+        };
         ExpenseBulk: {
             /** @description expense ids */
             ids: number[];
@@ -2979,6 +3053,10 @@ export interface components {
             group_id: number;
             member_id: number;
         };
+        KnownPayments: {
+            total_cents: number;
+            rows: components["schemas"]["PlannedPayment"][];
+        };
         LastUpload: {
             batch: number;
             label: string;
@@ -2997,6 +3075,13 @@ export interface components {
         LeaveResult: {
             left: boolean;
         };
+        LeftOut: {
+            expense_id: number;
+            label: string;
+            /** Format: date */
+            date: string;
+            cents: number;
+        };
         Link: {
             active: boolean;
         };
@@ -3006,6 +3091,26 @@ export interface components {
         Login: {
             email: string;
             password: string;
+        };
+        LookAhead: {
+            currency: string;
+            /** Format: date */
+            today: string;
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            spent_cents: number;
+            /** @description part of spent, after today */
+            dated_later_cents: number;
+            known: components["schemas"]["KnownPayments"];
+            /** @description spent + known */
+            known_end_cents: number;
+            estimate: components["schemas"]["EverydayEstimate"] | null;
+            /** @description null without an estimate */
+            expected: components["schemas"]["ExpectedEnd"] | null;
+            usual_month_cents: number | null;
+            unanswered: components["schemas"]["UnansweredPayment"][];
         };
         MakeMainResult: {
             main_group_id: number;
@@ -3401,6 +3506,33 @@ export interface components {
             personal_cents: number;
             paid_cents: number;
         };
+        PlannedPayment: {
+            key: string;
+            label: string;
+            /** Format: date */
+            date: string;
+            cents: number;
+            /** @description this or tracked_id is set */
+            rule_id: number | null;
+            tracked_id: number | null;
+            group_id: number;
+            group_name: string;
+            /**
+             * @description in_review: waits in the caller's own bank review
+             *
+             *     * `due` - due
+             *     * `late` - late
+             *     * `in_review` - in_review
+             */
+            state: components["schemas"]["PlannedPaymentStateEnum"];
+        };
+        /**
+         * @description * `due` - due
+         *     * `late` - late
+         *     * `in_review` - in_review
+         * @enum {string}
+         */
+        PlannedPaymentStateEnum: "due" | "late" | "in_review";
         PossiblyRecorded: {
             expense: number;
             description: string;
@@ -4255,13 +4387,6 @@ export interface components {
             new?: components["schemas"]["SplitwiseNewTarget"];
         };
         /**
-         * @description * `ok` - ok
-         *     * `warning` - warning
-         *     * `over` - over
-         * @enum {string}
-         */
-        StateEnum: "ok" | "warning" | "over";
-        /**
          * @description * `joined` - joined
          *     * `guest` - guest
          *     * `unclaimed` - unclaimed
@@ -4364,6 +4489,11 @@ export interface components {
             can_move_to_home: boolean;
             to_profile: number | null;
         };
+        UnansweredPayment: {
+            label: string;
+            group_id: number;
+            group_name: string;
+        };
         UnclaimedMember: {
             id: number;
             display_name: string;
@@ -4374,6 +4504,15 @@ export interface components {
          * @enum {string}
          */
         UnitEnum: "day" | "month";
+        UpcomingPayments: {
+            currency: string;
+            /** Format: date */
+            today: string;
+            /** Format: date */
+            to: string;
+            total_cents: number;
+            rows: components["schemas"]["PlannedPayment"][];
+        };
         VerifyEmailConfirm: {
             token: string;
         };
@@ -5315,6 +5454,34 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Analytics"];
+                };
+            };
+        };
+    };
+    groups_analytics_look_ahead_retrieve: {
+        parameters: {
+            query?: {
+                /** @description personal = exactly one member has a share > 0; default all (063) */
+                kind?: "all" | "personal" | "shared";
+                /** @description spent = own shares (default); paid */
+                measure?: "paid" | "spent";
+                /** @description one person's figures (063): a member id in a group, a profile id in Home */
+                person?: number;
+            };
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LookAhead"];
                 };
             };
         };
@@ -6808,6 +6975,27 @@ export interface operations {
             };
         };
     };
+    groups_recurring_upcoming_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpcomingPayments"];
+                };
+            };
+        };
+    };
     groups_settlements_list: {
         parameters: {
             query?: never;
@@ -7193,6 +7381,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Analytics"];
+                };
+            };
+        };
+    };
+    home_analytics_look_ahead_retrieve: {
+        parameters: {
+            query?: {
+                /** @description personal = exactly one member has a share > 0; default all (063) */
+                kind?: "all" | "personal" | "shared";
+                /** @description spent = own shares (default); paid */
+                measure?: "paid" | "spent";
+                /** @description one person's figures (063): a member id in a group, a profile id in Home */
+                person?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LookAhead"];
                 };
             };
         };

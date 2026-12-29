@@ -323,6 +323,24 @@ def next_date(series: Series) -> datetime.date:
     return min(near, key=lambda d: (abs((d - target).days), d))
 
 
+def dates_until(series: Series, end: datetime.date) -> list[datetime.date]:
+    """The expected dates after the newest payment up to `end` (080). The usual day is clamped to
+    each month on its own, so 31 Jan, 28 Feb, 31 Mar never drifts."""
+    first = next_date(series)
+    _, day = usual_day(series)
+    out = []
+    date, n = first, 0
+    while date <= end:
+        out.append(date)
+        n += 1
+        if series.frequency == PaymentCadence.WEEKLY:
+            date = step(first, series.frequency, n)
+        else:
+            month = step(first.replace(day=1), series.frequency, n)
+            date = _in_month(month.year, month.month, day)
+    return out
+
+
 def stopped(series: Series, today: datetime.date) -> bool:
     overdue = CADENCES[series.frequency].overdue_days
     return today > next_date(series) + datetime.timedelta(days=overdue)

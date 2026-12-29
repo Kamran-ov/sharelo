@@ -4,6 +4,7 @@ import { Link, useOutletContext } from "react-router-dom";
 import { type GroupDetail } from "../api";
 import { useMe } from "../auth";
 import { BudgetsCard } from "../components/BudgetBars";
+import { LookAheadCard } from "../components/LookAhead";
 import { ChartCard, Columns, HBars, RangeNotice } from "../components/charts";
 import { InsightsTabs } from "../components/PersonFilter";
 import { PeriodKindSwitch, PeriodStepper } from "../components/PhonePeriod";
@@ -19,7 +20,6 @@ import {
   isCurrent,
   monthColumns,
   monthSpan,
-  paceText,
   periodEndText,
   periodLabel,
   periodRange,
@@ -41,7 +41,7 @@ import { budgetPeriod, useBudgetStatus, useHomeIsSolo } from "./budgetQueries";
 import InsightsCompare from "./InsightsCompare";
 import { InsightsControls, shopListLink } from "./InsightsControls";
 import GroupInsights from "./InsightsGroup";
-import { categoryBars, periodQuery, useInsightsScope, usePeriod, usePrefs, useReport, type InsightsState } from "./useInsightsData";
+import { categoryBars, periodQuery, useInsightsScope, useLookAhead, usePeriod, usePrefs, useReport, type InsightsState } from "./useInsightsData";
 
 export { categoryBars, periodQuery, usePeriod, usePrefs, useReport, type Report, type ReportRow } from "./useInsightsData";
 
@@ -86,10 +86,11 @@ function HomeInsights({ group, state }: { group: GroupDetail; state: InsightsSta
   // Top shops always open the MAIN group's list, also when Insights is opened inside a trip.
   const mainGroupId = me.data?.profile?.main_group_id ?? group.id;
   const budgetStatus = useBudgetStatus(budgetPeriod(period));
+  const ahead = period.kind === "month" && isCurrent(period, today);
+  const look = useLookAhead(HOME, who, ahead);
 
   const label = periodLabel(period);
   const total = cats.data?.total_cents ?? 0;
-  const current = isCurrent(period, today);
   const compareTotal = cats.data?.compare?.total_cents;
   const subtitle = cats.data ? heroSubtitle(period, today, compareTotal == null ? null : { name: compareName(period, compare), diff: total - compareTotal }, cats.data.per_month_cents, verb) : "";
 
@@ -146,13 +147,11 @@ function HomeInsights({ group, state }: { group: GroupDetail; state: InsightsSta
   );
   const yearRows = years.data?.rows.slice(-5) ?? [];
   const yearCols = yearRows.map((r) => ({ key: r.key, label: r.key, cents: r.cents, current: r.key === String(period.year) }));
-  const yearProjection = years.data?.projection_cents;
   const yearCard = (
     <ChartCard
       key="years"
       title="Year over year"
       table={yearRows}
-      footer={yearProjection != null && <p className="text-xs text-muted">{today.slice(0, 4)} so far; on track for ~{formatMoney(yearProjection)}</p>}
     >
       <Columns cols={yearCols} height={100} values />
     </ChartCard>
@@ -225,19 +224,11 @@ function HomeInsights({ group, state }: { group: GroupDetail; state: InsightsSta
       </ul>
     </section>
   );
-  const projection = cats.data?.projection_cents;
-  const onTrack = current && projection != null && (
-    <section key="track" aria-label="On track" className="flex items-center gap-3 rounded-card border border-line bg-card px-4 py-3.5">
-      <span className="text-primary">
-        <Icon name="trend" size={22} />
-      </span>
-      <span className="flex flex-col gap-0.5">
-        <span className="text-md">
-          <b>On track for ~{formatMoney(projection)}</b> {periodEndText(period)}
-        </span>
-        <span className="text-xs text-muted">{paceText(period, today)}</span>
-      </span>
-    </section>
+  // Outside the cards below: on the 1st nothing is spent yet, and this is when it says most.
+  const lookAheadCard = ahead && (
+    <QueryState query={look} label="look ahead" loading={null}>
+      {(d) => <LookAheadCard data={d} by={periodEndText(period)} here={mainGroupId} group={null} measure={lens.measure} />}
+    </QueryState>
   );
 
   const budgetCard = (
@@ -269,8 +260,8 @@ function HomeInsights({ group, state }: { group: GroupDetail; state: InsightsSta
   };
   const cards =
     period.kind === "month"
-      ? [onTrack, whereCard, guarded.fixed, guarded.subs, guarded.shops, changesCard, guarded.months, guarded.years, guarded.trips]
-      : [onTrack, guarded.months, whereCard, guarded.fixed, guarded.subs, guarded.shops, changesCard, guarded.years, guarded.trips];
+      ? [whereCard, guarded.fixed, guarded.subs, guarded.shops, changesCard, guarded.months, guarded.years, guarded.trips]
+      : [guarded.months, whereCard, guarded.fixed, guarded.subs, guarded.shops, changesCard, guarded.years, guarded.trips];
 
   return (
     <section className="space-y-3.5 px-5 pb-6" aria-label="Insights">
@@ -310,6 +301,7 @@ function HomeInsights({ group, state }: { group: GroupDetail; state: InsightsSta
           </div>
         </div>
       )}
+      {cats.data && lookAheadCard}
       {cats.data && budgetCard}
       {cats.isSuccess && total === 0 && <p className="rounded-card border border-line bg-card p-4 text-md">{lens.person ? `Nothing for ${lens.person.label} in ${label}.` : `Nothing ${verb} in ${label} yet.`}</p>}
       {cats.data && total > 0 && cards}

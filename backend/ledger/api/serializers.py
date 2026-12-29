@@ -855,7 +855,6 @@ AnalyticsSerializer = type(
         "to": serializers.DateField(allow_null=True),
         "rows": AnalyticsRowSerializer(many=True),
         "total_cents": serializers.IntegerField(required=False),
-        "projection_cents": serializers.IntegerField(required=False, allow_null=True),
         "per_month_cents": serializers.IntegerField(required=False, allow_null=True),
         "compare": AnalyticsCompareSerializer(required=False),
         "changes": AnalyticsRowSerializer(many=True, required=False),
@@ -989,6 +988,80 @@ YearReviewSerializer = type(
 )
 
 
+class PlannedPaymentSerializer(serializers.Serializer):
+    key = serializers.CharField()
+    label = serializers.CharField()
+    date = serializers.DateField()
+    cents = serializers.IntegerField()
+    rule_id = serializers.IntegerField(allow_null=True, help_text="this or tracked_id is set")
+    tracked_id = serializers.IntegerField(allow_null=True)
+    group_id = serializers.IntegerField()
+    group_name = serializers.CharField()
+    state = serializers.ChoiceField(
+        choices=["due", "late", "in_review"],
+        help_text="in_review: waits in the caller's own bank review",
+    )
+
+
+class KnownPaymentsSerializer(serializers.Serializer):
+    total_cents = serializers.IntegerField()
+    rows = PlannedPaymentSerializer(many=True)
+
+
+class LeftOutSerializer(serializers.Serializer):
+    expense_id = serializers.IntegerField()
+    label = serializers.CharField()
+    date = serializers.DateField()
+    cents = serializers.IntegerField()
+
+
+class EverydayEstimateSerializer(serializers.Serializer):
+    cents = serializers.IntegerField()
+    months = serializers.ListField(child=serializers.CharField(), help_text="YYYY-MM, oldest first")
+    days_left = serializers.IntegerField(help_text="after today")
+    left_out = LeftOutSerializer(many=True)
+
+
+class ExpectedEndSerializer(serializers.Serializer):
+    cents = serializers.IntegerField(help_text="spent + known + estimate")
+    low_cents = serializers.IntegerField()
+    high_cents = serializers.IntegerField()
+
+
+class UnansweredPaymentSerializer(serializers.Serializer):
+    label = serializers.CharField()
+    group_id = serializers.IntegerField()
+    group_name = serializers.CharField()
+
+
+LookAheadSerializer = type(
+    "LookAheadSerializer",
+    (serializers.Serializer,),
+    {
+        "currency": serializers.CharField(),
+        "today": serializers.DateField(),
+        "from": serializers.DateField(),
+        "to": serializers.DateField(),
+        "spent_cents": serializers.IntegerField(),
+        "dated_later_cents": serializers.IntegerField(help_text="part of spent, after today"),
+        "known": KnownPaymentsSerializer(),
+        "known_end_cents": serializers.IntegerField(help_text="spent + known"),
+        "estimate": EverydayEstimateSerializer(allow_null=True),
+        "expected": ExpectedEndSerializer(allow_null=True, help_text="null without an estimate"),
+        "usual_month_cents": serializers.IntegerField(allow_null=True),
+        "unanswered": UnansweredPaymentSerializer(many=True),
+    },
+)
+
+
+class UpcomingPaymentsSerializer(serializers.Serializer):
+    currency = serializers.CharField()
+    today = serializers.DateField()
+    to = serializers.DateField()
+    total_cents = serializers.IntegerField()
+    rows = PlannedPaymentSerializer(many=True)
+
+
 BUDGET_PERIODS = BudgetPeriod.values
 
 
@@ -1063,8 +1136,14 @@ class BudgetStatusRowSerializer(BudgetPersonSerializer):
         allow_null=True, help_text="spent / available in tenths of %, floored; null: none available"
     )
     state = serializers.ChoiceField(choices=["ok", "warning", "over"])
-    projected_cents = serializers.IntegerField(allow_null=True)
+    projected_cents = serializers.IntegerField(
+        allow_null=True,
+        help_text="expected end (080): the running month of a monthly budget only",
+    )
     projected_over = serializers.BooleanField()
+    projected_estimated = serializers.BooleanField(
+        help_text="false: spent and known payments only, so the end is at least this"
+    )
 
 
 class BudgetStatusSerializer(serializers.Serializer):

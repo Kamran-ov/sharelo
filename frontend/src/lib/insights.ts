@@ -101,12 +101,6 @@ export function heroSubtitle(p: Period, today: string, compare: { name: string; 
 }
 
 /** "Day 28 of 30 at this month's pace" for the current period. */
-export function paceText(p: Period, today: string): string {
-  const { from, to } = periodRange(p);
-  const day = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000) + 1;
-  return `Day ${day(from, today)} of ${day(from, to)} at this ${p.kind === "year" ? "year" : "month"}'s pace`;
-}
-
 export function periodEndText(p: Period): string {
   return p.kind === "year" ? `by 31 December` : `by ${daysIn(p.year, p.month)} ${monthName(p.month)}`;
 }

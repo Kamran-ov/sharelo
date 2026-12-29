@@ -36,7 +36,7 @@ function mockApi(routes: [string, (c: Call) => Reply][]) {
 }
 
 const SERVER_ERROR: Reply = { status: 500, json: { code: "server_error", detail: "boom" } };
-const report = (over: object = {}) => ({ currency: "EUR", from: "2026-11-01", to: "2026-11-30", rows: [], total_cents: 0, projection_cents: null, per_month_cents: null, ...over });
+const report = (over: object = {}) => ({ currency: "EUR", from: "2026-11-01", to: "2026-11-30", rows: [], total_cents: 0, per_month_cents: null, ...over });
 const ME = { authenticated: true, profile: { main_group_id: 7 }, guest_memberships: [], google_enabled: false, can_register: true };
 
 function wrap(ui: React.ReactNode, url = "/") {
