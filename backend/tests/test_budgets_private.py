@@ -60,6 +60,8 @@ def everything_ann_can_ask(w) -> dict[str, bytes | str]:
         "month": (url(w, "status/"), {"month": "2026-12"}),
         "year": (url(w, "status/"), {"year": 2026}),
         "suggestion": (url(w, "suggestion/"), {"category": w.groceries.id}),
+        "look ahead": ("/api/home/analytics/look-ahead/", {}),
+        "look ahead, Bea": ("/api/home/analytics/look-ahead/", {"person": w.b.id}),
         "categories": ("/api/categories/", {"group": w.life.id}),
         "merge preview": (merge, {"into": w.dining.id}),
         "group": (f"/api/groups/{w.life.id}/", {}),
@@ -120,6 +122,9 @@ def test_the_owner_sees_them_and_decides_who_else_does(w, push):
     mine = {r["id"]: r for r in bea.get(url(w)).json() if r["mine"]}
     assert set(mine) == {monthly.id, yearly.id}
     assert {r["person_name"] for r in mine.values()} == {"Bea"}
+    ends = {r["budget_id"]: r for r in bea.get(url(w, "status/")).json()["rows"]}
+    assert ends[monthly.id]["projected_cents"] == 1006  # 080: at least what is spent
+    assert ends[yearly.id]["projected_cents"] is None
 
     shared = bea.patch(url(w, f"{monthly.id}/"), {"visible_to_others": True}, format="json")
     assert (shared.status_code, shared.json()["visible_to_others"]) == (200, True)

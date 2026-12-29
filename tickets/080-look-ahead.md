@@ -1,10 +1,10 @@
 ---
 id: 080
 title: Look ahead — what is still to come this month, and where it will end
-status: ready
+status: done
 risk: normal
 depends_on: [079]
-pr:
+pr: 135
 ---
 
 ## Goal

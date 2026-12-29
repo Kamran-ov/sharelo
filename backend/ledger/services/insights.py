@@ -1,4 +1,4 @@
-"""Insights figures (ticket 027): comparison, fixed vs flexible, projection, years, trips.
+"""Insights figures (ticket 027): comparison, fixed vs flexible, years, trips.
 
 Every amount is integer cents read from `analytics` (one group) or `home` (main group plus
 linked trips), so an Insights figure is built from the same numbers as the 022 reports. The
@@ -91,17 +91,6 @@ def compare_range(
 
 def is_current(date_from: datetime.date, date_to: datetime.date, today: datetime.date) -> bool:
     return period_kind(date_from, date_to) != "range" and date_from <= today <= date_to
-
-
-def projection(
-    total: int, date_from: datetime.date, date_to: datetime.date, today: datetime.date
-) -> int | None:
-    """`total / days_elapsed * days_in_period`, half-even; only for the current month or year."""
-    if not is_current(date_from, date_to, today):
-        return None
-    elapsed = (today - date_from).days + 1
-    days = (date_to - date_from).days + 1
-    return div_half_even(total * days, elapsed)
 
 
 def per_month(

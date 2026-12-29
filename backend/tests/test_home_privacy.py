@@ -37,6 +37,8 @@ QUERIES: dict[str, list[dict]] = {
     ]
     + [{"compare": "prev", "trips": "spread"}, {"level": 2, "trips": "spread"}],
     "/api/home/analytics/people/": [{}, {"kind": "personal"}],
+    # 080: Bea's secret trip has a rule due this month.
+    "/api/home/analytics/look-ahead/": list(WHO),
     # 065: the running year, a past one and the default; everyone and each partner.
     "/api/home/analytics/year/": [{}]
     + [

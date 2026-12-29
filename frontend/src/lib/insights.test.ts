@@ -12,7 +12,6 @@ import {
   isCurrentOrLater,
   monthColumns,
   monthSpan,
-  paceText,
   percentOf,
   periodRange,
   readPref,
@@ -74,7 +73,6 @@ test("test_hero_subtitle_month_and_year", () => {
   expect(heroSubtitle(nov, "2026-11-28", { name: "October", diff: 13720 }, null)).toBe("spent in November · 137.20 more than October");
   expect(heroSubtitle(nov, "2026-11-28", { name: "November 2025", diff: -500 }, null)).toBe("spent in November · 5.00 less than November 2025");
   expect(heroSubtitle(y2026, "2026-11-28", null, 187800)).toBe("spent so far in 2026 · about 1,878.00 a month");
-  expect(paceText(nov, "2026-11-28")).toBe("Day 28 of 30 at this month's pace");
 });
 
 test("test_month_columns", () => {

@@ -68,7 +68,8 @@ export async function checkRuleFromSuggestion(page: Page) {
   await form.getByRole("button", { name: "Save" }).click();
   await expect(form).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Only track Gym" })).toHaveCount(0);
-  await expect(page.getByText("Gym")).toBeVisible();
+  // The rule itself, not its line in Next 30 days (080).
+  await expect(page.locator("tr, [data-testid=rule-row]").filter({ hasText: "Gym" })).toBeVisible();
   const rules = (await apiCall(page, "GET", `/groups/${HOME}/recurring/`)) as { description: string; amount_cents: number }[];
   expect(rules.map((r) => [r.description, r.amount_cents])).toEqual([["Gym", 4000]]);
   const after = (await apiCall(page, "GET", `/groups/${HOME}/expenses/`)) as { summary: { count: number } };

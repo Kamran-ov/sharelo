@@ -13,7 +13,7 @@ Approved by Kamran on 2026-11-20. This folder is the source of truth for the loo
 | `screens/Expenses.dc.html` | Expenses list (390 px phone). |
 | `screens/AddExpense.dc.html` | Add-expense bottom sheet. |
 | `screens/Balances.dc.html` | Balances, suggested payments, Move to Home, Share. |
-| `screens/InsightsMonth.dc.html` | Insights, Month view (Home + linked trips): hero, On track, Where it went, Fixed vs flexible, Biggest changes, Year over year, Trips this year. |
+| `screens/InsightsMonth.dc.html` | Insights, Month view (Home + linked trips): hero, On track (replaced by the Look ahead card, ticket 080), Where it went, Fixed vs flexible, Biggest changes, Year over year, Trips this year. |
 | `screens/InsightsYear.dc.html` | Insights, Year view: hero, Month by month, Where it went. |
 | `screens/InsightsCategory.dc.html` | One level-1 category: sub-category bars, last 6 months, biggest of the period. |
 

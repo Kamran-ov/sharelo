@@ -63,7 +63,7 @@ export function budgetLine(row: BudgetStatusRow): BudgetLine {
   const available = formatMoney(row.available_cents ?? row.limit_cents);
   const pct = percentText(row.percent_tenths);
   const words = stateWords(row);
-  const projectedText = row.projected_over && row.projected_cents != null ? `on track to ${formatMoney(row.projected_cents)}` : null;
+  const projectedText = row.projected_over && row.projected_cents != null ? `${row.projected_estimated ? "expected" : "at least"} ${formatMoney(row.projected_cents)}` : null;
   const carried = carriedText(row);
   const pace = paceText(row);
   const parts = [`${row.category_label}: ${formatMoney(row.spent_cents)} of ${available}`, pct, words, projectedText, carried, pace].filter(Boolean);

@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { MemoryRouter, Outlet, Route, Routes } from "react-router-dom";
 
 import type { GroupDetail } from "./api";
+import { lookAhead } from "./lib/lookAhead.fixture";
 import { groupTabs, TABS } from "./pages/GroupShell";
 import Insights from "./pages/Insights";
 import InsightsCategory from "./pages/InsightsCategory";
@@ -14,7 +15,6 @@ const NOV = {
   from: "2026-11-01",
   to: "2026-11-30",
   total_cents: 184230,
-  projection_cents: 197389,
   per_month_cents: null,
   compare: { from: "2026-10-01", to: "2026-10-31", total_cents: 170510 },
   rows: [
@@ -30,7 +30,7 @@ const NOV = {
   ],
 };
 const LAST_YEAR = { ...NOV, compare: { from: "2025-11-01", to: "2025-11-30", total_cents: 190000 }, changes: [{ key: "20", label: "Food and drink", cents: 48640, compare_cents: 40000, diff_cents: 8640 }] };
-const empty = (over: object = {}) => ({ currency: "EUR", from: "2026-11-01", to: "2026-11-30", rows: [], total_cents: 0, projection_cents: null, per_month_cents: null, ...over });
+const empty = (over: object = {}) => ({ currency: "EUR", from: "2026-11-01", to: "2026-11-30", rows: [], total_cents: 0, per_month_cents: null, ...over });
 
 function mockApi(map: (path: string) => unknown) {
   const calls: string[] = [];
@@ -74,11 +74,12 @@ function defaultRoutes(path: string): unknown {
   if (path.includes("by=day")) return path.startsWith("/groups/7/") ? empty({ from: "2026-01-02", to: "2026-11-20", rows: [], days: 323, per_day_cents: null, tallest: [] }) : TRIP_DAYS;
   if (path === "/me") return { authenticated: true, profile: { main_group_id: 7 }, guest_memberships: [] };
   if (path.includes("/budgets/status/")) return { month: "2026-11", currency: "EUR", rows: [] };
+  if (path.includes("/look-ahead/")) return lookAhead();
   if (path.includes("by=subscriptions")) return SUBS;
   if (path.includes("by=top_merchants")) return SHOPS;
   if (path.includes("by=fixed_flexible")) return empty({ rows: [{ key: "fixed", label: "Fixed", cents: 108440 }, { key: "flexible", label: "Flexible", cents: 75790 }], total_cents: 184230 });
   if (path.includes("by=month")) return empty({ rows: [{ key: "2026-10", label: "2026-10", cents: 170510 }, { key: "2026-11", label: "2026-11", cents: 184230 }] });
-  if (path.includes("by=year")) return empty({ rows: [{ key: "2025", label: "2025", cents: 2288000 }, { key: "2026", label: "2026", cents: 2066200 }], projection_cents: 2250000 });
+  if (path.includes("by=year")) return empty({ rows: [{ key: "2025", label: "2025", cents: 2288000 }, { key: "2026", label: "2026", cents: 2066200 }] });
   if (path.includes("by=trip")) return empty({ rows: [{ key: "trip:5", label: "Rome", cents: 162000, first: "2026-07-01", last: "2026-07-05", days: 5, per_day_cents: 32400 }] });
   if (path.includes("compare=last_year")) return LAST_YEAR;
   return NOV;
@@ -122,6 +123,7 @@ test("test_month_view_shows_cards_in_board_order", async () => {
   await waitFor(() => expect(screen.getAllByRole("heading", { level: 2 }).length).toBeGreaterThan(6));
   expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
     "Insights",
+    "Look ahead",
     "Where it went",
     "Fixed vs flexible",
     "Subscriptions",
@@ -132,7 +134,7 @@ test("test_month_view_shows_cards_in_board_order", async () => {
     "Trips this year",
   ]);
   expect(titles[0]).toBe("Insights");
-  expect(screen.getByText(/On track for ~1,973.89/)).toBeInTheDocument();
+  expect(screen.getByTestId("expected-end")).toHaveTextContent("1,815.66 – 1,841.86");
 });
 
 test("test_bars_have_accessible_labels_and_trip_tag", async () => {

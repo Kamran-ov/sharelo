@@ -57,7 +57,7 @@ export function budgetCounts(rows: BudgetStatusRow[]): { value: string; sub: str
   const over = rows.filter((r) => r.state === "over").length;
   const warning = rows.filter((r) => r.state === "warning").length;
   const parts = [over > 0 ? `${over} over` : "", warning > 0 ? `${warning} almost used` : ""].filter(Boolean);
-  return { value: `${rows.length} ${rows.length === 1 ? "budget" : "budgets"}`, sub: parts.length > 0 ? parts.join(" · ") : "all on track" };
+  return { value: `${rows.length} ${rows.length === 1 ? "budget" : "budgets"}`, sub: parts.length > 0 ? parts.join(" · ") : "none over" };
 }
 
 export const moneyValue = (cents: number) => formatMoney(cents);

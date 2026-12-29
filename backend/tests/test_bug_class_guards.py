@@ -175,6 +175,7 @@ ALLOWED_MONEY_READERS = {
     "ledger/services/people.py": "names Spent and Paid side by side; sums home's cells only",
     "ledger/services/search.py": "our-share total of a filtered list, owed share only",
     "ledger/services/tracked.py": "a tracked payment's shares × times a year (066), never a net",
+    "ledger/services/look_ahead.py": "a coming payment takes the newest one's shares (080), no net",
     "importers/splitwise/importer.py": "import check: nets of its own source only",
     "importers/splitwise/csv_import.py": "import check: nets of its own source only",
     "ledger/api/serializers.py": "field lists of the payer/split rows",

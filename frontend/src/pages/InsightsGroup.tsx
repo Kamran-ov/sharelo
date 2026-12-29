@@ -3,6 +3,7 @@
 // budgets) live in the Home scope only.
 import { type GroupDetail } from "../api";
 import { ChartCard, Columns, HBars, RangeNotice } from "../components/charts";
+import { LookAheadCard } from "../components/LookAhead";
 import { CompareLink } from "../components/PersonFilter";
 import { PeriodKindSwitch, PeriodStepper } from "../components/PhonePeriod";
 import { LoadFailure, QueryState } from "../components/ui";
@@ -16,7 +17,6 @@ import {
   isCurrent,
   monthColumns,
   monthSpan,
-  paceText,
   periodEndText,
   periodLabel,
   periodRange,
@@ -32,7 +32,7 @@ import { formatMoney } from "../lib/money";
 import { lensParams, lensQuery, lensWord } from "../lib/people";
 import InsightsCompare from "./InsightsCompare";
 import { InsightsControls } from "./InsightsControls";
-import { categoryBars, periodQuery, usePeriod, usePrefs, useReport, type InsightsState, type ReportRow } from "./useInsightsData";
+import { categoryBars, periodQuery, useLookAhead, usePeriod, usePrefs, useReport, type InsightsState, type ReportRow } from "./useInsightsData";
 
 export default function GroupInsights({ group, state }: { group: GroupDetail; state: InsightsState }) {
   const { lens } = state;
@@ -87,7 +87,8 @@ function GroupCards({
   const total = cats.data?.total_cents ?? 0;
   const compareTotal = cats.data?.compare?.total_cents;
   const subtitle = cats.data ? heroSubtitle(period, today, compareTotal == null ? null : { name: compareName(period, compare), diff: total - compareTotal }, cats.data.per_month_cents, verb) : "";
-  const projection = cats.data?.projection_cents;
+  const ahead = period.kind === "month" && isCurrent(period, today);
+  const look = useLookAhead(path, who, ahead);
 
   const dayCard = dayRows.length > 0 && first && last && (
     <ChartCard key="days" title="By day" table={dayRows.map((r) => ({ key: r.key, label: r.key, cents: r.cents }))}>
@@ -172,16 +173,14 @@ function GroupCards({
     </QueryState>
   );
   const memberCard = state.people.length > 1 && <CompareLink key="compare" onOpen={() => state.setTab(true)} />;
-  const onTrack = isCurrent(period, today) && projection != null && (
-    <section key="track" aria-label="On track" className="flex flex-col gap-0.5 rounded-card border border-line bg-card px-4 py-3.5">
-      <span className="text-md">
-        <b>On track for ~{formatMoney(projection)}</b> {periodEndText(period)}
-      </span>
-      <span className="text-xs text-muted">{paceText(period, today)}</span>
-    </section>
+  // Outside the cards below: on the 1st nothing is spent yet, and this is when it says most.
+  const lookAheadCard = ahead && (
+    <QueryState query={look} label="look ahead" loading={null}>
+      {(d) => <LookAheadCard data={d} by={periodEndText(period)} here={group.id} group={group} measure={lens.measure} />}
+    </QueryState>
   );
 
-  const cards = [onTrack, whereCard, fixedCard, changesCard, monthCard, yearCard, memberCard];
+  const cards = [whereCard, fixedCard, changesCard, monthCard, yearCard, memberCard];
 
   return (
     <section className="space-y-3.5 px-5 pb-6" aria-label="Insights">
@@ -226,6 +225,7 @@ function GroupCards({
           </div>
         </div>
       )}
+      {cats.data && lookAheadCard}
       {cats.isSuccess && total === 0 && <p className="rounded-card border border-line bg-card p-4 text-md">{lens.person ? `Nothing for ${lens.person.label} in ${label}.` : `Nothing ${verb} in ${label} yet.`}</p>}
       {cats.data && total > 0 && cards}
     </section>

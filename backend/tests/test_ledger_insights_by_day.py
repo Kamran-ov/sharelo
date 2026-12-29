@@ -137,7 +137,6 @@ def test_by_day_of_a_group_without_expenses_is_empty(world, api_a):
         "to": None,
         "rows": [],
         "total_cents": 0,
-        "projection_cents": None,
         "per_month_cents": None,
         "days": 0,
         "per_day_cents": None,

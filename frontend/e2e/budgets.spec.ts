@@ -62,7 +62,7 @@ test("test_create_budget_in_settings_and_see_the_bar_on_insights", async ({ page
   await expect(row.getByTestId("budget-state")).toHaveText("78.2%");
   await expect(row).toHaveAttribute("data-state", "ok");
   const headings = await page.getByRole("heading", { level: 2 }).allTextContents();
-  expect(headings.slice(0, 2)).toEqual(["Insights", "Budgets"]);
+  expect(headings.slice(0, 3)).toEqual(["Insights", "Look ahead", "Budgets"]); // 080 put its card between them
   await expectNoHorizontalScroll(page);
   await snap(page, "Insights-budget-ok");
 });

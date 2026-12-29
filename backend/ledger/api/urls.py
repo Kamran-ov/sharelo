@@ -42,6 +42,7 @@ urlpatterns = [
     path("groups/<int:group_id>/balances/", views.BalancesView.as_view()),
     path("groups/<int:group_id>/summary/", views.ShareSummaryView.as_view()),
     path("groups/<int:group_id>/analytics/", views.GroupAnalyticsView.as_view()),
+    path("groups/<int:group_id>/analytics/look-ahead/", views.GroupLookAheadView.as_view()),
     path("groups/<int:group_id>/analytics/people/", views.GroupPeopleView.as_view()),
     path("groups/<int:group_id>/analytics/year/", views.GroupYearReviewView.as_view()),
     path(
@@ -56,6 +57,7 @@ urlpatterns = [
     path("home/analytics/people/export/", export_views.HomePeopleExportView.as_view()),
     path("home/analytics/year/export/", export_views.HomeYearExportView.as_view()),
     path("home/analytics/year/", views.HomeYearReviewView.as_view()),
+    path("home/analytics/look-ahead/", views.HomeLookAheadView.as_view()),
     path("home/analytics/people/", views.HomePeopleView.as_view()),
     path("home/analytics/", views.HomeAnalyticsView.as_view()),
     path("home/expenses/", views.HomeExpenseListView.as_view()),
@@ -71,6 +73,7 @@ urlpatterns = [
     path("groups/<int:group_id>/subscriptions/<int:did>/", views.SubscriptionAnswerView.as_view()),
     path("groups/<int:group_id>/subscriptions/<int:aid>/dismiss", views.StopTrackingView.as_view()),
     path("groups/<int:group_id>/recurring/", views.RuleListView.as_view()),
+    path("groups/<int:group_id>/recurring/upcoming/", views.UpcomingPaymentsView.as_view()),
     path("groups/<int:group_id>/recurring/status/", views.RecurringStatusView.as_view()),
     path("groups/<int:group_id>/recurring/<int:rid>/", views.RuleDetailView.as_view()),
     path("groups/<int:group_id>/recurring/<int:rid>/pause", views.PauseView.as_view()),

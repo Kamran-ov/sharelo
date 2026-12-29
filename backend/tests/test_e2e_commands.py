@@ -184,6 +184,27 @@ def test_e2e_reset_with_budgets_carries_fifty_euros(e2e_on, as_e2e_database):
     assert (row.carried_cents, row.available_cents, row.spent_cents) == (5000, 45000, 0)
 
 
+@pytest.mark.calendar_matrix
+def test_e2e_reset_with_look_ahead_says_the_same_whatever_today_is(e2e_on, as_e2e_database):
+    """080: the specs read these rows, so they must be there on the 1st and on the last day."""
+    from django.utils import timezone
+
+    from accounts.models import Profile
+    from ledger.models import Group
+    from ledger.services import look_ahead
+    from ledger.services.insights import Scope
+
+    call_command("e2e_reset", "--with-look-ahead")
+    alice = Profile.objects.get(user__email="a@example.com")
+    home = Group.objects.get(name="Home")
+    found = look_ahead.report(Scope(home, home=True, viewer=alice), timezone.localdate(), None)
+    rows = {r["label"]: (r["cents"], r["state"]) for r in found["known"]["rows"]}
+    assert rows["Spotify"] == (1499, "in_review")
+    assert rows["Netflix"][0] == 1799
+    assert [r["label"] for r in found["estimate"]["left_out"]] == ["Sofa"]
+    assert [r["label"] for r in found["unanswered"]] == ["Landlord"]
+
+
 def test_e2e_reset_with_solo_seeds_a_profile_without_groups(e2e_on, as_e2e_database):
     from accounts.models import Profile
     from ledger.models import Member

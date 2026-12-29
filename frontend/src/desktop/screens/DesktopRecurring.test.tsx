@@ -3,6 +3,7 @@ import { Outlet, Route, Routes } from "react-router-dom";
 
 import Recurring from "../../pages/Recurring";
 import { EXACT_REASON } from "../../lib/inlineAmount";
+import { upcoming } from "../../lib/lookAhead.fixture";
 import { resetWidth, setWidth } from "../testing";
 import { makeGroup, mockApi, renderWith, tree, type Call, type Routes as ApiRoutes } from "../testkit";
 import DesktopRecurring from "./DesktopRecurring";
@@ -33,6 +34,7 @@ function routes(rules: unknown[], extra: ApiRoutes = {}): ApiRoutes {
     "GET /categories/": () => ({ json: tree }),
     "GET /groups/1/recurring/status/": () => ({ json: { last_run_at: "2026-12-08T06:13:00Z" } }),
     "GET /groups/1/recurring/": () => ({ json: rules }),
+    "GET /groups/1/recurring/upcoming/": () => ({ json: upcoming({ total_cents: 0, rows: [] }) }),
     ...extra,
   };
 }

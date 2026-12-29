@@ -10,7 +10,12 @@ from django.db import connection, transaction
 from django.utils import timezone
 
 from accounts.models import Profile
-from ledger.management import export_seed, found_payments_seed, year_review_seed
+from ledger.management import (
+    export_seed,
+    found_payments_seed,
+    look_ahead_seed,
+    year_review_seed,
+)
 from ledger.models import Category, CategoryDefault, ExchangeRate, Expense, Group, Member
 from ledger.services import expenses, groups, merchants, recurring
 from sharelo.e2e import is_e2e_database, worker_database_name
@@ -561,6 +566,11 @@ class Command(BaseCommand):
             help="also seed payments that repeat, two of them tracked, ending near today (066)",
         )
         parser.add_argument(
+            "--with-look-ahead",
+            action="store_true",
+            help="also seed three months of spending and payments due around today (080)",
+        )
+        parser.add_argument(
             "--tracked-payments",
             type=int,
             default=0,
@@ -617,6 +627,8 @@ class Command(BaseCommand):
                 year_review_seed.seed_many(Group.objects.get(name="Home"), options["many_expenses"])
             if options["with_found_payments"]:
                 found_payments_seed.seed_found_payments(Group.objects.get(name="Home"))
+            if options["with_look_ahead"]:
+                look_ahead_seed.seed_look_ahead(Group.objects.get(name="Home"))
             if options["tracked_payments"]:
                 found_payments_seed.seed_tracked(
                     Group.objects.get(name="Home"), options["tracked_payments"]

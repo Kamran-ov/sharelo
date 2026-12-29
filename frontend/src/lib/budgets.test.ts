@@ -27,6 +27,7 @@ const row = (over: Partial<BudgetStatusRow>): BudgetStatusRow => ({
   state: "ok",
   projected_cents: null,
   projected_over: false,
+  projected_estimated: true,
   ...over,
 });
 
@@ -52,8 +53,9 @@ test("test_over_by_uses_the_api_figure_not_a_subtraction", () => {
   expect(stateWords({ state: "over", over_by_cents: 1 })).toBe("over by 0.01");
 });
 
-test("test_projected_over_shows_on_track_to", () => {
-  expect(budgetLine(row({ projected_cents: 51240, projected_over: true })).projectedText).toBe("on track to 512.40");
+test("test_an_expected_end_over_the_budget_is_said", () => {
+  expect(budgetLine(row({ projected_cents: 51240, projected_over: true })).projectedText).toBe("expected 512.40");
+  expect(budgetLine(row({ projected_cents: 51240, projected_over: true, projected_estimated: false })).projectedText).toBe("at least 512.40");
   expect(budgetLine(row({ projected_cents: 30000, projected_over: false })).projectedText).toBeNull();
 });
 

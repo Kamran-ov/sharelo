@@ -268,7 +268,7 @@ test("solo_settings_add_person_shows_the_note", async () => {
 
 test("solo_insights_subtitle_says_my_spending_when_home_is_solo", async () => {
   window.localStorage.setItem("sharelo.insights.scope", "home"); // 051: the Home scope's subtitle
-  mockApi(soloRoutes([], () => solo, [["GET /groups/1/budgets/status/", () => ({ json: { month: "2026-11", currency: "EUR", rows: [] } })], ["GET /home/analytics/", () => ({ json: { currency: "EUR", from: "2026-11-01", to: "2026-11-30", rows: [], total_cents: 0, projection_cents: null, per_month_cents: null } })]]));
+  mockApi(soloRoutes([], () => solo, [["GET /groups/1/budgets/status/", () => ({ json: { month: "2026-11", currency: "EUR", rows: [] } })], ["GET /home/analytics/", () => ({ json: { currency: "EUR", from: "2026-11-01", to: "2026-11-30", rows: [], total_cents: 0, per_month_cents: null } })]]));
   renderGroup("insights");
   expect(await screen.findByText(/Home \+ linked trips · my spending/)).toBeInTheDocument();
 });

@@ -66,7 +66,7 @@ Every input becomes the same kind of expense record, so balances and analytics n
 
 - A rule holds amount, payer, split, category, and frequency (monthly on day N, or yearly on a date).
 - A daily job creates the expense when it's due.
-- A recurring page lets you edit the amount, pause, or skip one occurrence.
+- A recurring page lets you edit the amount, pause, or skip one occurrence, and lists the known payments of the next 30 days.
 
 **Budgets**
 
@@ -103,6 +103,7 @@ Every input becomes the same kind of expense record, so balances and analytics n
 - Home analytics include every linked sub-group, converted to Home's currency at each expense's date.
 - A switch shows trips either as one line per trip ("Rome trip: you €920, wife €780") or spread into their categories.
 - Drill down from main type to sub-category, and from all trips to one trip.
+- Look ahead: where the running month will end = spent so far, known payments still to come, and everyday spending estimated from the last three full months. Shown as a range, next to the usual month; for each monthly budget too.
 - The detailed chart design is decided later, before that build step.
 
 ## Data model

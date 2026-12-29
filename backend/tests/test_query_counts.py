@@ -8,8 +8,16 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 
 from importers.models import PendingBankRow, ShopRule
-from ledger.models import Expense, ExpensePayer, ExpenseSplit, ImportBatch, Receipt
-from ledger.services import groups, merchants, recurring
+from ledger.api import views
+from ledger.models import (
+    Expense,
+    ExpensePayer,
+    ExpenseSplit,
+    ImportBatch,
+    Receipt,
+    SubscriptionAnswer,
+)
+from ledger.services import budgets, groups, merchants, recurring
 
 pytestmark = pytest.mark.django_db
 
@@ -127,6 +135,58 @@ def test_three_times_the_rows_need_the_same_number_of_queries(world, api_a, page
     for group in (world.home, world.rome):
         add_expenses(world, group, 140, 70)
     add_bank_rows(world, 120, 60)
+    assert queries(api_a, url) == few
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        "groups/{home}/analytics/look-ahead/",
+        "home/analytics/look-ahead/",
+        "home/analytics/look-ahead/?measure=paid",
+        "groups/{home}/recurring/upcoming/",
+        "groups/{home}/budgets/status/",
+    ],
+)
+def test_looking_ahead_needs_the_same_number_of_queries_for_more_rows(
+    world, api_a, monkeypatch, page
+):
+    """080, on 10 July: full months before it, a rule, a tracked payment and waiting rows."""
+    today = datetime.date(2026, 7, 10)
+    monkeypatch.setattr(views, "today", lambda: today)
+    ann = world.member(world.a, world.home)
+    recurring.create_rule(
+        world.home,
+        description="Rent",
+        amount_cents=1000,
+        payer=ann,
+        split_type="equal",
+        category=world.groceries,
+        frequency="monthly",
+        day_of_month=20,
+        start_date=today,
+    )
+    budgets.create_budget(world.home, world.groceries, 100000, world.a, today)
+    add_expenses(world, world.home, 120, 0)
+    add_expenses(world, world.rome, 120, 0)
+    first = Expense.objects.filter(group=world.home).order_by("-date").first()
+    SubscriptionAnswer.objects.create(
+        group=world.home,
+        merchant_key=first.merchant_key,
+        label="Followed",
+        status="tracked",
+        currency="EUR",
+        frequency="monthly",
+        first_date=first.date,
+        first_cents=first.amount_cents,
+    )
+    add_bank_rows(world, 10, 0)
+    url = "/api/" + page.format(home=world.home.id)
+    queries(api_a, url)
+    few = queries(api_a, url)
+    add_expenses(world, world.home, 240, 120)
+    add_expenses(world, world.rome, 240, 120)
+    add_bank_rows(world, 100, 10)
     assert queries(api_a, url) == few
 
 

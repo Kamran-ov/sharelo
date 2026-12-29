@@ -8,6 +8,7 @@ import { useLocation, useOutletContext } from "react-router-dom";
 
 import { api, ApiError, type CategoryNode, type GroupDetail, type RecurringStatus, type RuleOut } from "../../api";
 import { useServerZone } from "../../auth";
+import NextPayments from "../../components/NextPayments";
 import { NeedsInternet, useNeedsInternet } from "../../components/Offline";
 import { Button, ErrorText } from "../../components/ui";
 import { dateInZone, localToday } from "../../lib/dates";
@@ -240,6 +241,7 @@ export default function DesktopRecurring() {
         </Button>
       </div>
 
+      {(rules.length > 0 || (subs.found.data?.tracked.length ?? 0) > 0) && <NextPayments groupId={group.id} className="max-w-[640px]" />}
       <FoundPaymentsTables subs={subs} currency={group.currency} onRule={openDraft} highlight={hash} />
       {hasFound && <h2 className="font-heading text-md font-semibold">Recurring rules</h2>}
 
