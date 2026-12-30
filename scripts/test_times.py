@@ -69,12 +69,15 @@ def _tell(lines: list[str]) -> None:
 
 def check(reports: list[str], limit: float, top: int) -> int:
     tests: list[Test] = []
+    unread = []
     for path in reports:
         try:
             tests += read(path)
         except (OSError, ElementTree.ParseError) as error:
-            _tell([f"Slow tests: {path} cannot be read ({error})."])
-            return 1
+            # The serial tests do not run when a parallel one failed: show the others all the same.
+            unread.append(f"Slow tests: {path} cannot be read ({error}).")
+    if unread:
+        _tell(unread)
     if not tests:
         _tell([f"Slow tests: no test in {', '.join(reports)}."])
         return 1
@@ -89,7 +92,7 @@ def check(reports: list[str], limit: float, top: int) -> int:
     _tell([head, "", *_table(tests, top), *([""] if told else []), *told])
     for line in told:
         print("::error::" + line.replace("%", "%25"))
-    return 1 if slow else 0
+    return 1 if slow or unread else 0
 
 
 def write_parts(reports: list[str], serial: list[str]) -> int:

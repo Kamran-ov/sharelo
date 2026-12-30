@@ -92,6 +92,12 @@ def test_a_missing_or_empty_report_fails(tmp_path):
     empty.write_text('<testsuites><testsuite name="pytest" tests="0" time="0.1" /></testsuites>')
     nothing = guard(str(empty))
     assert nothing.returncode == 1 and "no test" in nothing.stdout
+    # One of two is missing, as after a failed first pass: red, and the other one is still shown.
+    good = tmp_path / "good.xml"
+    good.write_text('<testsuite><testcase classname="tests.test_a" name="b" time="2"/></testsuite>')
+    half = guard(str(good), str(tmp_path / "no.xml"))
+    assert half.returncode == 1 and "no.xml" in half.stdout and "tests/test_a.py::b" in half.stdout
+    assert guard(str(good)).returncode == 0
     broken = tmp_path / "broken.xml"
     broken.write_text("<testsuites>")
     assert guard(str(broken)).returncode == 1
