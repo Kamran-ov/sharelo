@@ -1,7 +1,7 @@
 ---
 id: 089
 title: CI stays far away from its 15-minute limit
-status: in-review
+status: done
 risk: normal
 depends_on: [090]
 pr: 147
