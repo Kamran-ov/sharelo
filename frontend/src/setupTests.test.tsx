@@ -33,7 +33,7 @@ test("test_an_element_that_never_appears_still_fails_and_is_named", async () => 
 });
 
 test("test_the_limit_of_a_test_is_above_the_wait_for_an_element", () => {
-  // Vitest 2 has no public way to read its limit. If the limit came first, a failure would say "Test timed out" and not
+  // Vitest 5 has no public way to read its limit. If the limit came first, a failure would say "Test timed out" and not
   // which element is missing.
   const { testTimeout } = (globalThis as unknown as { __vitest_worker__: { config: { testTimeout: number } } }).__vitest_worker__.config;
   expect(testTimeout).toBeGreaterThanOrEqual(2 * getConfig().asyncUtilTimeout);

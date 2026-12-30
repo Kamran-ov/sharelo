@@ -1,10 +1,10 @@
-/// <reference types="vitest" />
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { readFileSync } from "node:fs";
 
-import { defineConfig, type Plugin } from "vite";
+import type { Plugin } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
+import { defineConfig } from "vitest/config";
 
 import { lightToken } from "./src/lib/designTokens";
 
@@ -31,6 +31,10 @@ const noWorkerOnLanding = (): Plugin => ({
 
 // changeOrigin stays false so Host matches the browser Origin and Django's CSRF check passes.
 const apiProxy = (target: string) => ({ "/api": { target, changeOrigin: false }, "/demo/api": { target, changeOrigin: false } });
+
+// These tests switch their time zone while they run. Only the main thread of a process can do that (assigning
+// process.env.TZ), a worker thread cannot, so they run in a process of their own.
+const OWN_ZONE = ["src/lib/lib.test.ts", "src/lib/trip.test.ts", "src/lib/tripSummary.test.ts"];
 
 export default defineConfig({
   plugins: [
@@ -107,14 +111,9 @@ export default defineConfig({
     // The threads pool shares one process, so `env` alone is too late for the clock: the npm
     // scripts also start vitest with TZ=Europe/Rome (ticket 034).
     env: { TZ: "Europe/Rome" },
-    exclude: ["e2e/**", "node_modules/**"],
-    pool: "threads",
-    // A worker thread cannot change its time zone by assigning process.env.TZ (only the main
-    // thread of a process can), and lib.test.ts switches zones mid-test: it runs in a fork.
-    poolMatchGlobs: [
-      ["**/src/lib/lib.test.ts", "forks"],
-      ["**/src/lib/trip.test.ts", "forks"],
-      ["**/src/lib/tripSummary.test.ts", "forks"],
+    projects: [
+      { extends: true, test: { name: "threads", pool: "threads", exclude: ["e2e/**", "node_modules/**", ...OWN_ZONE] } },
+      { extends: true, test: { name: "own-zone", pool: "forks", include: OWN_ZONE } },
     ],
     coverage: { provider: "v8", include: ["src/**"], reporter: ["text-summary", "text"] },
   },

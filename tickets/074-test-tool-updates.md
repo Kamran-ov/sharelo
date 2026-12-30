@@ -1,10 +1,10 @@
 ---
 id: 074
 title: New major versions of the test and build tools
-status: ready
+status: done
 risk: normal
 depends_on: [085]
-pr:
+pr: 142
 ---
 
 ## Goal
