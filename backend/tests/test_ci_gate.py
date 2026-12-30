@@ -15,8 +15,9 @@ from sharelo.pytest_docs_audit import ROOT, load_ci_paths
 ci = load_ci_paths()
 
 REPO_ID = 1
-CODE = {"backend", "frontend"}
-FULL = {"backend", "frontend", "selftest", "images", "server", "move-in"}
+BACKEND = set(ci.BACKEND_JOBS)
+CODE = BACKEND | {"frontend"}
+FULL = CODE | {"selftest", "server", "move-in"}
 
 
 class Repo:
@@ -156,14 +157,14 @@ def test_a_ticket_without_the_label_never_gets_a_green_gate(repo, github, labels
 
 
 @pytest.mark.parametrize("result", ["failure", "cancelled", "skipped"])
-@pytest.mark.parametrize("job", ["backend", "frontend"])
+@pytest.mark.parametrize("job", sorted(CODE))
 def test_a_ticket_with_the_label_and_a_job_that_did_not_pass_is_not_green(
     repo, github, job, result
 ):
     repo.write("backend/app.py", "x = 2\n")
     repo.commit()
     event = pull_request(repo, github, labels=["result-review"])
-    assert run(github, event, **{job: result}) == (CODE, "failure")
+    assert run(github, event, **{job.replace("-", "_"): result}) == (CODE, "failure")
 
 
 def test_a_ticket_with_the_label_and_every_check_passed_is_green(repo, github):
@@ -178,13 +179,13 @@ def test_a_ticket_with_the_label_and_every_check_passed_is_green(repo, github):
 # ---- KEY 3: a broken image stops a release ----
 
 
-@pytest.mark.parametrize("job", ["images", "server", "move-in", "selftest"])
+@pytest.mark.parametrize("job", ["server", "move-in", "selftest"])
 def test_a_release_with_a_broken_image_is_stopped(repo, github, job):
     repo.write("backend/app.py", "x = 2\n")
     repo.commit()
     code, everything = ci.fingerprints()
     # The ticket's own run never built an image: nothing it depends on was in the ticket.
-    passed = {"backend": "success", "frontend": "success", "images": "skipped"}
+    passed = dict.fromkeys(CODE, "success") | {"server": "skipped"}
     github.ran(code, everything, passed)
     event = pull_request(repo, github, base="main", head="develop")
     result = run(github, event, **{job.replace("-", "_"): "failure"})
@@ -208,8 +209,8 @@ def test_a_release_whose_images_already_passed_on_this_code_is_green_at_once(rep
         {"fork": True},
         {"path": ".github/workflows/other.yml"},
         {"expired": True},
-        {"jobs": {"backend": "skipped", "frontend": "cancelled"}},
-        {"jobs": {"backend": "failure", "frontend": None}},
+        {"jobs": dict.fromkeys(ci.BACKEND_JOBS, "skipped") | {"frontend": "cancelled"}},
+        {"jobs": dict.fromkeys(ci.BACKEND_JOBS, "failure") | {"frontend": None}},
         {"broken": ("actions/artifacts",)},
         {"broken": ("/jobs",)},
         {"code": "0" * 64},
@@ -224,16 +225,18 @@ def test_only_a_real_success_on_the_same_code_is_reused(repo, github, changes):
     if "code" in changes:
         code = everything = changes.pop("code")
     github.broken = changes.pop("broken", ())
-    jobs = changes.pop("jobs", {"backend": "success", "frontend": "success"})
+    jobs = changes.pop("jobs", dict.fromkeys(CODE, "success"))
     github.ran(code, everything, jobs, **changes)
     event = pull_request(repo, github, labels=["result-review"])
-    assert run(github, event, backend="failure") == (CODE, "failure")
+    assert run(github, event, backend_1="failure") == (CODE, "failure")
 
 
 def test_a_success_on_the_same_code_is_reused_and_named_job_by_job(repo, github):
     repo.write("backend/app.py", "x = 2\n")
     repo.commit()
-    github.ran(*ci.fingerprints(), {"backend": "success", "frontend": "failure"})
+    github.ran(
+        *ci.fingerprints(), dict.fromkeys(ci.BACKEND_JOBS, "success") | {"frontend": "failure"}
+    )
     event = pull_request(repo, github, labels=["result-review"])
     assert run(github, event) == ({"frontend"}, "success")
 
@@ -241,7 +244,7 @@ def test_a_success_on_the_same_code_is_reused_and_named_job_by_job(repo, github)
 def test_move_in_never_runs_without_the_job_that_packs_for_it(repo, github):
     repo.write("Dockerfile", "FROM scratch\nLABEL a=b\n")
     repo.commit()
-    passed = {"server": "success", "images": "success", "move-in": "failure"}
+    passed = {"server": "success", "move-in": "failure"}
     github.ran(*ci.fingerprints(), passed)
     event = pull_request(repo, github, labels=["result-review"])
     assert run(github, event) == (CODE | {"server", "move-in"}, "success")
@@ -336,6 +339,36 @@ def test_after_a_squash_merge_only_docs_or_nothing_runs(repo, github):
     assert _push(repo, github, repo.base, "refs/heads/main") == {"docs"} | (FULL - CODE)
 
 
+def test_on_main_server_and_move_in_run(repo, github):
+    """089: they build and start our images on both architectures, whatever the release changes."""
+    repo.write("backend/app.py", "x = 2\n")
+    repo.commit()
+    both = {"server", "move-in"}
+    assert both <= _push(repo, github, repo.base, "refs/heads/main")
+    release = pull_request(repo, github, base="main", head="develop")
+    assert both <= run(github, release)[0]
+    github.statuses.clear()
+    # The pair: the same change on its way into develop builds no image.
+    assert not both & _push(repo, github, repo.base)
+    ticket = pull_request(repo, github, labels=["result-review"])
+    assert not both & run(github, ticket)[0]
+
+
+@pytest.mark.parametrize("part", sorted(BACKEND))
+def test_only_the_part_that_failed_runs_again(repo, github, part):
+    repo.write("backend/app.py", "x = 2\n")
+    repo.commit()
+    github.ran(*ci.fingerprints(), dict.fromkeys(CODE, "success") | {part: "failure"})
+    event = pull_request(repo, github, labels=["result-review"])
+    assert run(github, event) == ({part}, "success")
+    assert run(github, event, **{part.replace("-", "_"): "failure"}) == ({part}, "failure")
+    # With other docs, the tests that read docs may be in the part that passed.
+    repo.write("docs/REVIEW-LOG.md", "log 2\n")
+    repo.commit()
+    event = pull_request(repo, github, labels=["result-review"])
+    assert run(github, event) == ({part, "docs"}, "success")
+
+
 def test_after_a_squash_merge_onto_other_code_everything_runs(repo, github):
     _reviewed_ticket(repo, github)
     repo.write("backend/other.py", "y = 1\n")
@@ -367,8 +400,8 @@ def test_files_an_image_is_built_from_bring_the_image_jobs(repo, github):
     repo.write("Dockerfile", "FROM broken\n")
     repo.commit()
     event = pull_request(repo, github, labels=["result-review"])
-    result = run(github, event, images="failure", server="failure", move_in="skipped")
-    assert result == (CODE | {"images", "server", "move-in"}, "failure")
+    result = run(github, event, server="failure", move_in="skipped")
+    assert result == (CODE | {"server", "move-in"}, "failure")
 
 
 def test_a_run_by_hand_takes_paths_or_a_release_and_never_sets_the_gate(repo, github):

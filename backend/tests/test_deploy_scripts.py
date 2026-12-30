@@ -812,7 +812,7 @@ def test_backup_ping_that_hangs_is_bounded(tmp_path):
 
     silent = SilentServer()
     try:
-        result = backup(tmp_path, HC_BACKUP_URL=silent.url, HC_MAX_TIME="1")
+        result = backup(tmp_path, HC_BACKUP_URL=silent.url, HC_MAX_TIME="0.2")
     finally:
         silent.close()
     assert result.returncode == 0, result.stderr

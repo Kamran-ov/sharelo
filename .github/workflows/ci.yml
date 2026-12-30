@@ -45,11 +45,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      backend: ${{ steps.rules.outputs.backend }}
+      backend-1: ${{ steps.rules.outputs.backend-1 }}
+      backend-2: ${{ steps.rules.outputs.backend-2 }}
       frontend: ${{ steps.rules.outputs.frontend }}
       docs: ${{ steps.rules.outputs.docs }}
       selftest: ${{ steps.rules.outputs.selftest }}
-      images: ${{ steps.rules.outputs.images }}
       server: ${{ steps.rules.outputs.server }}
       move-in: ${{ steps.rules.outputs.move-in }}
       gate: ${{ steps.rules.outputs.gate }}
@@ -83,13 +83,16 @@ jobs:
           retention-days: 14
           overwrite: true
 
-  backend:
+  # The backend tests in two parts (089), chosen by measured time: backend/tests/parts.py. A third
+  # part = one more job here, in `detect`, in `decide` and in BACKEND_JOBS of scripts/ci_paths.py.
+  backend-1:
     needs: detect
-    if: needs.detect.outputs.backend == 'true'
+    if: needs.detect.outputs.backend-1 == 'true'
     runs-on: ubuntu-latest
-    # Only against a job that hangs. The suite takes 12 to 15 minutes here (084), so 15 cut off green runs.
-    timeout-minutes: 25
-    services:
+    # Only against a job that hangs. A part takes at most 8 minutes; when it takes longer, make the
+    # tests faster or add a part, not minutes (docs/testing.md "Slow tests").
+    timeout-minutes: 15
+    services: &postgres
       postgres:
         image: postgres:17
         env:
@@ -102,7 +105,9 @@ jobs:
           --health-interval 5s --health-timeout 3s --health-retries 10
     env:
       DATABASE_URL: postgres://sharelo:sharelo@localhost:5432/sharelo
-    steps:
+      PART: 1/2
+      COVERAGE_NAME: coverage-1
+    steps: &backend_steps
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
@@ -114,10 +119,34 @@ jobs:
       # The backup tests use the rclone of the server, not a stub (079).
       - run: sudo deploy/install-rclone.sh
       - run: make lint-backend
+      # Which processor GitHub gave: the same tests take 1.6 times longer on the slowest one.
+      - run: lscpu | grep "Model name"
       - run: make test-backend
         env:
           PYTEST_DB: --create-db
           COVERAGE: "1"
+          TIMES: "1"
+      - if: ${{ !cancelled() }}
+        run: make test-times-backend
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.COVERAGE_NAME }}
+          path: backend/.coverage
+          include-hidden-files: true
+          retention-days: 1
+          overwrite: true
+
+  backend-2:
+    needs: detect
+    if: needs.detect.outputs.backend-2 == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services: *postgres
+    env:
+      DATABASE_URL: postgres://sharelo:sharelo@localhost:5432/sharelo
+      PART: 2/2
+      COVERAGE_NAME: coverage-2
+    steps: *backend_steps
 
   frontend:
     needs: detect
@@ -136,7 +165,10 @@ jobs:
       - run: make test-frontend
         env:
           COVERAGE: "1"
-      # The SPA still builds (tsc + vite build) on runs where `images` is skipped.
+          TIMES: "1"
+      - if: ${{ !cancelled() }}
+        run: make test-times-frontend
+      # The SPA still builds (tsc + vite build) on runs where `server` is skipped.
       - run: make frontend-build
       # Browser e2e is NOT run in CI: it runs locally (`make e2e`), docs/testing.md.
 
@@ -204,9 +236,11 @@ jobs:
       - run: make install PIP_FLAGS=--no-deps
       - run: make selftest
 
-  # The server's containers on one x86 machine; one job, because both build the same images (086).
-  # Ticket 047: the cron image must stay up under the server compose pair and back up; the
-  # images job only builds it. It removes its containers before the next step.
+  # The server's containers on one x86 machine; one job, because both parts build the same images
+  # (086). `move-in` builds them on Arm, so both architectures of our servers are built and started;
+  # until 089 a job `images` built both a second time, Arm in an emulator, and started nothing.
+  # Ticket 047: the cron image must stay up under the server compose pair and back up. It removes
+  # its containers before the next step.
   # Ticket 068: then the old server's half of a whole move. The package (invented data) goes to
   # `move-in` on another machine, so nothing of the old server can be left over on the new one.
   server:
@@ -216,6 +250,12 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+      # Seconds instead of minutes to find a broken compose file.
+      - run: docker compose -f compose.prod.yml -f deploy/compose.server.yml config -q
+        env:
+          SECRET_KEY: ci-only-not-a-secret
+          SHARELO_HOST: sharelo.example.test
+          TUNNEL_TOKEN: ci-only-not-a-token
       - run: make cron-smoke
       - run: mkdir -p "$RUNNER_TEMP/move" && scripts/move-rehearsal.sh out "$RUNNER_TEMP/move"
       - uses: actions/upload-artifact@v4
@@ -237,39 +277,40 @@ jobs:
           path: ${{ runner.temp }}/move
       - run: scripts/move-rehearsal.sh in "$RUNNER_TEMP/move"
 
-  images:
-    needs: detect
-    if: needs.detect.outputs.images == 'true'
-    # Both server architectures (Oracle Arm, x86 VPS); arm64 builds under QEMU, nothing is pushed.
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-qemu-action@v3
-      - uses: docker/setup-buildx-action@v3
-      # Target cron builds web (frontend) -> app (backend) -> cron, i.e. every image we run.
-      - run: >-
-          docker buildx build --platform linux/amd64,linux/arm64 --target cron
-          --cache-from type=gha --cache-to type=gha,mode=max .
-      - run: docker compose -f compose.prod.yml -f deploy/compose.server.yml config -q
-        env:
-          SECRET_KEY: ci-only-not-a-secret
-          SHARELO_HOST: sharelo.example.test
-          TUNNEL_TOKEN: ci-only-not-a-token
-
   # Ticket 086: writes the commit status `gate`. Not `always()`: a cancelled run must not write,
   # the run that replaced it does. A skipped or cancelled job that was needed is a failure.
   # Not named `gate` itself: a skipped job of that name would stand beside the status and count
   # as passed.
   decide:
-    needs: [detect, backend, frontend, docs, selftest, images, server, move-in]
+    needs: [detect, backend-1, backend-2, frontend, docs, selftest, server, move-in]
     if: ${{ !cancelled() && needs.detect.outputs.gate == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      # One coverage figure for both parts (089). It may fail without touching the gate, never
+      # silently: the summary then says why there is none.
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        timeout-minutes: 1
+        with:
+          pattern: coverage-*
+          path: ${{ runner.temp }}/coverage
+      - uses: actions/setup-python@v5
+        continue-on-error: true
+        timeout-minutes: 1
+        with:
+          python-version: "3.12"
+      - run: python3 -m pip install -q "$(grep '^coverage==' backend/requirements-dev.txt)"
+        continue-on-error: true
+        timeout-minutes: 1
+      - run: python3 scripts/coverage_total.py "$RUNNER_TEMP/coverage"
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          NEEDS: ${{ toJSON(needs) }}
       - run: python3 scripts/ci_paths.py gate
         env:
           GITHUB_TOKEN: ${{ github.token }}

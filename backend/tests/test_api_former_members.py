@@ -26,11 +26,12 @@ from ledger.models import (
 from ledger.services import balances, budgets, categories, expenses, groups, notifications
 from sharelo.spreadsheet import XLSX_TYPE
 from tests.bank_formats_kit import make_format
-from tests.conftest import ROME
+from tests.conftest import ROME, World
 from tests.export_kit import export_text
 from tests.former_members import KINDS, guest_session, leave, open_sessions
 from tests.push_stub import device
-from tests.test_api_access import NON_GROUP_ROUTES, ROUTES, call, rome_ids  # noqa: F401
+from tests.shared_world import shared
+from tests.test_api_access import NON_GROUP_ROUTES, ROUTES, call, make_rome_ids
 from tests.test_price_push import pay, tracked_netflix
 
 pytestmark = pytest.mark.django_db
@@ -47,11 +48,13 @@ def content(response) -> bytes:
     return b"".join(response.streaming_content) if response.streaming else response.content
 
 
-@pytest.fixture
-def former(world, rome_ids):  # noqa: F811
+@shared
+def former():
+    world = World()
+    rome_ids = make_rome_ids(world)
     sessions = open_sessions(world)
     leave(world, sessions)
-    return {kind: client for kind, (client, _) in sessions.items()}
+    return world, rome_ids, {kind: client for kind, (client, _) in sessions.items()}
 
 
 @pytest.mark.parametrize(
@@ -60,19 +63,18 @@ def former(world, rome_ids):  # noqa: F811
     ids=[f"{m} {t}" for t, m, *_ in ROUTES],
 )
 def test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member(
-    world,
     former,
-    rome_ids,  # noqa: F811
     template,
     method,
     body,
     guest_status,
     member_status,
 ):
+    world, rome_ids, sessions = former
     payload = body(world) if body else None
     gone = call(APIClient(), {**rome_ids, "g": 999999}, template, method, payload)
     for kind in KINDS:
-        response = call(former[kind], rome_ids, template, method, payload)
+        response = call(sessions[kind], rome_ids, template, method, payload)
         assert (kind, response.status_code) == (kind, 404)
         assert response.content == gone.content, kind
 
@@ -94,9 +96,11 @@ def test_a_released_guest_session_reads_nothing(world):
 # ---- no data ----
 
 
-@pytest.fixture
-def marked(world, rome_ids):  # noqa: F811
+@shared
+def marked():
     """Every text Rome and its people hold carries the marker word."""
+    world = World()
+    rome_ids = make_rome_ids(world)
     sessions = open_sessions(world)
     outsider = world.login(world.c)
     for model, *fields in (
@@ -131,7 +135,7 @@ def marked(world, rome_ids):  # noqa: F811
         "n": own_names.list_names(world.a)[0].id,
         "t": world.rome.share_token,
     }
-    return sessions, outsider, ids
+    return world, sessions, outsider, ids
 
 
 # The join page shows the group's name and members to whoever has its link: that is what the link
@@ -159,15 +163,15 @@ def readers(world, client, ids) -> list[str]:
     return found
 
 
-def test_no_answer_shows_a_marker_to_an_outsider(world, marked):
-    _, outsider, ids = marked
+def test_no_answer_shows_a_marker_to_an_outsider(marked):
+    world, _, outsider, ids = marked
     assert readers(world, outsider, ids) == []
     assert readers(world, APIClient(), ids) == []
 
 
 @pytest.mark.parametrize("kind", KINDS)
-def test_no_answer_shows_a_marker_to_a_former_member(world, marked, kind):
-    sessions, _, ids = marked
+def test_no_answer_shows_a_marker_to_a_former_member(marked, kind):
+    world, sessions, _, ids = marked
     leave(world, sessions)
     client = sessions[kind][0]
     assert readers(world, client, ids) == []
@@ -175,9 +179,9 @@ def test_no_answer_shows_a_marker_to_a_former_member(world, marked, kind):
     assert call(client, ids, "join/{t}/", "GET", None).status_code == 404
 
 
-def test_the_markers_are_there_for_a_member(world, marked):
+def test_the_markers_are_there_for_a_member(marked):
     """Without this the two tests above could pass on an empty world."""
-    _, _, ids = marked
+    world, _, _, ids = marked
     seen = set()
     for template, method, _ in all_routes(world):
         if method == "GET" and MARK.encode() in content(

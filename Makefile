@@ -35,11 +35,21 @@ else
 VITEST = npm test
 endif
 
+# PART=1/2: only this part of the backend tests (089, backend/tests/parts.py); empty = all.
+PART ?=
+PART_ARG = $(if $(PART),--part=$(PART))
+# TIMES=1 (CI): JUnit reports, which `make test-times-*` reads after the tests.
+ifeq ($(TIMES),1)
+TIMES_PASS1 = --junitxml=times-parallel.xml
+TIMES_PASS2 = --junitxml=times-serial.xml
+TIMES_VITEST = --reporter=default --reporter=github-actions --reporter=junit --outputFile.junit=times.xml
+endif
+
 # `$(call timed,<name>,<commands>)`: one shell; the exit code of <commands> is kept.
 timed = start=$$(date +%s); trap 'echo "make $(1): $$(( $$(date +%s) - start )) s"' EXIT; $(2)
 
 .PHONY: install install-backend install-frontend test test-all test-changed test-backend \
-	test-frontend test-frontend-one test-docs lint lint-backend lint-frontend selftest \
+	test-frontend test-frontend-one test-times-backend test-times-frontend test-docs lint lint-backend lint-frontend selftest \
 	frontend-build cron-smoke landing-shots schema e2e e2e-one e2e-prepare build-frontend icons
 
 install: install-backend install-frontend
@@ -60,15 +70,23 @@ test-all:
 	@$(call timed,test-all,$(MAKE) --no-print-directory test && $(MAKE) --no-print-directory e2e)
 
 # Pass 1: every test not marked `serial`, one database per xdist worker (test_sharelo_gw<N>).
+# worksteal: a worker that is done takes tests from another; without it three waited up to 130 s.
 # Pass 2: the `serial` tests alone; exit 5 = none collected, which is fine.
 test-backend:
 	@$(call timed,test-backend,\
-	  ($(BACKEND) $(PYTHON) -m pytest -n auto -m "not serial" $(PYTEST_DB) $(COV_PASS1) $(PYTEST_ARGS)) && \
-	  { ($(BACKEND) $(PYTHON) -m pytest -m serial $(PYTEST_DB) $(COV_PASS2) $(PYTEST_ARGS)); rc=$$?; [ $$rc -eq 0 ] || [ $$rc -eq 5 ]; } \
+	  ($(BACKEND) $(PYTHON) -m pytest -n auto --dist worksteal -m "not serial" $(PYTEST_DB) $(PART_ARG) $(COV_PASS1) $(TIMES_PASS1) $(PYTEST_ARGS)) && \
+	  { ($(BACKEND) $(PYTHON) -m pytest -m serial $(PYTEST_DB) $(PART_ARG) $(COV_PASS2) $(TIMES_PASS2) $(PYTEST_ARGS)); rc=$$?; [ $$rc -eq 0 ] || [ $$rc -eq 5 ]; } \
 	  $(COV_REPORT))
 
 test-frontend:
-	@$(call timed,test-frontend,$(FRONTEND) $(VITEST) -- $(VITEST_ARGS))
+	@$(call timed,test-frontend,$(FRONTEND) $(VITEST) -- $(TIMES_VITEST) $(VITEST_ARGS))
+
+# After a run with TIMES=1: total and slowest tests; fails when one test took over 30 s (089).
+test-times-backend:
+	$(PYTHON) scripts/test_times.py backend/times-parallel.xml backend/times-serial.xml
+
+test-times-frontend:
+	$(PYTHON) scripts/test_times.py frontend/times.xml
 
 # One vitest file (T=src/lib/money.test.ts), optionally one title grep (G="formats"); exits 1
 # when nothing ran, which plain `vitest run <file> -t <no match>` does not (037).

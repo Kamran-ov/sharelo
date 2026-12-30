@@ -27,9 +27,11 @@ LABEL = "result-review"
 GATE = "gate"
 WORKFLOW = ".github/workflows/ci.yml"
 
-IMAGE_JOBS = ("images", "server", "move-in")
-# Every job `detect` decides about. `docs` is not in a full run: `backend` includes its tests.
-JOBS = ("backend", "frontend", "docs", "selftest", *IMAGE_JOBS)
+IMAGE_JOBS = ("server", "move-in")
+# The parts of the backend tests, in order: job N runs `make test-backend PART=N/<how many>` (089).
+BACKEND_JOBS = ("backend-1", "backend-2")
+# Every job `detect` decides about. `docs` is not in a full run: the backend jobs include its tests.
+JOBS = (*BACKEND_JOBS, "frontend", "docs", "selftest", *IMAGE_JOBS)
 
 IMAGE_PREFIXES = ("deploy/", ".github/workflows/")
 IMAGE_FILES = {
@@ -38,7 +40,7 @@ IMAGE_FILES = {
     "frontend/package.json",
     "frontend/package-lock.json",
     "frontend/vite.config.ts",
-    # Ticket 047: editing the cron smoke test runs it (job `server` follows `images`).
+    # Ticket 047: editing the cron smoke test runs it (job `server`).
     "scripts/cron-smoke.sh",
     # Ticket 068: the same for the rehearsal of a server move.
     "scripts/move-rehearsal.sh",
@@ -57,6 +59,8 @@ SELFTEST_FILES = {
     "backend/sharelo/run_guard.py",
     "backend/sharelo/settings_test.py",
     "backend/sharelo/pytest_docs_audit.py",
+    "backend/sharelo/pytest_times.py",
+    "backend/tests/parts.py",
 }
 
 
@@ -109,7 +113,7 @@ def wanted(paths: list[str], release: bool) -> set[str]:
         return {"docs"}
     if release:
         return set(JOBS) - {"docs"}
-    jobs = {"backend", "frontend"}
+    jobs = {*BACKEND_JOBS, "frontend"}
     if kind["images"]:
         jobs.update(IMAGE_JOBS)
     if kind["selftest"]:
@@ -119,11 +123,13 @@ def wanted(paths: list[str], release: bool) -> set[str]:
 
 def remaining(jobs: set[str], passed_code: set[str], passed_all: set[str]) -> set[str]:
     """`jobs` without those that passed: on the same code, or for `docs` on the same whole tree."""
+    backend = set(BACKEND_JOBS)
     left = jobs - (passed_code - {"docs"})
-    if "backend" in jobs and "backend" not in left:
-        # The same code, but maybe with other docs: the tests that read docs run again.
+    if (backend & jobs) - left - passed_all:
+        # A part passed on the same code, but with other docs: the tests that read docs run again.
+        # Which part holds them does not matter.
         left.add("docs")
-    if {"docs", "backend"} & passed_all:
+    if "docs" in passed_all or backend <= passed_all:
         left.discard("docs")
     if "move-in" in left:
         left.add("server")  # it takes the package that `server` makes in the same run

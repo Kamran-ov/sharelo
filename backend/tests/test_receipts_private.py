@@ -20,7 +20,6 @@ from tests.receipts_kit import (
     photo,
     upload,
 )
-from tests.test_api_access import rome_ids  # noqa: F401
 
 pytestmark = pytest.mark.django_db
 
@@ -35,7 +34,7 @@ def test_a_receipt_opens_only_for_people_who_can_see_its_expense(
     world,
     api_a,
     api_c,
-    rome_ids,  # noqa: F811
+    rome_ids,
 ):
     """KEY 1. The full address is known to everybody who asks here."""
     sessions = open_sessions(world)
@@ -70,7 +69,7 @@ def test_a_receipt_opens_only_for_people_who_can_see_its_expense(
 
 
 @pytest.mark.parametrize("carrier", CARRIERS)
-def test_no_photo_keeps_its_location(world, api_a, rome_ids, carrier):  # noqa: F811
+def test_no_photo_keeps_its_location(world, api_a, rome_ids, carrier):
     """KEY 2. Sent straight to the API, as no browser of ours would send it."""
     raw = CARRIERS[carrier]()
     assert MARK in raw

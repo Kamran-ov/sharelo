@@ -1,10 +1,53 @@
+import contextlib
 import datetime
 import zoneinfo
 
 import pytest
 
 from ledger.models import Category, Group, Member
+from tests import parts, shared_world
 from tests.deploy_helpers import fresh_db, server  # noqa: F401 (fixtures)
+from tests.shared_world import _stage  # noqa: F401 (a fixture)
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    parts.keep_part(config, items)
+    shared_world.sort_tests(items)
+
+
+# ---- 089: the test databases ----
+
+NO_AUTOVACUUM = """
+DO $$ DECLARE t regclass; BEGIN
+  FOR t IN SELECT oid FROM pg_class WHERE relkind = 'r' AND relnamespace = 'public'::regnamespace
+  LOOP EXECUTE format('ALTER TABLE %s SET (autovacuum_enabled = false)', t); END LOOP;
+END $$
+"""
+
+
+@pytest.fixture(scope="session")
+def django_db_setup(django_db_setup, django_db_blocker):
+    """A test's rows are never committed, so autovacuum sees empty tables, tells the planner so,
+    and queries of the next minutes take seconds. Only the test database is changed."""
+    from django.db import connection
+
+    with django_db_blocker.unblock(), connection.cursor() as cursor:
+        cursor.execute(NO_AUTOVACUUM)
+
+
+@pytest.fixture
+def _shared_data(request, _stage, django_db_blocker):  # noqa: F811
+    marker = request.node.get_closest_marker("django_db")
+    transactional = bool(marker and marker.kwargs.get("transaction")) or bool(
+        {"transactional_db", "live_server"} & set(request.fixturenames)
+    )
+    with django_db_blocker.unblock():
+        _stage.enter(request.node, transactional=transactional)
+
+
+@pytest.fixture
+def _django_db_helper(_shared_data, _django_db_helper):
+    """pytest-django opens each test's transaction here; shared data has to be there before."""
 
 
 @pytest.fixture
@@ -67,33 +110,42 @@ def pytest_generate_tests(metafunc: pytest.Metafunc) -> None:
     )
 
 
-@pytest.fixture(autouse=True)
-def _frozen_calendar_today(request):
-    if "calendar_today" not in request.fixturenames:
-        yield None
+@contextlib.contextmanager
+def at_noon(day: datetime.date | None):
+    """The clock stopped at 12:00 Rome of `day`; None = the real clock."""
+    if day is None:
+        yield
         return
     import time_machine
     from django.test import override_settings
 
-    day = request.getfixturevalue("calendar_today")
     noon = datetime.datetime.combine(day, datetime.time(12, 0), tzinfo=ROME)
     # Production runs in Rome (FACTS "Timezone"); settings_test leaves TIME_ZONE at UTC.
     with override_settings(TIME_ZONE="Europe/Rome"), time_machine.travel(noon, tick=False):
+        yield
+
+
+@pytest.fixture(autouse=True)
+def _frozen_calendar_today(request):
+    frozen = "calendar_today" in request.fixturenames
+    day = request.getfixturevalue("calendar_today") if frozen else None
+    with at_noon(day):
         yield day
+
+
+def no_download(url, timeout, deadline):
+    import urllib.error
+
+    raise urllib.error.URLError(f"network disabled in tests: {url}")
 
 
 @pytest.fixture(autouse=True)
 def _no_rate_downloads(monkeypatch):
     """049: imports and lookups may download rates; no test reaches the network. A test that
     wants rates stubs `rate_sources._open` (or `rates._download`) itself, after this one."""
-    import urllib.error
-
     from ledger.services import rate_sources
 
-    def refuse(url, timeout, deadline):
-        raise urllib.error.URLError(f"network disabled in tests: {url}")
-
-    monkeypatch.setattr(rate_sources, "_open", refuse)
+    monkeypatch.setattr(rate_sources, "_open", no_download)
 
 
 @pytest.fixture(autouse=True)
@@ -168,6 +220,14 @@ class World:
 @pytest.fixture
 def world(db):
     return World()
+
+
+@pytest.fixture
+def rome_ids(world):
+    """One of everything in Rome, by the letters of the route tables."""
+    from tests.test_api_access import make_rome_ids
+
+    return make_rome_ids(world)
 
 
 @pytest.fixture

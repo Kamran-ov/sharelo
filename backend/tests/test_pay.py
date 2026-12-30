@@ -7,15 +7,17 @@ from rest_framework.test import APIClient
 
 from ledger.models import Settlement
 from ledger.services import balances, groups
+from tests.conftest import World
 from tests.former_members import guest_session
 from tests.pay_kit import DAY, DETAILS, account, found_in, give_details, member, owes
 from tests.push_stub import device
-from tests.test_api_access import (  # noqa: F401 (rome_ids is a fixture)
+from tests.shared_world import shared
+from tests.test_api_access import (
     NON_GROUP_ROUTES,
     ROUTES,
     _non_group_call,
     call,
-    rome_ids,
+    make_rome_ids,
 )
 from tests.test_api_former_members import content
 
@@ -36,10 +38,12 @@ def say_yes(client, group, to, cents, after=0, day="2026-10-05"):
 # ---- KEY 1: who sees the details ----
 
 
-@pytest.fixture
-def people(world, rome_ids):  # noqa: F811
+@shared
+def people():
     """Bea has details. In Rome Dee and the guest Rob owe her, Eli owes only Ann, Gus nobody, and
     Fay owes her in Oslo only. In Home Bea owes Ann."""
+    world = World()
+    rome_ids = make_rome_ids(world)
     rome, bea = world.rome, member(world.b, world.rome)
     ann = member(world.a, rome)
     dee, eli = account("dee@example.com", "Dee", rome), account("eli@example.com", "Eli", rome)
@@ -66,10 +70,18 @@ def people(world, rome_ids):  # noqa: F811
         "stranger": world.login(world.c),
         "signed out": APIClient(),
     }
-    return {"debtors": debtors, "others": others, "bea": bea, "oslo": oslo}
+    return {
+        "world": world,
+        "rome_ids": rome_ids,
+        "debtors": debtors,
+        "others": others,
+        "bea": bea,
+        "oslo": oslo,
+    }
 
 
-def test_the_people_are_what_their_names_say(world, people):
+def test_the_people_are_what_their_names_say(people):
+    world = people["world"]
     names = {m.id: m.display_name for m in world.rome.members.all()}
     nets = balances.net_balances(world.rome)
     pairs = {(names[f], names[t]) for f, t, _ in balances.simplify_debts(nets)}
@@ -88,15 +100,14 @@ ALL_ROUTES = [("group", *row[:3]) for row in ROUTES] + [
     ids=[f"{m} {t}" for _, t, m, _ in ALL_ROUTES],
 )
 def test_payment_details_are_in_no_answer_for_somebody_who_does_not_owe(
-    world,
     people,
-    rome_ids,  # noqa: F811
     kind,
     template,
     method,
     body,
 ):
     """KEY. Every route of the app, as everybody. Whoever owes finds them in one place only."""
+    world, rome_ids = people["world"], people["rome_ids"]
     for who, client in {**people["others"], **people["debtors"]}.items():
         with transaction.atomic():  # some routes delete what the next person looks at
             if kind == "group":
@@ -110,8 +121,8 @@ def test_payment_details_are_in_no_answer_for_somebody_who_does_not_owe(
         assert shown == [], (who, method, template, got.status_code)
 
 
-def test_whoever_owes_sees_all_of_them_until_it_is_settled(world, people):
-    bea = people["bea"]
+def test_whoever_owes_sees_all_of_them_until_it_is_settled(people):
+    world, bea = people["world"], people["bea"]
     for client in people["debtors"].values():
         got = client.get(pay_url(world.rome, bea))
         assert got.status_code == 200, got.content

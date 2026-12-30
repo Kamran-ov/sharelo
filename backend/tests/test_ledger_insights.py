@@ -11,15 +11,13 @@ from ledger.services.expenses import delete_expense
 from ledger.services.groups import create_group, set_link_active
 from ledger.services.insights import Scope
 from tests.insights_world import NOV, OCT, TOKYO_DAY, YEAR, D, InsightsWorld
+from tests.shared_world import shared
 from tests.shops_world import NOV as SHOPS_NOV
 from tests.shops_world import ShopsWorld
 
 pytestmark = [pytest.mark.django_db, pytest.mark.calendar_matrix]  # 044 class 20
 
-
-@pytest.fixture
-def w():
-    return InsightsWorld()
+w = shared(InsightsWorld)
 
 
 # ---- fixed vs flexible ----

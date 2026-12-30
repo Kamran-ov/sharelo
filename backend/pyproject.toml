@@ -1,3 +1,7 @@
+[tool.coverage.run]
+# Python 3.12 counts lines itself; the old tracer made the tests about a sixth slower on CI (089).
+core = "sysmon"
+
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "sharelo.settings_test"
 python_files = ["test_*.py"]

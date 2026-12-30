@@ -9,6 +9,7 @@ from ledger.services import analytics_report, home, insights
 from ledger.services.groups import set_link_active
 from ledger.services.insights import Scope
 from tests.insights_world import NOV, YEAR, D, InsightsWorld, make_profile
+from tests.shared_world import shared
 from tests.shops_world import ShopsWorld
 from tests.test_ledger_subscriptions import World as SubscriptionsWorld
 
@@ -17,11 +18,15 @@ pytestmark = [pytest.mark.django_db, pytest.mark.calendar_matrix]  # 044 class 2
 TODAY = D(2026, 11, 28)
 MONTH = {"from": "2026-11-01", "to": "2026-11-30"}
 
+insights_world = shared(InsightsWorld)
+subscriptions_world = shared(SubscriptionsWorld)
+shops_world = shared(ShopsWorld)
+
 
 @pytest.fixture
-def w(monkeypatch):
+def w(insights_world, monkeypatch):
     monkeypatch.setattr(views, "today", lambda: TODAY)
-    return InsightsWorld()
+    return insights_world
 
 
 def login(profile) -> APIClient:
@@ -311,9 +316,9 @@ def test_insights_api_query_count_bounded(w):
 
 
 @pytest.fixture
-def subs(monkeypatch):
+def subs(subscriptions_world, monkeypatch):
     monkeypatch.setattr(views, "today", lambda: TODAY)
-    return SubscriptionsWorld()
+    return subscriptions_world
 
 
 def _guest(member) -> APIClient:
@@ -363,9 +368,9 @@ def test_subscriptions_refuse_compare_and_category(subs, params, code):
 
 
 @pytest.fixture
-def shops(monkeypatch):
+def shops(shops_world, monkeypatch):
     monkeypatch.setattr(views, "today", lambda: TODAY)
-    return ShopsWorld()
+    return shops_world
 
 
 def test_home_top_merchants_report(shops):

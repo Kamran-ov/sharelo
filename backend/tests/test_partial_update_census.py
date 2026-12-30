@@ -47,8 +47,10 @@ from ledger.models import (
     TripBudget,
 )
 from ledger.services import budgets, categories, expenses, groups, receipts, recurring, trips
+from tests.conftest import World
 from tests.pay_kit import DETAILS, PASSWORD, give_details
 from tests.receipts_kit import PDF
+from tests.shared_world import shared
 from tests.test_api_access import _routes
 
 pytestmark = pytest.mark.django_db
@@ -1008,9 +1010,19 @@ def _check_success(client, entry: Entry, row: Row, c: Ctx, body, derived, label:
     return response, before, after
 
 
+@shared
+def _start():
+    return Ctx(World())
+
+
 @pytest.fixture
-def ctx(world):
-    return Ctx(world)
+def ctx(_start):
+    return _start
+
+
+@pytest.fixture
+def world(_start):
+    return _start.w
 
 
 @pytest.mark.parametrize(("entry", "row"), CASES)
