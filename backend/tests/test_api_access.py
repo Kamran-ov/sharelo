@@ -20,7 +20,9 @@ from ledger.services import (
     trips,
 )
 from tests.bank_formats_kit import make_format, stage
+from tests.conftest import World
 from tests.receipts_kit import photo
+from tests.shared_world import shared
 
 pytestmark = pytest.mark.django_db
 
@@ -144,8 +146,7 @@ ROUTES = [
 ROW_IDS = [f"{m} {t}" for t, m, *_ in ROUTES]
 
 
-@pytest.fixture
-def rome_ids(world):
+def make_rome_ids(world) -> dict:
     rome = world.rome
     a_rome, b_rome = world.member(world.a, rome), world.member(world.b, rome)
     expense = expenses.create_expense(
@@ -222,6 +223,22 @@ def rome_ids(world):
         "w": staged.bank_rows.order_by("id").first().id,
         "h": shop_rule.id,
     }
+
+
+@shared
+def _start():
+    world = World()
+    return world, make_rome_ids(world)
+
+
+@pytest.fixture
+def world(_start):
+    return _start[0]
+
+
+@pytest.fixture
+def rome_ids(_start):
+    return _start[1]
 
 
 def call(client, ids, template, method, body):

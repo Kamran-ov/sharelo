@@ -18,7 +18,6 @@ from sharelo import operator_health
 from tests import limits_kit as kit
 from tests.limits_kit import PASSWORD, newcomer
 from tests.push_stub import device
-from tests.test_api_access import rome_ids  # noqa: F401  (a fixture)
 from tests.test_limits import client_of
 
 pytestmark = pytest.mark.django_db

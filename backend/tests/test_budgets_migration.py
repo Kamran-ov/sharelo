@@ -19,7 +19,6 @@ def test_record_the_figures_before_071():
     before.record(world)
 
 
-@pytest.mark.serial  # migrates the shared test database back and forth
 @pytest.mark.django_db(transaction=True, serialized_rollback=True)
 def test_existing_budgets_keep_their_numbers_through_the_migration():
     """KEY 1. Budgets written in the 0022 schema (two levels, a changed limit, a deleted and

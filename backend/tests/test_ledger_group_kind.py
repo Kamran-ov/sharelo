@@ -149,7 +149,6 @@ def test_list_and_detail_carry_kind(world, api_a):
 # ---- migration ----
 
 
-@pytest.mark.serial  # migrates the shared test database back and forth
 @pytest.mark.django_db(transaction=True, serialized_rollback=True)
 def test_migration_sets_kind_from_live_expense_span_and_main_groups_home():
     executor = MigrationExecutor(connection)

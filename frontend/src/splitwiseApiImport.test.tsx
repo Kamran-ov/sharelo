@@ -103,7 +103,9 @@ async function toPreview() {
   await screen.findByText(/3 expenses · 1 payment/);
   fireEvent.click(screen.getByTestId("sw-tick-7100"));
   fireEvent.click(screen.getByTestId("sw-start"));
-  fireEvent.click(await screen.findByTestId("sw-preview"));
+  // It is there before the remembered matches are, and until then a click does nothing.
+  await waitFor(() => expect(screen.getByTestId("sw-preview")).toBeEnabled());
+  fireEvent.click(screen.getByTestId("sw-preview"));
   await screen.findByTestId("sw-preview-card");
 }
 

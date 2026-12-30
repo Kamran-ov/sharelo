@@ -9,7 +9,6 @@ from accounts.models import Profile
 from accounts.services.auth import register
 
 
-@pytest.mark.serial  # migrates the shared test database back and forth
 @pytest.mark.django_db(transaction=True, serialized_rollback=True)
 def test_the_migration_marks_every_account_that_exists():
     executor = MigrationExecutor(connection)

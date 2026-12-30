@@ -8,7 +8,7 @@ from importers.banks import own_names
 from ledger.models import Category, Expense, Group
 from tests.bank_formats_kit import make_format
 from tests.demo_kit import Visitor, contents, short_history  # noqa: F401
-from tests.test_api_access import NON_GROUP_ROUTES, ROUTES, rome_ids  # noqa: F401
+from tests.test_api_access import NON_GROUP_ROUTES, ROUTES
 
 pytestmark = pytest.mark.django_db
 
@@ -16,7 +16,7 @@ MARKER = "Zanzibar"
 
 
 @pytest.fixture
-def real(world, rome_ids):  # noqa: F811
+def real(world, rome_ids):
     """The world of test_api_access.py with a word in it that no demo has."""
     Group.objects.filter(pk=world.rome.pk).update(name=f"{MARKER} trip")
     Expense.objects.filter(pk=rome_ids["e"]).update(description=f"{MARKER} taxi")

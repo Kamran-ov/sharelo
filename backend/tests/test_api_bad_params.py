@@ -21,7 +21,9 @@ from importers.banks import own_names
 from ledger.models import ExchangeRate
 from ledger.services import categories
 from tests.bank_formats_kit import format_for, stage_upload
-from tests.test_api_access import FIXTURES, _routes, rome_ids  # noqa: F401  (a fixture)
+from tests.conftest import World
+from tests.shared_world import shared
+from tests.test_api_access import FIXTURES, _routes, make_rome_ids
 
 pytestmark = pytest.mark.django_db
 
@@ -360,8 +362,10 @@ ANALYTICS_BY = (
 )
 
 
-@pytest.fixture
-def ids(world, rome_ids):  # noqa: F811
+@shared
+def _start():
+    world = World()
+    rome_ids = make_rome_ids(world)
     ExchangeRate.objects.create(date=datetime.date(2026, 10, 1), currency="USD", rate_to_eur="1.1")
     # A bank row A uploaded: rows are the uploader's to decide, so A's valid call needs its own.
     mine = stage_upload(
@@ -372,7 +376,7 @@ def ids(world, rome_ids):  # noqa: F811
     row = mine.bank_rows.order_by("id").first().id
     pets = categories.create_category(world.a.main_group_id, "Pets")
     fmt = format_for(world.a, "wise_2026_10.csv").id
-    return {
+    return world, {
         **rome_ids,
         "w": row,
         "t": world.rome.share_token,
@@ -381,6 +385,16 @@ def ids(world, rome_ids):  # noqa: F811
         "f": fmt,
         "n": own_names.add_name(world.a, "Ann A").id,
     }
+
+
+@pytest.fixture
+def world(_start):
+    return _start[0]
+
+
+@pytest.fixture
+def ids(_start):
+    return _start[1]
 
 
 def _path(ids: dict, template: str, group: str, **over) -> str:

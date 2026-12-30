@@ -19,6 +19,8 @@ from drf_spectacular.generators import SchemaGenerator
 from ledger.models import SubscriptionAnswer
 from ledger.services import balances, categories, expenses, groups, recurring
 from tests.bank_formats_kit import make_format, read, stage
+from tests.conftest import World
+from tests.shared_world import shared
 
 pytestmark = pytest.mark.django_db
 
@@ -108,14 +110,25 @@ class Side:
         ).id
 
 
-@pytest.fixture
-def sides(world):
+@shared
+def _start():
+    world = World()
     groups.join_group_by_token(world.home.share_token, "Guy", None)  # Home has three, so does Cee
     cee = groups.create_group(world.c, f"{MARK} house", "EUR", as_main=True)
     groups.join_group_by_token(cee.share_token, f"{MARK} two", None)
     groups.join_group_by_token(cee.share_token, f"{MARK} three", None)
     ann = Side(world, world.home, world.a, "Own")
-    return ann, Side(world, cee, world.c, MARK)
+    return world, (ann, Side(world, cee, world.c, MARK))
+
+
+@pytest.fixture
+def world(_start):
+    return _start[0]
+
+
+@pytest.fixture
+def sides(_start):
+    return _start[1]
 
 
 def _file(name="revolut_2026_09.csv"):
