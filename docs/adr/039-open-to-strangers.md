@@ -50,6 +50,14 @@ Server-rendered, superusers only, no JSON. It shows addresses, because the opera
 - **`HOSTING` is a setting.** The ticket names AWS and `docs/deploy.md` recommends Oracle. The program cannot know where it runs, and a wrong name would be a false statement. An empty one is shown as missing, there and on `/admin/health/`.
 - **The days of the backups are checked, not only stated.** `backup.sh` removes old pre-deploy dumps and repeats a failed erase at the remote; `watch_backups` raises the daily alarm when a dump, a move package or a database set aside by a rollback is older than the page says. It never deletes one.
 
+### Addendum (ticket 090): who runs it, legal bases, rights
+
+- **The page never says what kind of person or company the operator is.** `OPERATOR_ADDRESS` and `OPERATOR_REGISTER` are optional: a private person has no company number, so an empty one is no problem on `/admin/health/`.
+- **Legal bases** (GDPR, Article 6(1)): the agreement (b) for what a person uses; an interest (f) for people without an account, for safety, for Google's button and for the demo; consent (a) for notifications only, because they are switched on by hand and can be switched off.
+- **No company is called certified.** Whether one is on the list of the EU-US Data Privacy Framework changes, and the program cannot know it. The page names the two ways and sends people to the operator, as with `HOSTING`.
+- **What the page promises must be possible.** Names cannot be changed in the app, so `manage.py correct_name` does it (`services/groups.py:correct_name`; names only, all groups or none).
+- The page does not say that it is complete or that anybody has checked it.
+
 ## Rejected
 
 - *Counting per member or per group only:* resets by leaving, or by making another group.

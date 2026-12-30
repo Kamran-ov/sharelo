@@ -30,6 +30,9 @@ x-app-env: &app-env
   OPERATOR_NAME: ${OPERATOR_NAME:-}
   OPERATOR_CONTACT: ${OPERATOR_CONTACT:-}
   HOSTING: ${HOSTING:-}
+  # Optional, for a company (ticket 090). Empty = no line on the page.
+  OPERATOR_ADDRESS: ${OPERATOR_ADDRESS:-}
+  OPERATOR_REGISTER: ${OPERATOR_REGISTER:-}
   # Backups: days here (backup.sh deletes) and at BACKUP_REMOTE (a rule of the storage deletes).
   BACKUP_KEEP: ${BACKUP_KEEP:-14}
   BACKUP_REMOTE_DAYS: ${BACKUP_REMOTE_DAYS:-90}

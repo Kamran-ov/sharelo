@@ -236,6 +236,9 @@ DEMO_PER_NETWORK = env_number("DEMO_PER_NETWORK", 10)
 # What the privacy page says about this server (084). An empty one is a problem on /admin/health/.
 OPERATOR_NAME = os.environ.get("OPERATOR_NAME", "").strip()
 OPERATOR_CONTACT = os.environ.get("OPERATOR_CONTACT", "").strip()
+# Optional (090): an empty one has no line on the page and is no problem.
+OPERATOR_ADDRESS = os.environ.get("OPERATOR_ADDRESS", "").strip()
+OPERATOR_REGISTER = os.environ.get("OPERATOR_REGISTER", "").strip()
 HOSTING = os.environ.get("HOSTING", "").strip()
 # How long backups stay: here (deploy/backup.sh reads the same variable) and at BACKUP_REMOTE, where
 # a rule of the storage removes them. watch_backups reports a file that is older.

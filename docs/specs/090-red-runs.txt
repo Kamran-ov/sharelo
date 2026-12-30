@@ -1,0 +1,49 @@
+# Red runs of ticket 090: the new tests on the code of develop (ac7c711; branch head 0e4cbfe, which only adds the plan).
+# Nothing was reverted: the tests were written and run before the feature. Lines cut to what decides.
+
+## KEY 1: make test-frontend-one T=src/openToStrangers.test.tsx
+
+   × no combination of settings leaves an empty place on either page 62ms
+   × a name without a final stop gets one 7ms
+   × the new sections of 090 are on the page 7ms
+   × services outside the EU are named only when this server uses them 7ms
+
+ FAIL  |threads| src/openToStrangers.test.tsx > no combination of settings leaves an empty place on either page
+AssertionError: expected 'privacy: Example S.r.l.. Contact: ada…' to be '' // Object.is equality
+
++ privacy: Example S.r.l.. Contact: ada@example.com
++ privacy: The server and its disk: Example Host S.p.A..
++ privacy: "Example S.r.l." is missing
++ privacy: "Address: Example Street 1, 20100 Milan." is missing
++ privacy: "Company number: MI-1234567." is missing
++ privacy: "Contact: ada@example.com" is missing
++ terms: Sharelo is a free service to write down shared expenses. It is run by a private person: Example S.r.l.. Contact: ada@example.com
++ terms: "Example S.r.l." is missing
++ terms: "Address: Example Street 1, 20100 Milan." is missing
++ terms: "Company number: MI-1234567." is missing
++ terms: "Contact: ada@example.com" is missing
++ privacy: Example S.r.l.. The operator has not entered a contact yet.
++ terms: Sharelo is a free service to write down shared expenses. It is run by a private person: Example S.r.l.. The operator has not entered a contact yet.
+
+## KEY 2 and the settings: cd backend && python -m pytest -v --create-db tests/test_privacy_page.py
+
+tests/test_privacy_page.py::test_about_says_what_the_settings_say FAILED [ 11%]
+tests/test_privacy_page.py::test_every_table_has_its_words_on_the_privacy_page PASSED [ 22%]
+tests/test_privacy_page.py::test_every_address_the_program_knows_is_on_the_privacy_page PASSED [ 33%]
+tests/test_privacy_page.py::test_the_scan_sees_a_planted_address PASSED  [ 44%]
+tests/test_privacy_page.py::test_the_days_in_the_words_are_the_days_in_the_code PASSED [ 55%]
+tests/test_privacy_page.py::test_the_words_about_the_demo_are_what_it_does PASSED [ 66%]
+tests/test_privacy_page.py::test_the_page_names_the_operator_and_claims_nothing_else FAILED [ 77%]
+tests/test_privacy_page.py::test_about_says_null_for_what_nobody_entered FAILED [ 88%]
+tests/test_privacy_page.py::test_the_scripts_and_the_page_use_the_same_numbers FAILED [100%]
+
+E       AssertionError: assert ['private per...vate project'] == []
+E         + [
+E         +     'private person',
+E         +     'private project',
+E         + ]
+E         Right contains 2 more items:
+E         {'operator_address': 'Example Street 1, 20100 Milan',
+E          'operator_register': 'MI-1234567'}
+E       KeyError: 'operator_address'
+E           assert 'OPERATOR_ADDRESS: ${OPERATOR_ADDRESS:-}' in '# "Production" on a laptop: …'
