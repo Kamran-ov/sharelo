@@ -1,0 +1,50 @@
+# Ticket 089, measurement only (branch claude/089-measure, never merged).
+name: measure
+on:
+  push:
+    branches: [claude/089-measure]
+permissions:
+  contents: read
+jobs:
+  backend:
+    name: backend ${{ matrix.v.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        v:
+          - { name: both-1, core: sysmon, vacuum: "off" }
+          - { name: both-2, core: sysmon, vacuum: "off" }
+          - { name: both-3, core: sysmon, vacuum: "off" }
+          - { name: only-vacuum-off, core: ctrace, vacuum: "off" }
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: sharelo
+          POSTGRES_PASSWORD: sharelo
+          POSTGRES_DB: sharelo
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U sharelo -d sharelo"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      DATABASE_URL: postgres://sharelo:sharelo@localhost:5432/sharelo
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - run: make install-backend PIP_FLAGS=--no-deps
+      - run: sudo deploy/install-rclone.sh
+      - run: nproc && lscpu | grep "Model name"
+      - run: psql "$DATABASE_URL" -c "ALTER SYSTEM SET autovacuum = ${{ matrix.v.vacuum }}" -c "SELECT pg_reload_conf()"
+      - run: make test-backend
+        env:
+          PYTEST_DB: --create-db
+          COVERAGE: "1"
+          COVERAGE_CORE: ${{ matrix.v.core }}
+          PYTEST_ARGS: --durations=0 -vv
