@@ -2267,6 +2267,10 @@ export interface components {
         About: {
             operator_name: string | null;
             operator_contact: string | null;
+            /** @description optional (090) */
+            operator_address: string | null;
+            /** @description company number, optional (090) */
+            operator_register: string | null;
             hosting: string | null;
             backup_days: number;
             /** @description null: backups do not leave the server */
