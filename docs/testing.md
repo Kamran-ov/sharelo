@@ -10,7 +10,8 @@ least test time. All targets finish on their own (no watch modes) and print `mak
 | `make test-all` | `make test`, then `make e2e` | locally |
 | `make test-changed` | pytest `--testmon` + `vitest run --changed` | locally, quick loop |
 | `make e2e-one T=<file.spec.ts or title grep>` | one spec (no rebuild unless `frontend/dist` is missing) | locally |
-| `make test-backend` / `make test-frontend` | one layer (`PYTEST_ARGS=` / `VITEST_ARGS=` narrow it) | both |
+| `make test-backend` / `make test-frontend` | one layer (`PYTEST_ARGS=` / `VITEST_ARGS=` narrow it; `PART=1/2` = one part of the backend tests) | both |
+| `make test-times-backend` / `make test-times-frontend` | after a run with `TIMES=1`: total, 10 slowest, red when one test took over 30 s | CI |
 | `make test-frontend-one T=<file> [G=<title grep>]` | one vitest file; **exits 1 when 0 tests ran** | locally |
 | `make lint-backend` / `make lint-frontend` | one half of `make lint` | both |
 | `make test-docs` | only the `reads_docs` tests | CI docs job |
@@ -119,20 +120,60 @@ body or query field that names a row needs one in `tests/test_api_foreign_ids.py
   measured it saved nothing (38 s fresh vs 41 s reused on 4 cores).
 - **`serial` marker:** a test that cannot share the machine with other workers gets
   `@pytest.mark.serial` with the reason on the line above. `make test-backend` runs
-  `-m "not serial"` in parallel, then `-m serial` alone (exit 5, "none collected", counts as
-  success). Fix order dependence at the root first; `serial` is the last resort. Today no
-  test is marked.
+  `-m "not serial"` in parallel (`--dist worksteal`), then `-m serial` alone (exit 5, "none collected", counts as
+  success). Fix order dependence at the root first; `serial` is the last resort. Marked today: tests with threads that
+  race on purpose. A test that migrates its database back and forth needs no mark, each worker has its own.
+- **Order (089):** `worksteal` gives a worker that is done tests of another one, so an ordinary test may follow a
+  `transaction=True` one, which leaves the database empty. `tests/conftest.py` brings the seeded rows back first. A test must
+  never count on what ran before it.
+- **Autovacuum is off in the test databases (089)**, set per table by `django_db_setup`. A test's rows are never committed,
+  so it found empty tables and told the planner so; then a small `SUM` took half a minute, at random. Nothing changes on the
+  server. A test about a query plan calls `ANALYZE` itself.
 - **e2e:** worker `N` gets database `sharelo_w<N>_e2e`, backend port `81NN`, preview port
   `41NN`, mail directory `frontend/.e2e-mail/wN/`. `make e2e` runs
   `e2e_prepare --workers $E2E_WORKERS` first: migrate `sharelo_e2e` once, then clone it per
   worker with `CREATE DATABASE … TEMPLATE`. `resetFixture()` calls `e2e_reset --worker N`.
   The `_e2e` guard refuses every other name.
 
+## Data shared by the tests of a file (ticket 089)
+
+A table test with a hundred rows built the same households a hundred times. `tests/shared_world.py` builds them once:
+
+```python
+@shared
+def _start():                      # or: w = shared(InsightsWorld)
+    world = World()
+    return world, make_rome_ids(world)
+```
+
+- Each test gets a deep copy of what was returned, runs in a savepoint and has its own receipts folder. Nothing it changes is seen by the next.
+- One set of data is open at a time. A test that asks for other data, or for none, does not see it. A test takes at most one `shared` fixture.
+- With `calendar_matrix` it is built once per frozen day.
+- Not for `transaction=True`: the run says so and fails.
+- Use it when many tests of one file start from the same data. For a few tests a plain fixture is simpler.
+
+## Parts and slow tests (ticket 089)
+
+- **Parts:** CI runs the backend tests as `PART=1/2` and `PART=2/2` on two machines. `tests/parts.py` gives whole files to the parts by the
+  seconds in `tests/part_seconds.json`. A new file needs nothing, it counts as a usual one. Without `PART` everything runs.
+- **Renew the seconds** when the two jobs drift more than a minute apart. The artifacts `coverage-1` and `coverage-2` of a CI run hold the
+  reports, for one day: `gh run download <run-id> -p 'coverage-*' -D /tmp/ci`, then
+  `cd /tmp/ci && python3 <repo>/scripts/test_times.py --write-parts --serial coverage-1/times-serial.xml --serial coverage-2/times-serial.xml coverage-*/times-parallel.xml`
+- **Slow tests:** the summary of each CI run shows the number of tests, the total and the 10 slowest, with set-up apart. **One test may take 30 s,
+  set-up included; above that the job fails and names it.** What to do: look at what it repeats, share its data, or split it into
+  tests that say one thing each. Do not raise the limit, and do not raise `timeout-minutes`: a part should stay under 8 minutes.
+- **Compare only the same processor.** GitHub gives different ones, and an AMD EPYC 7763 takes 1.6 times as long as an Intel Xeon 6975P-C.
+  Each backend job prints its processor.
+
 ## Coverage
 
 `COVERAGE=1 make test` (CI does this): pytest-cov over both pytest passes (`--cov-append` on
 the serial pass, so `serial` tests count) followed by `coverage report --skip-covered
---sort=cover` (least covered first), and `vitest run --coverage` (v8). No threshold yet.
+--sort=cover` (least covered first), and `vitest run --coverage` (v8). No threshold yet. Python 3.12 counts the lines itself
+(`core = "sysmon"` in `pyproject.toml`), which costs almost nothing; the old tracer cost a sixth of the time.
+
+On a pull request `decide` writes one figure for both backend parts to the summary (`scripts/coverage_total.py`), or
+`coverage: not combined (<reason>)`. A missing part is that reason, never a smaller figure. It does not touch the gate.
 
 ## Troubleshooting
 
@@ -201,7 +242,7 @@ explicitly (`override_settings`, or the subprocess `env`). `CONN_MAX_AGE = 0` is
 
 `scripts/cloud-setup.sh` starts Postgres and installs the server's rclone (ticket 079). The backup tests need that
 program, as they need `pg_dump`: without it, or with another version, `test_backup_remote.py` fails and names
-`deploy/install-rclone.sh`; it never skips. CI installs it in the job `backend`. In the cloud image, `make install` then fails twice
+`deploy/install-rclone.sh`; it never skips. CI installs it in the backend jobs. In the cloud image, `make install` then fails twice
 on Debian's system Python, a property of the image and not of the pins (a clean
 `python3.12 -m venv` installs them with `--no-deps` and `pip check` is clean):
 
@@ -225,7 +266,7 @@ PATH=/tmp/venv/bin:$PATH make test PYTHON=/tmp/venv/bin/python
 ```
 
 The image's default `python3` is 3.11; CI runs 3.12. Treat a local green as provisional until
-CI's `backend` job is green on the same head.
+CI's backend jobs are green on the same head.
 
 ## Updating a dependency (ticket 037)
 
@@ -275,24 +316,23 @@ failed (skipped tests do not count). pytest needs no wrapper: 0 collected exits 
 copy only, first runs every target once on the clean copy (must be green), then plants one error
 per check, each with a unique `SELFTEST_SENTINEL_*`: a type error (`make lint`), a failing vitest
 (`make test-frontend-one`, `make test-frontend`), a filter that matches nothing
-(`make test-frontend-one G=`), a failing pytest (`make test-backend`), an unused import
+(`make test-frontend-one G=`), a failing pytest (`make test-backend`), a test that sleeps too long (`make test-times-backend`), an unused import
 (`make lint-backend`) and a `>=` requirement (`tests/test_requirements.py`). Each step checks
 the exit code, the sentinel and the runner's own failure count, so a red for another reason
-fails the self-test. It prints one `selftest: <step> ok` line per step (about 35 s).
+fails the self-test. It prints one `selftest: <step> ok` line per step (about 2 minutes).
 
 ## CI jobs (tickets 037, 086)
 
 | Job | Runs when | What |
 |---|---|---|
 | `detect` | every event that can change the answer | `scripts/ci_paths.py detect`: which jobs this event needs, minus those that already passed on the same code; sets `gate` to pending |
-| `backend` | code changed | `make install-backend PIP_FLAGS=--no-deps`, `make lint-backend`, `make test-backend` (coverage) |
-| `frontend` | code changed | `make install-frontend`, `make lint-frontend`, `make test-frontend` (coverage), `make frontend-build` (also checks that the offline start is complete: `scripts/check-shell.mjs`, 073) |
+| `backend-1`, `backend-2` | code changed | `make install-backend PIP_FLAGS=--no-deps`, `make lint-backend`, `make test-backend PART=1/2` or `2/2` (coverage), `make test-times-backend`. The same steps in both; if one fails, only that one runs again (089) |
+| `frontend` | code changed | `make install-frontend`, `make lint-frontend`, `make test-frontend` (coverage), `make test-times-frontend`, `make frontend-build` (also checks that the offline start is complete: `scripts/check-shell.mjs`, 073) |
 | `docs` | only docs changed, or the code passed with other docs | `make test-docs` (`pytest -m reads_docs`) |
 | `selftest` | Makefile, `scripts/`, workflows, test settings/plugins, requirements, `package*.json`, `tsconfig*`, `vite.config.ts`; every release | `make selftest` |
-| `images` | `Dockerfile*`, `deploy/`, `compose*.yml`, requirements, `package*.json`, `vite.config.ts`, workflows, `scripts/cron-smoke.sh`, `scripts/move-rehearsal.sh`, `scripts/move_rehearsal_app.py`; every release | multi-arch `docker buildx` |
-| `server` | same as `images` | One job since 086, both parts build the same images. First `make cron-smoke` (ticket 047): builds `backend` + `cron` and starts `db backend cron` with the server compose pair (project `sharelo-cron-smoke`), host dirs `/var/backups/sharelo` and `/etc/sharelo` created root-owned mode 700 as `deploy/bootstrap.sh` does; after 150 s asserts (a) the cron container is `running` with RestartCount `0`, (b) its log has `read crontab: /etc/crontab` and no `level=fatal`, (c) `backup.sh` inside it prints and writes today's dump, readable by `pg_restore --list`, (d) `verify-backup.sh` restores it and says `OK:` (068). Refuses (exit 2) without `CI=true`; never run it on a laptop or the server. Then `scripts/move-rehearsal.sh` (ticket 068): a whole server move with real containers. The `out` half, here on x86, fills an app and runs `deploy/move-out.sh`; the package goes as an artifact (invented data) to `move-in` on **another machine, Arm**, which runs `deploy/move-in.sh` and signs in through the API; groups, sums and balances must be the same. Not covered: `--go-live`, there is no tunnel in CI. Refuses without `CI=true` |
+| `server` | `Dockerfile*`, `deploy/`, `compose*.yml`, requirements, `package*.json`, `vite.config.ts`, workflows, `scripts/cron-smoke.sh`, `scripts/move-rehearsal.sh`, `scripts/move_rehearsal_app.py`; every release | Builds and starts our images on x86, `move-in` on Arm (until 089 a job `images` built both once more). One job since 086, both parts build the same images. First `make cron-smoke` (ticket 047): builds `backend` + `cron` and starts `db backend cron` with the server compose pair (project `sharelo-cron-smoke`), host dirs `/var/backups/sharelo` and `/etc/sharelo` created root-owned mode 700 as `deploy/bootstrap.sh` does; after 150 s asserts (a) the cron container is `running` with RestartCount `0`, (b) its log has `read crontab: /etc/crontab` and no `level=fatal`, (c) `backup.sh` inside it prints and writes today's dump, readable by `pg_restore --list`, (d) `verify-backup.sh` restores it and says `OK:` (068). Refuses (exit 2) without `CI=true`; never run it on a laptop or the server. Then `scripts/move-rehearsal.sh` (ticket 068): a whole server move with real containers. The `out` half, here on x86, fills an app and runs `deploy/move-out.sh`; the package goes as an artifact (invented data) to `move-in` on **another machine, Arm**, which runs `deploy/move-in.sh` and signs in through the API; groups, sums and balances must be the same. Not covered: `--go-live`, there is no tunnel in CI. Refuses without `CI=true` |
 | `move-in` | with `server` | the `in` half, see `server` |
-| `decide` | on a PR, after the others | `scripts/ci_paths.py gate`: writes the commit status `gate` |
+| `decide` | on a PR, after the others | `scripts/ci_paths.py gate`: writes the commit status `gate`; before it, one coverage figure for both parts |
 
 **When (086, ADR 034):**
 

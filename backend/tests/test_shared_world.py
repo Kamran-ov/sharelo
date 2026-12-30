@@ -51,8 +51,11 @@ def test_a_change_in_one_test_is_not_seen_by_the_next(small, turn, request):
             cursor.execute("SELECT * FROM no_such_table")  # leaves the transaction broken
 
 
-def test_it_is_built_once_for_the_whole_file(small):
-    assert len(BUILDS) == 1
+@pytest.mark.parametrize("_", range(3))
+def test_the_next_test_of_the_file_does_not_build_it_again(small, request, _):
+    built = len(BUILDS)
+    STAGE.enter(request.node, transactional=False)  # what happens before each test
+    assert len(BUILDS) == built and STAGE.value is not small
 
 
 def test_another_set_of_data_replaces_it(other):

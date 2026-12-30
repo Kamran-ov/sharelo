@@ -131,7 +131,10 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ env.COVERAGE_NAME }}
-          path: backend/.coverage
+          # The reports are for `test_times.py --write-parts` (docs/testing.md "Parts and slow tests").
+          path: |
+            backend/.coverage
+            backend/times-*.xml
           include-hidden-files: true
           retention-days: 1
           overwrite: true

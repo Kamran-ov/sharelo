@@ -28,6 +28,16 @@ again for the release PR and for the push to `main`. At the same time nothing in
 - Someone who may push to this repository could fake a fingerprint. They could also change the tests; this is no new power.
 - The status blocks a merge only while `gate` is a required check in the rulesets (`docs/ops.md` "Merges wait for `gate`").
 
+## Addendum: two backend parts, no job `images` (ticket 089, 30 December 2026)
+
+- **`backend` is two jobs, `backend-1` and `backend-2`.** Each is remembered by its own name, so after a failure only that part runs again. The tests that
+  read docs count as passed on a tree only when both parts passed on it. Two and not three: each part pays about a minute to start.
+- **`images` is gone.** It built both architectures on x86, Arm in an emulator, in 6 to 10 minutes, and published nothing. `server` builds the same
+  images on x86 and `move-in` on a real Arm machine, and both start them. What nobody checks any more is a build for Arm *on* x86; no server is
+  built that way. If images are ever published from CI, that build is needed again.
+- **A slow suite is not answered with minutes.** The limit of the backend jobs is 15, and one test over 30 seconds fails the run
+  (`docs/testing.md` "Parts and slow tests").
+
 ## Rejected
 
 - **Comparing commits or trees through the merge commit:** a squash merge has a new commit, and the tree also changes with the docs of another ticket.

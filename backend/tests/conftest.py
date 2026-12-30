@@ -42,7 +42,24 @@ def _shared_data(request, _stage, django_db_blocker):  # noqa: F811
         {"transactional_db", "live_server"} & set(request.fixturenames)
     )
     with django_db_blocker.unblock():
+        if not transactional and _Emptied.now:
+            _bring_back_the_seeds()
+        _Emptied.now = transactional
         _stage.enter(request.node, transactional=transactional)
+
+
+class _Emptied:
+    """The last test of this process committed, and pytest-django emptied the database after it."""
+
+    now = False
+
+
+def _bring_back_the_seeds() -> None:
+    """What `serialized_rollback=True` does before the next test that has it, for a test that does
+    not. Needed since `--dist worksteal`: ordinary tests may follow a `transaction=True` one."""
+    from django.db import connection
+
+    connection.creation.deserialize_db_from_string(connection._test_serialized_contents)
 
 
 @pytest.fixture
