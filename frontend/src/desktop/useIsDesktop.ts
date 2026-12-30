@@ -31,3 +31,7 @@ function snapshot(): boolean {
 export function useIsDesktop(): boolean {
   return useSyncExternalStore(subscribe, snapshot, () => false);
 }
+
+/** 088: does nothing yet; the tests are written first. */
+export function useHoldLayout(_active = true): void {}
+export const layoutHolds = (): number => 0;

@@ -3,7 +3,7 @@ import path from "node:path";
 import type { Page } from "@playwright/test";
 
 import { expect, test } from "./fixtures";
-import { HOME, loginAsFixtureUser, resetFixture, seedExpense } from "./helpers";
+import { apiCall, drawnAt, HOME, loginAsFixtureUser, resetFixture, seedExpense } from "./helpers";
 
 // Ticket 052: the desktop shell at 1440×900 (the `desktop` project; this file sets its own size).
 test.use({ viewport: { width: 1440, height: 900 } });
@@ -50,6 +50,58 @@ test("test_resize_across_1024_keeps_the_page", async ({ page }) => {
   await expectDesktopShell(page);
   await expect(page).toHaveURL(new RegExp(`/g/${HOME}/balances$`));
   await expect(page.getByRole("navigation", { name: "Sidebar" }).getByRole("link", { name: "Balances" })).toHaveAttribute("aria-current", "page");
+});
+
+async function savedTimes(page: Page, text: string): Promise<number> {
+  return ((await apiCall(page, "GET", `/groups/${HOME}/expenses/?q=${encodeURIComponent(text)}`)) as { summary: { count: number } }).summary.count;
+}
+
+// KEY (088): what is open and typed stays while the window crosses 1024 px, in both directions.
+test("test_typed_expense_survives_a_narrow_window", async ({ page }) => {
+  await loginAsFixtureUser(page);
+  await page.goto(`/g/${HOME}/expenses`);
+  await page.getByRole("button", { name: "Add expense" }).click();
+  const panel = page.getByRole("dialog", { name: "Add expense" });
+  await panel.getByLabel("In one line").fill("24.90 Desk lamp");
+  await drawnAt(page, 960);
+  await drawnAt(page, 1440);
+  await expect(panel.getByLabel("Description")).toHaveValue("Desk lamp");
+  await expect(panel.getByLabel(/^Amount/)).toHaveValue("24.90");
+  await page.keyboard.press("Control+Enter");
+  await expect(expenseRows(page).filter({ hasText: "Desk lamp" })).toBeVisible();
+  expect(await savedTimes(page, "Desk lamp")).toBe(1);
+});
+
+test("test_typed_expense_on_the_phone_survives_a_wide_window", async ({ page }) => {
+  await loginAsFixtureUser(page);
+  await drawnAt(page, 390);
+  await page.goto(`/g/${HOME}/expenses`);
+  await page.getByLabel("Add expense").click();
+  const sheet = page.getByRole("dialog", { name: "New expense" });
+  await sheet.getByLabel("In one line").fill("24.90 Desk lamp");
+  await drawnAt(page, 1440);
+  await drawnAt(page, 390);
+  await expect(sheet.getByLabel("Description")).toHaveValue("Desk lamp");
+  await sheet.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(page.getByText("Desk lamp").first()).toBeVisible();
+  await expect.poll(() => savedTimes(page, "Desk lamp")).toBe(1);
+});
+
+// Its companion: the layout is only late, never stuck.
+test("test_layout_follows_the_window_after_the_panel_closes", async ({ page }) => {
+  await loginAsFixtureUser(page);
+  await page.goto(`/g/${HOME}/balances`);
+  await page.getByRole("button", { name: "Add expense" }).click();
+  const panel = page.getByRole("dialog", { name: "Add expense" });
+  await expect(panel).toBeVisible();
+  await drawnAt(page, 960);
+  await expect(page.locator("[data-layout=desktop]")).toBeVisible();
+  await panel.getByRole("button", { name: "Close" }).click();
+  await expectPhoneShell(page);
+  await expect(page).toHaveURL(new RegExp(`/g/${HOME}/balances$`));
+  await drawnAt(page, 1440);
+  await expectDesktopShell(page);
 });
 
 test("test_add_expense_with_the_keyboard_only", async ({ page }) => {
