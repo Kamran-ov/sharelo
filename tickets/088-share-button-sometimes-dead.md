@@ -1,7 +1,7 @@
 ---
 id: 088
 title: Year in review — Share sometimes does nothing
-status: in-review
+status: done
 risk: normal
 depends_on: [087]
 pr: 144
