@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode, type WheelEvent } from "react";
 import { createPortal } from "react-dom";
 
+import { useHoldLayout } from "../desktop/useIsDesktop";
 import Icon from "./Icon";
 
 export interface ViewerPhoto {
@@ -17,6 +18,7 @@ const ROUND = "flex size-11 shrink-0 items-center justify-center rounded-pill bg
 
 /** Full screen with zoom (070): pinch, wheel, double tap, + and −; ← → and Esc on a keyboard. */
 export default function ReceiptViewer({ photos, start, onClose }: { photos: ViewerPhoto[]; start: number; onClose: () => void }) {
+  useHoldLayout();
   const [at, setAt] = useState(start);
   const [view, setView] = useState(START);
   const [failed, setFailed] = useState(false);

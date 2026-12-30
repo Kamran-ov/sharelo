@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 
 import { api, ApiError, type GroupDetail, type SplitwiseCsvImportResult, type SplitwiseCsvPreview, type SplitwisePeople } from "../api";
 import { useMe } from "../auth";
+import { useHoldLayout } from "../desktop/useIsDesktop";
 import { manualRatesFor, type ManualRate } from "../lib/rates";
 import { csvForm, initialMatches, markersPayload, peoplePayload, type Markers, type Matches, type PersonalChoices } from "../lib/splitwiseImport";
 import { groupKey } from "./GroupShell";
@@ -25,6 +26,7 @@ export function useSplitwiseCsvImport(group: GroupDetail) {
   });
   const [step, setStep] = useState<CsvStep>("upload");
   const [file, setFile] = useState<File | null>(null);
+  useHoldLayout(file !== null);
   const [summary, setSummary] = useState<SplitwiseCsvPreview | null>(null);
   const [preview, setPreview] = useState<SplitwiseCsvPreview | null>(null);
   const [matches, setMatches] = useState<Matches>({});

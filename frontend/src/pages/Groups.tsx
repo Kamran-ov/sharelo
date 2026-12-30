@@ -10,6 +10,7 @@ import { useAskBeforeSignOut, WaitingSummary } from "../components/Waiting";
 import { GroupTags, SectionHeading, SectionToggle } from "../components/groupList";
 import Logo from "../components/Logo";
 import { Button, Card, ErrorText, INPUT, LoadFailure, SEG_TRACK, segItem } from "../components/ui";
+import { useHoldLayout } from "../desktop/useIsDesktop";
 import GroupFilterSheet from "./GroupFilterSheet";
 import GuestSignOutSheet from "./GuestSignOutSheet";
 import { useGroupFilters, useGroupRows, useHideGroup, useSort, useStoredOpen } from "./useGroupList";
@@ -102,6 +103,7 @@ export function NewGroupSheet({
   onCreated?: (group: GroupDetail, kind: Kind) => void;
 }) {
   const form = useNewGroupForm({ hasMainGroup, onClose, onCreated });
+  useHoldLayout();
   return (
     <div className="fixed inset-0 z-10 flex items-end justify-center bg-overlay/60">
       <form

@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
 import { api, ApiError, type BankFormat, type BankPreview, type BankSniff } from "../api";
+import { useHoldLayout } from "../desktop/useIsDesktop";
 import { columnDiff, fileKey, mappingBody, mappingFromFormat, mappingFromSniff, missingFields, saveBlockers, sniffNames, type MappingState } from "../lib/bankFormats";
 
 export type EditorMode = { kind: "create" } | { kind: "edit"; format: BankFormat };
@@ -34,6 +35,7 @@ function useDebounced(value: string, ms: number): string {
 
 export function useBankFormatEditor({ mode, initialFile = null, onSaved }: EditorProps) {
   const qc = useQueryClient();
+  useHoldLayout();
   const editing = mode.kind === "edit" ? mode.format : null;
   const [name, setName] = useState(editing?.name ?? "");
   const [file, setFile] = useState<File | null>(initialFile);

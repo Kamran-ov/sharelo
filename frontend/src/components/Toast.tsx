@@ -1,5 +1,7 @@
 import { useEffect } from "react";
 
+import { useHoldLayout } from "../desktop/useIsDesktop";
+
 /** 069: every notice with Undo stays 10 seconds; one without only says something. */
 export const UNDO_MS = 10_000;
 export const NOTICE_MS = 5000;
@@ -10,6 +12,7 @@ export const NOTICE_MS = 5000;
  */
 export default function Toast({ message, onUndo, onDone, until, inline }: { message: string; onUndo?: () => void; onDone: () => void; until?: number; inline?: boolean }) {
   const undoable = onUndo !== undefined;
+  useHoldLayout(undoable);
   useEffect(() => {
     const timer = setTimeout(onDone, until !== undefined ? Math.max(0, until - Date.now()) : undoable ? UNDO_MS : NOTICE_MS);
     return () => clearTimeout(timer);

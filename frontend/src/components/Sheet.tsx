@@ -1,10 +1,12 @@
 import { useEffect, useRef, type ReactNode } from "react";
 
+import { useHoldLayout } from "../desktop/useIsDesktop";
 import Icon from "./Icon";
 
 /** Bottom sheet over the overlay scrim; the body scrolls inside it so nothing forces horizontal scroll. */
 export default function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
+  useHoldLayout();
   // Callers pass an inline `onClose`, a new function on every parent render. Keeping it in a ref
   // lets the effect run once per opening: re-running it re-focused the dialog and took focus
   // from the field being typed in (044 class 23).

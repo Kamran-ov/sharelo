@@ -150,6 +150,10 @@ the serial pass, so `serial` tests count) followed by `coverage report --skip-co
   Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1194/…`: the image
   ships a newer headless shell than the pinned Playwright expects, so run
   `CHROMIUM_PATH=/opt/pw-browsers/chromium make e2e` (ticket 038: 104 passed that way).
+- **Something disappears around a full-page picture:** `page.screenshot({ fullPage: true })` sometimes makes the
+  window 1 px wide for about 30 ms, so the app swaps to the phone layout and back and mounts the page again (088).
+  Open panels stay; what is only on the page (marked rows, scroll position) does not. Change the window's width in a
+  spec with `drawnAt` from `helpers.ts`, which waits until the page has drawn.
 - **Fewer cores / debugging one spec:** `E2E_WORKERS=1 make e2e-one T=…`. The `isolation`
   spec skips itself with one worker.
 - **vitest and time zones:** the threads pool cannot change a thread's time zone, so the npm
