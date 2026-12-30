@@ -97,6 +97,10 @@ test("test_layout_follows_the_window_after_the_panel_closes", async ({ page }) =
   await expect(panel).toBeVisible();
   await drawnAt(page, 960);
   await expect(page.locator("[data-layout=desktop]")).toBeVisible();
+  for (const mode of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: mode });
+    await page.screenshot({ path: path.join(SHOTS, `../088/desktop-panel-at-960-${mode}.png`) });
+  }
   await panel.getByRole("button", { name: "Close" }).click();
   await expectPhoneShell(page);
   await expect(page).toHaveURL(new RegExp(`/g/${HOME}/balances$`));
