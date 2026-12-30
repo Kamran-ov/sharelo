@@ -85,5 +85,14 @@ def test_a_failed_combine_says_why(total):
     assert "::warning::" in said
 
 
+def test_data_of_another_folder_is_not_a_figure(total):
+    """It would say 0 %."""
+    measure(total.folder, 1, ONE)
+    measure(total.folder, 2, {"/elsewhere/backend/manage.py": [1, 2]})
+    summary, said = total()
+    assert summary.startswith("coverage: not combined (RuntimeError: coverage-2 holds no file of")
+    assert "::warning::" in said
+
+
 def test_no_backend_test_no_line(total):
     assert total(backend_1="skipped", backend_2="skipped") == ("", "")

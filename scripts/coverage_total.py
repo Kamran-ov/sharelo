@@ -41,8 +41,9 @@ def combined(folder: Path) -> str:
     for file in files:
         data = CoverageData(basename=file)
         data.read()
-        if not data.measured_files():
-            raise RuntimeError(f"{Path(file).parent.name} is empty")
+        # Lines of files in another folder would count as not covered: 0 %, without a word.
+        if not any(Path(name).is_relative_to(BACKEND) for name in data.measured_files()):
+            raise RuntimeError(f"{Path(file).parent.name} holds no file of {BACKEND}")
     with tempfile.TemporaryDirectory() as scratch:
         data = f"--data-file={scratch}/total"
         for args in (["combine", "--keep", data, *files], ["report", data, "--format=total"]):
