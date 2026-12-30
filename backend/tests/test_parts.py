@@ -5,6 +5,7 @@ import os
 import re
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -30,19 +31,27 @@ def ids(*args: str) -> list[str]:
     return [line for line in done.stdout.splitlines() if line.startswith("tests/")]
 
 
+def side_by_side(*args: str) -> list[list[str]]:
+    """Everything, part 1 and part 2, collected at the same time: each takes seconds."""
+    with ThreadPoolExecutor(3) as pool:
+        asked = [(), ("--part=1/2",), ("--part=2/2",)]
+        return list(pool.map(lambda part: ids(*args, *part), asked))
+
+
 def test_every_test_is_in_exactly_one_part():
     """KEY. A test in no part would be lost without a word."""
-    everything, first, second = ids(), ids("--part=1/2"), ids("--part=2/2")
+    everything, first, second = side_by_side()
     assert len(everything) > 7000
     assert not set(first) & set(second)
     assert sorted(first + second) == sorted(everything)
     # A file stays whole: its tests share the data built for it.
     files = [{line.split("::")[0] for line in part} for part in (first, second)]
     assert files[0] and files[1] and not files[0] & files[1]
-    # The second pass splits the same way.
-    alone = ids("-m", "serial")
-    parts = ids("-m", "serial", "--part=1/2") + ids("-m", "serial", "--part=2/2")
-    assert alone and sorted(parts) == sorted(alone)
+
+
+def test_the_serial_tests_are_split_too():
+    everything, first, second = side_by_side("-m", "serial")
+    assert everything and sorted(first + second) == sorted(everything)
 
 
 def test_one_part_of_one_is_everything():
