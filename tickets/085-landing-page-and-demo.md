@@ -1,7 +1,7 @@
 ---
 id: 085
 title: Landing page and a demo without an account
-status: in-review
+status: done
 risk: normal
 depends_on: [084]
 pr: 141
