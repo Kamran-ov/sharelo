@@ -113,6 +113,12 @@ FINDINGS = {
 }
 
 
+# workbox-build 7.4.1, the newest, asks for this glob; it lists the files of our own build with it
+# and nothing of it is shipped. Why there is no override: docs/testing.md "Updating a dependency".
+_IN_WORKBOX = "node_modules/workbox-build/node_modules/"
+ACCEPTED = [f"{_IN_WORKBOX}glob 11.1.0", f"{_IN_WORKBOX}minimatch 10.2.6"]
+
+
 def has_finding(name: str, installed: str) -> bool:
     lowest, good = FINDINGS[name]
     return version(lowest) <= version(installed) < version(good)
@@ -123,7 +129,8 @@ def locked_packages() -> dict[str, dict]:
 
 
 def test_no_build_or_test_tool_is_a_version_with_a_known_finding():
-    """KEY (074). Every copy counts: a package can be in the lock file several times."""
+    """KEY (074). Every copy counts: a package can be in the lock file several times. Equal, not
+    "at most": an accepted finding that is gone has to leave the list."""
     copies = [
         (path, path.split("node_modules/")[-1], package["version"])
         for path, package in locked_packages().items()
@@ -132,7 +139,7 @@ def test_no_build_or_test_tool_is_a_version_with_a_known_finding():
     assert {"vite", "vitest", "glob"} <= {name for _, name, _ in copies}
     assert [
         f"{path} {installed}" for path, name, installed in copies if has_finding(name, installed)
-    ] == []
+    ] == ACCEPTED
 
 
 def test_a_version_inside_a_finding_is_recognised():

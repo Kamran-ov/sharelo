@@ -154,7 +154,10 @@ the serial pass, so `serial` tests count) followed by `coverage report --skip-co
   spec skips itself with one worker.
 - **vitest and time zones:** the threads pool cannot change a thread's time zone, so the npm
   scripts set `TZ=Europe/Rome`, and a file that switches `process.env.TZ` mid-test runs in a
-  fork (`poolMatchGlobs` in `vite.config.ts`).
+  process of its own: add it to `OWN_ZONE` in `vite.config.ts` (the project `own-zone`, 074).
+- **A test shows the desktop layout and should show the phone:** jsdom has a window 1024 px wide.
+  `setupTests.ts` removes its `matchMedia`, so no width means the phone (074); `setWidth` in
+  `src/desktop/testing.ts` sets one.
 
 ## Concurrent runs (ticket 037)
 
@@ -238,6 +241,23 @@ Keep packages that are in `requirements.txt` out of `requirements-dev.txt` (it i
 runtime file with `-r`). The frontend is pinned by `frontend/package-lock.json`; every install
 is `npm ci` (Makefile, both Dockerfiles, CI), never `npm install`, also tested.
 
+**Node (074):** the frontend tests need **Node 22.22.2 or newer** (24: 24.15.0 or newer), because of jsdom 31. npm only warns
+about an older one. Two places name it, and a test compares both with what jsdom asks for: `node-version` in `ci.yml` and
+`frontend/Dockerfile` (`USE_DOCKER=1 make test` runs vitest in it). The root `Dockerfile` only builds the app, so any Node 22 does.
+
+**Build and test tools of the frontend (074):**
+
+- vitest and `@vitest/coverage-v8` always have the same version. When npm refuses a new major version (`ERESOLVE`), take the old ones
+  out first: `npm uninstall --package-lock-only vitest @vitest/coverage-v8 jsdom`, then add the new ones.
+- Vite builds what is shipped. After an update, compare `frontend/dist` before and after: the size, the list in `sw.js`, the name of
+  `workbox-*.js` and the manifest. Run all of `make e2e`.
+- Run `npm audit`. Its findings of 2026-12-30 are in `tests/test_requirements.py` (`FINDINGS`), so an old version cannot come back.
+- **Three moderate findings stay** (`ACCEPTED` there): `workbox-build` 7.4.1, the newest, with the `glob` 11 it asks for and that one's
+  `minimatch`. They are about a cancelled search and about patterns from strangers. Here `glob` lists the files of our own build with
+  the patterns in `vite.config.ts`, and nothing of it is shipped. An override to `glob` 15 clears them; it gave the same 18 files in
+  the service worker in another order, and 074 had decided to keep it only if the worker stays the same. `workbox-build` 7.3.0 would
+  clear them too, but ships older code. When a newer `workbox-build` is out, update it and empty `ACCEPTED`.
+
 ## Single-file vitest (ticket 037)
 
 `vitest run <file> -t "<no match>"` exits 0 and looks green. Use
@@ -317,7 +337,7 @@ Try one: `echo '{"tool_input": {"command": "make test &"}}' | python3 scripts/ba
 ## vitest pool (ticket 037)
 
 Measured, not assumed (tabloto found threads slower). Full `npx vitest run`, `TZ=Europe/Rome`,
-wall seconds, 3 runs each, `poolMatchGlobs` unchanged:
+wall seconds, 3 runs each, with the vitest 2 of that time:
 
 | Machine | `--pool=threads` | `--pool=forks` (default) | Kept |
 |---|---|---|---|
