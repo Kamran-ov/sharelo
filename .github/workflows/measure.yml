@@ -14,10 +14,10 @@ jobs:
       fail-fast: false
       matrix:
         v:
-          - { name: both-1, core: sysmon, vacuum: "off" }
-          - { name: both-2, core: sysmon, vacuum: "off" }
-          - { name: both-3, core: sysmon, vacuum: "off" }
-          - { name: only-vacuum-off, core: ctrace, vacuum: "off" }
+          - { name: steal-1, core: sysmon, vacuum: "off" }
+          - { name: steal-2, core: sysmon, vacuum: "off" }
+          - { name: steal-3, core: sysmon, vacuum: "off" }
+          - { name: steal-4, core: sysmon, vacuum: "off" }
     services:
       postgres:
         image: postgres:17
@@ -47,4 +47,4 @@ jobs:
           PYTEST_DB: --create-db
           COVERAGE: "1"
           COVERAGE_CORE: ${{ matrix.v.core }}
-          PYTEST_ARGS: --durations=0 -vv
+          PYTEST_ARGS: --durations=0 -vv --dist worksteal
