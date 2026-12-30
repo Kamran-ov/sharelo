@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { kept } from "../lib/demo";
 
 const DISMISSED_KEY = "sharelo.installHint.dismissed";
 
@@ -15,7 +16,7 @@ export function isStandalone(): boolean {
 
 function wasDismissed(): boolean {
   try {
-    return localStorage.getItem(DISMISSED_KEY) === "1";
+    return kept.getItem(DISMISSED_KEY) === "1";
   } catch {
     return false;
   }
@@ -47,7 +48,7 @@ export default function InstallHint({
   const dismiss = () => {
     setDismissed(true);
     try {
-      localStorage.setItem(DISMISSED_KEY, "1");
+      kept.setItem(DISMISSED_KEY, "1");
     } catch {
       /* blocked storage: the banner simply returns next visit */
     }

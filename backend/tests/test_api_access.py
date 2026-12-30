@@ -336,6 +336,8 @@ NON_GROUP_ROUTES = [
     ("account/delete", "POST", 401, 401, 400),
     ("me", "GET", 200, 200, 200),
     ("about/", "GET", 200, 200, 200),  # 084: the facts of the privacy page
+    # 085: only as /demo/api/demo/start.
+    ("demo/start", "POST", 404, 404, 404),
     ("notifications", "GET", 401, 401, 200),
     ("notifications", "PATCH", 401, 401, 200),
     ("push/subscriptions", "POST", 401, 401, 400),

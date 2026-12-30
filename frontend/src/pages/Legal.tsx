@@ -1,12 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { Link } from "react-router-dom";
 
 import { api } from "../api";
 import { LegalLinks } from "../components/LegalLinks";
 import Logo from "../components/Logo";
 import { QueryState } from "../components/ui";
 import { privacy, terms, UPDATED, type About, type Section } from "../lib/legal";
+import { FRONT_PAGE } from "../lib/demo";
 
 const PAGES = {
   privacy: { title: "Privacy", sections: privacy },
@@ -40,9 +40,10 @@ export default function Legal({ page }: { page: keyof typeof PAGES }) {
   useEffect(() => void window.scrollTo(0, 0), [page]);
   return (
     <main className="mx-auto max-w-2xl space-y-6 break-words px-5 pb-10 pt-6 text-md" data-desktop-screen="legal" data-testid={`legal-${page}`}>
-      <Link to="/" aria-label="Sharelo" className="inline-block">
+      {/* A page load, not a route: `/` is the landing page, or the app for people who are signed in (085). */}
+      <a href={FRONT_PAGE} aria-label="Sharelo" className="inline-block">
         <Logo size={32} wordmark />
-      </Link>
+      </a>
       <h1 className="font-heading text-xl font-semibold">{title}</h1>
       <QueryState query={about} label="this page">
         {(facts) => (

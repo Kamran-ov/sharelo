@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- First and blocking: the installed app must never show this page, not even for a moment (ticket 085). -->
+    <script src="/landing/installed.js"></script>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+    <!-- Title, description and preview are written by the server (backend/sharelo/spa.py). -->
+    <title>Sharelo</title>
+    <link rel="stylesheet" href="/src/landing/landing.css" />
+  </head>
+  <body>
+    <!-- The server cuts out the parts between "demo" and "sign-up" comments when they are switched off. -->
+    <header class="top wide">
+      <a class="brand" href="/" aria-label="Sharelo">
+        <svg width="32" height="32" viewBox="0 0 48 48" aria-hidden="true">
+          <rect class="mark" width="48" height="48" rx="14" />
+          <path class="mark-top" d="M24 8 A9 9 0 0 0 24 26 Z" />
+          <path class="mark-bottom" d="M24 22 A9 9 0 0 1 24 40 Z" />
+        </svg>
+        <span>sharelo</span>
+      </a>
+      <a class="quiet" href="/login">Sign in</a>
+    </header>
+
+    <main>
+      <section class="hero wide">
+        <div>
+          <h1>Share expenses without the arguing.</h1>
+          <p class="lead">Sharelo shows who paid, who owes whom, and where the money goes. Free, no ads.</p>
+          <div class="actions">
+            <!--demo-->
+            <button class="button main" type="button" data-start-demo>Try the demo</button>
+            <!--/demo-->
+            <!--sign-up-->
+            <a class="button" href="/login?new">Create account</a>
+            <!--/sign-up-->
+          </div>
+          <!--demo-->
+          <p class="small">The demo is an invented household, only yours. No account needed. It is deleted after 24 hours.</p>
+          <p class="problem" role="alert" data-demo-problem hidden></p>
+          <!--/demo-->
+        </div>
+        <picture class="phone">
+          <source srcset="/landing/expenses-dark.webp" media="(prefers-color-scheme: dark)" />
+          <img src="/landing/expenses-light.webp" width="390" height="700" alt="A list of shared expenses with the balance of the household on top" fetchpriority="high" />
+        </picture>
+      </section>
+
+      <section class="features wide" aria-label="What Sharelo does">
+        <article>
+          <div>
+            <h2>Add an expense in seconds</h2>
+            <p>Type “12.50 bakery”, choose who shares it, done. It works without internet too.</p>
+          </div>
+          <picture class="phone">
+            <source srcset="/landing/add-dark.webp" media="(prefers-color-scheme: dark)" />
+            <img src="/landing/add-light.webp" width="390" height="700" loading="lazy" alt="The form for a new expense, filled in from one typed line" />
+          </picture>
+        </article>
+        <article>
+          <div>
+            <h2>Always know where you stand</h2>
+            <p>Balances for the household and for every trip, with the fewest payments to settle up.</p>
+          </div>
+          <picture class="phone">
+            <source srcset="/landing/balances-dark.webp" media="(prefers-color-scheme: dark)" />
+            <img src="/landing/balances-light.webp" width="390" height="700" loading="lazy" alt="Who owes whom in a trip, with the suggested payments" />
+          </picture>
+        </article>
+        <article>
+          <div>
+            <h2>See where the money goes</h2>
+            <p>By category, person and month, with budgets that warn you in time.</p>
+          </div>
+          <picture class="phone">
+            <source srcset="/landing/insights-dark.webp" media="(prefers-color-scheme: dark)" />
+            <img src="/landing/insights-light.webp" width="390" height="700" loading="lazy" alt="The spending of a month with budgets and categories" />
+          </picture>
+        </article>
+        <article>
+          <div>
+            <h2>Trips with a daily budget</h2>
+            <p>What you can still spend today, and what the trip cost at the end.</p>
+          </div>
+          <picture class="phone">
+            <source srcset="/landing/trip-dark.webp" media="(prefers-color-scheme: dark)" />
+            <img src="/landing/trip-light.webp" width="390" height="700" loading="lazy" alt="A trip with the amount that can still be spent today" />
+          </picture>
+        </article>
+      </section>
+
+      <section class="note wide">
+        <h2>Bring your history</h2>
+        <p>Sharelo imports from Splitwise and from your bank’s files. Sharelo is not connected to Splitwise.</p>
+        <div class="actions">
+          <!--demo-->
+          <button class="button main" type="button" data-start-demo>Try the demo</button>
+          <!--/demo-->
+          <!--sign-up-->
+          <a class="button" href="/login?new">Create account</a>
+          <!--/sign-up-->
+          <a class="button" href="/login">Sign in</a>
+        </div>
+        <!--demo-->
+        <p class="problem" role="alert" data-demo-problem hidden></p>
+        <!--/demo-->
+      </section>
+    </main>
+
+    <footer class="wide">
+      <p class="small">The names and amounts in the pictures are invented.</p>
+      <p class="small"><a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
+    </footer>
+    <script type="module" src="/src/landing/landing.ts"></script>
+  </body>
+</html>

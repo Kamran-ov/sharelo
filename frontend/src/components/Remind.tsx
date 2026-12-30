@@ -6,6 +6,8 @@ import { reminderText, said } from "../lib/pay";
 import { shareText, type TextOutcome } from "../lib/share";
 import { useNeedsInternet } from "./Offline";
 import { Button, ErrorText, INPUT } from "./ui";
+import { inDemo } from "../lib/demo";
+import { NotInDemo } from "./Demo";
 
 const SHARED: Record<TextOutcome, string | null> = {
   shared: null,
@@ -22,6 +24,7 @@ export default function Remind({ group, transfer }: { group: GroupDetail; transf
   const [shared, setShared] = useState<TextOutcome | null>(null);
   const offline = useNeedsInternet();
   const push = useMutation({ mutationFn: () => api<Schemas["Reminded"]>("POST", `/groups/${group.id}/members/${transfer.from_member}/remind`) });
+  if (inDemo()) return <NotInDemo what="remind" />;
   return (
     <div className="space-y-4" data-testid="remind">
       <label className="block">

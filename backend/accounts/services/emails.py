@@ -9,6 +9,7 @@ from django.core.mail import EmailMultiAlternatives
 from django.template.loader import render_to_string
 
 from ledger.errors import LedgerError
+from sharelo.demo import schemas
 
 # Light values of docs/design/tokens.css; email clients ignore stylesheets, so they are inline.
 # tests/test_emails.py fails when a token changes and this copy does not.
@@ -47,6 +48,8 @@ def default_origin() -> str:
 
 
 def _message(to: str, subject: str, template: str, origin: str, context: dict):
+    if schemas.current() is not None:
+        raise RuntimeError("a demo sends no mail")  # 085: refused long before; a second lock
     ctx = {"brand": BRAND, "logo_url": origin + LOGO_PATH, "origin": origin, **context}
     text = render_to_string(f"email/{template}.txt", ctx)
     html = render_to_string(f"email/{template}.html", ctx)

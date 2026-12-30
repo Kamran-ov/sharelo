@@ -16,6 +16,8 @@ import { Button, Card, ErrorText, Field, LoadingBlock, QueryState } from "../com
 import { mainGroupSentence } from "../lib/mainPrompt";
 import { confirmWordTyped, deleteSummary, errorText, passwordMismatch, setLoginNotice, type DeletePreview } from "../lib/account";
 import { currentSubscription, keepThisDevice, forgetThisPerson } from "../lib/push";
+import { apiUrl, inDemo } from "../lib/demo";
+import { NotInDemo } from "../components/Demo";
 
 type Profile = NonNullable<Me["profile"]>;
 
@@ -45,7 +47,9 @@ export default function Account() {
         <p className="break-all text-md" data-testid="account-email">
           {profile.email}
         </p>
-        {profile.has_password ? (
+        {inDemo() ? (
+          <NotInDemo what="account" />
+        ) : profile.has_password ? (
           <Button onClick={() => setSheet("email")} data-testid="change-email">
             Change email
           </Button>
@@ -55,7 +59,9 @@ export default function Account() {
       </Card>
       <Card className="space-y-2 p-4">
         <h2 className="font-heading text-lg font-semibold">Password</h2>
-        {profile.has_password ? (
+        {inDemo() ? (
+          <NotInDemo what="account" />
+        ) : profile.has_password ? (
           <Button onClick={() => setSheet("password")} data-testid="change-password">
             Change password
           </Button>
@@ -80,16 +86,20 @@ export default function Account() {
       <Card className="space-y-2 p-4">
         <h2 className="font-heading text-lg font-semibold">Your data</h2>
         <p className="text-sm text-muted">A ZIP file with your groups, and the expenses, payments, recurring rules and budgets that involve you (JSON), and the receipts of those expenses.</p>
-        <a href="/api/account/export" download className="inline-flex min-h-11 w-full items-center justify-center rounded-md border border-line bg-card font-medium" data-testid="export-link">
+        <a href={apiUrl("/account/export")} download className="inline-flex min-h-11 w-full items-center justify-center rounded-md border border-line bg-card font-medium" data-testid="export-link">
           Download my data
         </a>
       </Card>
       <Card className="space-y-2 p-4">
         <h2 className="font-heading text-lg font-semibold">Delete account</h2>
         <p className="text-sm text-muted">Your groups shared with others keep every expense and balance; you stay in them as a former member.</p>
-        <Button variant="danger" className="w-full" onClick={() => setSheet("delete")} data-testid="delete-account">
-          Delete my account
-        </Button>
+        {inDemo() ? (
+          <NotInDemo what="account" />
+        ) : (
+          <Button variant="danger" className="w-full" onClick={() => setSheet("delete")} data-testid="delete-account">
+            Delete my account
+          </Button>
+        )}
       </Card>
       <LegalLinks className="px-1" />
       {sheet === "email" && <ChangeEmailSheet onClose={close} />}

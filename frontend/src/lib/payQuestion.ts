@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 
 import type { Me } from "../api";
+import { kept } from "./demo";
 
 /**
  * "Did you pay 34.20 to Joris?" (083). Opening a payment link records nothing, so the app has to ask
@@ -40,7 +41,7 @@ export const questionId = (q: Pick<PayQuestion, "groupId" | "from" | "to">) => `
 
 function load(): PayQuestion[] {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = kept.getItem(KEY);
     const rows: unknown = raw ? JSON.parse(raw) : null;
     return Array.isArray(rows) ? (rows as PayQuestion[]) : NONE;
   } catch {
@@ -51,8 +52,8 @@ function load(): PayQuestion[] {
 function store(next: PayQuestion[]): void {
   questions = next;
   try {
-    if (next.length > 0) localStorage.setItem(KEY, JSON.stringify(next));
-    else localStorage.removeItem(KEY);
+    if (next.length > 0) kept.setItem(KEY, JSON.stringify(next));
+    else kept.removeItem(KEY);
   } catch {
     // It is still asked while this page is open.
   }

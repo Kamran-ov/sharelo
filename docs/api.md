@@ -29,7 +29,7 @@ All routes are under `/api/`, session-cookie authenticated. Errors are always `{
 
 ## Limits, confirmed addresses and the server's facts (ticket 084, ADR 039)
 
-- `GET /api/about/` (public, no query): `{operator_name, operator_contact, hosting, backup_days, backup_remote_days, receipt_days,
+- `GET /api/about/` (public, no query): `{operator_name, operator_contact, hosting, backup_days, backup_remote_days, receipt_days, demo_enabled,
   behind_cloudflare, email_enabled, push_enabled, google_enabled, limits: {groups, group_members, expenses_per_day, import_rows,
   receipt_mb}}`. `null` = the operator did not enter it; `backup_remote_days: null` = backups do not leave the server.
 - Limits per account; `data: {limit}`:
@@ -48,6 +48,15 @@ All routes are under `/api/`, session-cookie authenticated. Errors are always `{
 - 403 `account_blocked` from `auth/login` and `auth/google`, only after the right password or a valid Google token.
 - `auth/register` and a new account through `auth/google` answer 429 `throttled` after 5 in an hour for one visitor.
 - `registration_open` is false while the operator has closed sign-up on `/admin/accounts/`.
+
+## The demo (ticket 085, ADR 040)
+
+The whole API again under `/demo/api/…`, inside the visitor's own demo. The cookie `sharelo_demo` (`Path=/demo`, 24 hours) says which one; the sign-in cookie means nothing there.
+
+- `POST /demo/api/demo/start` (CSRF token, no body) → 200 `{group_id, ends_at}` and the cookie. With the cookie of a running demo it answers with that one. 429 `demo_full` at the limit, 404 `demo_closed` when switched off. Without `/demo` in front: 404.
+- Any other address without a running demo: 410 `demo_ended`.
+- 403 `demo_blocked` with one sentence for what a demo cannot do; the table is `sharelo/demo/rules.py`. A group outside the demo is 404 first.
+- `GET me` has `demo: {ends_at}` there and `null` (or nothing) everywhere else; `can_register` is the real server's. `share_token` is always null, `can_invite` false.
 
 ## Account (ticket 043)
 

@@ -3,6 +3,7 @@
 import type { GroupDetail, Schemas } from "../api";
 import { shortDay } from "./dates";
 import { formatMoney, parseAmountForSubmit } from "./money";
+import { kept } from "./demo";
 
 export type Trip = Schemas["Trip"];
 export type TripView = Trip["views"][number];
@@ -23,7 +24,7 @@ const dismissKey = (profileId: number | null, groupId: number) => `sharelo.tripF
 
 export function finishedDismissed(profileId: number | null, groupId: number, finishedFrom: string): boolean {
   try {
-    return window.localStorage.getItem(dismissKey(profileId, groupId)) === finishedFrom;
+    return kept.getItem(dismissKey(profileId, groupId)) === finishedFrom;
   } catch {
     return false;
   }
@@ -31,7 +32,7 @@ export function finishedDismissed(profileId: number | null, groupId: number, fin
 
 export function dismissFinished(profileId: number | null, groupId: number, finishedFrom: string): void {
   try {
-    window.localStorage.setItem(dismissKey(profileId, groupId), finishedFrom);
+    kept.setItem(dismissKey(profileId, groupId), finishedFrom);
   } catch {
     // not remembered on this device; the card shows again next time
   }

@@ -35,6 +35,7 @@ from accounts.services.access import (
 )
 from ledger.errors import LedgerError
 from ledger.services import groups
+from sharelo.demo import demos
 from sharelo.net import client_ip
 
 
@@ -42,6 +43,9 @@ def me_body(request, guest_refused: list[dict] | None = None) -> dict:
     user = request.user
     profile = getattr(user, "profile", None) if user.is_authenticated else None
     guests = sorted(guest_ids(request))
+    demo = getattr(request, "demo", None)
+    # The operator's switch is in the real tables, so a demo asked before it was entered (085).
+    is_open = sign_up_open() if demo is None else request.sign_up_open
     return {
         "authenticated": profile is not None,
         "profile": None
@@ -59,11 +63,13 @@ def me_body(request, guest_refused: list[dict] | None = None) -> dict:
         },
         "guest_memberships": guests,
         "guest_refused": guest_refused or [],
-        "google_enabled": bool(settings.GOOGLE_CLIENT_ID),
-        "registration_open": sign_up_open(),
-        "can_register": can_register(request),
+        "google_enabled": bool(settings.GOOGLE_CLIENT_ID) and demo is None,
+        "registration_open": is_open,
+        "can_register": can_register(request) if demo is None else is_open,
         "email_enabled": settings.EMAIL_ENABLED,
-        "push_public_key": settings.VAPID_PUBLIC_KEY if settings.PUSH_ENABLED else None,
+        "push_public_key": (
+            settings.VAPID_PUBLIC_KEY if settings.PUSH_ENABLED and demo is None else None
+        ),
         # The zone every timestamp's date is shown in (044 class 18): the server's, never the
         # phone's — the zone "today", expense dates and rates are decided in.
         "time_zone": settings.TIME_ZONE,
@@ -71,6 +77,7 @@ def me_body(request, guest_refused: list[dict] | None = None) -> dict:
             "commit": settings.SHARELO_COMMIT or None,
             "deployed_at": settings.SHARELO_DEPLOYED_AT or None,
         },
+        "demo": {"ends_at": demos.ends_at(demo)} if demo is not None else None,
     }
 
 

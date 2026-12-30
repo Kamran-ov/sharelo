@@ -21,6 +21,7 @@ from ledger.management import (
 )
 from ledger.models import Category, CategoryDefault, ExchangeRate, Expense, Group, Member
 from ledger.services import expenses, groups, merchants, recurring
+from sharelo.demo import demos
 from sharelo.e2e import is_e2e_database, worker_database_name
 
 # Reference data that migrations seed; wiping it would leave the app unusable.
@@ -46,6 +47,7 @@ def database_name() -> str:
 
 
 def wipe() -> None:
+    demos.drop_all()
     with connection.cursor() as cur:
         # Deferred FK checks from earlier writes in this transaction would block TRUNCATE.
         cur.execute("SET CONSTRAINTS ALL IMMEDIATE")

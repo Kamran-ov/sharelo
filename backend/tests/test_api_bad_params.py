@@ -104,6 +104,7 @@ PARAM_ROUTES: list[tuple[str, str, tuple[str, ...], str, dict, Body, int]] = [
     ("account/delete", "POST", (), "rome", {}, lambda w: {}, 400),
     ("me", "GET", (), "rome", {}, None, 200),
     ("about/", "GET", (), "rome", {}, None, 200),
+    ("demo/start", "POST", (), "rome", {}, None, 404),  # 085: only as /demo/api/demo/start
     ("notifications", "GET", (), "rome", {}, None, 200),
     ("notifications", "PATCH", (), "rome", {}, lambda w: {"notify_weekly": True}, 200),
     ("push/subscriptions", "POST", (), "rome", {}, lambda w: {}, 400),

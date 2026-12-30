@@ -9,6 +9,8 @@ import ConfirmFirst, { useMustConfirm } from "./ConfirmFirst";
 import Icon from "./Icon";
 import ReceiptViewer, { type ViewerPhoto } from "./ReceiptViewer";
 import { Button, ErrorText } from "./ui";
+import { inDemo } from "../lib/demo";
+import { NotInDemo } from "./Demo";
 
 /** Ticket 070: the receipts of an expense, the same in the phone sheet and the desktop panel. */
 
@@ -89,12 +91,13 @@ function PickButton({ label, icon, disabled, capture, onFiles }: { label: string
 
 function Field({ desktop, count, note, error, onFiles, children }: { desktop: boolean; count: number; note?: ReactNode; error: string | null; onFiles: (files: File[]) => void; children: ReactNode }) {
   const full = count >= MAX_PER_EXPENSE;
-  if (useMustConfirm())
+  const confirm = useMustConfirm();
+  if (inDemo() || confirm)
     return (
       <section aria-label="Receipts" className="space-y-2">
         <p className="text-sm text-muted">Receipts</p>
         {children}
-        <ConfirmFirst to="add receipts" />
+        {inDemo() ? <NotInDemo what="receipts" /> : <ConfirmFirst to="add receipts" />}
         {error && <ErrorText>{error}</ErrorText>}
       </section>
     );
@@ -196,7 +199,7 @@ export type FormFiles = ReturnType<typeof useFormFiles>;
 
 export function NewReceipts({ form, desktop = false }: { form: FormFiles; desktop?: boolean }) {
   const [open, setOpen] = useState<string | null>(null);
-  usePasteAndDrop(desktop && !useMustConfirm(), form.add);
+  usePasteAndDrop(!useMustConfirm() && desktop && !inDemo(), form.add);
   const photos = form.files.filter((f) => f.prepared?.kind === "photo");
   const label = (f: FormFile) => `receipt ${form.files.indexOf(f) + 1}`;
   return (

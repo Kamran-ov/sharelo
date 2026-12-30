@@ -13,6 +13,7 @@ import type { Prepared } from "./receiptImage";
 import type { ChosenFile } from "./receiptUploads";
 import { forgetTimes } from "./savedReads";
 import { sharingIds, splitGroup } from "./sharing";
+import { ownName } from "./demo";
 
 /** No answer for this long is no answer. */
 export const SEND_TIMEOUT_MS = 20_000;
@@ -116,7 +117,7 @@ let channel: BroadcastChannel | null = null;
 export async function start(): Promise<void> {
   if (!device()) return;
   if (!channel && typeof BroadcastChannel !== "undefined") {
-    channel = new BroadcastChannel("sharelo-outbox");
+    channel = new BroadcastChannel(ownName("sharelo-outbox"));
     channel.onmessage = () => void load();
   }
   await load();
@@ -404,7 +405,7 @@ async function takeBack(groupId: number, ids: string[]): Promise<{ kind: "gone" 
 
 /** Requests for one expense run one after the other, in every tab: a DELETE must not overtake the POST it takes back.
  *  Whoever holds one waits only for older ids, so two can never wait for each other. */
-const alone = <T>(id: string, run: () => Promise<T>): Promise<T> => (navigator.locks ? (navigator.locks.request(`sharelo-row-${id}`, run) as Promise<T>) : run());
+const alone = <T>(id: string, run: () => Promise<T>): Promise<T> => (navigator.locks ? (navigator.locks.request(ownName(`sharelo-row-${id}`), run) as Promise<T>) : run());
 
 /** One try. Writes down what is known before and after, so closing the app at any point loses nothing. */
 const send = (store: DeviceStore, r: Waiting): Promise<Sent> => alone(r.id, () => sendAlone(store, r.id));
@@ -502,7 +503,7 @@ let running: Promise<void> | null = null;
 export function flush(all = false): Promise<void> {
   running ??= (async () => {
     try {
-      if (navigator.locks) await navigator.locks.request("sharelo-outbox", { ifAvailable: true }, async (lock) => void (lock && (await run(all))));
+      if (navigator.locks) await navigator.locks.request(ownName("sharelo-outbox"), { ifAvailable: true }, async (lock) => void (lock && (await run(all))));
       else await run(all);
     } finally {
       running = null;

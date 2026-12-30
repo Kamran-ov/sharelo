@@ -78,6 +78,17 @@ export function privacy(a: About): Section[] {
         "One cookie keeps you signed in and one protects forms. Sharelo keeps the last lists and expenses that wait to be sent in the browser, so that it works without internet. Signing out removes them.",
       ],
     },
+    ...(a.demo_enabled
+      ? [
+          {
+            title: "The demo",
+            text: [
+              "The demo without an account is an invented household that only you see. It sends no mail and no notification. One more cookie opens it, and a scrambled form of your network address is kept with it, so that one network cannot use up all demos.",
+              "After 24 hours all of it is deleted, also what you typed. It is in no backup. The operator can technically read it until then, so do not enter real data.",
+            ],
+          },
+        ]
+      : []),
     {
       title: "How long it is kept",
       list: [

@@ -51,6 +51,16 @@ Nothing that is left lets somebody read or change another person's data.
 **Ticket 070** added the first uploaded files that are kept. `tests/test_receipts_private.py` asks for a receipt's full address
 signed out, as an outsider and as every kind of former member. The limits and their reasons are in `docs/adr/028-receipt-files.md`.
 
+## Demo (ticket 085)
+
+| Area | How it is checked now |
+|---|---|
+| A demo reaches nothing outside | `tests/test_demo_access.py`: every route of the two tables above with real ids, and against another demo |
+| The next request on the same connection | `tests/test_demo_rules.py`: after an answer, a refusal, an exception, a stream and a lost connection |
+| Every route is decided, every refusal says so and sends nothing | `tests/test_demo_rules.py`; a route without a decision is refused and fails a test |
+| Nothing left, nothing in backups or numbers | `tests/test_demo_end.py`, `tests/test_demo_backups.py`, `tests/test_demo_rules.py` |
+| Search engines keep three pages only | `tests/test_landing_page.py` |
+
 ## Strangers (ticket 084)
 
 | Area | How it is checked now |

@@ -80,6 +80,11 @@ STATUS = {
     "limit_receipts": 409,
     "email_not_confirmed": 403,
     "account_blocked": 403,
+    # The demo (085).
+    "demo_blocked": 403,
+    "demo_closed": 404,
+    "demo_ended": 410,
+    "demo_full": 429,
 }
 
 log = logging.getLogger("sharelo.api.errors")

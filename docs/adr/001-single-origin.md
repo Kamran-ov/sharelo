@@ -14,3 +14,6 @@ Revisit at the hosting step if a CDN is wanted.
 
 **Consequences.** Replaced by [ADR 030](030-offline-adding.md) (ticket 073): offline the app starts from the precached shell. Still true: page
 loads go to the network first, and the service worker's cache never holds an `/api/` answer.
+
+**Ticket 085 ([ADR 040](040-demo-in-its-own-schema.md)):** `/` answers with the landing page for people who are not signed in and sends the others on to `/groups`.
+The app under `/demo` is the same page with the same scripts.

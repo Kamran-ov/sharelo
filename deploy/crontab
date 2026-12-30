@@ -7,5 +7,7 @@
 30 3 * * * /app/deploy/backup.sh
 # Sundays: restore the newest backup into a temporary database and compare (ticket 068).
 30 7 * * 0 /app/deploy/verify-backup.sh
+# Demos end after 24 hours (ticket 085); also makes the day's data for new ones.
+*/10 * * * * python manage.py demos
 # Daily: alarm when that check failed or is missing, or the newest backup is too old.
 15 8 * * * python manage.py watch_backups

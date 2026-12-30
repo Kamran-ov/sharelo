@@ -68,6 +68,8 @@ MIDDLEWARE = [
     "sharelo.headers.BodyLimitMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
+    # /demo/api/ (085). Before the session, which means nothing in a demo.
+    "sharelo.demo.middleware.DemoMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -126,7 +128,7 @@ RECEIPTS_DIR = Path(
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework.authentication.SessionAuthentication"],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.AllowAny"],
-    "DEFAULT_THROTTLE_RATES": {"auth": "10/min", "link": "30/min"},
+    "DEFAULT_THROTTLE_RATES": {"auth": "10/min", "link": "30/min", "demo": "10/min"},
     # 0 = ignore X-Forwarded-For, so a client cannot mint a fresh throttle bucket per request.
     "NUM_PROXIES": 0,
     "EXCEPTION_HANDLER": "accounts.api.errors.handler",
@@ -208,7 +210,11 @@ if E2E:
     SECURE_SSL_REDIRECT = False
     SECURE_HSTS_SECONDS = 0
     SECURE_PROXY_SSL_HEADER = None
-    REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"] = {"auth": "100000/min", "link": "100000/min"}
+    REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"] = {
+        "auth": "100000/min",
+        "link": "100000/min",
+        "demo": "100000/min",
+    }
 
 # Closed unless Kamran opens it; a session that opened a share link may still register
 # (accounts/services/access.py:can_register).
@@ -220,6 +226,12 @@ LIMIT_GROUP_MEMBERS = env_number("LIMIT_GROUP_MEMBERS", 50)
 LIMIT_EXPENSES_PER_DAY = env_number("LIMIT_EXPENSES_PER_DAY", 300)
 LIMIT_IMPORT_ROWS = env_number("LIMIT_IMPORT_ROWS", 10_000)
 LIMIT_RECEIPT_MB = env_number("LIMIT_RECEIPT_MB", 500)
+
+# The demo without an account (085, docs/ops.md "Demo"): on or off, how many at the same time, and
+# how many of these for one network.
+DEMO_OPEN = env_bool("DEMO_OPEN", True)
+DEMO_MAX = env_number("DEMO_MAX", 50)
+DEMO_PER_NETWORK = env_number("DEMO_PER_NETWORK", 10)
 
 # What the privacy page says about this server (084). An empty one is a problem on /admin/health/.
 OPERATOR_NAME = os.environ.get("OPERATOR_NAME", "").strip()

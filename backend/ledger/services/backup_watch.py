@@ -18,6 +18,7 @@ from django.utils import timezone
 
 from accounts.models import PushSubscription
 from ledger.models import JobRun
+from sharelo.demo import demos, schemas
 
 log = logging.getLogger(__name__)
 
@@ -124,6 +125,17 @@ _DAY_IN_NAME = re.compile(r"sharelo-(?:move-)?(\d{4})-?(\d{2})-?(\d{2})(?!\d)")
 _SET_ASIDE = re.compile(r".+_failed_[0-9a-f]{7}_(\d{12})")
 
 
+DEMO_SLACK = datetime.timedelta(hours=1)  # the job runs every ten minutes
+
+
+def _old_demo(now: datetime.datetime) -> list[str]:
+    """085: a demo that the job should have dropped."""
+    oldest = min((demos.ends_at(d) for d in schemas.demos()), default=now)
+    if now - oldest <= DEMO_SLACK:
+        return []
+    return ["A demo is still there, but the privacy page says 24 hours"]
+
+
 def _day_of(name: str) -> datetime.date | None:
     """The day in the name of a backup, its figures or a move package."""
     found = _DAY_IN_NAME.match(name)
@@ -175,7 +187,7 @@ def kept_too_long(folder: Path, remote: str, now: datetime.datetime) -> list[str
         name = _older_than(known, today - datetime.timedelta(days=limit + slack))
         if name:
             found.append(f"{name} is still {where}, but the privacy page says {limit} days")
-    return found
+    return found + _old_demo(now)
 
 
 def problems(

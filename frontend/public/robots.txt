@@ -1,0 +1,4 @@
+# Every page may be read. All but three answer "noindex" (backend/sharelo/headers.py), and a search engine has to read a
+# page to see that.
+User-agent: *
+Allow: /

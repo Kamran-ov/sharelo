@@ -51,7 +51,7 @@ export function settingsSections(group: GroupDetail | null, me: Me | undefined, 
     out.push({ key: "categories", label: "Categories", render: () => <CategoriesAppSection /> });
     out.push({ key: "bank-formats", label: "Bank formats", render: () => <BankFormatsAppSection /> });
     out.push({ key: "imports", label: "Import", render: () => <ImportsSection /> });
-    if (me.push_public_key) out.push({ key: "notifications", label: "Notifications", render: () => <NotificationsSection me={me} /> });
+    if (me.push_public_key || me.demo) out.push({ key: "notifications", label: "Notifications", render: () => <NotificationsSection me={me} /> });
     out.push({ key: "export", label: "Data export", render: () => <ExportSection /> });
     out.push({ key: "danger", label: "Danger zone", render: () => <DangerSection profile={profile} googleEnabled={me.google_enabled} /> });
   }

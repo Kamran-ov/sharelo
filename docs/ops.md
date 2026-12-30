@@ -98,6 +98,21 @@ legal advice. What differs per server comes from `.env`:
 
 `/admin/health/` says which are missing. When the page says something else than what happens, the daily "Backup problem" push says so (below).
 
+### Demo and landing page
+
+Ticket 085, `docs/adr/040-demo-in-its-own-schema.md`. Whoever is not signed in gets the landing page at `/`. "Try the demo" opens a copy of an invented household. It is a Postgres schema `demo_…` of its own, ends after 24 hours and is in no backup.
+
+| `.env` | Meaning |
+|---|---|
+| `DEMO_OPEN=false` | no demo, and no button for it. Demos that are open go on until they end |
+| `DEMO_MAX` | how many at the same time (50); each takes about 3 MB on the disk |
+| `DEMO_PER_NETWORK` | how many of these for one network (10). Phones of one mobile provider can share an address |
+
+`cron` runs `manage.py demos` every 10 minutes: it drops what has ended and makes the day's data. If a demo is older than 25 hours, the daily "Backup problem" push says so; look at `sudo $COMPOSE logs cron`. To drop all of them at once:
+`sudo $COMPOSE exec backend python manage.py shell -c "from sharelo.demo import demos; demos.drop_all()"`.
+
+**Read and approve before release:** the text of the landing page (`frontend/landing.html`), and "The demo" on `/privacy`. The pictures come from the demo: `make landing-shots`, look at them, commit `frontend/public/landing/`.
+
 ## Import Splitwise history on the server
 
 Three steps: dry run, import, check. The API key is passed for each command only and is never
@@ -1287,6 +1302,21 @@ Two migrations (`accounts 0013`, `ledger 0026`); both only add columns and one t
 | Close sign-up on the page, `/login` in a private window | no "Create account"; after opening a share link there it is back. Open sign-up again |
 | `/privacy` | your name, contact and host; "14 days on the server, and 90 days in a second place". **Compare 90 with the rule in R2 by eye**: the app sees only the files |
 | 15 days after a deploy: `ls -l /var/backups/sharelo/predeploy.*` | no such file |
+
+## Production checks after deploying ticket 085 (expected values)
+
+| Check | Expected |
+|---|---|
+| `/` in a private window | the landing page; "Create account" only if sign-up is open |
+| `/` signed in, and the installed app on both phones | your groups, no landing page |
+| "Try the demo" 15 minutes after the deploy, timed twice | under 2 seconds each; the second opens the same demo |
+| `sudo $COMPOSE exec db psql -U sharelo -d sharelo -tc "SELECT count(*) FROM pg_namespace WHERE nspname LIKE 'demo\\_%'"` with one demo open | 2: the demo and the day's data |
+| "Size of the data" on `/admin/accounts/` before and after the deploy | about 15–20 MB less: Postgres' own tables no longer count |
+| All numbers on `/admin/accounts/` before and with a demo open | the same |
+| The next morning: `sudo $COMPOSE exec cron sh -c "pg_restore --list /var/backups/sharelo/sharelo-<day>.dump \| grep -c demo_"` | 0 |
+| The count of schemas 24 hours and 10 minutes after the demo started | 1 |
+| The address in a messenger | title, sentence and picture |
+| `curl -sI https://<host>/login \| grep -i x-robots`, then `/` | `noindex`, then nothing |
 
 ## Merges wait for `gate` (ticket 086, once)
 

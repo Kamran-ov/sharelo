@@ -4,6 +4,8 @@
  * choices and remembers the last one per device. The URL wins over the remembered sort.
  */
 
+import { kept } from "./demo";
+
 export const SORT_COLUMNS = ["date", "amount", "description", "category", "payer", "share", "split", "source"] as const;
 export type SortColumn = (typeof SORT_COLUMNS)[number];
 export type ExpenseSort = SortColumn | `-${SortColumn}`;
@@ -52,7 +54,7 @@ export function sortOptions(home: boolean): { value: ExpenseSort; label: string 
 
 export function readStoredSort(): ExpenseSort | null {
   try {
-    const v = window.localStorage.getItem(STORAGE_KEY);
+    const v = kept.getItem(STORAGE_KEY);
     return isSort(v) ? v : null;
   } catch {
     return null; // private mode or blocked storage: the default
@@ -61,8 +63,8 @@ export function readStoredSort(): ExpenseSort | null {
 
 export function storeSort(s: ExpenseSort): void {
   try {
-    if (s === DEFAULT_SORT) window.localStorage.removeItem(STORAGE_KEY);
-    else window.localStorage.setItem(STORAGE_KEY, s);
+    if (s === DEFAULT_SORT) kept.removeItem(STORAGE_KEY);
+    else kept.setItem(STORAGE_KEY, s);
   } catch {
     // remembering is a convenience only
   }

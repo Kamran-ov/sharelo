@@ -13,6 +13,7 @@ from django.db import DatabaseError, connection
 from django.http import HttpRequest, HttpResponse, JsonResponse
 
 PATH = "/api/health"
+DEMO_PATH = "/demo/api/health"  # the app in a demo asks whether the server answers (085)
 logger = logging.getLogger(__name__)
 
 
@@ -45,6 +46,8 @@ class HealthMiddleware:
         self.get_response = get_response
 
     def __call__(self, request: HttpRequest) -> HttpResponse:
-        if request.path_info in (PATH, PATH + "/"):
-            return health_response(request)
+        if request.path_info in (PATH, PATH + "/", DEMO_PATH):
+            response = health_response(request)
+            response.headers["X-Robots-Tag"] = "noindex"  # answered before headers.py
+            return response
         return self.get_response(request)

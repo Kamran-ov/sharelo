@@ -1,4 +1,5 @@
 import type { Waiting } from "./outbox";
+import { ownName } from "./demo";
 
 /**
  * What Sharelo keeps on this device (073, ADR 030): expenses that wait to be sent, and the last good
@@ -67,7 +68,7 @@ class IndexedDbStore implements DeviceStore {
 
   private open(): Promise<IDBDatabase> {
     this.db ??= new Promise<IDBDatabase>((resolve, reject) => {
-      const req = indexedDB.open("sharelo", 1);
+      const req = indexedDB.open(ownName("sharelo"), 1);
       req.onupgradeneeded = () => {
         req.result.createObjectStore("waiting", { keyPath: "id" });
         req.result.createObjectStore("reads", { keyPath: "path" });

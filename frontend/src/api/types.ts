@@ -440,6 +440,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/demo/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["demo_start_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/groups/": {
         parameters: {
             query?: never;
@@ -2261,6 +2277,7 @@ export interface components {
             email_enabled: boolean;
             push_enabled: boolean;
             google_enabled: boolean;
+            demo_enabled: boolean;
             limits: components["schemas"]["Limits"];
         };
         Analytics: {
@@ -2869,6 +2886,12 @@ export interface components {
          * @enum {string}
          */
         DelimiterEnum: "," | ";" | "\t" | "|";
+        DemoStart: {
+            /** @description The household; null when the visitor left it */
+            group_id: number | null;
+            /** Format: date-time */
+            ends_at: string;
+        };
         Described: {
             description: string;
             /** @description null: not offered to you */
@@ -3347,6 +3370,12 @@ export interface components {
             /** @description IANA zone timestamps' dates are shown in (044) */
             time_zone: string;
             version: components["schemas"]["Version"];
+            /** @description Only in a demo (085) */
+            demo?: components["schemas"]["MeDemo"] | null;
+        };
+        MeDemo: {
+            /** Format: date-time */
+            ends_at: string;
         };
         MeProfile: {
             id: number;
@@ -5892,6 +5921,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MergeResult"];
+                };
+            };
+        };
+    };
+    demo_start_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DemoStart"];
                 };
             };
         };

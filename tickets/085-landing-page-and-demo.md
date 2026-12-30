@@ -1,10 +1,10 @@
 ---
 id: 085
 title: Landing page and a demo without an account
-status: ready
+status: done
 risk: normal
 depends_on: [084]
-pr:
+pr: 141
 ---
 
 ## Goal

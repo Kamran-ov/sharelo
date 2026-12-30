@@ -13,6 +13,8 @@ import { Button, Card, ErrorText, INPUT, LoadFailure, SEG_TRACK, segItem } from 
 import GroupFilterSheet from "./GroupFilterSheet";
 import GuestSignOutSheet from "./GuestSignOutSheet";
 import { useGroupFilters, useGroupRows, useHideGroup, useSort, useStoredOpen } from "./useGroupList";
+import { inDemo } from "../lib/demo";
+import { leaveDemo } from "../components/Demo";
 
 // EUR first (the default for this household), then common ECB-published currencies.
 export const CURRENCIES = ["EUR", "USD", "GBP", "CHF", "SEK", "NOK", "DKK", "PLN", "CZK", "HUF", "RON", "TRY", "JPY", "CAD", "AUD"];
@@ -181,9 +183,9 @@ export default function Groups() {
         <button
           className="min-h-11 shrink-0 px-2 text-sm text-muted underline disabled:opacity-50"
           disabled={logout.isPending}
-          onClick={() => (me && !me.authenticated ? setGuestSignOut(true) : leaving.ask())}
+          onClick={() => (inDemo() ? leaveDemo() : me && !me.authenticated ? setGuestSignOut(true) : leaving.ask())}
         >
-          {logout.isPending ? "Signing out…" : "Sign out"}
+          {inDemo() ? "Leave the demo" : logout.isPending ? "Signing out…" : "Sign out"}
         </button>
         </span>
       </header>

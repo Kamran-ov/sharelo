@@ -1,0 +1,223 @@
+/* The landing page (ticket 085). Every colour, font and radius comes from tokens.css; no Tailwind, so that the page stays
+   small (scripts/check-landing.mjs). */
+@import "../styles/tokens.css";
+@import "../styles/fonts.css";
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--surface-ground);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: var(--text-lg);
+  line-height: 1.5;
+}
+h1,
+h2,
+p {
+  margin: 0;
+}
+h1,
+h2 {
+  font-family: var(--font-heading);
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+h1 {
+  font-size: clamp(var(--text-2xl), 6vw, var(--text-amount));
+}
+h2 {
+  font-size: var(--text-xl);
+}
+a {
+  color: var(--brand-primary);
+}
+:focus-visible {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 2px;
+}
+[hidden] {
+  display: none !important;
+}
+
+.wide {
+  width: 100%;
+  max-width: 1080px;
+  margin-inline: auto;
+  padding-inline: var(--space-5);
+}
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-block: var(--space-4);
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--tap-min);
+  color: var(--text);
+  font-family: var(--font-heading);
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  text-decoration: none;
+}
+.mark {
+  fill: var(--brand-primary);
+}
+.mark-top {
+  fill: var(--text-on-primary);
+}
+.mark-bottom {
+  fill: var(--brand-highlight);
+}
+.quiet {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap-min);
+  font-weight: 600;
+}
+
+.hero {
+  display: grid;
+  gap: calc(var(--space-6) * 1.5);
+  padding-block: var(--space-6) calc(var(--space-6) * 2);
+}
+.hero > div,
+.note {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4);
+}
+.lead {
+  max-width: 32em;
+  color: var(--text-muted);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  width: 100%;
+}
+.button {
+  display: inline-flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  min-height: 56px;
+  padding-inline: var(--space-6);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+.button.main {
+  border-color: var(--brand-primary);
+  background: var(--brand-primary);
+  color: var(--text-on-primary);
+}
+.button.main:hover {
+  background: var(--brand-primary-hover);
+}
+.button:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
+.small {
+  color: var(--text-muted);
+  font-size: var(--text-md);
+}
+.problem {
+  color: var(--danger);
+  font-size: var(--text-md);
+}
+
+.phone {
+  display: block;
+  width: 100%;
+  max-width: 300px;
+  margin-inline: auto;
+}
+.phone img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sheet);
+  background: var(--surface-card);
+}
+
+.features {
+  display: grid;
+  gap: var(--space-5);
+}
+.features article {
+  display: grid;
+  gap: var(--space-5);
+  align-content: space-between;
+  overflow: hidden;
+  padding: var(--space-6) var(--space-5) 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--surface-card);
+}
+.features article > div {
+  display: grid;
+  gap: var(--space-2);
+}
+.features p {
+  color: var(--text-muted);
+}
+/* The upper part of the screen is enough to see what is meant. */
+.features .phone {
+  height: 340px;
+  overflow: hidden;
+}
+.features .phone img {
+  border-bottom: 0;
+  border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+}
+
+.note {
+  padding-block: calc(var(--space-6) * 2);
+}
+footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-6);
+  justify-content: space-between;
+  padding-block: var(--space-5) calc(var(--space-6) * 1.5);
+  border-top: 1px solid var(--border);
+}
+
+@media (min-width: 768px) {
+  .button {
+    flex: 0 0 auto;
+  }
+  .features {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (min-width: 900px) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr) 320px;
+    align-items: center;
+    column-gap: calc(var(--space-6) * 3);
+  }
+  .hero .phone {
+    max-width: 320px;
+  }
+}

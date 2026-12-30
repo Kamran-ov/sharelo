@@ -109,6 +109,11 @@ Every input becomes the same kind of expense record, so balances and analytics n
 - The operator has a page with accounts and numbers, never expenses or names, and can block an account or close sign-up at once.
 - A privacy page and terms, written from what the app does, with the operator's name and contact.
 
+**Landing page and demo**
+
+- Whoever opens the address without an account sees what Sharelo is, with real screens and invented data.
+- The demo is one tap: an own copy of an invented household with a trip, budgets and a year of expenses. Everything can be changed. It sends nothing, reaches nothing outside itself and is deleted after 24 hours.
+
 **Export**
 
 - Any expense list, as filtered and sorted on the screen, as an Excel file or a CSV; also the tables of Compare people and Year in review.
