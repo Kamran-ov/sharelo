@@ -17,6 +17,7 @@ import {
   type SplitwiseStats,
 } from "../api";
 import { useMe } from "../auth";
+import { useHoldLayout } from "../desktop/useIsDesktop";
 import { manualRatesFor, type ManualRate } from "../lib/rates";
 import {
   defaultPeople,
@@ -45,6 +46,7 @@ export function useSplitwiseApiImport() {
   const myGroups = useQuery({ queryKey: ["groups"], queryFn: () => api<GroupSummary[]>("GET", "/groups/") });
 
   const [apiKey, setApiKey] = useState("");
+  useHoldLayout(apiKey !== ""); // the key is kept nowhere else, and all later steps depend on it
   const [step, setStep] = useState<ApiStep>("connect");
   const [list, setList] = useState<SplitwiseGroupList | null>(null);
   const [stats, setStats] = useState<Record<number, StatsState>>({});

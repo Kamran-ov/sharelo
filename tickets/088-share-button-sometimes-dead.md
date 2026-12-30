@@ -1,10 +1,10 @@
 ---
 id: 088
 title: Year in review — Share sometimes does nothing
-status: ready
+status: done
 risk: normal
 depends_on: [087]
-pr:
+pr: 144
 ---
 
 ## Goal

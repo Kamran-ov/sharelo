@@ -1,6 +1,6 @@
 import { act } from "@testing-library/react";
 
-import { DESKTOP_QUERY } from "./useIsDesktop";
+import { DESKTOP_QUERY, dropLayoutHolds } from "./useIsDesktop";
 
 type Listener = (e: MediaQueryListEvent) => void;
 
@@ -38,6 +38,7 @@ export function setWidth(next: number): void {
 }
 
 export function resetWidth(): void {
+  dropLayoutHolds();
   listeners.clear();
   width = 390;
   Object.defineProperty(window, "matchMedia", { configurable: true, writable: true, value: undefined });

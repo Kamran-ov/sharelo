@@ -41,6 +41,14 @@ export async function expectNoHorizontalScroll(page: Page) {
   expect(m.maxRight).toBeLessThanOrEqual(390);
 }
 
+/** 088: changes the window's width and returns when the page has drawn at that width, so what the app
+ *  does about it has happened. No fixed wait. */
+export async function drawnAt(page: Page, width: number) {
+  await page.setViewportSize({ width, height: 900 });
+  await page.waitForFunction((w) => window.innerWidth === w, width);
+  await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+}
+
 export const HOME = 1;
 export const ALICE = 1;
 

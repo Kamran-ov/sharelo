@@ -13,8 +13,14 @@ grids or a centred phone column on a big screen are a failed result.
 - `frontend/src/desktop/useIsDesktop.ts` (`DESKTOP_QUERY`) is the only place the breakpoint
   lives. No `lg:`/`xl:` variants in phone pages; no second media query anywhere.
 - `App.tsx` keeps one route tree for both layouts; only the frame changes. Crossing 1024 px keeps
-  the URL, so the page, its URL filters and the server data stay. What a resize loses: an open
-  sheet or panel and the text typed in it (the frame re-mounts).
+  the URL, so the page, its URL filters and the server data stay. Everything else on the page is mounted again.
+- **The layout waits while something is open that a swap would throw away** (088, ADR 017 addendum): a panel, sheet,
+  dialog, full-screen photo, print view, a notice with Undo, a cell being edited, the bank format editor, a Splitwise
+  import with a key or file. It follows the window as soon as the last of them closes. `Sheet`, `SidePanel` and `Dialog`
+  do this themselves; anything else that opens calls `useHoldLayout()` (guard `guard/hold-layout.test.ts`). Never hold
+  for something that is only mounted: the layout would stop following the window, and nothing would say so.
+- Accepted, not a bug: a swap still loses marked rows of a table, an open filter menu, and small forms written directly
+  on a settings page (a new budget, a shop rule).
 - Without `matchMedia` (jsdom, old browsers) the answer is phone.
 
 ## Grid
@@ -286,7 +292,8 @@ Rules these screens add:
   `lib/yearReview.ts:reviewModel`. Hidden amounts are left out there, once. Never format an amount in the
   components: it would escape the choice.
 - Print: `styles/print.css` applies only while `.review-print` is mounted. Paper is narrower than 1024 px, so
-  `useIsDesktop` keeps its answer meanwhile, or the layout swap would unmount the print view.
+  the print view holds the layout (`useHoldLayout`), or the swap would unmount it. Ctrl+P with a panel open prints the
+  desktop page with the panel (088).
 - Dark tokens are `screen` only: paper always gets the light values.
 
 ## Found and tracked payments (066)

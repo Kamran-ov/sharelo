@@ -4,7 +4,7 @@
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 
-import { PRINT_VIEW } from "../desktop/useIsDesktop";
+import { PRINT_VIEW, useHoldLayout } from "../desktop/useIsDesktop";
 import type { ReviewModel } from "../lib/yearReview";
 import { ReviewCard, ReviewHeadline } from "./ReviewSections";
 
@@ -12,6 +12,9 @@ import { ReviewCard, ReviewHeadline } from "./ReviewSections";
 export const canPrint = () => typeof window.print === "function";
 
 export default function ReviewPrint({ model, onDone }: { model: ReviewModel; onDone: () => void }) {
+  // Paper is narrower than 1024 px. A swap would unmount this view and print the app instead, with every amount the
+  // person chose to hide (065).
+  useHoldLayout();
   const doneRef = useRef(onDone);
   useEffect(() => {
     doneRef.current = onDone;
