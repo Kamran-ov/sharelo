@@ -1,94 +1,24 @@
+# Ticket 089, measurement only (branch claude/089-measure, never merged).
 name: ci
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, labeled, unlabeled, edited]
-  push:
-    branches: [develop, main]
-  # 037: re-measure the docs-only path (or any path set) without a pull request.
   workflow_dispatch:
-    inputs:
-      paths:
-        description: "Changed paths to classify, one per line (instead of a git diff)"
-        required: false
-        default: docs/specs/037.md
-      release:
-        description: "Every job a release needs, on this branch (086)"
-        type: boolean
-        default: false
-
-# `gate` is a commit status, the one thing a merge waits for (086, ADR 034).
 permissions:
   contents: read
-  actions: read
-  pull-requests: read
-  statuses: write
-
-# A new push to a ticket branch cancels the run it supersedes; develop and main always finish.
-# An event that changes nothing here (another label, an edited text) gets a group of its own: it
-# must not cancel a running check. The same condition skips `detect`, so it costs nothing.
-concurrency:
-  group: >-
-    ci-${{ (((github.event.action == 'labeled' || github.event.action == 'unlabeled')
-    && github.event.label.name != 'result-review')
-    || (github.event.action == 'edited' && !github.event.changes.base))
-    && github.run_id || github.head_ref || github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/main' }}
-
 jobs:
-  # Which jobs this event needs and which of them already passed on the same code. The rules live
-  # in scripts/ci_paths.py only (037, 086).
-  detect:
-    if: >-
-      !(((github.event.action == 'labeled' || github.event.action == 'unlabeled')
-      && github.event.label.name != 'result-review')
-      || (github.event.action == 'edited' && !github.event.changes.base))
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      backend: ${{ steps.rules.outputs.backend }}
-      frontend: ${{ steps.rules.outputs.frontend }}
-      docs: ${{ steps.rules.outputs.docs }}
-      selftest: ${{ steps.rules.outputs.selftest }}
-      images: ${{ steps.rules.outputs.images }}
-      server: ${{ steps.rules.outputs.server }}
-      move-in: ${{ steps.rules.outputs.move-in }}
-      gate: ${{ steps.rules.outputs.gate }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      # ci_paths.py runs git itself: a failing diff exits non-zero and writes nothing.
-      - id: rules
-        run: python3 scripts/ci_paths.py detect
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-      # Which files this run tests. A later run with the same fingerprint finds this run by the name
-      # and reads its job results; nobody reads the file itself. Lost = the later run tests again.
-      - if: steps.rules.outputs.code != ''
-        run: echo "${{ github.run_id }}" > "$RUNNER_TEMP/fingerprint"
-      - if: steps.rules.outputs.code != ''
-        continue-on-error: true
-        uses: actions/upload-artifact@v4
-        with:
-          name: ci-code-${{ steps.rules.outputs.code }}
-          path: ${{ runner.temp }}/fingerprint
-          retention-days: 14
-          overwrite: true
-      - if: steps.rules.outputs.code != ''
-        continue-on-error: true
-        uses: actions/upload-artifact@v4
-        with:
-          name: ci-all-${{ steps.rules.outputs.all }}
-          path: ${{ runner.temp }}/fingerprint
-          retention-days: 14
-          overwrite: true
-
   backend:
-    needs: detect
-    if: needs.detect.outputs.backend == 'true'
+    name: backend ${{ matrix.v.name }}
     runs-on: ubuntu-latest
-    # Only against a job that hangs. The suite takes 12 to 15 minutes here (084), so 15 cut off green runs.
-    timeout-minutes: 25
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        v:
+          - { name: base, cov: "1", core: "ctrace", fsync: "on" }
+          - { name: base-again, cov: "1", core: "ctrace", fsync: "on" }
+          - { name: no-fsync, cov: "1", core: "ctrace", fsync: "off" }
+          - { name: sysmon, cov: "1", core: "sysmon", fsync: "on" }
+          - { name: no-coverage, cov: "", core: "ctrace", fsync: "on" }
+          - { name: sysmon-no-fsync, cov: "1", core: "sysmon", fsync: "off" }
     services:
       postgres:
         image: postgres:17
@@ -109,19 +39,20 @@ jobs:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: backend/requirements*.txt
-      # --no-deps + pip check: a transitive package missing from the pins fails here (037).
       - run: make install-backend PIP_FLAGS=--no-deps
-      # The backup tests use the rclone of the server, not a stub (079).
       - run: sudo deploy/install-rclone.sh
-      - run: make lint-backend
+      - run: nproc && lscpu | grep "Model name"
+      - if: matrix.v.fsync == 'off'
+        run: |
+          psql "$DATABASE_URL" -c "ALTER SYSTEM SET fsync = off" -c "ALTER SYSTEM SET full_page_writes = off" -c "ALTER SYSTEM SET synchronous_commit = off" -c "SELECT pg_reload_conf()"
       - run: make test-backend
         env:
           PYTEST_DB: --create-db
-          COVERAGE: "1"
+          COVERAGE: ${{ matrix.v.cov }}
+          COVERAGE_CORE: ${{ matrix.v.core }}
+          PYTEST_ARGS: --durations=0 -vv
 
   frontend:
-    needs: detect
-    if: needs.detect.outputs.frontend == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -132,145 +63,12 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: make install-frontend
-      - run: make lint-frontend
       - run: make test-frontend
         env:
           COVERAGE: "1"
-      # The SPA still builds (tsc + vite build) on runs where `images` is skipped.
-      - run: make frontend-build
-      # Browser e2e is NOT run in CI: it runs locally (`make e2e`), docs/testing.md.
-
-  # Only docs changed, or the code passed with other docs: only the tests that open docs
-  # (marker reads_docs, audited).
-  docs:
-    needs: detect
-    if: needs.detect.outputs.docs == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_USER: sharelo
-          POSTGRES_PASSWORD: sharelo
-          POSTGRES_DB: sharelo
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U sharelo -d sharelo"
-          --health-interval 5s --health-timeout 3s --health-retries 10
-    env:
-      DATABASE_URL: postgres://sharelo:sharelo@localhost:5432/sharelo
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+          VITEST_ARGS: --reporter=default --reporter=json --outputFile=${{ runner.temp }}/vitest.json
+      - if: always()
+        uses: actions/upload-artifact@v4
         with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: backend/requirements*.txt
-      - run: make install-backend PIP_FLAGS=--no-deps
-      - run: make test-docs
-
-  # Every check can still fail (037): when the check machinery changed, and before a release.
-  selftest:
-    needs: detect
-    if: needs.detect.outputs.selftest == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_USER: sharelo
-          POSTGRES_PASSWORD: sharelo
-          POSTGRES_DB: sharelo
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U sharelo -d sharelo"
-          --health-interval 5s --health-timeout 3s --health-retries 10
-    env:
-      DATABASE_URL: postgres://sharelo:sharelo@localhost:5432/sharelo
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: backend/requirements*.txt
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "^22.22.2"
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      - run: make install PIP_FLAGS=--no-deps
-      - run: make selftest
-
-  # The server's containers on one x86 machine; one job, because both build the same images (086).
-  # Ticket 047: the cron image must stay up under the server compose pair and back up; the
-  # images job only builds it. It removes its containers before the next step.
-  # Ticket 068: then the old server's half of a whole move. The package (invented data) goes to
-  # `move-in` on another machine, so nothing of the old server can be left over on the new one.
-  server:
-    needs: detect
-    if: needs.detect.outputs.server == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v4
-      - run: make cron-smoke
-      - run: mkdir -p "$RUNNER_TEMP/move" && scripts/move-rehearsal.sh out "$RUNNER_TEMP/move"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: move
-          path: ${{ runner.temp }}/move
-          retention-days: 1
-
-  move-in:
-    needs: [detect, server]
-    if: needs.detect.outputs.move-in == 'true'
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: move
-          path: ${{ runner.temp }}/move
-      - run: scripts/move-rehearsal.sh in "$RUNNER_TEMP/move"
-
-  images:
-    needs: detect
-    if: needs.detect.outputs.images == 'true'
-    # Both server architectures (Oracle Arm, x86 VPS); arm64 builds under QEMU, nothing is pushed.
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-qemu-action@v3
-      - uses: docker/setup-buildx-action@v3
-      # Target cron builds web (frontend) -> app (backend) -> cron, i.e. every image we run.
-      - run: >-
-          docker buildx build --platform linux/amd64,linux/arm64 --target cron
-          --cache-from type=gha --cache-to type=gha,mode=max .
-      - run: docker compose -f compose.prod.yml -f deploy/compose.server.yml config -q
-        env:
-          SECRET_KEY: ci-only-not-a-secret
-          SHARELO_HOST: sharelo.example.test
-          TUNNEL_TOKEN: ci-only-not-a-token
-
-  # Ticket 086: writes the commit status `gate`. Not `always()`: a cancelled run must not write,
-  # the run that replaced it does. A skipped or cancelled job that was needed is a failure.
-  # Not named `gate` itself: a skipped job of that name would stand beside the status and count
-  # as passed.
-  decide:
-    needs: [detect, backend, frontend, docs, selftest, images, server, move-in]
-    if: ${{ !cancelled() && needs.detect.outputs.gate == 'true' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - run: python3 scripts/ci_paths.py gate
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          NEEDS: ${{ toJSON(needs) }}
+          name: vitest
+          path: ${{ runner.temp }}/vitest.json
