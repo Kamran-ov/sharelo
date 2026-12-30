@@ -26,6 +26,8 @@ export const BACKEND_ENV = {
   // 084: what the privacy page says about this server; the limits are the defaults.
   OPERATOR_NAME: "Ada Example",
   OPERATOR_CONTACT: "ada@example.com",
+  OPERATOR_ADDRESS: "Example Street 1, 20100 Milan",
+  OPERATOR_REGISTER: "MI-1234567",
   HOSTING: "Example Host, Milan",
   // No BREVO_API_KEY: Django's file backend writes every email into the worker's mailDir;
   // password-reset.spec.ts reads the links (ticket 028).

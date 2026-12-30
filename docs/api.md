@@ -31,7 +31,7 @@ All routes are under `/api/`, session-cookie authenticated. Errors are always `{
 
 - `GET /api/about/` (public, no query): `{operator_name, operator_contact, hosting, backup_days, backup_remote_days, receipt_days, demo_enabled,
   behind_cloudflare, email_enabled, push_enabled, google_enabled, limits: {groups, group_members, expenses_per_day, import_rows,
-  receipt_mb}}`. `null` = the operator did not enter it; `backup_remote_days: null` = backups do not leave the server.
+  receipt_mb}}`, and since 090 `operator_address`, `operator_register` (company number; both optional). `null` = the operator did not enter it; `backup_remote_days: null` = backups do not leave the server.
 - Limits per account; `data: {limit}`:
 
 | Code | Status | Where |

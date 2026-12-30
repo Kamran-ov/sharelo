@@ -221,6 +221,34 @@ def add_placeholder_member(group: Group, display_name: str, by_member: Member) -
     return _new_member(group, name, None, claimed=False, acting=by_member.profile)
 
 
+@transaction.atomic
+def correct_name(display_name: str, *, member_id: int | None = None, email: str = "") -> int:
+    """The operator corrects a name on request (090; the app itself never changes one): one name in
+    one group, or an account's name and its name in every group. All or nothing, with the rules
+    of a new name. Writes names only, so no balance can move. Returns how many names changed."""
+    name = _clean_name(display_name)
+    if email:
+        profile = Profile.objects.select_for_update().filter(user__email__iexact=email).first()
+        if profile is None:
+            raise LedgerError("not_found", f"no account {email}")
+        found = Member.objects.filter(profile=profile)
+    else:
+        profile = None
+        found = Member.objects.filter(pk=member_id)
+        if not found.exists():
+            raise LedgerError("not_found", f"member {member_id}")
+    members = list(found.select_for_update().order_by("pk"))
+    for member in members:
+        others = Member.objects.filter(group_id=member.group_id).exclude(pk=member.pk)
+        if others.filter(display_name=name).exists():
+            raise LedgerError("name_taken", f"{name!r} is already in group {member.group_id}")
+    if profile is not None:
+        profile.display_name = name
+        profile.save(update_fields=["display_name"])
+    Member.objects.filter(pk__in=[m.pk for m in members]).update(display_name=name)
+    return len(members) + (profile is not None)
+
+
 PROFILE_NOT_SHARED = "Choose someone you already share a group with"
 
 

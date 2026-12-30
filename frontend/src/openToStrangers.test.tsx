@@ -2,6 +2,7 @@
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter, Outlet, Route, Routes } from "react-router-dom";
 
 import { api, type GroupDetail } from "./api";
@@ -211,6 +212,8 @@ test("a blocked account is told so, with the operator's contact", async () => {
 const FULL: About = {
   operator_name: "Ada Example",
   operator_contact: "ada@example.com",
+  operator_address: "Example Street 1, 20100 Milan",
+  operator_register: "MI-1234567",
   hosting: "Example Host, Milan",
   backup_days: 14,
   backup_remote_days: 90,
@@ -225,6 +228,8 @@ const EMPTY: About = {
   ...FULL,
   operator_name: null,
   operator_contact: null,
+  operator_address: null,
+  operator_register: null,
   hosting: null,
   backup_remote_days: null,
   behind_cloudflare: false,
@@ -244,7 +249,8 @@ async function openPage(page: "privacy" | "terms", about: About) {
 test("privacy page with everything set", async () => {
   const text = await openPage("privacy", FULL);
   for (const part of [
-    "Ada Example. Contact: ada@example.com",
+    "Ada Example.",
+    "Contact: ada@example.com",
     "The operator of this server can technically read everything in the database",
     "The server and its disk: Example Host, Milan.",
     "Cloudflare carries every request",
@@ -280,6 +286,93 @@ test("no sentence of either page is empty or has a hole", () => {
         expect(line).not.toMatch(/null|undefined|NaN|\.\.| {2}/);
       }
     }
+});
+
+// 090, KEY 1. A company's name often ends in a full stop.
+const OPTIONS: Partial<Record<keyof About, [unknown, unknown]>> = {
+  operator_name: ["Example S.r.l.", null],
+  operator_contact: ["ada@example.com", null],
+  operator_address: ["Example Street 1, 20100 Milan", null],
+  operator_register: ["MI-1234567", null],
+  hosting: ["Example Host S.p.A.", null],
+  backup_remote_days: [90, null],
+  behind_cloudflare: [true, false],
+  email_enabled: [true, false],
+  push_enabled: [true, false],
+  google_enabled: [true, false],
+  demo_enabled: [true, false],
+};
+
+function everyCombination(): About[] {
+  let all: About[] = [FULL];
+  for (const [key, values] of Object.entries(OPTIONS)) all = all.flatMap((a) => values.map((v) => ({ ...a, [key]: v }) as About));
+  return all;
+}
+
+/** The page as drawn: one entry per heading, line and paragraph. */
+function drawn(page: "privacy" | "terms", about: About): string[] {
+  const client = new QueryClient();
+  client.setQueryData(["about"], about);
+  const html = renderToStaticMarkup(
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <Legal page={page} />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  const body = new DOMParser().parseFromString(html, "text/html").body;
+  return [...body.querySelectorAll("h2, li, section p")].map((e) => e.textContent ?? "");
+}
+
+const PARTS = { privacy, terms };
+/** The same lines without drawing them, 2,048 times two pages in a moment. */
+const written = (page: "privacy" | "terms", about: About) => PARTS[page](about).flatMap((s) => [s.title, ...(s.list ?? []), ...(s.text ?? [])]);
+
+test("the page draws every line that is written, and nothing else", () => {
+  for (const about of [FULL, EMPTY]) for (const page of ["privacy", "terms"] as const) expect(drawn(page, about)).toEqual(written(page, about));
+});
+
+test("no combination of settings leaves an empty place on either page", () => {
+  const all = everyCombination();
+  expect(all).toHaveLength(2048);
+  const wrong = new Set<string>();
+  for (const about of all)
+    for (const page of ["privacy", "terms"] as const) {
+      const lines = written(page, about);
+      for (const line of lines) if (line.trim() === "" || /null|undefined|NaN|\.\.| {2}|[[\]{}<>]|\(\)|:\.?$|, ?[.,]/.test(line)) wrong.add(`${page}: ${line}`);
+      const has = (line: string, on: unknown) => {
+        if (lines.includes(line) !== Boolean(on)) wrong.add(`${page}: "${line}" ${on ? "is missing" : "is there without its setting"}`);
+      };
+      has("Example S.r.l.", about.operator_name);
+      has("Address: Example Street 1, 20100 Milan.", about.operator_address);
+      has("Company number: MI-1234567.", about.operator_register);
+      has("Contact: ada@example.com", about.operator_contact);
+      for (const label of ["Address:", "Company number:"]) if (lines.filter((l) => l.startsWith(label)).length > 1) wrong.add(`${page}: ${label} twice`);
+    }
+  expect([...wrong].join("\n")).toBe("");
+});
+
+test("a name without a final stop gets one", () => {
+  expect(drawn("privacy", FULL)).toContain("Ada Example.");
+});
+
+test("the new sections of 090 are on the page", () => {
+  const lines = drawn("privacy", FULL);
+  for (const title of ["Why the data is used, and on what basis", "Services outside the EU", "People without an account", "Your rights", "Your right to object"]) expect(lines).toContain(title);
+  const text = lines.join("\n");
+  for (const part of ["Article 6(1)(a)", "Article 6(1)(b)", "Article 6(1)(f)", "within one month", "complain to a data protection authority", "waiting bank rows", "correct an expense"]) expect(text).toContain(part);
+  expect(drawn("terms", FULL).join("\n")).toContain("at least 16 years old");
+});
+
+test("services outside the EU are named only when this server uses them", () => {
+  const outside = (about: About) => {
+    const lines = drawn("privacy", about);
+    return lines[lines.indexOf("Services outside the EU") + 1];
+  };
+  for (const name of ["Cloudflare", "Google", "Mozilla", "Splitwise"]) expect(outside(FULL)).toContain(name);
+  for (const name of ["Cloudflare", "Google", "Mozilla"]) expect(outside(EMPTY)).not.toContain(name);
+  expect(outside(EMPTY)).toContain("Splitwise");
+  expect(outside({ ...EMPTY, google_enabled: true })).toContain("Google");
 });
 
 test("from one page to the other, in a browser whose scrollTo answers with a promise", async () => {

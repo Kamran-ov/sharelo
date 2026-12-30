@@ -7935,6 +7935,16 @@
                         "type": "string",
                         "nullable": true
                     },
+                    "operator_address": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "optional (090)"
+                    },
+                    "operator_register": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "company number, optional (090)"
+                    },
                     "hosting": {
                         "type": "string",
                         "nullable": true
@@ -7979,8 +7989,10 @@
                     "google_enabled",
                     "hosting",
                     "limits",
+                    "operator_address",
                     "operator_contact",
                     "operator_name",
+                    "operator_register",
                     "push_enabled",
                     "receipt_days"
                 ]

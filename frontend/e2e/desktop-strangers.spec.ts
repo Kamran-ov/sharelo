@@ -1,7 +1,7 @@
 // Ticket 084 on the desktop. Seed and checks: `strangers.ts`.
 import { expect, test } from "./fixtures";
 import { resetFixture } from "./helpers";
-import { checkBlocked, checkLegalPages, checkTheDayIsFull, openUnconfirmed, strangerShots } from "./strangers";
+import { checkBlocked, checkLegalPages, checkTheDayIsFull, legalShots, openUnconfirmed, strangerShots } from "./strangers";
 
 test.beforeEach(() => resetFixture("--with-operator"));
 
@@ -27,5 +27,8 @@ test.describe("screens", () => {
   test("test_screens", async ({ page, browser }) => {
     test.slow();
     await strangerShots(page, browser, "desktop");
+  });
+  test("test_screens_of_privacy_and_terms", async ({ page }) => {
+    await legalShots(page, "desktop");
   });
 });

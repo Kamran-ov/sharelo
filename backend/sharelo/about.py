@@ -1,5 +1,5 @@
 """`GET /api/about/` (084): the facts of the privacy page and the terms that differ per server. The
-words are in `frontend/src/pages/Legal.tsx`. Public, and asks the database nothing."""
+words are in `frontend/src/lib/legal.ts`. Public, and asks the database nothing."""
 
 from django.conf import settings
 from drf_spectacular.utils import extend_schema
@@ -21,6 +21,10 @@ class LimitsSerializer(serializers.Serializer):
 class AboutSerializer(serializers.Serializer):
     operator_name = serializers.CharField(allow_null=True)
     operator_contact = serializers.CharField(allow_null=True)
+    operator_address = serializers.CharField(allow_null=True, help_text="optional (090)")
+    operator_register = serializers.CharField(
+        allow_null=True, help_text="company number, optional (090)"
+    )
     hosting = serializers.CharField(allow_null=True)
     backup_days = serializers.IntegerField()
     backup_remote_days = serializers.IntegerField(
@@ -44,6 +48,8 @@ class AboutView(APIView):
             {
                 "operator_name": settings.OPERATOR_NAME or None,
                 "operator_contact": settings.OPERATOR_CONTACT or None,
+                "operator_address": settings.OPERATOR_ADDRESS or None,
+                "operator_register": settings.OPERATOR_REGISTER or None,
                 "hosting": settings.HOSTING or None,
                 "backup_days": settings.BACKUP_KEEP,
                 "backup_remote_days": (

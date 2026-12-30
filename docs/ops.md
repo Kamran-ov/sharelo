@@ -91,12 +91,64 @@ legal advice. What differs per server comes from `.env`:
 
 | `.env` | Example |
 |---|---|
-| `OPERATOR_NAME` | the name of the person who runs the server |
+| `OPERATOR_NAME` | the name of the person or company that runs the server |
 | `OPERATOR_CONTACT` | an address people can write to; it is public |
+| `OPERATOR_ADDRESS` | optional, on one line: `Example Street 1, 20100 Milan`. Without it the page has no such line |
+| `OPERATOR_REGISTER` | optional, the company number: `MI-1234567`. Without it the page has no such line |
 | `HOSTING` | `Amazon Web Services, Frankfurt. Backups at Cloudflare R2`: who has the disk, and who has the second copy |
 | `BACKUP_REMOTE_DAYS` | 90, the same number as the lifecycle rule in R2 |
 
-`/admin/health/` says which are missing. When the page says something else than what happens, the daily "Backup problem" push says so (below).
+`/admin/health/` says which are missing; the two optional ones never are. When the page says something else than what happens, the daily "Backup
+problem" push says so (below).
+
+**Before strangers can sign up** (090). The program cannot check these:
+
+- Read both texts. The legal bases were drafted from the text of the GDPR, not by a lawyer.
+- Name, and for a company also address and company number, are in `.env`.
+- You have a data processing agreement with Cloudflare, with Brevo and with the company that has the server.
+- For each company in the United States that the page names: is it on the list at `dataprivacyframework.gov`, or do its terms hold the standard
+  contract clauses? The page tells people to ask you.
+- Google's button: with `GOOGLE_CLIENT_ID` the sign-in page loads it from Google before anybody presses it. The page gives an interest as the
+  basis. That is the weakest point; leave `GOOGLE_CLIENT_ID` empty if you are not sure.
+
+### A request about personal data
+
+The page promises an answer within **one month** (two more if it is difficult, said within the first), free of charge (GDPR, Article 12).
+First make sure that you write to the right person: answer to the address of the account, or ask something only that person can know.
+
+| They want | Do |
+|---|---|
+| A copy | Account › Download. What the file leaves out: the queries below |
+| Their name corrected or removed | the command below; `--to "Person 3"` removes it and keeps every balance |
+| An expense corrected | anybody in the group can |
+| Everything deleted | Account › Delete. Names in shared groups stay: change them with the command. Descriptions and notes that name the person are changed in the group |
+| To object, or have the use limited | decide, and answer with the reason. Blocking the account stops its use and keeps the data |
+
+There is no command that removes bank rows of a deleted account from a shared group. No member sees them.
+
+A name cannot be changed in the app. Find it, then change it in one group, or for an account everywhere:
+
+```sh
+sudo $COMPOSE exec backend python manage.py correct_name --find "Bea"
+sudo $COMPOSE exec backend python manage.py correct_name --member 12 --to "Beatrice"
+sudo $COMPOSE exec backend python manage.py correct_name --email bea@example.com --to "Beatrice"
+```
+
+It writes names and nothing else. If one group already has the new name, nothing changes at all. The old name stays in the backups for as long as
+the page says.
+
+What the download leaves out, for one address (`sudo $COMPOSE exec db psql -U sharelo`):
+
+```sql
+-- request: waiting bank rows
+SELECT r.date, r.amount_cents, r.currency, r.description, r.hints FROM importers_pendingbankrow r JOIN ledger_member m ON m.id = r.uploaded_by_id JOIN accounts_profile p ON p.id = m.profile_id JOIN auth_user u ON u.id = p.user_id WHERE u.email = 'bea@example.com';
+-- request: shop rules
+SELECT s.match_text, s.action, s.deleted_at FROM importers_shoprule s JOIN ledger_member m ON m.id = s.created_by_id JOIN accounts_profile p ON p.id = m.profile_id JOIN auth_user u ON u.id = p.user_id WHERE u.email = 'bea@example.com';
+-- request: Splitwise matches
+SELECT s.sw_key, s.placeholder_name, s.updated_at FROM importers_splitwisepersonmap s JOIN accounts_profile p ON p.id = s.owner_id JOIN auth_user u ON u.id = p.user_id WHERE u.email = 'bea@example.com';
+-- request: devices
+SELECT d.id, d.endpoint FROM accounts_pushsubscription d JOIN accounts_profile p ON p.id = d.profile_id JOIN auth_user u ON u.id = p.user_id WHERE u.email = 'bea@example.com';
+```
 
 ### Demo and landing page
 
@@ -1149,6 +1201,18 @@ do not share their data.
 - Affected: only the phone layout, for the loss at Save. The desktop panel waited for the storing already.
 - No query finds a lost expense: it was never on the server, and nothing is left on the device.
 - The phone gets the fixed version the second time it opens the app after the deploy. Until then the old one still runs.
+
+## Production checks after deploying ticket 090 (expected values)
+
+No migration.
+
+| Do | Expected |
+|---|---|
+| `/privacy` and `/terms` before the new settings are in `.env` | your name and `Contact: …`; no line that starts with "Address:" or "Company number:"; "private person" nowhere |
+| Put `OPERATOR_ADDRESS` and `OPERATOR_REGISTER` into `.env` (a company), `sudo $COMPOSE up -d backend`, reload | 1 line "Address: …" and 1 line "Company number: …" on each page |
+| `/admin/health/` with both empty | no problem about them |
+| `/privacy` › "Services outside the EU" | Cloudflare, and Google only if sign-in or notifications are on |
+| `correct_name --find` with your own name | your account and one line for each of your groups; nothing changes |
 
 ## Production checks after deploying ticket 087 (expected values)
 

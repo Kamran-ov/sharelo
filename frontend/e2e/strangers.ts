@@ -107,11 +107,48 @@ export async function checkLegalPages(page: Page) {
   await page.goto("/login");
   await page.getByTestId("legal-links").getByRole("link", { name: "Privacy" }).click();
   await expect(page).toHaveURL(/\/privacy$/);
-  await expect(page.getByText("Ada Example. Contact: ada@example.com")).toBeVisible();
+  await expectOperator(page);
   await expect(page.getByText("The operator of this server can technically read everything")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your rights" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your right to object" })).toBeVisible();
   await page.getByTestId("legal-links").getByRole("link", { name: "Terms" }).click();
   await expect(page).toHaveURL(/\/terms$/);
   await expect(page.getByText(/300 expenses a day, 10,000 imported rows a day/)).toBeVisible();
+  await expectOperator(page);
+  await expect(page.getByText("You are at least 16 years old if you create an account.")).toBeVisible();
+}
+
+/** A line each, from the settings in playwright.config.ts (090). */
+async function expectOperator(page: Page) {
+  for (const line of ["Ada Example.", "Address: Example Street 1, 20100 Milan.", "Company number: MI-1234567.", "Contact: ada@example.com"])
+    await expect(page.getByText(line, { exact: true })).toBeVisible();
+}
+
+/** Both pages with everything set, and as a private person's server shows them (090). */
+export async function legalShots(page: Page, layout: Layout) {
+  const save = async (name: string) => {
+    for (const scheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.screenshot({ path: path.resolve(process.cwd(), `../docs/screenshots/090/${layout}-${name}-${scheme}.png`), fullPage: true });
+    }
+    await page.emulateMedia({ colorScheme: "light" });
+  };
+  for (const name of ["privacy", "terms"]) {
+    await page.goto(`/${name}`);
+    await expectOperator(page);
+    await save(name);
+  }
+  // Only the answer is changed: the two optional settings empty.
+  await page.route("**/api/about/", async (route) => {
+    const answer = await route.fetch();
+    await route.fulfill({ response: answer, json: { ...(await answer.json()), operator_address: null, operator_register: null } });
+  });
+  for (const name of ["privacy", "terms"]) {
+    await page.goto(`/${name}`);
+    await expect(page.getByText("Ada Example.", { exact: true })).toBeVisible();
+    await expect(page.getByText(/^(Address|Company number):/)).toHaveCount(0);
+    await save(`${name}-without-optional`);
+  }
 }
 
 export async function openUnconfirmed(page: Page) {
@@ -131,12 +168,6 @@ export async function strangerShots(page: Page, browser: Browser, layout: Layout
     }
     await what.emulateMedia({ colorScheme: "light" });
   };
-  await page.goto("/privacy");
-  await expect(page.getByText("Ada Example. Contact: ada@example.com")).toBeVisible();
-  await save(page, "privacy", true);
-  await page.goto("/terms");
-  await expect(page.getByRole("heading", { name: "Limits" })).toBeVisible();
-  await save(page, "terms", true);
   await page.goto("/login");
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page.getByTestId("accept-terms")).toBeVisible();

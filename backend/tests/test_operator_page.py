@@ -329,4 +329,6 @@ def test_health_says_what_the_privacy_page_is_missing(boss, settings):
     assert all(f"{name} is empty" in text for name in names)
     for name in names:
         setattr(settings, name, "x")
+    # 090: a private person has no company number, so these two are never a problem.
+    settings.OPERATOR_ADDRESS = settings.OPERATOR_REGISTER = ""
     assert "is empty" not in boss.get("/admin/health/").content.decode()
