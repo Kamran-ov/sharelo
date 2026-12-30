@@ -1,7 +1,7 @@
 ---
 id: 090
 title: Privacy page and terms — who runs it, and people's rights
-status: ready
+status: in-review
 risk: normal
 depends_on: [088]
 pr:
