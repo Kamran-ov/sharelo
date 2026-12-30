@@ -3,7 +3,7 @@ id: 089
 title: CI stays far away from its 15-minute limit
 status: ready
 risk: normal
-depends_on: [088]
+depends_on: [090]
 pr:
 ---
 
@@ -26,3 +26,6 @@ the limit is not a fix.
 - The slowest job takes at most 8 minutes in 5 runs in a row, and billed minutes per full run are not higher than before.
 - Same number of test cases, or each difference named with the reason. All KEY tests are still there.
 - A test that sleeps on purpose is caught by the guard (shown once).
+
+## Operator note (2026-12-30)
+Measured: 7,410 tests, backend job 12-14 minutes. Ticket 084 raised its limit from 15 to 25 minutes. When this ticket is done the limit is 15 again.
