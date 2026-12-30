@@ -94,5 +94,9 @@ def test_data_of_another_folder_is_not_a_figure(total):
     assert "::warning::" in said
 
 
-def test_no_backend_test_no_line(total):
-    assert total(backend_1="skipped", backend_2="skipped") == ("", "")
+def test_when_no_part_ran_it_says_so_without_a_warning(total):
+    line = (
+        "coverage: not combined (no backend part ran: not needed, "
+        "or it had passed on the same code)\n"
+    )
+    assert total(backend_1="skipped", backend_2="skipped") == (line, line)

@@ -1511,7 +1511,7 @@ tests/test_coverage_total.py::test_a_part_that_passed_before_is_named PASSED
 tests/test_coverage_total.py::test_both_parts_give_one_total PASSED
 tests/test_coverage_total.py::test_coverage_of_one_part_is_not_a_total PASSED
 tests/test_coverage_total.py::test_data_of_another_folder_is_not_a_figure PASSED
-tests/test_coverage_total.py::test_no_backend_test_no_line PASSED
+tests/test_coverage_total.py::test_when_no_part_ran_it_says_so_without_a_warning PASSED
 tests/test_db.py::test_an_ordinary_test_after_a_transaction_test_finds_the_seeded_rows PASSED
 tests/test_db.py::test_database_is_postgres PASSED
 tests/test_db.py::test_in_this_order_a_reads_the_seeds PASSED

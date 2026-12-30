@@ -72,11 +72,14 @@ def total(folder: Path, results: dict[str, str]) -> str:
 
 def main(argv: list[str]) -> int:
     results = {job: value["result"] for job, value in json.loads(os.environ["NEEDS"]).items()}
-    if all(results.get(job) == "skipped" for job in BACKEND_JOBS):
-        return 0  # no backend test ran, so nobody expects a figure
-    line = total(Path(argv[0]), results)
+    none_ran = all(results.get(job) == "skipped" for job in BACKEND_JOBS)
+    if none_ran:
+        why = "no backend part ran: not needed, or it had passed on the same code"
+        line = f"coverage: not combined ({why})"
+    else:
+        line = total(Path(argv[0]), results)
     print(line)
-    if "not combined" in line:
+    if "not combined" in line and not none_ran:  # nothing went wrong when none was to run
         print(f"::warning::{line}")
     if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(summary, "a") as file:
