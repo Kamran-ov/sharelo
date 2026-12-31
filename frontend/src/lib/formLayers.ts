@@ -2,6 +2,7 @@ import type { CategoryDefaults, CategoryNode, Described } from "../api";
 import { firstLeaf, isPickableLeaf, pickableLeafNamed } from "./categories";
 import type { FormValues } from "./expenseBody";
 import { otherOf, whoFromDefault } from "./presets";
+import { namedIds } from "./sharing";
 
 // Ticket 069 §2, ADR 027: the add form's values are computed from layers, so a suggestion that
 // arrives late gives the same form as one that was there from the start.
@@ -58,7 +59,8 @@ export const plainSplit = (memberIds: number[]): SplitValues => ({ who: null, pe
 
 /** A remembered preset as the form's fields; null when the form cannot say it for this payer. */
 export function splitFromPreset(split: Described["split"], payerId: number, memberIds: number[]): SplitValues | null {
-  if (!split) return null;
+  // 076: a split that names somebody without access is not for the next expense.
+  if (!split || !namedIds(split.params).every((id) => memberIds.includes(id))) return null;
   const base = plainSplit(memberIds);
   const two = memberIds.length === 2;
   const params = split.params as Record<string, unknown>;
@@ -105,7 +107,7 @@ export function resolveLayers({ hand, line, copied, start }: Layers, ctx: LayerC
   const usable = (s: SplitValues | null) => (s && !(s.mode === "exact" && currency !== ctx.currency) ? s : null);
   const byHand = usable(splitOf(hand));
   const remembered = last ? splitFromPreset(last.split, payerId, memberIds) : null;
-  const split = byHand ?? usable(copy?.split ?? null) ?? remembered ?? { ...plainSplit(memberIds), ...whoFromDefault(ctx.defaults[String(category)], memberIds.length, payerId) };
+  const split = byHand ?? usable(copy?.split ?? null) ?? remembered ?? { ...plainSplit(memberIds), ...whoFromDefault(ctx.defaults[String(category)], memberIds.length, payerId, memberIds) };
 
   return {
     v: {
@@ -117,6 +119,8 @@ export function resolveLayers({ hand, line, copied, start }: Layers, ctx: LayerC
       date: hand.date ?? line.date ?? start.date,
       payerId,
       ...split,
+      // Only by hand: a copy has another date, so the trip decides again (081).
+      ...(typeof hand.perDay === "boolean" ? { perDay: hand.perDay } : {}),
     },
     fromLastTime: { category: !!last && last.category !== null, split: !byHand && remembered !== null },
     splitLost: memberIds.length > 1 && !byHand && ((!!last && remembered === null) || (!!copy && usable(copy.split) === null)),

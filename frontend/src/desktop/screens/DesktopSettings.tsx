@@ -6,6 +6,7 @@ import { api, ApiError, type GroupDetail, type Me, type RecurringStatus } from "
 import { useMe, useServerZone } from "../../auth";
 import CategoriesManager from "../../components/CategoriesManager";
 import { GroupTypeCard } from "../../components/groupList";
+import { TripSettingsCard } from "../../components/TripCard";
 import Icon from "../../components/Icon";
 import { ErrorText, LoadFailure, LoadingBlock } from "../../components/ui";
 import { dateInZone } from "../../lib/dates";
@@ -15,7 +16,7 @@ import { groupKey } from "../../pages/GroupShell";
 import { ReceiptStorage } from "../../components/Receipts";
 import NotificationSettings from "../../pages/NotificationSettings";
 import { EmailOffBanner, VerifyEmailGate } from "../../pages/Settings";
-import { AccountSection, DangerSection, ExportSection, MainGroupSection } from "../settings/AccountSections";
+import { AccountSection, DangerSection, ExportSection, MainGroupSection, PaymentDetailsSection } from "../settings/AccountSections";
 import { MembersSection } from "../settings/MembersSection";
 import { BankFormatsList } from "../../pages/BankFormatsSettings";
 import { BudgetsSection, CategoriesSection, SectionHead, ShopRulesSection } from "../settings/RuleSections";
@@ -45,11 +46,12 @@ export function settingsSections(group: GroupDetail | null, me: Me | undefined, 
   }
   if (profile && me) {
     out.push({ key: "account", label: "Account", render: () => <AccountSection profile={profile} /> });
+    out.push({ key: "payment-details", label: "Payment details", render: () => <PaymentDetailsSection profile={profile} /> });
     out.push({ key: "main-group", label: "Main group", render: () => <MainGroupSection profile={profile} /> });
     out.push({ key: "categories", label: "Categories", render: () => <CategoriesAppSection /> });
     out.push({ key: "bank-formats", label: "Bank formats", render: () => <BankFormatsAppSection /> });
     out.push({ key: "imports", label: "Import", render: () => <ImportsSection /> });
-    if (me.push_public_key) out.push({ key: "notifications", label: "Notifications", render: () => <NotificationsSection me={me} /> });
+    if (me.push_public_key || me.demo) out.push({ key: "notifications", label: "Notifications", render: () => <NotificationsSection me={me} /> });
     out.push({ key: "export", label: "Data export", render: () => <ExportSection /> });
     out.push({ key: "danger", label: "Danger zone", render: () => <DangerSection profile={profile} googleEnabled={me.google_enabled} /> });
   }
@@ -113,6 +115,7 @@ function GroupSection({ group }: { group: GroupDetail }) {
     <div className="max-w-xl space-y-4">
       <SectionHead title="Group" />
       <GroupTypeCard group={group} />
+      <TripSettingsCard group={group} />
       <ReceiptStorage storage={group.receipt_storage} />
       {group.link_active !== null && (
         <div className="space-y-2 rounded-card border border-line bg-card p-4">

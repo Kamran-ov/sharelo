@@ -8,12 +8,13 @@ from ledger.models import Member, Receipt
 from ledger.services import expenses, groups, receipts
 from tests.export_kit import export_data, export_text, unzip
 from tests.receipts_kit import PDF, photo, upload
+from tests.shared_world import shared
 from tests.test_account_delete import DAY, DeleteWorld
 
 pytestmark = [pytest.mark.django_db, pytest.mark.calendar_matrix]  # 044 class 20
 
 
-@pytest.fixture
+@shared
 def w():
     world = DeleteWorld()
     # A group Ann is not in, with an expense of its own.

@@ -15,6 +15,7 @@ from django.db import transaction
 from django.db.models import Sum
 from django.utils import timezone
 
+from accounts.models import Profile
 from ledger.errors import LedgerError
 from ledger.models import (
     Category,
@@ -304,13 +305,15 @@ def import_group(
     return result
 
 
-def _write(result: ImportResult, group: Group) -> None:
+def _write(result: ImportResult, group: Group, counts_for: Profile | None = None) -> None:
+    """`counts_for`: the importing account (084); the operator's own command has none."""
     with transaction.atomic():
         batch = ImportBatch.objects.create(
             group=group,
             source=SOURCE,
             label=f"splitwise group {result.sw_group_id} {result.sw_group_name}"[:200],
             splitwise_group_id=result.sw_group_id,
+            counts_for=counts_for,
         )
         _write_rows(group, result.to_write, batch)
         batch.rows_seen = result.seen

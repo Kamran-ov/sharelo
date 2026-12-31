@@ -69,6 +69,9 @@ sudo nano /opt/sharelo/.env
 - `SHARELO_HOST`: `sharelo.<domain>` (no `https://`). The app's `ALLOWED_HOSTS` and
   `CSRF_TRUSTED_ORIGINS` are made from it automatically.
 - `TUNNEL_TOKEN`: the token from step 2.
+- `OPERATOR_NAME`, `OPERATOR_CONTACT`, `HOSTING`: who runs the server, an address to write to, and where it stands. The privacy
+  page shows them to everybody (`docs/ops.md` "Privacy page and terms"). For a company also `OPERATOR_ADDRESS` and `OPERATOR_REGISTER`.
+- `DEMO_OPEN=false` if strangers should not get a demo; without it the landing page offers one (`docs/ops.md` "Demo and landing page").
 - Leave `BACKUP_REMOTE` empty for now (step 7).
 
 ## 5. First start
@@ -116,11 +119,14 @@ Every night at **03:30 Europe/Rome** the `cron` container writes
 disk does not survive losing the server, so copy them to R2 (free up to 10 GB):
 
 1. Cloudflare dashboard → **R2** → Create bucket `sharelo-backups`.
-2. Bucket → **Settings → Object lifecycle rules** → delete objects after 30 days, **only with the
-   prefix `sharelo-`** (the script never deletes old dumps there). The rule must not cover
+2. Bucket → **Settings → Object lifecycle rules** → delete objects after **90 days**, **only with the
+   prefix `sharelo-`** (the script never deletes old dumps there). 90, because the server itself keeps
+   only 14 days, and a mistake in the data is often noticed weeks later. Another number goes into
+   `BACKUP_REMOTE_DAYS` too, because the privacy page states it. The rule must not cover
    `receipts/`: those files are copied once and stay in use (ticket 070). The script removes
    erased ones from there itself.
-3. R2 → **Manage API tokens** → Create token, permission **Object Read & Write**, only this
+3. R2 → **Manage API tokens** → **Create Account API token** (not a *User* API token: that one stops
+   working when its user leaves the account), permission **Object Read & Write**, only this
    bucket. Note the Access Key ID, Secret Access Key and the S3 endpoint
    (`https://<account-id>.r2.cloudflarestorage.com`).
 4. On the server, write the rclone config (this file is never in git):
@@ -134,11 +140,19 @@ disk does not survive losing the server, so copy them to R2 (free up to 10 GB):
    secret_access_key = <Secret Access Key>
    endpoint = https://<account-id>.r2.cloudflarestorage.com
    acl = private
+   no_check_bucket = true
    EOF
    sudo chmod 600 /etc/sharelo/rclone.conf
    ```
-5. In `.env` set `BACKUP_REMOTE=r2:sharelo-backups`, then apply it:
-   `sudo /opt/sharelo/deploy/update.sh`.
+
+   `no_check_bucket`: this token may only read and write objects. Without the line rclone may try to create
+   the bucket first and be refused.
+5. In `.env` set `BACKUP_REMOTE=r2:sharelo-backups`, then give it to the container (a container keeps the
+   values it was started with):
+
+   ```sh
+   cd /opt/sharelo && sudo $COMPOSE up -d --force-recreate cron
+   ```
 
 Any other rclone backend works the same way (Google Drive, Backblaze…): name the remote in
 `rclone.conf` and point `BACKUP_REMOTE` at `<remote>:<folder>`.
@@ -146,6 +160,13 @@ Any other rclone backend works the same way (Google Drive, Backblaze…): name t
 Next to each dump lies `sharelo-YYYY-MM-DD.json`: what the database held at that moment (rows per table, sums, balances), used
 by the restore check in section 9. It is copied and deleted together with its dump. If the backup line ends in `no figures`, the
 backup itself is fine but cannot be checked; the lines above it say why.
+
+Two limits of the copies in R2, both on purpose:
+
+- A dump older than 14 days can name receipts that are gone. The script removes a receipt from R2 when no backup *on the server*
+  names it any more.
+- Dumps keep what was in the database that day. A deleted account can still be read in them for up to 90 days. The privacy page says so,
+  and `watch_backups` raises the alarm when a dump is older (ticket 084).
 
 ### Check that a backup exists
 
@@ -157,10 +178,42 @@ ls -l /var/backups/sharelo/
 sudo $COMPOSE exec cron rclone ls r2:sharelo-backups
 ```
 
-Expected: `backup: /var/backups/sharelo/sharelo-<today>.dump (<size> bytes)`, the file is
-larger than 10 KB, and R2 lists the same name with the same size. If `backup.sh` exits with an
-error, it says why (`pg_dump failed`, `rclone copy ... failed; local copy kept`). Nightly runs
-are logged in `sudo $COMPOSE logs cron`.
+Expected: `backup: /var/backups/sharelo/sharelo-<today>.dump (<size> bytes), copied and checked:
+r2:sharelo-backups`, the file is larger than 10 KB, and R2 lists the same name with the same size.
+**Checked** means: today's dump and figures were read back from R2 and are the same in every byte; the
+receipts have the same checksums. Without `BACKUP_REMOTE` that part of the line is missing.
+
+If `backup.sh` exits with an error, it says why. The backup on the server is there in every one of these cases:
+
+| It says | Meaning |
+|---|---|
+| `rclone copy to … failed` | R2 did not take the file: wrong token or endpoint, no network. rclone's own line above it says which |
+| `the copy of … differs` / `is missing` | the file in R2 is not the one on the server. Run it again; if it stays, use another bucket |
+| `the copy of … could not be read back` | it was sent, but R2 did not answer the comparison. Run it again |
+
+Nightly runs are logged in `sudo $COMPOSE logs cron`. A failed copy also stops the next auto-deploy until a copy succeeds.
+
+**Compare everything by hand**, all days that are still on the server. It reads the files back and changes nothing:
+
+```sh
+sudo $COMPOSE exec cron rclone check --one-way --download \
+  --include 'sharelo-????-??-??.*' /var/backups/sharelo r2:sharelo-backups
+```
+
+Expected: `0 differences found`. `file not in S3 bucket` names a day from before R2 was set up, or one whose copy failed.
+
+Every morning `watch_backups` asks R2 for the newest copy and sends a push when it is older than 36 hours or R2 does not answer
+([`docs/ops.md`](ops.md) "Backups"). While `BACKUP_REMOTE` is empty, `/admin/health/` says `only on this server`.
+
+### Email: the right Brevo key
+
+The full setup is in [`docs/ops.md`](ops.md) "Email (Brevo)". Three things go wrong easily:
+
+- `BREVO_API_KEY` is the **API key**; it begins with `xkeysib-`. The SMTP key, shown on the page next to it, does not work here.
+- If Brevo asks for permissions, give the key **Transactional email** only.
+- Brevo turns off a key that was not used successfully for **90 days**. Few people reset a password, so send a test mail **once a month**:
+  `sudo $COMPOSE exec backend python manage.py send_test_email you@example.com`. It must print `sent via brevo`. A key that
+  was turned off can be turned on again in Brevo.
 
 ## 8. How auto-deploy works
 
@@ -317,7 +370,7 @@ Run these after the first start and after any change to the server:
 | `sudo docker inspect -f '{{.RestartCount}}' $(sudo $COMPOSE ps -q cron)` | `0` |
 | `sudo $COMPOSE logs cron \| head -5` | `process reaping disabled, not pid 1` and `read crontab: /etc/crontab`; no `level=fatal` |
 | `sudo $COMPOSE exec cron /app/deploy/backup.sh` | one file `/var/backups/sharelo/sharelo-<today>.dump`, larger than 10 KB |
-| `sudo $COMPOSE exec cron rclone ls r2:sharelo-backups` | the same file name with the same size |
+| the same command, with R2 set up | the line says `copied and checked: r2:sharelo-backups`, and there is no `ERROR` line |
 | `ls /var/backups/sharelo/sharelo-*.dump \| wc -l` after 15 nights | `14` |
 | After a merge to `main`, within 10 minutes | one `deployed <old>→<new>` line in `deploy.log`; Settings shows `Version <new short commit>` |
 | `sudo $COMPOSE exec cron /app/deploy/verify-backup.sh` (section 9) | last line `OK: …` |

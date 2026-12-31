@@ -222,14 +222,48 @@ def test_ci_has_no_e2e_job_and_runs_lint_and_both_suites():
     jobs = _ci_jobs()
     assert "e2e" not in jobs
     assert "playwright" not in CI.read_text().lower()
-    backend, frontend = _runs(jobs["backend"]), _runs(jobs["frontend"])
+    backend, frontend = _runs(jobs["backend-1"]), _runs(jobs["frontend"])
     assert {"make lint-backend", "make test-backend"} <= set(backend)
     assert {"make lint-frontend", "make test-frontend"} <= set(frontend)
-    pytest_step = next(s for s in jobs["backend"]["steps"] if s.get("run") == "make test-backend")
+    pytest_step = next(s for s in jobs["backend-1"]["steps"] if s.get("run") == "make test-backend")
     assert pytest_step["env"]["PYTEST_DB"] == "--create-db"
-    # Both jobs run on exactly the same condition: every run that is not docs-only.
-    assert jobs["backend"]["if"] == jobs["frontend"]["if"]
-    assert jobs["backend"]["if"] == "needs.detect.outputs.docs_only != 'true'"
+    # When each of them runs: test_ci_gate.py (086).
+
+
+def test_the_backend_jobs_are_the_parts_of_one_suite():
+    """089: the same steps, each its own part, and none left out."""
+    from sharelo.pytest_docs_audit import load_ci_paths
+
+    jobs, names = _ci_jobs(), load_ci_paths().BACKEND_JOBS
+    assert set(names) == {name for name in jobs if name.startswith("backend")}
+    assert [jobs[n]["env"]["PART"] for n in names] == [
+        f"{number}/{len(names)}" for number in range(1, len(names) + 1)
+    ]
+    assert [jobs[n]["env"]["COVERAGE_NAME"] for n in names] == [
+        f"coverage-{number}" for number in range(1, len(names) + 1)
+    ]
+    for name in names:
+        same = {k: v for k, v in jobs[name].items() if k not in ("env", "if")}
+        assert same == {k: v for k, v in jobs[names[0]].items() if k not in ("env", "if")}
+        # More minutes are not the answer to a slow suite.
+        assert jobs[name]["timeout-minutes"] == 15
+    recipe = MAKEFILE.read_text()
+    assert recipe.count("$(PYTHON) -m pytest -n auto --dist worksteal") == 1
+    assert recipe.count("$(PYTEST_DB) $(PART_ARG)") == 2  # the parallel and the serial pass
+
+
+@pytest.mark.parametrize("suite", ["backend", "frontend"])
+def test_the_guard_for_slow_tests_runs_after_each_suite(suite):
+    """089: also when a test failed, and never as a step that may fail."""
+    steps = _ci_jobs()["backend-1" if suite == "backend" else suite]["steps"]
+    runs = [step.get("run") for step in steps]
+    place = runs.index(f"make test-times-{suite}")
+    assert place == runs.index(f"make test-{suite}") + 1
+    assert steps[place - 1]["env"]["TIMES"] == "1"
+    assert steps[place]["if"] == "${{ !cancelled() }}"
+    assert "continue-on-error" not in steps[place]
+    # No other limit than the one in the script.
+    assert not re.search(r"test_times\.py.*--(limit|top)", MAKEFILE.read_text())
 
 
 def test_make_lint_still_covers_both_halves():

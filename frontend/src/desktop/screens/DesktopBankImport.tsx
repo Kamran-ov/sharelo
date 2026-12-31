@@ -1,6 +1,7 @@
 // Ticket 053: the bank review on desktop — one table of the pending rows, decided by one Import. The
 // choices are saved on the server as they are made (064, `useRowDrafts`). Upload, list and bulk accept are the phone page's
 // (`pages/useBankImport.ts`); every request body comes from `lib/bankImport.ts`.
+import { sharingIds } from "../../lib/sharing";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useOutletContext } from "react-router-dom";
 
@@ -76,7 +77,7 @@ export default function DesktopBankImport() {
   const [refund, setRefund] = useState<ReviewRow | null>(null);
   const solo = group.is_solo;
   const me = group.my_member_id ?? 0;
-  const memberIds = group.members.map((m) => m.id);
+  const memberIds = sharingIds(group);
   const splits = list.data?.category_splits ?? {};
 
   const drafts = useRowDrafts(group.id, solo);

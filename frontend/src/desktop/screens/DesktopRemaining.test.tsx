@@ -50,6 +50,8 @@ function routes(over: Routes = {}, me: unknown = ME, group: GroupDetail = makeGr
     "GET /groups/2/": () => ({ json: { ...group, id: 2, name: "Rome", is_main: false, link_active: true } }),
     // The group that POST /groups/ makes; without it the list above would answer for it.
     "GET /groups/9/": () => ({ json: { ...group, id: 9, name: "Lisbon", is_main: false, link_active: true } }),
+    // The longest matching prefix answers: without this line the group above is the "page" of expenses, and the list fails.
+    "GET /groups/9/expenses/": () => ({ json: { count: 0, page: 1, month_totals: {}, summary: { count: 0, total_cents: 0, our_share_cents: 0 }, results: [] } }),
     "GET /categories/": () => ({ json: tree }),
     "GET /groups/1/category-defaults/": () => ({ json: { "11": { preset: "personal", params: {} } } }),
     "GET /groups/1/budgets/": () => ({ json: [{ id: 5, category: 12, category_label: "Food and drink › Groceries", amount_cents: 40000 }] }),
@@ -125,8 +127,8 @@ describe("groups overview (055 §2)", () => {
     // has a main group: no as_main, exactly as the phone sheet
     expect(writes(calls, "POST", "/groups/")[0].body).toEqual({ name: "Lisbon", currency: "CHF" });
     await waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent("/g/9/expenses"));
-    // Until the new group's page is drawn: leaving earlier hid that it was drawn from the wrong answer.
-    await waitFor(() => expect(document.querySelector("[data-desktop-screen=expenses]")).not.toBeNull());
+    // Until the new group's list is drawn from its answer: leaving earlier hid that the answer was wrong.
+    expect(await screen.findByText("No expenses yet")).toBeInTheDocument();
   });
 
   it("test_groups_header_has_no_sign_out", async () => {
@@ -194,7 +196,7 @@ describe("settings (055 §3)", () => {
     renderApp("/settings", routes());
     expect(await screen.findByTestId("settings-nav-account")).toBeInTheDocument();
     const keys = [...document.querySelectorAll("[data-testid^=settings-nav-]")].map((e) => e.getAttribute("data-testid")!.replace("settings-nav-", ""));
-    expect(keys).toEqual(["account", "main-group", "categories", "bank-formats", "imports", "export", "danger"]);
+    expect(keys).toEqual(["account", "payment-details", "main-group", "categories", "bank-formats", "imports", "export", "danger"]);
   });
 
   it("a group's settings hold only the group's sections (058)", async () => {

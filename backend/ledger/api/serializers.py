@@ -141,6 +141,11 @@ class ExpenseWriteSerializer(serializers.Serializer):
     splits = IdMapField(required=False)
     split_type = serializers.ChoiceField(choices=SplitType.choices, required=False)
     notes = serializers.CharField(required=False, allow_blank=True)
+    per_day = StrictBooleanField(
+        required=False,
+        allow_null=True,
+        help_text="whether a trip counts it per day (081); null = by date and category",
+    )
 
     def validate(self, attrs):
         advanced = [k for k in ("payers", "splits", "split_type") if k in attrs]
@@ -200,6 +205,50 @@ class SettlementWriteSerializer(serializers.Serializer):
     amount_cents = StrictInt()
     date = BoundedDate()
     notes = serializers.CharField(required=False, allow_blank=True)
+
+
+class PaidSerializer(serializers.Serializer):
+    amount_cents = StrictInt()
+    after = StrictInt(help_text="`after` of GET groups/{id}/pay/{member}/")
+    date = BoundedDate()
+
+
+class PayServiceSerializer(serializers.Serializer):
+    service = serializers.ChoiceField(choices=("revolut", "wise", "paypal"))
+    name = serializers.CharField()
+    url = serializers.CharField(
+        allow_null=True, help_text="Null: the service documents no address, copy the name"
+    )
+    amount_in_link = serializers.BooleanField()
+
+
+class PayBankSerializer(serializers.Serializer):
+    iban = serializers.CharField()
+    holder = serializers.CharField()
+    reference = serializers.CharField()
+    qr = serializers.ListField(
+        child=serializers.CharField(),
+        allow_null=True,
+        help_text="European payment code, one string of 0 and 1 per row, without a margin",
+    )
+
+
+class PayOutSerializer(serializers.Serializer):
+    to_member = serializers.IntegerField()
+    name = serializers.CharField()
+    amount_cents = serializers.IntegerField()
+    currency = serializers.CharField()
+    after = serializers.IntegerField(
+        help_text="Newest payment from me to this person, 0 = none; send it back with paid"
+    )
+    services = PayServiceSerializer(many=True)
+    bank = PayBankSerializer(allow_null=True)
+
+
+class RemindedSerializer(serializers.Serializer):
+    sent = serializers.BooleanField(
+        help_text="False: no notification reached the person, and none was counted"
+    )
 
 
 class MoveToHomeSerializer(serializers.Serializer):
@@ -266,6 +315,9 @@ class GroupMemberSerializer(MemberSerializer):
     can_end_access = serializers.BooleanField(
         help_text="you joined earlier and this person still sees the group (067)"
     )
+    can_restore_access = serializers.BooleanField(
+        help_text="this person's access ended and you may give the name back (076)"
+    )
     color_slot = serializers.IntegerField(
         help_text="1-8: the person's chart colour for this viewer (063); computed, never stored"
     )
@@ -317,11 +369,35 @@ class ReceiptStorageSerializer(serializers.Serializer):
     deleted_bytes = serializers.IntegerField(help_text="deleted, erased within 30 days")
 
 
+class PausedRuleSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    description = serializers.CharField()
+    member = serializers.IntegerField(help_text="whose access ended")
+    needs_change = serializers.BooleanField(
+        help_text="Resume is refused until another payer or split is chosen"
+    )
+
+
+class LeaveSerializer(serializers.Serializer):
+    accept_open_balance = StrictBooleanField(required=False, default=False)
+
+
+class LeaveResultSerializer(serializers.Serializer):
+    left = serializers.BooleanField()
+
+
 class GroupDetailSerializer(GroupSummarySerializer):
-    share_token = serializers.CharField()
+    share_token = serializers.CharField(allow_null=True)
+    can_invite = serializers.BooleanField()
     members = GroupMemberSerializer(many=True)
     my_member_id = serializers.IntegerField()
     receipt_storage = ReceiptStorageSerializer()
+    paused_rules = PausedRuleSerializer(
+        many=True, help_text="rules the app paused because they need somebody without access (076)"
+    )
+    trip_start = serializers.DateField(
+        allow_null=True, help_text="set: expenses can be counted per day or in advance (081)"
+    )
 
 
 class UnclaimedMemberSerializer(serializers.Serializer):
@@ -501,6 +577,7 @@ class ExpenseOutSerializer(serializers.ModelSerializer):
             "source",
             "recurring_rule",
             "notes",
+            "per_day",
             "payers",
             "splits",
             "receipts",
@@ -676,6 +753,7 @@ class RuleOutSerializer(serializers.ModelSerializer):
             "next_date",
             "end_date",
             "paused",
+            "paused_for",
         ]
 
 
@@ -713,7 +791,7 @@ class RuleDraftSerializer(serializers.Serializer):
 
     description = serializers.CharField()
     amount_cents = serializers.IntegerField()
-    payer = serializers.IntegerField()
+    payer = serializers.IntegerField(allow_null=True, help_text="null: their access ended (076)")
     split_type = serializers.ChoiceField(choices=SplitType.choices)
     split_params = serializers.DictField()
     category = serializers.IntegerField()
@@ -831,7 +909,6 @@ AnalyticsSerializer = type(
         "to": serializers.DateField(allow_null=True),
         "rows": AnalyticsRowSerializer(many=True),
         "total_cents": serializers.IntegerField(required=False),
-        "projection_cents": serializers.IntegerField(required=False, allow_null=True),
         "per_month_cents": serializers.IntegerField(required=False, allow_null=True),
         "compare": AnalyticsCompareSerializer(required=False),
         "changes": AnalyticsRowSerializer(many=True, required=False),
@@ -965,6 +1042,80 @@ YearReviewSerializer = type(
 )
 
 
+class PlannedPaymentSerializer(serializers.Serializer):
+    key = serializers.CharField()
+    label = serializers.CharField()
+    date = serializers.DateField()
+    cents = serializers.IntegerField()
+    rule_id = serializers.IntegerField(allow_null=True, help_text="this or tracked_id is set")
+    tracked_id = serializers.IntegerField(allow_null=True)
+    group_id = serializers.IntegerField()
+    group_name = serializers.CharField()
+    state = serializers.ChoiceField(
+        choices=["due", "late", "in_review"],
+        help_text="in_review: waits in the caller's own bank review",
+    )
+
+
+class KnownPaymentsSerializer(serializers.Serializer):
+    total_cents = serializers.IntegerField()
+    rows = PlannedPaymentSerializer(many=True)
+
+
+class LeftOutSerializer(serializers.Serializer):
+    expense_id = serializers.IntegerField()
+    label = serializers.CharField()
+    date = serializers.DateField()
+    cents = serializers.IntegerField()
+
+
+class EverydayEstimateSerializer(serializers.Serializer):
+    cents = serializers.IntegerField()
+    months = serializers.ListField(child=serializers.CharField(), help_text="YYYY-MM, oldest first")
+    days_left = serializers.IntegerField(help_text="after today")
+    left_out = LeftOutSerializer(many=True)
+
+
+class ExpectedEndSerializer(serializers.Serializer):
+    cents = serializers.IntegerField(help_text="spent + known + estimate")
+    low_cents = serializers.IntegerField()
+    high_cents = serializers.IntegerField()
+
+
+class UnansweredPaymentSerializer(serializers.Serializer):
+    label = serializers.CharField()
+    group_id = serializers.IntegerField()
+    group_name = serializers.CharField()
+
+
+LookAheadSerializer = type(
+    "LookAheadSerializer",
+    (serializers.Serializer,),
+    {
+        "currency": serializers.CharField(),
+        "today": serializers.DateField(),
+        "from": serializers.DateField(),
+        "to": serializers.DateField(),
+        "spent_cents": serializers.IntegerField(),
+        "dated_later_cents": serializers.IntegerField(help_text="part of spent, after today"),
+        "known": KnownPaymentsSerializer(),
+        "known_end_cents": serializers.IntegerField(help_text="spent + known"),
+        "estimate": EverydayEstimateSerializer(allow_null=True),
+        "expected": ExpectedEndSerializer(allow_null=True, help_text="null without an estimate"),
+        "usual_month_cents": serializers.IntegerField(allow_null=True),
+        "unanswered": UnansweredPaymentSerializer(many=True),
+    },
+)
+
+
+class UpcomingPaymentsSerializer(serializers.Serializer):
+    currency = serializers.CharField()
+    today = serializers.DateField()
+    to = serializers.DateField()
+    total_cents = serializers.IntegerField()
+    rows = PlannedPaymentSerializer(many=True)
+
+
 BUDGET_PERIODS = BudgetPeriod.values
 
 
@@ -999,6 +1150,187 @@ class BudgetOutSerializer(BudgetPersonSerializer):
     category_label = serializers.CharField()
     level = serializers.IntegerField()
     amount_cents = serializers.IntegerField(help_text="the limit in effect this month or year")
+
+
+# ---- trips (081) ----
+
+
+class TripDatesSerializer(serializers.Serializer):
+    start_date = BoundedDate(required=False, allow_null=True)
+    end_date = BoundedDate(required=False, allow_null=True)
+
+
+class TripBudgetWriteSerializer(serializers.Serializer):
+    amount_cents = StrictInt()
+    person = serializers.ChoiceField(choices=["group", "me"], default="group")
+    visible_to_others = StrictBooleanField(required=False)
+
+
+class TripBudgetUpdateSerializer(serializers.Serializer):
+    amount_cents = StrictInt(required=False)
+    visible_to_others = StrictBooleanField(required=False)
+
+
+class TripBudgetSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    amount_cents = serializers.IntegerField()
+    visible_to_others = serializers.BooleanField()
+
+
+class TripAdvanceRowSerializer(serializers.Serializer):
+    expense_id = serializers.IntegerField()
+    description = serializers.CharField()
+    date = serializers.DateField()
+    cents = serializers.IntegerField()
+    reason = serializers.ChoiceField(choices=["before_start", "category", "by_hand"])
+
+
+class TripAdvanceSerializer(serializers.Serializer):
+    cents = serializers.IntegerField()
+    count = serializers.IntegerField()
+    rows = TripAdvanceRowSerializer(many=True, help_text="the 20 largest")
+
+
+class TripLocalSerializer(serializers.Serializer):
+    currency = serializers.CharField()
+    cents = serializers.IntegerField()
+
+
+class TripDaySerializer(serializers.Serializer):
+    date = serializers.DateField()
+    phase = serializers.ChoiceField(
+        choices=["none", "before", "running", "open", "after"],
+        help_text="none: no dates; open: running without an end date",
+    )
+    days_to_go = serializers.IntegerField(allow_null=True)
+    days_left = serializers.IntegerField(allow_null=True, help_text="with this day")
+    total_cents = serializers.IntegerField(help_text="in advance + before + today + later")
+    before_cents = serializers.IntegerField(help_text="per day, dated before this day")
+    today_cents = serializers.IntegerField()
+    later_cents = serializers.IntegerField(help_text="per day, dated after this day")
+    average_cents = serializers.IntegerField(allow_null=True, help_text="over the finished days")
+    state = serializers.ChoiceField(
+        choices=["ok", "over_today", "over_budget"], allow_null=True, help_text="null: no budget"
+    )
+    can_spend_cents = serializers.IntegerField(
+        allow_null=True, help_text="still today; never negative, see over_cents"
+    )
+    over_cents = serializers.IntegerField(allow_null=True)
+    coming_days_cents = serializers.IntegerField(
+        allow_null=True, help_text="a day: from tomorrow, or on the whole trip before it starts"
+    )
+    plan_diff_cents = serializers.IntegerField(
+        allow_null=True, help_text="+ under, − over an even plan at the start of this day"
+    )
+    budget_left_cents = serializers.IntegerField(allow_null=True)
+    local = TripLocalSerializer(
+        allow_null=True, help_text="the main figure in the currency used most in the last 3 days"
+    )
+
+
+class TripViewSerializer(serializers.Serializer):
+    person_id = serializers.IntegerField(allow_null=True, help_text="a member; null: everyone")
+    person_name = serializers.CharField(allow_null=True)
+    mine = serializers.BooleanField()
+    budget = TripBudgetSerializer(allow_null=True)
+    advance = TripAdvanceSerializer()
+    days = TripDaySerializer(many=True, help_text="the device takes the row of its own date")
+
+
+class TripSerializer(serializers.Serializer):
+    currency = serializers.CharField()
+    start_date = serializers.DateField(allow_null=True)
+    end_date = serializers.DateField(allow_null=True)
+    finished_from = serializers.DateField(
+        allow_null=True, help_text="finished when the device's date is this or later (082)"
+    )
+    views = TripViewSerializer(many=True, help_text="empty: nothing is set, so no card")
+
+
+class TripPersonSerializer(serializers.Serializer):
+    person = serializers.IntegerField(help_text="a member")
+    label = serializers.CharField()
+    color_slot = serializers.IntegerField()
+    spent_cents = serializers.IntegerField()
+    paid_cents = serializers.IntegerField()
+    per_day_cents = serializers.IntegerField(allow_null=True)
+    expense_count = serializers.IntegerField(
+        help_text="expenses with a share above 0; 0 = not counted as a person of the trip"
+    )
+
+
+class TripTopDaySerializer(serializers.Serializer):
+    date = serializers.DateField()
+    cents = serializers.IntegerField()
+    advance_cents = serializers.IntegerField(help_text="the part of it paid in advance")
+
+
+class TripPlannedSerializer(serializers.Serializer):
+    person_id = serializers.IntegerField(allow_null=True, help_text="a member; null: everyone")
+    person_name = serializers.CharField(allow_null=True)
+    mine = serializers.BooleanField()
+    amount_cents = serializers.IntegerField()
+    spent_cents = serializers.IntegerField()
+    left_cents = serializers.IntegerField(help_text="− over the budget")
+
+
+TripSummarySerializer = type(
+    "TripSummarySerializer",
+    (serializers.Serializer,),
+    {
+        "currency": serializers.CharField(),
+        "start_date": serializers.DateField(allow_null=True, help_text="as set by hand"),
+        "end_date": serializers.DateField(allow_null=True, help_text="as set by hand"),
+        "finished_from": serializers.DateField(allow_null=True),
+        "first": serializers.DateField(allow_null=True, help_text="first day counted"),
+        "last": serializers.DateField(allow_null=True, help_text="last day counted"),
+        "days": serializers.IntegerField(allow_null=True, help_text="first to last, inclusive"),
+        "from": serializers.DateField(
+            allow_null=True, help_text="Insights over from … to shows the same total"
+        ),
+        "to": serializers.DateField(allow_null=True),
+        "expense_count": serializers.IntegerField(),
+        "total_cents": serializers.IntegerField(),
+        "per_day_cents": serializers.IntegerField(allow_null=True),
+        "people_count": serializers.IntegerField(help_text="people with a share in an expense"),
+        "per_person_day_cents": serializers.IntegerField(allow_null=True),
+        "advance_cents": serializers.IntegerField(),
+        "on_spot_cents": serializers.IntegerField(),
+        "on_spot_per_day_cents": serializers.IntegerField(allow_null=True),
+        "categories": AnalyticsLeafRowSerializer(many=True),
+        "people": TripPersonSerializer(many=True),
+        "top_day": TripTopDaySerializer(allow_null=True),
+        "top_expenses": AnalyticsRowSerializer(many=True),
+        "budgets": TripPlannedSerializer(many=True, help_text="those the caller may see"),
+        "settled": serializers.BooleanField(),
+    },
+)
+
+
+class TripConvertedSerializer(serializers.Serializer):
+    total_cents = serializers.IntegerField()
+    per_person_day_cents = serializers.IntegerField(allow_null=True)
+
+
+class TripCompareRowSerializer(serializers.Serializer):
+    group_id = serializers.IntegerField()
+    name = serializers.CharField()
+    currency = serializers.CharField()
+    finished_from = serializers.DateField(allow_null=True)
+    first = serializers.DateField(allow_null=True)
+    last = serializers.DateField(allow_null=True)
+    days = serializers.IntegerField(allow_null=True)
+    people_count = serializers.IntegerField()
+    total_cents = serializers.IntegerField()
+    per_person_day_cents = serializers.IntegerField(allow_null=True)
+    converted = TripConvertedSerializer(
+        allow_null=True, help_text="in the answer's currency; null: a rate is missing"
+    )
+
+
+class TripCompareSerializer(serializers.Serializer):
+    currency = serializers.CharField(help_text="of the main group, else EUR")
+    trips = TripCompareRowSerializer(many=True)
 
 
 class BudgetSuggestionMonthSerializer(serializers.Serializer):
@@ -1039,8 +1371,14 @@ class BudgetStatusRowSerializer(BudgetPersonSerializer):
         allow_null=True, help_text="spent / available in tenths of %, floored; null: none available"
     )
     state = serializers.ChoiceField(choices=["ok", "warning", "over"])
-    projected_cents = serializers.IntegerField(allow_null=True)
+    projected_cents = serializers.IntegerField(
+        allow_null=True,
+        help_text="expected end (080): the running month of a monthly budget only",
+    )
     projected_over = serializers.BooleanField()
+    projected_estimated = serializers.BooleanField(
+        help_text="false: spent and known payments only, so the end is at least this"
+    )
 
 
 class BudgetStatusSerializer(serializers.Serializer):

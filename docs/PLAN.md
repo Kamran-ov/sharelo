@@ -18,7 +18,7 @@ Replace Splitwise (about €48 a year) with our own web app that costs about €
 | Topic | Decision | Why |
 | --- | --- | --- |
 | Build vs fork | Own app, not a Spliit fork | Python comfort, own repo and stars, full control |
-| Access | Profiles sign in with Google or email and password; trip guests join by link and pick a name | The app must know you are the same person in every group; Google is one tap; email and password covers people without Google. Password reset comes with the email service at release. Guests need nothing |
+| Access | Profiles sign in with Google or email and password; trip guests join by link and pick a name | The app must know you are the same person in every group; Google is one tap; email and password covers people without Google. Password reset comes with the email service at release; with it, a new account starts with a link in a mail. Guests need nothing |
 | Currency | One currency per group, set at creation | Like Splitwise; debts never mix currencies |
 | Foreign expenses | Original amount kept, converted to the group currency at that day's rate | Rates stored once a day against EUR (ECB); any pair is derived through EUR |
 | Recurring amounts | Fixed per rule; users edit the rule when a price changes | The app can't know a price changed; variable bills like electricity stay manual. Since ticket 066 it notices a price change of a *tracked* payment, from the expenses themselves; a rule still changes only by hand |
@@ -39,6 +39,7 @@ Every input becomes the same kind of expense record, so balances and analytics n
 - Any group you create or join with your profile becomes a sub-group linked to your main group automatically. You can unlink one, for example a work trip.
 - Linking is per person: if you join a friend's trip, it feeds your Home, and the friend's own main group if they have a profile.
 - Trip guests without a profile open the group link and pick a name. Their shares never appear in anyone's Home analytics.
+- Anyone can leave a group, and a person's access can be ended. Their name, expenses and balance stay; new splits are between the others, and rules they pay are paused. They can come back under the old name through the link.
 - Balances stay inside each group. Between two linked profiles, a "Move to Home" button moves a leftover trip debt into the main group as one visible entry on each side, for example "Rome trip: €200 moved to Home".
 
 **Adding an expense (two taps)**
@@ -65,13 +66,21 @@ Every input becomes the same kind of expense record, so balances and analytics n
 
 - A rule holds amount, payer, split, category, and frequency (monthly on day N, or yearly on a date).
 - A daily job creates the expense when it's due.
-- A recurring page lets you edit the amount, pause, or skip one occurrence.
+- A recurring page lets you edit the amount, pause, or skip one occurrence, and lists the known payments of the next 30 days.
 
 **Budgets**
 
 - A limit per category, monthly or yearly, for the whole Home or only for me. My own budgets are private unless I share them.
 - A monthly budget can carry over what is left or overspent; limit and carried amount are shown apart.
 - The app suggests a limit from the last six full months, and warns by push at 80% and when the limit is passed.
+
+**Trips**
+
+- A trip can have a first day, a last day and a budget, for the whole group or only for me (private unless I share it).
+- During the trip a card says what can still be spent today, by the date where the phone is, also in the currency used there. It works offline with the last known numbers.
+- Flights, accommodation and everything dated before the trip are paid in advance and do not count per day. Each expense can be changed.
+- When the trip is over, a summary says what it cost: per day, per person per day, by category and person, against the budget. It can be shared as an image or PDF without amounts and without other people's names.
+- Compare trips puts all my finished trips in one table. A finished trip where everybody has paid moves to Settled.
 
 **Bank import (Revolut, Wise first)**
 
@@ -90,6 +99,20 @@ Every input becomes the same kind of expense record, so balances and analytics n
 - Who owes whom, per group, in the group currency.
 - Recording a payment between people brings balances back to zero.
 - With three or more people, debts are simplified to the fewest transfers.
+- **Pay** shows how the other person can be paid: PayPal with the amount filled in, the Revolut or Wise name, the IBAN with the European QR code. Only somebody who owes a person sees these details. The payment is made in the bank's app; Sharelo asks afterwards and records it once.
+- **Remind** shares a friendly text, and sends a notification to people with an account, at most once in 3 days.
+
+**Open to strangers**
+
+- Limits per account for groups, people in a group, expenses a day, imported rows and receipt storage. Accounts from before, and those the operator marks, have none. At a limit nothing typed is lost.
+- An address that was never confirmed cannot invite or upload. An account nobody confirmed and nobody used is deleted after 30 days, with a mail before.
+- The operator has a page with accounts and numbers, never expenses or names, and can block an account or close sign-up at once.
+- A privacy page and terms, written from what the app does, with the operator's name and contact.
+
+**Landing page and demo**
+
+- Whoever opens the address without an account sees what Sharelo is, with real screens and invented data.
+- The demo is one tap: an own copy of an invented household with a trip, budgets and a year of expenses. Everything can be changed. It sends nothing, reaches nothing outside itself and is deleted after 24 hours.
 
 **Export**
 
@@ -102,6 +125,7 @@ Every input becomes the same kind of expense record, so balances and analytics n
 - Home analytics include every linked sub-group, converted to Home's currency at each expense's date.
 - A switch shows trips either as one line per trip ("Rome trip: you €920, wife €780") or spread into their categories.
 - Drill down from main type to sub-category, and from all trips to one trip.
+- Look ahead: where the running month will end = spent so far, known payments still to come, and everyday spending estimated from the last three full months. Shown as a range, next to the usual month; for each monthly budget too.
 - The detailed chart design is decided later, before that build step.
 
 ## Data model
@@ -111,6 +135,7 @@ Expenses are the source of truth: balances are always calculated from them, neve
 | Table | Holds |
 | --- | --- |
 | Profile | Google identity, name, main group |
+| Payment details | Profile, Revolut, Wise and PayPal.Me name, IBAN with holder |
 | Group | Name, currency, share link token |
 | Member | Name, group, optional profile (empty for guests) |
 | Group link | Profile, sub-group, main group, active |
@@ -120,6 +145,7 @@ Expenses are the source of truth: balances are always calculated from them, neve
 | Settlement | A payment from one member to another; a "Move to Home" pair is linked to its twin |
 | Category | Name, parent category (two levels) |
 | Category default | Default split per category, per group |
+| Trip budget | Group, owner (empty for the whole group), amount, shared or not |
 | Recurring rule | Amount, payer, split, category, frequency, next date, paused |
 | Shop rule | Merchant text to category and split |
 | Receipt | Expense, photo or PDF, file name on the server, size, SHA-256 |

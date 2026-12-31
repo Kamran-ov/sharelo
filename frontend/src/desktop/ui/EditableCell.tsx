@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 
 
 import { ApiError, type CategoryNode } from "../../api";
 import { centsToInput, parseAmount } from "../../lib/money";
+import { useHoldLayout } from "../useIsDesktop";
 import CategoryCombo from "./CategoryCombo";
 
 export type EditKind = "text" | "amount" | "date" | "category" | "select" | "multiline";
@@ -63,6 +64,7 @@ export function EditableCell<T>({
   const [busy, setBusy] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const wasEditing = useRef(false);
+  useHoldLayout(editing);
 
   useEffect(() => {
     if (editing) {

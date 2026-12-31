@@ -9,9 +9,20 @@ from rest_framework.test import APIClient
 
 from importers.banks import own_names, shop_rules
 from ledger.models import Category, Expense, ImportBatch, RecurringRule, SubscriptionAnswer
-from ledger.services import balances, budgets, expenses, merchants, receipts, recurring
+from ledger.services import (
+    balances,
+    budgets,
+    expenses,
+    groups,
+    merchants,
+    receipts,
+    recurring,
+    trips,
+)
 from tests.bank_formats_kit import make_format, stage
+from tests.conftest import World
 from tests.receipts_kit import photo
+from tests.shared_world import shared
 
 pytestmark = pytest.mark.django_db
 
@@ -35,6 +46,9 @@ ROUTES = [
     # 067: {p} is Bea, who joined after A. Both need an account.
     ("groups/{g}/share-link", "POST", None, 401, 200),
     ("groups/{g}/members/{p}/end-access", "POST", None, 401, 200),
+    # 076: Bea's access was not ended, so past the checks it is a 409; anybody may leave.
+    ("groups/{g}/members/{p}/restore-access", "POST", None, 401, 409),
+    ("groups/{g}/leave", "POST", lambda w: {"accept_open_balance": True}, 200, 200),
     ("groups/{g}/members/", "POST", lambda w: {"display_name": "Janet"}, 201, 201),
     ("groups/{g}/category-defaults/", "GET", None, 200, 200),
     ("groups/{g}/category-defaults/", "PUT", lambda w: {}, 200, 200),
@@ -56,6 +70,7 @@ ROUTES = [
     ("groups/{g}/balances/", "GET", None, 200, 200),
     ("groups/{g}/summary/", "GET", None, 200, 200),
     ("groups/{g}/analytics/", "GET", None, 200, 200),
+    ("groups/{g}/analytics/look-ahead/", "GET", None, 200, 200),
     ("groups/{g}/analytics/people/", "GET", None, 200, 200),
     # 400: the world's group is shorter than 60 days, which only a member is told (065).
     ("groups/{g}/analytics/year/", "GET", None, 400, 400),
@@ -65,8 +80,13 @@ ROUTES = [
     ("groups/{g}/settlements/", "POST", lambda w: {}, 400, 400),
     ("groups/{g}/settlements/{s}/", "DELETE", None, 204, 204),
     ("groups/{g}/move-to-home", "POST", lambda w: {}, 401, 400),
+    # 083: {p} is Bea, whom neither owes (400 no_debt); she owes A, so A may remind her.
+    ("groups/{g}/pay/{p}/", "GET", None, 400, 400),
+    ("groups/{g}/pay/{p}/paid", "POST", lambda w: {}, 400, 400),
+    ("groups/{g}/members/{p}/remind", "POST", None, 400, 200),
     ("groups/{g}/recurring/", "GET", None, 200, 200),
     ("groups/{g}/recurring/status/", "GET", None, 200, 200),
+    ("groups/{g}/recurring/upcoming/", "GET", None, 200, 200),
     ("groups/{g}/recurring/", "POST", lambda w: {}, 400, 400),
     # 066: {a} is a tracked payment of Rome, {d} a dismissed one.
     ("groups/{g}/subscriptions/", "GET", None, 200, 200),
@@ -111,6 +131,14 @@ ROUTES = [
     ("groups/{g}/budgets/suggestion/", "GET", None, 401, 404),
     ("groups/{g}/budgets/{u}/", "PATCH", lambda w: {"amount_cents": 1}, 401, 404),
     ("groups/{g}/budgets/{u}/", "DELETE", None, 401, 404),
+    # Trip (081): a guest sees the card; dates and budgets need an account. {v} is Rome's budget.
+    ("groups/{g}/trip/", "GET", None, 200, 200),
+    # 082: {g} is a trip here.
+    ("groups/{g}/trip/summary/", "GET", None, 200, 200),
+    ("groups/{g}/trip/", "PATCH", lambda w: {"start_date": "2026-10-01"}, 401, 200),
+    ("groups/{g}/trip/budgets/", "POST", lambda w: {"amount_cents": 1, "person": "me"}, 401, 201),
+    ("groups/{g}/trip/budgets/{v}/", "PATCH", lambda w: {"amount_cents": 1}, 401, 200),
+    ("groups/{g}/trip/budgets/{v}/", "DELETE", None, 401, 204),
     # Splitwise CSV import (035) rewrites the group's balances: a profile member only.
     ("groups/{g}/splitwise-csv/preview", "POST", lambda w: {}, 401, 415),
     ("groups/{g}/splitwise-csv/import", "POST", lambda w: {}, 401, 415),
@@ -118,8 +146,7 @@ ROUTES = [
 ROW_IDS = [f"{m} {t}" for t, m, *_ in ROUTES]
 
 
-@pytest.fixture
-def rome_ids(world):
+def make_rome_ids(world) -> dict:
     rome = world.rome
     a_rome, b_rome = world.member(world.a, rome), world.member(world.b, rome)
     expense = expenses.create_expense(
@@ -177,7 +204,10 @@ def rome_ids(world):
     dismissed = SubscriptionAnswer.objects.create(
         **{**paid, "merchant_key": "gym"}, status="dismissed"
     )
+    groups.set_kind(rome, "trip")
+    trip_budget = trips.create_budget(rome, 50000, world.a, personal=False)
     return {
+        "v": trip_budget.id,
         "p": b_rome.id,
         "a": tracked.id,
         "d": dismissed.id,
@@ -193,6 +223,22 @@ def rome_ids(world):
         "w": staged.bank_rows.order_by("id").first().id,
         "h": shop_rule.id,
     }
+
+
+@shared
+def _start():
+    world = World()
+    return world, make_rome_ids(world)
+
+
+@pytest.fixture
+def world(_start):
+    return _start[0]
+
+
+@pytest.fixture
+def rome_ids(_start):
+    return _start[1]
 
 
 def call(client, ids, template, method, body):
@@ -261,6 +307,7 @@ def test_route_table_covers_every_group_url():
             .replace("<int:row_id>", "{w}")
             .replace("<int:rule_id>", "{h}")
             .replace("<int:bid>", "{u}")
+            .replace("<int:tid>", "{v}")
             .replace("<int:merchant_id>", "{m}")
             .replace("<int:format_id>", "{f}")
             .replace("<int:name_id>", "{n}")
@@ -283,6 +330,8 @@ NON_GROUP_ROUTES = [
     # 067: development only (DEBUG=1), tests/test_security_headers.py.
     ("docs/", "GET", 404, 404, 404),
     ("auth/register", "POST", 400, 400, 400),
+    ("auth/sign-up", "POST", 400, 400, 400),
+    ("auth/sign-up/confirm", "POST", 400, 400, 400),
     ("auth/login", "POST", 400, 400, 400),
     ("auth/logout", "POST", 200, 200, 200),
     ("auth/google", "POST", 400, 400, 400),
@@ -293,6 +342,8 @@ NON_GROUP_ROUTES = [
     ("auth/email-change/confirm", "POST", 400, 400, 400),
     ("account/email", "POST", 401, 401, 400),
     ("account/password", "POST", 401, 401, 400),
+    ("account/payment-details", "GET", 401, 401, 200),
+    ("account/payment-details", "PATCH", 401, 401, 400),
     ("account/export", "GET", 401, 401, 200),
     # 064: my own names and account numbers. {n} is one of A's.
     ("account/own-names/", "GET", 401, 401, 200),
@@ -301,12 +352,16 @@ NON_GROUP_ROUTES = [
     ("account/delete", "GET", 401, 401, 200),
     ("account/delete", "POST", 401, 401, 400),
     ("me", "GET", 200, 200, 200),
+    ("about/", "GET", 200, 200, 200),  # 084: the facts of the privacy page
+    # 085: only as /demo/api/demo/start.
+    ("demo/start", "POST", 404, 404, 404),
     ("notifications", "GET", 401, 401, 200),
     ("notifications", "PATCH", 401, 401, 200),
     ("push/subscriptions", "POST", 401, 401, 400),
     ("push/subscriptions", "DELETE", 401, 401, 400),
     ("groups/", "GET", 200, 200, 200),
     ("groups/", "POST", 401, 401, 400),
+    ("trips/compare/", "GET", 200, 200, 200),
     ("join/{t}/", "GET", 200, 200, 200),
     ("join/{t}/", "POST", 400, 400, 400),
     ("join/{t}/claim", "POST", 400, 400, 400),
@@ -317,6 +372,7 @@ NON_GROUP_ROUTES = [
     ("categories/{c}/merge/", "GET", 401, 401, 400),
     ("categories/{c}/merge/", "POST", 401, 401, 400),
     ("home/analytics/", "GET", 401, 401, 200),
+    ("home/analytics/look-ahead/", "GET", 401, 401, 200),
     ("home/analytics/people/", "GET", 401, 401, 200),
     ("home/analytics/year/", "GET", 401, 401, 200),
     ("home/expenses/", "GET", 401, 401, 200),

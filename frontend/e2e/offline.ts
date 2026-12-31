@@ -163,6 +163,30 @@ export async function openOnline(page: Page, group = HOME, email = "a@example.co
   await page.waitForLoadState("networkidle");
 }
 
+/**
+ * 087: a slow device. Every write of a waiting expense stays open for `ms`, so that a page that goes away too early
+ * loses it every time and not once in twenty. Call it before the page is loaded; `deviceSpeed` changes it later.
+ */
+export async function slowDevice(page: Page, ms: number) {
+  await page.addInitScript((start) => {
+    const w = window as unknown as { holdMs: number };
+    w.holdMs = start;
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (this: IDBObjectStore, ...args: [unknown, IDBValidKey?]) {
+      const request = put.apply(this, args);
+      if (this.name === "waiting" && w.holdMs > 0) {
+        const until = performance.now() + w.holdMs;
+        const again = () => {
+          if (performance.now() < until) this.count().onsuccess = again;
+        };
+        again();
+      }
+      return request;
+    };
+  }, ms);
+}
+export const deviceSpeed = (page: Page, ms: number) => page.evaluate((v) => void ((window as unknown as { holdMs: number }).holdMs = v), ms);
+
 export async function addByLine(page: Page, line: string) {
   await page.getByRole("button", { name: "Add expense" }).click();
   await page.getByLabel("In one line").fill(line);

@@ -35,12 +35,22 @@ else
 VITEST = npm test
 endif
 
+# PART=1/2: only this part of the backend tests (089, backend/tests/parts.py); empty = all.
+PART ?=
+PART_ARG = $(if $(PART),--part=$(PART))
+# TIMES=1 (CI): JUnit reports, which `make test-times-*` reads after the tests.
+ifeq ($(TIMES),1)
+TIMES_PASS1 = --junitxml=times-parallel.xml
+TIMES_PASS2 = --junitxml=times-serial.xml
+TIMES_VITEST = --reporter=default --reporter=github-actions --reporter=junit --outputFile.junit=times.xml
+endif
+
 # `$(call timed,<name>,<commands>)`: one shell; the exit code of <commands> is kept.
 timed = start=$$(date +%s); trap 'echo "make $(1): $$(( $$(date +%s) - start )) s"' EXIT; $(2)
 
 .PHONY: install install-backend install-frontend test test-all test-changed test-backend \
-	test-frontend test-frontend-one test-docs lint lint-backend lint-frontend selftest \
-	frontend-build cron-smoke schema e2e e2e-one e2e-prepare build-frontend icons
+	test-frontend test-frontend-one test-times-backend test-times-frontend test-docs lint lint-backend lint-frontend selftest \
+	frontend-build cron-smoke landing-shots schema e2e e2e-one e2e-prepare build-frontend icons
 
 install: install-backend install-frontend
 
@@ -60,15 +70,23 @@ test-all:
 	@$(call timed,test-all,$(MAKE) --no-print-directory test && $(MAKE) --no-print-directory e2e)
 
 # Pass 1: every test not marked `serial`, one database per xdist worker (test_sharelo_gw<N>).
+# worksteal: a worker that is done takes tests from another; without it three waited up to 130 s.
 # Pass 2: the `serial` tests alone; exit 5 = none collected, which is fine.
 test-backend:
 	@$(call timed,test-backend,\
-	  ($(BACKEND) $(PYTHON) -m pytest -n auto -m "not serial" $(PYTEST_DB) $(COV_PASS1) $(PYTEST_ARGS)) && \
-	  { ($(BACKEND) $(PYTHON) -m pytest -m serial $(PYTEST_DB) $(COV_PASS2) $(PYTEST_ARGS)); rc=$$?; [ $$rc -eq 0 ] || [ $$rc -eq 5 ]; } \
+	  ($(BACKEND) $(PYTHON) -m pytest -n auto --dist worksteal -m "not serial" $(PYTEST_DB) $(PART_ARG) $(COV_PASS1) $(TIMES_PASS1) $(PYTEST_ARGS)) && \
+	  { ($(BACKEND) $(PYTHON) -m pytest -m serial $(PYTEST_DB) $(PART_ARG) $(COV_PASS2) $(TIMES_PASS2) $(PYTEST_ARGS)); rc=$$?; [ $$rc -eq 0 ] || [ $$rc -eq 5 ]; } \
 	  $(COV_REPORT))
 
 test-frontend:
-	@$(call timed,test-frontend,$(FRONTEND) $(VITEST) -- $(VITEST_ARGS))
+	@$(call timed,test-frontend,$(FRONTEND) $(VITEST) -- $(TIMES_VITEST) $(VITEST_ARGS))
+
+# After a run with TIMES=1: total and slowest tests; fails when one test took over 30 s (089).
+test-times-backend:
+	$(PYTHON) scripts/test_times.py backend/times-parallel.xml backend/times-serial.xml
+
+test-times-frontend:
+	$(PYTHON) scripts/test_times.py frontend/times.xml
 
 # One vitest file (T=src/lib/money.test.ts), optionally one title grep (G="formats"); exits 1
 # when nothing ran, which plain `vitest run <file> -t <no match>` does not (037).
@@ -91,9 +109,10 @@ cron-smoke:
 	scripts/cron-smoke.sh
 
 # The production build of the SPA (tsc + vite build), without copying it anywhere.
-# The second command: what an offline start needs is precached together (073, ADR 030).
+# The second command: what an offline start needs is precached together (073, ADR 030). The third: the
+# landing page is small and does not load the app (085).
 frontend-build:
-	cd frontend && npm run build && node scripts/check-shell.mjs
+	cd frontend && npm run build && node scripts/check-shell.mjs && node scripts/check-landing.mjs
 
 # Quick loop: only tests whose code changed (pytest-testmon; the first run is a full serial run
 # that builds .testmondata) + vitest --changed against git. Exit 5 = nothing affected.
@@ -125,9 +144,9 @@ icons:
 # own database sharelo_w<N>_e2e, cloned from the migrated sharelo_e2e by `e2e_prepare --workers`
 # BEFORE Playwright starts (its servers start at the same time, so none of them may prepare).
 # The settings refuse any database whose name does not end in _e2e.
-e2e e2e-one e2e-prepare: export E2E = 1
-e2e e2e-one e2e-prepare: export DATABASE_URL = postgres://sharelo:sharelo@localhost:5432/sharelo_e2e
-e2e e2e-one e2e-prepare: export E2E_MAIL_DIR = $(CURDIR)/frontend/.e2e-mail
+e2e e2e-one e2e-prepare landing-shots: export E2E = 1
+e2e e2e-one e2e-prepare landing-shots: export DATABASE_URL = postgres://sharelo:sharelo@localhost:5432/sharelo_e2e
+e2e e2e-one e2e-prepare landing-shots: export E2E_MAIL_DIR = $(CURDIR)/frontend/.e2e-mail
 e2e-prepare:
 	cd backend && $(PYTHON) manage.py e2e_prepare --workers $(E2E_WORKERS)
 
@@ -140,6 +159,12 @@ e2e-one:
 	@$(call timed,e2e-one,\
 	  { [ -d frontend/dist ] || (cd frontend && npm run build); } && $(MAKE) --no-print-directory e2e-prepare && \
 	  cd frontend && case "$(T)" in (*.spec.ts) npx playwright test --no-deps "$(T)";; (*) npx playwright test --no-deps --grep "$(T)";; esac)
+
+# The pictures of the landing page (085), taken from the demo of the current build. Look at them, then
+# commit frontend/public/landing/.
+landing-shots:
+	@$(call timed,landing-shots,(cd frontend && npm run build) && $(MAKE) --no-print-directory e2e-prepare && \
+	  cd frontend && LANDING_SHOTS=1 npx playwright test --no-deps --project=pictures)
 
 # The production image does this in its multi-stage build; this is the same sequence for a bare checkout.
 # Django serves backend/frontend_dist (settings.FRONTEND_DIST) at the site root.

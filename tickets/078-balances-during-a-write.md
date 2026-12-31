@@ -1,10 +1,10 @@
 ---
 id: 078
 title: Balances do not fail while someone saves
-status: draft
+status: done
 risk: risky
 depends_on: [069]
-pr:
+pr: 118
 ---
 
 ## Goal

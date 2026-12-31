@@ -5,9 +5,12 @@ import { ApiError, type ExpenseRow } from "../api";
 import { ACCEPT, fileSize, MAX_PER_EXPENSE, prepareReceipt, type Prepared } from "../lib/receiptImage";
 import { discardUpload, receiptUrl, removeReceipt, retryUpload, sendReceipts, useReceipts, useUploads, type ChosenFile, type Receipt, type Upload, type WithReceipts } from "../lib/receiptUploads";
 import { newId } from "../lib/newId";
+import ConfirmFirst, { useMustConfirm } from "./ConfirmFirst";
 import Icon from "./Icon";
 import ReceiptViewer, { type ViewerPhoto } from "./ReceiptViewer";
 import { Button, ErrorText } from "./ui";
+import { inDemo } from "../lib/demo";
+import { NotInDemo } from "./Demo";
 
 /** Ticket 070: the receipts of an expense, the same in the phone sheet and the desktop panel. */
 
@@ -88,6 +91,16 @@ function PickButton({ label, icon, disabled, capture, onFiles }: { label: string
 
 function Field({ desktop, count, note, error, onFiles, children }: { desktop: boolean; count: number; note?: ReactNode; error: string | null; onFiles: (files: File[]) => void; children: ReactNode }) {
   const full = count >= MAX_PER_EXPENSE;
+  const confirm = useMustConfirm();
+  if (inDemo() || confirm)
+    return (
+      <section aria-label="Receipts" className="space-y-2">
+        <p className="text-sm text-muted">Receipts</p>
+        {children}
+        {inDemo() ? <NotInDemo what="receipts" /> : <ConfirmFirst to="add receipts" />}
+        {error && <ErrorText>{error}</ErrorText>}
+      </section>
+    );
   return (
     <section aria-label="Receipts" className="space-y-2">
       <p className="text-sm text-muted">Receipts</p>
@@ -186,7 +199,7 @@ export type FormFiles = ReturnType<typeof useFormFiles>;
 
 export function NewReceipts({ form, desktop = false }: { form: FormFiles; desktop?: boolean }) {
   const [open, setOpen] = useState<string | null>(null);
-  usePasteAndDrop(desktop, form.add);
+  usePasteAndDrop(!useMustConfirm() && desktop && !inDemo(), form.add);
   const photos = form.files.filter((f) => f.prepared?.kind === "photo");
   const label = (f: FormFile) => `receipt ${form.files.indexOf(f) + 1}`;
   return (
@@ -225,7 +238,7 @@ export function StoredReceipts({ groupId, row, desktop = false }: { groupId: num
     for (const f of files) f.ready.catch(() => undefined);
     sendReceipts({ groupId, expenseId: row.id, description: row.description, refresh }, files);
   };
-  usePasteAndDrop(desktop, add);
+  usePasteAndDrop(desktop && !useMustConfirm(), add);
 
   const remove = async () => {
     if (!asking) return;

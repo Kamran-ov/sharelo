@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { MemoryRouter, Outlet, Route, Routes } from "react-router-dom";
 
 import type { GroupDetail } from "./api";
+import { upcoming } from "./lib/lookAhead.fixture";
 import Recurring from "./pages/Recurring";
 
 const group = {
@@ -34,7 +35,7 @@ function mockApi(routes: Record<string, (call: Call) => { status?: number; json?
       const call: Call = { method: init?.method ?? "GET", path, body: init?.body ? JSON.parse(init.body as string) : null };
       calls.push(call);
       const key = Object.keys(routes).find((k) => `${call.method} ${path}`.startsWith(k));
-      const res = key ? routes[key](call) : { status: 404, json: { code: "not_found", detail: "no route" } };
+      const res = path.endsWith("/upcoming/") ? { status: 200, json: upcoming({ total_cents: 0, rows: [] }) } : key ? routes[key](call) : { status: 404, json: { code: "not_found", detail: "no route" } };
       const status = res.status ?? 200;
       return new Response(status === 204 ? null : JSON.stringify(res.json ?? {}), { status });
     }),

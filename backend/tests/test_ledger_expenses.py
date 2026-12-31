@@ -14,6 +14,7 @@ pytestmark = pytest.mark.django_db
 # update_expense takes every column (039): these say "no notes, home currency".
 NO_ORIGINAL = {
     "notes": "",
+    "per_day": None,
     "original_amount_cents": None,
     "original_currency": None,
     "rate_used": None,

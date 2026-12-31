@@ -9,7 +9,8 @@ from ledger.errors import LedgerError
 
 logger = logging.getLogger(__name__)
 SALT = "sharelo.verify-email"
-MAX_AGE_SECONDS = 3 * 24 * 3600
+# 7 days: the mail before a clean-up (084) carries this link and says when the account goes.
+MAX_AGE_SECONDS = 7 * 24 * 3600
 INVALID = "This link has expired. Send a new one from Settings."
 
 

@@ -4,6 +4,22 @@
  */
 
 export interface paths {
+    "/api/about/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["about_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/account/delete": {
         parameters: {
             query?: never;
@@ -100,6 +116,24 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/account/payment-details": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description My own (083). Somebody who owes me reads them through `groups/{id}/pay/{member}/`. */
+        get: operations["account_payment_details_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description My own (083). Somebody who owes me reads them through `groups/{id}/pay/{member}/`. */
+        patch: operations["account_payment_details_partial_update"];
         trace?: never;
     };
     "/api/auth/email-change/confirm": {
@@ -208,6 +242,38 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["auth_register_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/sign-up": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["auth_sign_up_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/sign-up/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["auth_sign_up_confirm_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -374,6 +440,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/demo/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["demo_start_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/groups/": {
         parameters: {
             query?: never;
@@ -427,6 +509,23 @@ export interface paths {
          *     A missing group and a non-member get the same 404 so existence is not revealed.
          */
         get: operations["groups_analytics_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{group_id}/analytics/look-ahead/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The running month of this group: spent, still to come, expected end (080). */
+        get: operations["groups_analytics_look_ahead_retrieve"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1045,12 +1144,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /**
-         * @description Every `groups/<group_id>/...` view derives from this; it is the only membership check.
-         *
-         *     CSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.
-         *     A missing group and a non-member get the same 404 so existence is not revealed.
-         */
+        /** @description Takes back an expense whose answer got lost (073). 204 also when it never arrived. */
         delete: operations["groups_expenses_by_client_id_destroy"];
         options?: never;
         head?: never;
@@ -1085,6 +1179,23 @@ export interface paths {
         put?: never;
         /** @description Hides or unhides the group in this person's own list (056). */
         post: operations["groups_hide_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{group_id}/leave": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description The caller's own access ends; guests too. An open balance needs a yes (076). */
+        post: operations["groups_leave_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1169,6 +1280,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/groups/{group_id}/members/{mid}/remind": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Every `groups/<group_id>/...` view derives from this; it is the only membership check.
+         *
+         *     CSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.
+         *     A missing group and a non-member get the same 404 so existence is not revealed.
+         */
+        post: operations["groups_members_remind_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{group_id}/members/{mid}/restore-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Undo: the name can be taken again through the share link (076, ADR 032). */
+        post: operations["groups_members_restore_access_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/groups/{group_id}/merchants/": {
         parameters: {
             query?: never;
@@ -1246,6 +1396,40 @@ export interface paths {
          *     A missing group and a non-member get the same 404 so existence is not revealed.
          */
         post: operations["groups_move_to_home_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{group_id}/pay/{mid}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description How I can pay whom I owe (083). The only answer with somebody else's payment details. */
+        get: operations["groups_pay_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{group_id}/pay/{mid}/paid": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description "Yes, I paid": records it once, however often it is sent. */
+        post: operations["groups_pay_paid_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1410,6 +1594,23 @@ export interface paths {
          *     A missing group and a non-member get the same 404 so existence is not revealed.
          */
         get: operations["groups_recurring_status_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{group_id}/recurring/upcoming/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The next 30 days of known payments, whole amounts (080). */
+        get: operations["groups_recurring_upcoming_retrieve"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1659,6 +1860,76 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/groups/{group_id}/trip/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description What can still be spent today, for every date a device can have now (081). */
+        get: operations["groups_trip_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description What can still be spent today, for every date a device can have now (081). */
+        patch: operations["groups_trip_partial_update"];
+        trace?: never;
+    };
+    "/api/groups/{group_id}/trip/budgets/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Every write answers with the whole card, so the screen needs no second request. */
+        post: operations["groups_trip_budgets_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{group_id}/trip/budgets/{tid}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Every write answers with the whole card, so the screen needs no second request. */
+        delete: operations["groups_trip_budgets_destroy"];
+        options?: never;
+        head?: never;
+        /** @description Every write answers with the whole card, so the screen needs no second request. */
+        patch: operations["groups_trip_budgets_partial_update"];
+        trace?: never;
+    };
+    "/api/groups/{group_id}/trip/summary/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description What the trip cost (082). `finished_from` tells the page whether to show it yet. */
+        get: operations["groups_trip_summary_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/home/analytics/": {
         parameters: {
             query?: never;
@@ -1667,6 +1938,23 @@ export interface paths {
             cookie?: never;
         };
         get: operations["home_analytics_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/home/analytics/look-ahead/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The running month of the caller's Home (080). */
+        get: operations["home_analytics_look_ahead_retrieve"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1955,10 +2243,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/trips/compare/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The trips of this session next to each other (082), guests included, as `groups/`. */
+        get: operations["trips_compare_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        About: {
+            operator_name: string | null;
+            operator_contact: string | null;
+            /** @description optional (090) */
+            operator_address: string | null;
+            /** @description company number, optional (090) */
+            operator_register: string | null;
+            hosting: string | null;
+            backup_days: number;
+            /** @description null: backups do not leave the server */
+            backup_remote_days: number | null;
+            /** @description until a deleted receipt is erased */
+            receipt_days: number;
+            behind_cloudflare: boolean;
+            email_enabled: boolean;
+            push_enabled: boolean;
+            google_enabled: boolean;
+            demo_enabled: boolean;
+            limits: components["schemas"]["Limits"];
+        };
         Analytics: {
             currency: string;
             /** Format: date */
@@ -1967,7 +2292,6 @@ export interface components {
             to: string | null;
             rows: components["schemas"]["AnalyticsRow"][];
             total_cents?: number;
-            projection_cents?: number | null;
             per_month_cents?: number | null;
             compare?: components["schemas"]["AnalyticsCompare"];
             changes?: components["schemas"]["AnalyticsRow"][];
@@ -2374,10 +2698,20 @@ export interface components {
             over_by_cents: number;
             /** @description spent / available in tenths of %, floored; null: none available */
             percent_tenths: number | null;
-            state: components["schemas"]["StateEnum"];
+            state: components["schemas"]["BudgetStatusRowStateEnum"];
+            /** @description expected end (080): the running month of a monthly budget only */
             projected_cents: number | null;
             projected_over: boolean;
+            /** @description false: spent and known payments only, so the end is at least this */
+            projected_estimated: boolean;
         };
+        /**
+         * @description * `ok` - ok
+         *     * `warning` - warning
+         *     * `over` - over
+         * @enum {string}
+         */
+        BudgetStatusRowStateEnum: "ok" | "warning" | "over";
         BudgetSuggestion: {
             currency: string;
             months: components["schemas"]["BudgetSuggestionMonth"][];
@@ -2556,6 +2890,12 @@ export interface components {
          * @enum {string}
          */
         DelimiterEnum: "," | ";" | "\t" | "|";
+        DemoStart: {
+            /** @description The household; null when the visitor left it */
+            group_id: number | null;
+            /** Format: date-time */
+            ends_at: string;
+        };
         Described: {
             description: string;
             /** @description null: not offered to you */
@@ -2622,6 +2962,20 @@ export interface components {
          * @enum {string}
          */
         EncodingEnum: "utf-8" | "cp1252" | "latin-1";
+        EverydayEstimate: {
+            cents: number;
+            /** @description YYYY-MM, oldest first */
+            months: string[];
+            /** @description after today */
+            days_left: number;
+            left_out: components["schemas"]["LeftOut"][];
+        };
+        ExpectedEnd: {
+            /** @description spent + known + estimate */
+            cents: number;
+            low_cents: number;
+            high_cents: number;
+        };
         ExpenseBulk: {
             /** @description expense ids */
             ids: number[];
@@ -2663,6 +3017,8 @@ export interface components {
             };
             split_type?: components["schemas"]["SplitTypeEnum"];
             notes?: string;
+            /** @description whether a trip counts it per day (081); null = by date and category */
+            per_day?: boolean | null;
             /**
              * Format: uuid
              * @description made on the device; the same id again answers 200 with the first expense
@@ -2685,6 +3041,7 @@ export interface components {
             source?: components["schemas"]["SourceEnum"];
             recurring_rule?: number | null;
             notes?: string;
+            per_day?: boolean | null;
             payers: components["schemas"]["PayerOut"][];
             splits: components["schemas"]["SplitOut"][];
             receipts: components["schemas"]["ReceiptOut"][];
@@ -2756,10 +3113,18 @@ export interface components {
              *     * `other` - other
              */
             kind: components["schemas"]["GroupKindEnum"];
-            share_token: string;
+            share_token: string | null;
+            can_invite: boolean;
             members: components["schemas"]["GroupMember"][];
             my_member_id: number;
             receipt_storage: components["schemas"]["ReceiptStorage"];
+            /** @description rules the app paused because they need somebody without access (076) */
+            paused_rules: components["schemas"]["PausedRule"][];
+            /**
+             * Format: date
+             * @description set: expenses can be counted per day or in advance (081)
+             */
+            trip_start: string | null;
         };
         /**
          * @description * `home` - home
@@ -2829,6 +3194,8 @@ export interface components {
             status: components["schemas"]["StatusEnum"];
             /** @description you joined earlier and this person still sees the group (067) */
             can_end_access: boolean;
+            /** @description this person's access ended and you may give the name back (076) */
+            can_restore_access: boolean;
             /** @description 1-8: the person's chart colour for this viewer (063); computed, never stored */
             color_slot: number;
         };
@@ -2859,6 +3226,7 @@ export interface components {
             source?: components["schemas"]["SourceEnum"];
             recurring_rule?: number | null;
             notes?: string;
+            per_day?: boolean | null;
             payers: components["schemas"]["PayerOut"][];
             splits: components["schemas"]["SplitOut"][];
             receipts: components["schemas"]["ReceiptOut"][];
@@ -2914,6 +3282,10 @@ export interface components {
             group_id: number;
             member_id: number;
         };
+        KnownPayments: {
+            total_cents: number;
+            rows: components["schemas"]["PlannedPayment"][];
+        };
         LastUpload: {
             batch: number;
             label: string;
@@ -2925,6 +3297,27 @@ export interface components {
             joined_earlier: number;
             always_skipped: number;
         };
+        Leave: {
+            /** @default false */
+            accept_open_balance: boolean;
+        };
+        LeaveResult: {
+            left: boolean;
+        };
+        LeftOut: {
+            expense_id: number;
+            label: string;
+            /** Format: date */
+            date: string;
+            cents: number;
+        };
+        Limits: {
+            groups: number;
+            group_members: number;
+            expenses_per_day: number;
+            import_rows: number;
+            receipt_mb: number;
+        };
         Link: {
             active: boolean;
         };
@@ -2934,6 +3327,26 @@ export interface components {
         Login: {
             email: string;
             password: string;
+        };
+        LookAhead: {
+            currency: string;
+            /** Format: date */
+            today: string;
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            spent_cents: number;
+            /** @description part of spent, after today */
+            dated_later_cents: number;
+            known: components["schemas"]["KnownPayments"];
+            /** @description spent + known */
+            known_end_cents: number;
+            estimate: components["schemas"]["EverydayEstimate"] | null;
+            /** @description null without an estimate */
+            expected: components["schemas"]["ExpectedEnd"] | null;
+            usual_month_cents: number | null;
+            unanswered: components["schemas"]["UnansweredPayment"][];
         };
         MakeMainResult: {
             main_group_id: number;
@@ -2961,6 +3374,12 @@ export interface components {
             /** @description IANA zone timestamps' dates are shown in (044) */
             time_zone: string;
             version: components["schemas"]["Version"];
+            /** @description Only in a demo (085) */
+            demo?: components["schemas"]["MeDemo"] | null;
+        };
+        MeDemo: {
+            /** Format: date-time */
+            ends_at: string;
         };
         MeProfile: {
             id: number;
@@ -2968,6 +3387,7 @@ export interface components {
             email: string;
             main_group_id: number | null;
             email_verified: boolean;
+            must_confirm: boolean;
             has_password: boolean;
             google_linked: boolean;
         };
@@ -3078,6 +3498,7 @@ export interface components {
             weekly?: boolean;
             budgets?: boolean;
             prices?: boolean;
+            reminders?: boolean;
         };
         /** @enum {unknown} */
         NullEnum: null;
@@ -3087,6 +3508,13 @@ export interface components {
         };
         OwnAccountNameWrite: {
             text: string;
+        };
+        Paid: {
+            amount_cents: number;
+            /** @description `after` of GET groups/{id}/pay/{member}/ */
+            after: number;
+            /** Format: date */
+            date: string;
         };
         PasswordChange: {
             current_password: string;
@@ -3140,6 +3568,8 @@ export interface components {
             };
             split_type?: components["schemas"]["SplitTypeEnum"];
             notes?: string;
+            /** @description whether a trip counts it per day (081); null = by date and category */
+            per_day?: boolean | null;
         };
         PatchedGroupPatch: {
             kind?: string;
@@ -3150,6 +3580,17 @@ export interface components {
             weekly?: boolean;
             budgets?: boolean;
             prices?: boolean;
+            reminders?: boolean;
+        };
+        /** @description Only what is sent changes. Not trimmed here: the service refuses a line break. */
+        PatchedPaymentDetailsChange: {
+            revolut?: string;
+            wise?: string;
+            paypal?: string;
+            iban?: string;
+            iban_holder?: string;
+            password?: string;
+            id_token?: string;
         };
         PatchedRuleWrite: {
             description?: string;
@@ -3175,6 +3616,48 @@ export interface components {
             params?: {
                 [key: string]: unknown;
             };
+        };
+        PatchedTripBudgetUpdate: {
+            amount_cents?: number;
+            visible_to_others?: boolean;
+        };
+        PatchedTripDates: {
+            /** Format: date */
+            start_date?: string | null;
+            /** Format: date */
+            end_date?: string | null;
+        };
+        PausedRule: {
+            id: number;
+            description: string;
+            /** @description whose access ended */
+            member: number;
+            /** @description Resume is refused until another payer or split is chosen */
+            needs_change: boolean;
+        };
+        PayBank: {
+            iban: string;
+            holder: string;
+            reference: string;
+            /** @description European payment code, one string of 0 and 1 per row, without a margin */
+            qr: string[] | null;
+        };
+        PayOut: {
+            to_member: number;
+            name: string;
+            amount_cents: number;
+            currency: string;
+            /** @description Newest payment from me to this person, 0 = none; send it back with paid */
+            after: number;
+            services: components["schemas"]["PayService"][];
+            bank: components["schemas"]["PayBank"] | null;
+        };
+        PayService: {
+            service: components["schemas"]["ServiceEnum"];
+            name: string;
+            /** @description Null: the service documents no address, copy the name */
+            url: string | null;
+            amount_in_link: boolean;
         };
         PayerOut: {
             member: number;
@@ -3203,6 +3686,13 @@ export interface components {
          * @enum {string}
          */
         PaymentCadenceEnum: "weekly" | "monthly" | "yearly";
+        PaymentDetails: {
+            revolut: string;
+            wise: string;
+            paypal: string;
+            iban: string;
+            iban_holder: string;
+        };
         PaymentPart: {
             id: number;
             part: number;
@@ -3321,6 +3811,42 @@ export interface components {
             personal_cents: number;
             paid_cents: number;
         };
+        /**
+         * @description * `none` - none
+         *     * `before` - before
+         *     * `running` - running
+         *     * `open` - open
+         *     * `after` - after
+         * @enum {string}
+         */
+        PhaseEnum: "none" | "before" | "running" | "open" | "after";
+        PlannedPayment: {
+            key: string;
+            label: string;
+            /** Format: date */
+            date: string;
+            cents: number;
+            /** @description this or tracked_id is set */
+            rule_id: number | null;
+            tracked_id: number | null;
+            group_id: number;
+            group_name: string;
+            /**
+             * @description in_review: waits in the caller's own bank review
+             *
+             *     * `due` - due
+             *     * `late` - late
+             *     * `in_review` - in_review
+             */
+            state: components["schemas"]["PlannedPaymentStateEnum"];
+        };
+        /**
+         * @description * `due` - due
+         *     * `late` - late
+         *     * `in_review` - in_review
+         * @enum {string}
+         */
+        PlannedPaymentStateEnum: "due" | "late" | "in_review";
         PossiblyRecorded: {
             expense: number;
             description: string;
@@ -3419,6 +3945,10 @@ export interface components {
             email: string;
             password: string;
             display_name: string;
+        };
+        Reminded: {
+            /** @description False: no notification reached the person, and none was counted */
+            sent: boolean;
         };
         Resolve: {
             decision: components["schemas"]["ResolveDecisionEnum"];
@@ -3541,7 +4071,8 @@ export interface components {
         RuleDraft: {
             description: string;
             amount_cents: number;
-            payer: number;
+            /** @description null: their access ended (076) */
+            payer: number | null;
             split_type: components["schemas"]["SplitTypeEnum"];
             split_params: {
                 [key: string]: unknown;
@@ -3571,6 +4102,7 @@ export interface components {
             /** Format: date */
             end_date?: string | null;
             paused?: boolean;
+            paused_for?: number | null;
         };
         /** @description What is saved for the row's shop now (064). */
         SavedRule: {
@@ -3614,6 +4146,13 @@ export interface components {
          * @enum {string}
          */
         SectionEnum: "main" | "active" | "settled" | "hidden";
+        /**
+         * @description * `revolut` - revolut
+         *     * `wise` - wise
+         *     * `paypal` - paypal
+         * @enum {string}
+         */
+        ServiceEnum: "revolut" | "wise" | "paypal";
         SettlementOut: {
             readonly id: number;
             from_member: number;
@@ -3673,6 +4212,21 @@ export interface components {
             params?: {
                 [key: string]: unknown;
             };
+        };
+        SignUp: {
+            email: string;
+            display_name: string;
+        };
+        SignUpConfirm: {
+            token: string;
+            password: string;
+        };
+        SignUpResult: {
+            me: components["schemas"]["Me"];
+            /** @description Open this group: the person is in it */
+            group_id: number | null;
+            /** @description Open this share link: invited, but not in the group yet */
+            join_token: string | null;
         };
         SoloGroup: {
             id: number;
@@ -4158,13 +4712,6 @@ export interface components {
             new?: components["schemas"]["SplitwiseNewTarget"];
         };
         /**
-         * @description * `ok` - ok
-         *     * `warning` - warning
-         *     * `over` - over
-         * @enum {string}
-         */
-        StateEnum: "ok" | "warning" | "over";
-        /**
          * @description * `joined` - joined
          *     * `guest` - guest
          *     * `unclaimed` - unclaimed
@@ -4267,6 +4814,226 @@ export interface components {
             can_move_to_home: boolean;
             to_profile: number | null;
         };
+        Trip: {
+            currency: string;
+            /** Format: date */
+            start_date: string | null;
+            /** Format: date */
+            end_date: string | null;
+            /**
+             * Format: date
+             * @description finished when the device's date is this or later (082)
+             */
+            finished_from: string | null;
+            /** @description empty: nothing is set, so no card */
+            views: components["schemas"]["TripView"][];
+        };
+        TripAdvance: {
+            cents: number;
+            count: number;
+            /** @description the 20 largest */
+            rows: components["schemas"]["TripAdvanceRow"][];
+        };
+        TripAdvanceRow: {
+            expense_id: number;
+            description: string;
+            /** Format: date */
+            date: string;
+            cents: number;
+            reason: components["schemas"]["TripAdvanceRowReasonEnum"];
+        };
+        /**
+         * @description * `before_start` - before_start
+         *     * `category` - category
+         *     * `by_hand` - by_hand
+         * @enum {string}
+         */
+        TripAdvanceRowReasonEnum: "before_start" | "category" | "by_hand";
+        TripBudget: {
+            id: number;
+            amount_cents: number;
+            visible_to_others: boolean;
+        };
+        TripBudgetWrite: {
+            amount_cents: number;
+            /** @default group */
+            person: components["schemas"]["PersonEnum"];
+            visible_to_others?: boolean;
+        };
+        TripCompare: {
+            /** @description of the main group, else EUR */
+            currency: string;
+            trips: components["schemas"]["TripCompareRow"][];
+        };
+        TripCompareRow: {
+            group_id: number;
+            name: string;
+            currency: string;
+            /** Format: date */
+            finished_from: string | null;
+            /** Format: date */
+            first: string | null;
+            /** Format: date */
+            last: string | null;
+            days: number | null;
+            people_count: number;
+            total_cents: number;
+            per_person_day_cents: number | null;
+            /** @description in the answer's currency; null: a rate is missing */
+            converted: components["schemas"]["TripConverted"] | null;
+        };
+        TripConverted: {
+            total_cents: number;
+            per_person_day_cents: number | null;
+        };
+        TripDay: {
+            /** Format: date */
+            date: string;
+            /**
+             * @description none: no dates; open: running without an end date
+             *
+             *     * `none` - none
+             *     * `before` - before
+             *     * `running` - running
+             *     * `open` - open
+             *     * `after` - after
+             */
+            phase: components["schemas"]["PhaseEnum"];
+            days_to_go: number | null;
+            /** @description with this day */
+            days_left: number | null;
+            /** @description in advance + before + today + later */
+            total_cents: number;
+            /** @description per day, dated before this day */
+            before_cents: number;
+            today_cents: number;
+            /** @description per day, dated after this day */
+            later_cents: number;
+            /** @description over the finished days */
+            average_cents: number | null;
+            /**
+             * @description null: no budget
+             *
+             *     * `ok` - ok
+             *     * `over_today` - over_today
+             *     * `over_budget` - over_budget
+             */
+            state: (components["schemas"]["TripDayStateEnum"] | components["schemas"]["NullEnum"]) | null;
+            /** @description still today; never negative, see over_cents */
+            can_spend_cents: number | null;
+            over_cents: number | null;
+            /** @description a day: from tomorrow, or on the whole trip before it starts */
+            coming_days_cents: number | null;
+            /** @description + under, − over an even plan at the start of this day */
+            plan_diff_cents: number | null;
+            budget_left_cents: number | null;
+            /** @description the main figure in the currency used most in the last 3 days */
+            local: components["schemas"]["TripLocal"] | null;
+        };
+        /**
+         * @description * `ok` - ok
+         *     * `over_today` - over_today
+         *     * `over_budget` - over_budget
+         * @enum {string}
+         */
+        TripDayStateEnum: "ok" | "over_today" | "over_budget";
+        TripLocal: {
+            currency: string;
+            cents: number;
+        };
+        TripPerson: {
+            /** @description a member */
+            person: number;
+            label: string;
+            color_slot: number;
+            spent_cents: number;
+            paid_cents: number;
+            per_day_cents: number | null;
+            /** @description expenses with a share above 0; 0 = not counted as a person of the trip */
+            expense_count: number;
+        };
+        TripPlanned: {
+            /** @description a member; null: everyone */
+            person_id: number | null;
+            person_name: string | null;
+            mine: boolean;
+            amount_cents: number;
+            spent_cents: number;
+            /** @description − over the budget */
+            left_cents: number;
+        };
+        TripSummary: {
+            currency: string;
+            /**
+             * Format: date
+             * @description as set by hand
+             */
+            start_date: string | null;
+            /**
+             * Format: date
+             * @description as set by hand
+             */
+            end_date: string | null;
+            /** Format: date */
+            finished_from: string | null;
+            /**
+             * Format: date
+             * @description first day counted
+             */
+            first: string | null;
+            /**
+             * Format: date
+             * @description last day counted
+             */
+            last: string | null;
+            /** @description first to last, inclusive */
+            days: number | null;
+            /**
+             * Format: date
+             * @description Insights over from … to shows the same total
+             */
+            from: string | null;
+            /** Format: date */
+            to: string | null;
+            expense_count: number;
+            total_cents: number;
+            per_day_cents: number | null;
+            /** @description people with a share in an expense */
+            people_count: number;
+            per_person_day_cents: number | null;
+            advance_cents: number;
+            on_spot_cents: number;
+            on_spot_per_day_cents: number | null;
+            categories: components["schemas"]["AnalyticsLeafRow"][];
+            people: components["schemas"]["TripPerson"][];
+            top_day: components["schemas"]["TripTopDay"] | null;
+            top_expenses: components["schemas"]["AnalyticsRow"][];
+            /** @description those the caller may see */
+            budgets: components["schemas"]["TripPlanned"][];
+            settled: boolean;
+        };
+        TripTopDay: {
+            /** Format: date */
+            date: string;
+            cents: number;
+            /** @description the part of it paid in advance */
+            advance_cents: number;
+        };
+        TripView: {
+            /** @description a member; null: everyone */
+            person_id: number | null;
+            person_name: string | null;
+            mine: boolean;
+            budget: components["schemas"]["TripBudget"] | null;
+            advance: components["schemas"]["TripAdvance"];
+            /** @description the device takes the row of its own date */
+            days: components["schemas"]["TripDay"][];
+        };
+        UnansweredPayment: {
+            label: string;
+            group_id: number;
+            group_name: string;
+        };
         UnclaimedMember: {
             id: number;
             display_name: string;
@@ -4277,6 +5044,15 @@ export interface components {
          * @enum {string}
          */
         UnitEnum: "day" | "month";
+        UpcomingPayments: {
+            currency: string;
+            /** Format: date */
+            today: string;
+            /** Format: date */
+            to: string;
+            total_cents: number;
+            rows: components["schemas"]["PlannedPayment"][];
+        };
         VerifyEmailConfirm: {
             token: string;
         };
@@ -4371,6 +5147,25 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    about_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["About"];
+                };
+            };
+        };
+    };
     account_delete_retrieve: {
         parameters: {
             query?: never;
@@ -4546,6 +5341,50 @@ export interface operations {
             };
         };
     };
+    account_payment_details_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentDetails"];
+                };
+            };
+        };
+    };
+    account_payment_details_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedPaymentDetailsChange"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedPaymentDetailsChange"];
+                "multipart/form-data": components["schemas"]["PatchedPaymentDetailsChange"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentDetails"];
+                };
+            };
+        };
+    };
     auth_email_change_confirm_create: {
         parameters: {
             query?: never;
@@ -4710,6 +5549,55 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Me"];
+                };
+            };
+        };
+    };
+    auth_sign_up_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignUp"];
+                "application/x-www-form-urlencoded": components["schemas"]["SignUp"];
+                "multipart/form-data": components["schemas"]["SignUp"];
+            };
+        };
+        responses: {
+            /** @description No response body */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    auth_sign_up_confirm_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignUpConfirm"];
+                "application/x-www-form-urlencoded": components["schemas"]["SignUpConfirm"];
+                "multipart/form-data": components["schemas"]["SignUpConfirm"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignUpResult"];
                 };
             };
         };
@@ -5041,6 +5929,25 @@ export interface operations {
             };
         };
     };
+    demo_start_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DemoStart"];
+                };
+            };
+        };
+    };
     groups_list: {
         parameters: {
             query?: never;
@@ -5169,6 +6076,34 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Analytics"];
+                };
+            };
+        };
+    };
+    groups_analytics_look_ahead_retrieve: {
+        parameters: {
+            query?: {
+                /** @description personal = exactly one member has a share > 0; default all (063) */
+                kind?: "all" | "personal" | "shared";
+                /** @description spent = own shares (default); paid */
+                measure?: "paid" | "spent";
+                /** @description one person's figures (063): a member id in a group, a profile id in Home */
+                person?: number;
+            };
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LookAhead"];
                 };
             };
         };
@@ -6215,6 +7150,33 @@ export interface operations {
             };
         };
     };
+    groups_leave_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["Leave"];
+                "application/x-www-form-urlencoded": components["schemas"]["Leave"];
+                "multipart/form-data": components["schemas"]["Leave"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeaveResult"];
+                };
+            };
+        };
+    };
     groups_link_create: {
         parameters: {
             query?: never;
@@ -6291,6 +7253,50 @@ export interface operations {
         };
     };
     groups_members_end_access_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+                mid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupDetail"];
+                };
+            };
+        };
+    };
+    groups_members_remind_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+                mid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Reminded"];
+                };
+            };
+        };
+    };
+    groups_members_restore_access_create: {
         parameters: {
             query?: never;
             header?: never;
@@ -6401,6 +7407,64 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SettlementOut"][];
+                };
+            };
+        };
+    };
+    groups_pay_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+                mid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayOut"];
+                };
+            };
+        };
+    };
+    groups_pay_paid_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+                mid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Paid"];
+                "application/x-www-form-urlencoded": components["schemas"]["Paid"];
+                "multipart/form-data": components["schemas"]["Paid"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettlementOut"];
+                };
+            };
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettlementOut"];
                 };
             };
         };
@@ -6609,6 +7673,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RecurringStatus"];
+                };
+            };
+        };
+    };
+    groups_recurring_upcoming_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpcomingPayments"];
                 };
             };
         };
@@ -6962,6 +8047,151 @@ export interface operations {
             };
         };
     };
+    groups_trip_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Trip"];
+                };
+            };
+        };
+    };
+    groups_trip_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedTripDates"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedTripDates"];
+                "multipart/form-data": components["schemas"]["PatchedTripDates"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Trip"];
+                };
+            };
+        };
+    };
+    groups_trip_budgets_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TripBudgetWrite"];
+                "application/x-www-form-urlencoded": components["schemas"]["TripBudgetWrite"];
+                "multipart/form-data": components["schemas"]["TripBudgetWrite"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Trip"];
+                };
+            };
+        };
+    };
+    groups_trip_budgets_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+                tid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    groups_trip_budgets_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+                tid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedTripBudgetUpdate"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedTripBudgetUpdate"];
+                "multipart/form-data": components["schemas"]["PatchedTripBudgetUpdate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Trip"];
+                };
+            };
+        };
+    };
+    groups_trip_summary_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TripSummary"];
+                };
+            };
+        };
+    };
     home_analytics_retrieve: {
         parameters: {
             query?: {
@@ -6998,6 +8228,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Analytics"];
+                };
+            };
+        };
+    };
+    home_analytics_look_ahead_retrieve: {
+        parameters: {
+            query?: {
+                /** @description personal = exactly one member has a share > 0; default all (063) */
+                kind?: "all" | "personal" | "shared";
+                /** @description spent = own shares (default); paid */
+                measure?: "paid" | "spent";
+                /** @description one person's figures (063): a member id in a group, a profile id in Home */
+                person?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LookAhead"];
                 };
             };
         };
@@ -7578,6 +8834,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SplitwiseStats"];
+                };
+            };
+        };
+    };
+    trips_compare_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TripCompare"];
                 };
             };
         };

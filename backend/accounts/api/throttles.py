@@ -24,3 +24,9 @@ class LinkThrottle(_PerVisitor):
     """Looking at, joining and claiming through a share link (067)."""
 
     scope = "link"
+
+
+class DemoThrottle(_PerVisitor):
+    """Starting a demo (085). How many can be open is counted in `sharelo/demo/demos.py`."""
+
+    scope = "demo"

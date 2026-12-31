@@ -1,10 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query";
 
+import { sharingIds } from "../lib/sharing";
 import { api, ApiError, type CategoryDefaults, type GroupDetail, type Me } from "../api";
 import type { FormValues } from "../lib/expenseBody";
 import { whoFromDefault } from "../lib/presets";
 import { meKey } from "../auth";
-import { CannotKeep, save, written } from "../lib/outbox";
+import { CannotKeep, save, written, type FormBehind } from "../lib/outbox";
 import { ReceiptFileError } from "../lib/receiptImage";
 import type { SheetSubmit } from "./expenseForm";
 import { groupKey } from "./GroupShell";
@@ -35,10 +36,11 @@ export function useExpenseActions(group: GroupDetail, defaults: CategoryDefaults
       qc.invalidateQueries({ queryKey: ["balances", group.id] }),
       qc.invalidateQueries({ queryKey: ["spent", group.id] }),
       qc.invalidateQueries({ queryKey: ["descriptions", group.id] }),
+      qc.invalidateQueries({ queryKey: ["trip", group.id] }), // the trip card (081)
     ]);
 
   /** The stored expense, or null when it waits on this device (073). */
-  const create = (s: Pick<SheetSubmit, "values" | "body" | "files">) => save(written(group, qc.getQueryData<Me>(meKey), s.values, s.body), s.files);
+  const create = (s: Pick<SheetSubmit, "values" | "body" | "files">, form?: FormBehind) => save(written(group, qc.getQueryData<Me>(meKey), s.values, s.body), s.files, form);
   const patch = (id: number, body: Record<string, unknown>) => api("PATCH", `${base}/expenses/${id}/`, body);
   const destroy = (id: number) => api("DELETE", `${base}/expenses/${id}/`);
   /** 053 desktop bulk bar: one request, all or nothing on the server. */
@@ -51,9 +53,9 @@ export function useExpenseActions(group: GroupDetail, defaults: CategoryDefaults
     if (!(solo && e instanceof ApiError && e.status === 400)) return { draft: values, error: errorText(e) };
     const fresh = await qc.fetchQuery({ queryKey: groupKey(String(group.id)), queryFn: () => api<GroupDetail>("GET", `${base}/`), staleTime: 0 });
     if (fresh.is_solo) return { draft: values, error: errorText(e) };
-    const ids = fresh.members.map((m) => m.id);
+    const ids = sharingIds(fresh);
     const payerId = fresh.my_member_id ?? ids[0];
-    const { who, percent } = whoFromDefault(defaults?.[String(values.category)], ids.length, payerId);
+    const { who, percent } = whoFromDefault(defaults?.[String(values.category)], ids.length, payerId, ids);
     return { draft: { ...values, payerId, who, percent, mode: "none", subset: ids }, error: SOLO_JOINED };
   };
 

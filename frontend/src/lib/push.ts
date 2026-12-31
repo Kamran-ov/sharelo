@@ -1,5 +1,6 @@
 import { api } from "../api";
 import { forgetGroup } from "./lastGroup";
+import { forgetPayQuestions } from "./payQuestion";
 import { clearDevice } from "./outbox";
 import { forgetUploads } from "./receiptUploads";
 
@@ -90,5 +91,6 @@ export async function signOut(): Promise<void> {
 export async function forgetThisPerson(): Promise<void> {
   forgetGroup();
   forgetUploads();
+  forgetPayQuestions();
   await clearDevice().catch(() => undefined);
 }

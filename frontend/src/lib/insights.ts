@@ -1,6 +1,7 @@
 // Insights display helpers. Every money figure comes from the API in cents; this file only
 // formats them, builds date ranges, and computes display ratios (bar lengths, percentages).
 import { formatMoney } from "./money";
+import { kept } from "./demo";
 
 export type PeriodKind = "month" | "year";
 export type Period = { kind: PeriodKind; year: number; month: number }; // month 1–12; ignored for a year
@@ -101,12 +102,6 @@ export function heroSubtitle(p: Period, today: string, compare: { name: string; 
 }
 
 /** "Day 28 of 30 at this month's pace" for the current period. */
-export function paceText(p: Period, today: string): string {
-  const { from, to } = periodRange(p);
-  const day = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000) + 1;
-  return `Day ${day(from, today)} of ${day(from, to)} at this ${p.kind === "year" ? "year" : "month"}'s pace`;
-}
-
 export function periodEndText(p: Period): string {
   return p.kind === "year" ? `by 31 December` : `by ${daysIn(p.year, p.month)} ${monthName(p.month)}`;
 }
@@ -142,7 +137,7 @@ export function shortDate(date: string): string {
 // Per-device preferences (ticket: remembered per device). Storage can throw (private mode).
 export function readPref<T extends string>(key: string, allowed: readonly T[], fallback: T): T {
   try {
-    const value = window.localStorage.getItem(key);
+    const value = kept.getItem(key);
     return allowed.includes(value as T) ? (value as T) : fallback;
   } catch {
     return fallback;
@@ -151,7 +146,7 @@ export function readPref<T extends string>(key: string, allowed: readonly T[], f
 
 export function writePref(key: string, value: string): void {
   try {
-    window.localStorage.setItem(key, value);
+    kept.setItem(key, value);
   } catch {
     // not remembered on this device; the page works the same
   }

@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { api, type CategoryDefaults, type CategoryNode, type ExpenseRow, type GroupDetail, type GroupSummary } from "../api";
 import { LoadFailure, LoadingBlock } from "../components/ui";
@@ -57,6 +57,12 @@ function Loaded({
   const defaults = useQuery({ queryKey: ["defaults", group.id], queryFn: () => api<CategoryDefaults>("GET", `/groups/${group.id}/category-defaults/`) });
   const actions = useExpenseActions(group, defaults.data);
   const refreshReceipts = useReceiptRefresh();
+  // 087: once the panel is closed, a refusal has no form to go to; the expense then stays in the list with its reason.
+  const shown = useRef(false);
+  useEffect(() => {
+    shown.current = true;
+    return () => void (shown.current = false);
+  }, []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [reopen, setReopen] = useState<{ draft: Partial<FormValues>; files: FormFile[]; n: number } | null>(null);
@@ -95,10 +101,10 @@ function Loaded({
       onSubmit={async (s) => {
         setBusy(true);
         try {
-          const row = await actions.create(s);
+          const row = await actions.create(s, { open: () => shown.current });
           setError(null);
           if (!row) {
-            onWaits(s.values.description.trim(), s.another);
+            if (shown.current) onWaits(s.values.description.trim(), s.another);
             return true;
           }
           // First the notice (its 10 seconds start now, 069 §7), then the lists.

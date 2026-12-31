@@ -1,10 +1,12 @@
+import { kept } from "./demo";
+
 // Ticket 069 §8: the group the home-screen shortcut adds to = the last one opened on this device.
 // Only a hint: `/add` checks it against the server's list, so a group left since is never used.
 const KEY = "sharelo.lastGroup";
 
 export function rememberGroup(id: number): void {
   try {
-    localStorage.setItem(KEY, String(id));
+    kept.setItem(KEY, String(id));
   } catch {
     // blocked storage: the shortcut opens the main group
   }
@@ -12,7 +14,7 @@ export function rememberGroup(id: number): void {
 
 export function lastGroup(): number | null {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = kept.getItem(KEY);
     return raw && /^\d+$/.test(raw) ? Number(raw) : null;
   } catch {
     return null;
@@ -21,7 +23,7 @@ export function lastGroup(): number | null {
 
 export function forgetGroup(): void {
   try {
-    localStorage.removeItem(KEY);
+    kept.removeItem(KEY);
   } catch {
     // nothing was stored
   }

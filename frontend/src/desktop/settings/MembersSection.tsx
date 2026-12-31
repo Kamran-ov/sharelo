@@ -3,7 +3,8 @@
 import { useState } from "react";
 
 import type { GroupDetail } from "../../api";
-import { useGroupAccess } from "../../components/groupAccess";
+import ConfirmFirst from "../../components/ConfirmFirst";
+import { LeaveGroup, useGroupAccess } from "../../components/groupAccess";
 import { Button, ErrorText } from "../../components/ui";
 import { useMe } from "../../auth";
 import { SOLO_ADD_NOTE } from "../../pages/Settings";
@@ -11,6 +12,8 @@ import { useAddPerson } from "../../pages/useAddPerson";
 import DataTable, { type Column } from "../ui/DataTable";
 import Dialog from "../ui/Dialog";
 import { SectionHead } from "./RuleSections";
+import { inDemo } from "../../lib/demo";
+import { NotInDemo } from "../../components/Demo";
 
 type Member = GroupDetail["members"][number];
 
@@ -95,11 +98,15 @@ export function MembersSection({ group }: { group: GroupDetail }) {
       header: "Actions",
       width: "12rem",
       cell: (m) =>
-        m.status === "unclaimed" ? (
+        m.status === "unclaimed" && group.can_invite !== false ? (
           <InviteButton member={m} url={shareUrl} />
         ) : m.can_end_access ? (
           <button type="button" className={ACTION} aria-label={`End access of ${m.display_name}`} onClick={() => access.ask({ kind: "end", member: m })}>
             End access
+          </button>
+        ) : m.can_restore_access ? (
+          <button type="button" className={ACTION} aria-label={`Give ${m.display_name} access again`} onClick={() => access.ask({ kind: "restore", member: m })}>
+            Give access again
           </button>
         ) : (
           <span className="text-muted">—</span>
@@ -116,21 +123,28 @@ export function MembersSection({ group }: { group: GroupDetail }) {
         </div>
         <aside className="space-y-2 rounded-card border border-line bg-card p-4" aria-label="Share link">
           <h3 className="font-heading text-md font-semibold">Share link</h3>
-          <p className="break-all rounded-md bg-sunken p-3 text-sm" data-testid="share-url">
-            {shareUrl}
-          </p>
-          <Button className="w-full" onClick={() => void share.copy()}>
-            {share.state === "failed" ? "Could not copy" : share.state === "copied" ? "Copied" : "Copy link"}
-          </Button>
-          {me?.profile && (
-            <Button className="w-full" onClick={() => access.ask({ kind: "link" })}>
-              Replace link
-            </Button>
+          {group.can_invite === false ? (
+            inDemo() ? <NotInDemo what="invite" /> : <ConfirmFirst to="invite people" />
+          ) : (
+            <>
+              <p className="break-all rounded-md bg-sunken p-3 text-sm" data-testid="share-url">
+                {shareUrl}
+              </p>
+              <Button className="w-full" onClick={() => void share.copy()}>
+                {share.state === "failed" ? "Could not copy" : share.state === "copied" ? "Copied" : "Copy link"}
+              </Button>
+              {me?.profile && (
+                <Button className="w-full" onClick={() => access.ask({ kind: "link" })}>
+                  Replace link
+                </Button>
+              )}
+            </>
           )}
+          {!group.is_solo && <LeaveGroup access={access} className="border-t border-line pt-3" />}
         </aside>
       </div>
       {access.question && (
-        <Dialog title={access.title} confirmLabel={access.label} danger busy={access.busy} onConfirm={access.confirm} onCancel={() => access.ask(null)}>
+        <Dialog title={access.title} confirmLabel={access.label} danger={access.danger} busy={access.busy} onConfirm={access.confirm} onCancel={() => access.ask(null)}>
           {access.text}
           {access.error && <ErrorText className="mt-2">{access.error}</ErrorText>}
         </Dialog>

@@ -1,7 +1,7 @@
 """Analytics as API rows: the numbers of `analytics` and `home`, labelled and ordered.
 
 No money arithmetic happens here beyond summing rows: every figure comes from `analytics`,
-`home` or `insights` (ticket 027: comparison, fixed/flexible, projection, years, trips), so a
+`home` or `insights` (ticket 027: comparison, fixed/flexible, years, trips), so a
 report and the service it calls always agree to the cent.
 Every key is a string so one row shape fits members, categories, trip lines and months.
 """
@@ -205,7 +205,6 @@ def _report(
         total = sum(r["cents"] for r in rows)
         report["total_cents"] = total
         if today is not None:
-            report["projection_cents"] = insights.projection(total, date_from, date_to, today)
             report["per_month_cents"] = insights.per_month(total, date_from, date_to, today)
     report.update(extra)
     return report
@@ -236,9 +235,6 @@ def _year_report(scope: Scope, today: datetime.date) -> dict:
     rows = [{"key": y, "label": y, "cents": c} for y, c in totals.items()]
     this_year = datetime.date(today.year, 1, 1), datetime.date(today.year, 12, 31)
     report = _report(scope.group, date_from, date_to, rows)
-    report["projection_cents"] = insights.projection(
-        totals.get(str(today.year), 0), *this_year, today
-    )
     report["per_month_cents"] = insights.per_month(
         totals.get(str(today.year), 0), *this_year, today
     )
@@ -295,7 +291,6 @@ def _subscription_report(
         for line in subscriptions.subscriptions(scope, today)
     ]
     report = _report(scope.group, date_from, date_to, rows)
-    report["projection_cents"] = None
     report["per_month_cents"] = insights.div_half_even(report["total_cents"], 12)
     return report
 

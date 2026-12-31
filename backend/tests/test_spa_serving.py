@@ -49,7 +49,8 @@ def test_bare_api_path_is_not_the_spa_shell(dist, path):
 
 @pytest.mark.django_db
 def test_known_api_route_still_answers_json(dist):
-    status, headers, body = fetch(dist, "/api/me")
+    # `about/` asks the database nothing: this request closes the test's own connection (084).
+    status, headers, body = fetch(dist, "/api/about/")
     assert headers["content-type"].startswith("application/json")
     assert SENTINEL not in body
     assert status in (200, 401, 403)

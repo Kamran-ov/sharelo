@@ -173,8 +173,10 @@ ALLOWED_MONEY_READERS = {
     "ledger/services/balances.py": "the one net: paid − owed ± settlements",
     "ledger/services/analytics.py": "owed-share spending, and Paid as its own measure (ADR 021)",
     "ledger/services/people.py": "names Spent and Paid side by side; sums home's cells only",
+    "ledger/services/trip_summary.py": "names Spent and Paid side by side (082), from analytics",
     "ledger/services/search.py": "our-share total of a filtered list, owed share only",
     "ledger/services/tracked.py": "a tracked payment's shares × times a year (066), never a net",
+    "ledger/services/look_ahead.py": "a coming payment takes the newest one's shares (080), no net",
     "importers/splitwise/importer.py": "import check: nets of its own source only",
     "importers/splitwise/csv_import.py": "import check: nets of its own source only",
     "ledger/api/serializers.py": "field lists of the payer/split rows",
@@ -213,6 +215,10 @@ TRUNCS = {"TruncDate", "TruncDay", "TruncMonth", "TruncYear", "TruncWeek", "Extr
 # (path, stripped line) -> why this datetime comparison is not a date-range filter.
 ALLOWED_DATETIME_RANGES = {
     (
+        "accounts/services/access.py",
+        "for row in Session.objects.filter(expire_date__gt=timezone.now()).iterator():",
+    ): "076: a datetime vs now, no date involved",
+    (
         "accounts/services/email_limits.py",
         "EmailRequest.objects.filter(created_at__lt=now - WINDOW).delete()",
     ): "a datetime vs a datetime window (now − 1 h), no date involved",
@@ -229,6 +235,36 @@ ALLOWED_DATETIME_RANGES = {
         "return Q(expense__isnull=True) | Q(deleted_at__lte=limit) | "
         "Q(expense__deleted_at__lte=limit)",
     ): "070: a datetime vs a datetime window (now − 30 days), no date involved",
+    # 084: midnight in the server's zone as a datetime (`limits.day_start`), tested at 23:59 and
+    # 00:00 Rome in test_limits.
+    (
+        "accounts/services/limits.py",
+        "return Expense.all_objects.filter(source=Source.MANUAL, created_at__gte=day_start())",
+    ): "084: the start of today as a datetime",
+    (
+        "accounts/services/limits.py",
+        "return ImportBatch.objects.filter(started_at__gte=day_start())",
+    ): "084: the start of today as a datetime",
+    (
+        "accounts/services/operator_overview.py",
+        'new = Profile.objects.filter(created_at__gte=since).annotate(day=TruncDate("created_at"))',
+    ): "084: the start of a day as a datetime; TruncDate cuts in the server's zone",
+    (
+        "accounts/services/clean_up.py",
+        "return candidates(now).filter(",
+    ): "084: datetimes vs datetime windows (now − 30 and − 8 days)",
+    (
+        "accounts/services/clean_up.py",
+        'Q(user__last_login__isnull=True) | Q(user__last_login__lt=F("clean_up_reminded_at")),',
+    ): "084: two datetimes of the same row",
+    (
+        "accounts/services/clean_up.py",
+        "Profile.objects.filter(",
+    ): "084: a datetime vs a datetime window (now − 22 days)",
+    (
+        "accounts/services/clean_up.py",
+        ".filter(Q(user__last_login__isnull=True) | Q(user__last_login__lte=quiet))",
+    ): "084: a datetime vs a datetime window (now − 22 days)",
     (
         "accounts/services/account.py",
         "for s in Session.objects.filter(expire_date__gt=timezone.now()).iterator()",
@@ -274,6 +310,39 @@ def datetime_range_offenders(source: Source, names: set[str]) -> list[str]:
         if hit and (source.path, line) not in ALLOWED_DATETIME_RANGES:
             out.append(f"{source.path}:{call.lineno}: {line}")
     return out
+
+
+# ---- 083: who may touch somebody's payment details ----
+
+PAYMENT_DETAILS_READERS = {
+    "accounts/models.py": "the model",
+    "accounts/services/payment_details.py": "the owner reads and changes them",
+    "ledger/services/pay.py": "`details`: only for somebody who owes the owner now",
+}
+
+
+def _names_payment_details(tree: ast.AST) -> bool:
+    return any(
+        (isinstance(n, ast.Name) and n.id == "PaymentDetails")
+        or (isinstance(n, ast.ClassDef) and n.name == "PaymentDetails")
+        or (isinstance(n, ast.alias) and n.name == "PaymentDetails")
+        # the way from a profile, also as `select_related("payment_details")` or a lookup
+        or (isinstance(n, ast.Constant) and str(n.value).startswith("payment_details__"))
+        for n in ast.walk(tree)
+    )
+
+
+def test_only_listed_modules_touch_payment_details():
+    found = {
+        s.path for s in backend_sources() if not s.is_migration and _names_payment_details(s.tree)
+    }
+    assert found == set(PAYMENT_DETAILS_READERS)
+
+
+def test_the_payment_details_guard_catches_a_planted_reader():
+    assert _names_payment_details(ast.parse("from accounts.models import PaymentDetails"))
+    assert _names_payment_details(ast.parse("Member.objects.values('payment_details__iban')"))
+    assert not _names_payment_details(ast.parse("payment_details.read(profile)"))
 
 
 def test_no_date_range_filter_on_a_datetime_column():

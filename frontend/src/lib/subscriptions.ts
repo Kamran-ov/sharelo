@@ -72,6 +72,7 @@ export const stopTrackingText = (label: string) => `Stop tracking ${label}? It m
 /** The rule form reads a draft like a stored rule (`initialRuleValues`), but saves a new one. */
 export const draftRule = (d: RuleDraft): RuleLike => ({
   ...d,
+  payer: d.payer ?? 0, // 076: null when the usual payer's access ended; the form then starts with me
   id: 0,
   split_params: d.split_params as Record<string, unknown>,
   next_date: d.start_date,

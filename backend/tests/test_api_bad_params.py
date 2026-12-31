@@ -21,7 +21,9 @@ from importers.banks import own_names
 from ledger.models import ExchangeRate
 from ledger.services import categories
 from tests.bank_formats_kit import format_for, stage_upload
-from tests.test_api_access import FIXTURES, _routes, rome_ids  # noqa: F401  (a fixture)
+from tests.conftest import World
+from tests.shared_world import shared
+from tests.test_api_access import FIXTURES, _routes, make_rome_ids
 
 pytestmark = pytest.mark.django_db
 
@@ -82,6 +84,8 @@ PARAM_ROUTES: list[tuple[str, str, tuple[str, ...], str, dict, Body, int]] = [
     ("schema/", "GET", ("format", "lang"), "rome", {}, None, 200),
     ("docs/", "GET", (), "rome", {}, None, 404),
     ("auth/register", "POST", (), "rome", {}, lambda w: {}, 400),
+    ("auth/sign-up", "POST", (), "rome", {}, lambda w: {}, 400),
+    ("auth/sign-up/confirm", "POST", (), "rome", {}, lambda w: {}, 400),
     ("auth/login", "POST", (), "rome", {}, lambda w: {}, 400),
     ("auth/logout", "POST", (), "rome", {}, None, 200),
     ("auth/google", "POST", (), "rome", {}, lambda w: {}, 400),
@@ -93,12 +97,16 @@ PARAM_ROUTES: list[tuple[str, str, tuple[str, ...], str, dict, Body, int]] = [
     ("account/email", "POST", (), "rome", {}, lambda w: {}, 400),
     ("account/password", "POST", (), "rome", {}, lambda w: {}, 400),
     ("account/export", "GET", (), "rome", {}, None, 200),
+    ("account/payment-details", "GET", (), "rome", {}, None, 200),
+    ("account/payment-details", "PATCH", (), "rome", {}, lambda w: {}, 400),
     ("account/own-names/", "GET", (), "rome", {}, None, 200),
     ("account/own-names/", "POST", (), "rome", {}, lambda w: {"text": "Ann B"}, 201),
     ("account/own-names/{n}/", "DELETE", (), "rome", {}, None, 204),
     ("account/delete", "GET", (), "rome", {}, None, 200),
     ("account/delete", "POST", (), "rome", {}, lambda w: {}, 400),
     ("me", "GET", (), "rome", {}, None, 200),
+    ("about/", "GET", (), "rome", {}, None, 200),
+    ("demo/start", "POST", (), "rome", {}, None, 404),  # 085: only as /demo/api/demo/start
     ("notifications", "GET", (), "rome", {}, None, 200),
     ("notifications", "PATCH", (), "rome", {}, lambda w: {"notify_weekly": True}, 200),
     ("push/subscriptions", "POST", (), "rome", {}, lambda w: {}, 400),
@@ -123,6 +131,7 @@ PARAM_ROUTES: list[tuple[str, str, tuple[str, ...], str, dict, Body, int]] = [
         200,
     ),
     ("home/analytics/", "GET", (*ANALYTICS, "trips"), "rome", {"by": "month"}, None, 200),
+    ("home/analytics/look-ahead/", "GET", LENS, "rome", {}, None, 200),
     ("home/analytics/people/", "GET", PEOPLE, "rome", {}, None, 200),
     ("home/analytics/year/", "GET", ("year", "person"), "rome", {}, None, 200),
     (
@@ -156,6 +165,9 @@ PARAM_ROUTES: list[tuple[str, str, tuple[str, ...], str, dict, Body, int]] = [
     ("groups/{g}/make-main", "POST", (), "rome", {}, None, 200),
     ("groups/{g}/share-link", "POST", (), "rome", {}, None, 200),
     ("groups/{g}/members/{p}/end-access", "POST", (), "rome", {}, None, 200),
+    # 409: Bea's access was not ended.
+    ("groups/{g}/members/{p}/restore-access", "POST", (), "rome", {}, None, 409),
+    ("groups/{g}/leave", "POST", (), "rome", {}, lambda w: {"accept_open_balance": True}, 200),
     ("groups/{g}/members/", "POST", (), "rome", {}, lambda w: {"display_name": "Janet"}, 201),
     ("groups/{g}/category-defaults/", "GET", (), "rome", {}, None, 200),
     ("groups/{g}/category-defaults/", "PUT", (), "rome", {}, lambda w: {}, 200),
@@ -195,6 +207,8 @@ PARAM_ROUTES: list[tuple[str, str, tuple[str, ...], str, dict, Body, int]] = [
     ),
     ("groups/{g}/balances/", "GET", (), "rome", {}, None, 200),
     ("groups/{g}/summary/", "GET", (), "rome", {}, None, 200),
+    ("groups/{g}/analytics/look-ahead/", "GET", LENS, "rome", {}, None, 200),
+    ("groups/{g}/recurring/upcoming/", "GET", (), "rome", {}, None, 200),
     ("groups/{g}/analytics/people/", "GET", PEOPLE, "rome", {}, None, 200),
     # 400 year_review_too_short: this world's groups span a few days.
     ("groups/{g}/analytics/year/", "GET", ("year", "person"), "rome", {}, None, 400),
@@ -214,10 +228,20 @@ PARAM_ROUTES: list[tuple[str, str, tuple[str, ...], str, dict, Body, int]] = [
     ),
     ("groups/{g}/budgets/{u}/", "PATCH", (), "home", {}, lambda w: {"amount_cents": 1}, 200),
     ("groups/{g}/budgets/{u}/", "DELETE", (), "home", {}, None, 204),
+    ("groups/{g}/trip/", "GET", (), "rome", {}, None, 200),
+    ("groups/{g}/trip/summary/", "GET", (), "rome", {}, None, 200),
+    ("trips/compare/", "GET", (), "rome", {}, None, 200),
+    ("groups/{g}/trip/", "PATCH", (), "rome", {}, lambda w: {"start_date": "2026-10-01"}, 200),
+    ("groups/{g}/trip/budgets/", "POST", (), "rome", {}, lambda w: {}, 400),
+    ("groups/{g}/trip/budgets/{v}/", "PATCH", (), "rome", {}, lambda w: {"amount_cents": 1}, 200),
+    ("groups/{g}/trip/budgets/{v}/", "DELETE", (), "rome", {}, None, 204),
     ("groups/{g}/settlements/", "GET", (), "rome", {}, None, 200),
     ("groups/{g}/settlements/", "POST", (), "rome", {}, lambda w: {}, 400),
     ("groups/{g}/settlements/{s}/", "DELETE", (), "rome", {}, None, 204),
     ("groups/{g}/move-to-home", "POST", (), "rome", {}, lambda w: {}, 400),
+    ("groups/{g}/pay/{p}/", "GET", (), "rome", {}, None, 400),
+    ("groups/{g}/pay/{p}/paid", "POST", (), "rome", {}, lambda w: {}, 400),
+    ("groups/{g}/members/{p}/remind", "POST", (), "rome", {}, None, 200),
     ("groups/{g}/recurring/", "GET", (), "rome", {}, None, 200),
     ("groups/{g}/recurring/", "POST", (), "rome", {}, lambda w: {}, 400),
     ("groups/{g}/recurring/status/", "GET", (), "rome", {}, None, 200),
@@ -303,7 +327,7 @@ QUERY_IDS = [f"{m} {t} {p}" for t, m, p, *_ in QUERY_CASES]
 # Read by DRF itself on every request (URL_FORMAT_OVERRIDE), not by any view.
 FRAMEWORK_PARAMS = {"format"}
 
-ID_LETTERS = ("g", "e", "r", "s", "b", "w", "h", "u", "m", "f", "n", "p")
+ID_LETTERS = ("g", "e", "r", "s", "b", "w", "h", "u", "v", "m", "f", "n", "p")
 ID_CASES = [
     (t, m, letter, g, body)
     for t, m, _, g, _, body, _ in PARAM_ROUTES
@@ -338,8 +362,10 @@ ANALYTICS_BY = (
 )
 
 
-@pytest.fixture
-def ids(world, rome_ids):  # noqa: F811
+@shared
+def _start():
+    world = World()
+    rome_ids = make_rome_ids(world)
     ExchangeRate.objects.create(date=datetime.date(2026, 10, 1), currency="USD", rate_to_eur="1.1")
     # A bank row A uploaded: rows are the uploader's to decide, so A's valid call needs its own.
     mine = stage_upload(
@@ -350,7 +376,7 @@ def ids(world, rome_ids):  # noqa: F811
     row = mine.bank_rows.order_by("id").first().id
     pets = categories.create_category(world.a.main_group_id, "Pets")
     fmt = format_for(world.a, "wise_2026_10.csv").id
-    return {
+    return world, {
         **rome_ids,
         "w": row,
         "t": world.rome.share_token,
@@ -359,6 +385,16 @@ def ids(world, rome_ids):  # noqa: F811
         "f": fmt,
         "n": own_names.add_name(world.a, "Ann A").id,
     }
+
+
+@pytest.fixture
+def world(_start):
+    return _start[0]
+
+
+@pytest.fixture
+def ids(_start):
+    return _start[1]
 
 
 def _path(ids: dict, template: str, group: str, **over) -> str:
@@ -485,6 +521,7 @@ def _templates() -> set[tuple[str, str]]:
             ("<int:row_id>", "{w}"),
             ("<int:rule_id>", "{h}"),
             ("<int:bid>", "{u}"),
+            ("<int:tid>", "{v}"),
             ("<int:merchant_id>", "{m}"),
             ("<int:format_id>", "{f}"),
             ("<int:name_id>", "{n}"),

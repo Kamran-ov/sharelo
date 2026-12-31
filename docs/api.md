@@ -5,14 +5,16 @@ All routes are under `/api/`, session-cookie authenticated. Errors are always `{
 | Route | Body | Result |
 |---|---|---|
 | `GET /api/me` | — | `{authenticated, profile: {id, display_name, email, main_group_id, email_verified, has_password, google_linked} \| null, guest_memberships: [member_id], guest_refused: [{member_id, group_id, code}], google_enabled, registration_open, can_register, email_enabled, version: {commit, deployed_at}}`; `email_enabled` = `BREVO_API_KEY` is set (false: emails only reach the server log, and the "Check your inbox" screen says so); `registration_open` is the `REGISTRATION_OPEN` switch, `can_register` whether this session may create an account (switch open, or the session opened a share link of an existing group, or holds a guest member; `accounts/services/access.py:can_register`) — the UI shows "Create account" only when it is true; sets the `csrftoken` cookie; `version` comes from `.release.env` written by `deploy/update.sh` (`null`s on a laptop: "development build"); the auto-deploy health check calls this URL; `guest_refused` is `[]` except on a sign-in response |
-| `POST /api/auth/register` | `{email, password, display_name}` | **201**, logs in, returns the `/api/me` body; 403 `registration_closed` when `can_register` is false (checked before the body, so a closed site never says `email_taken`); the session's guest members are attached to the profile (same member id and history; see Guests) |
+| `POST /api/auth/register` | `{email, password, display_name}` | **201**, logs in, returns the `/api/me` body; 403 `registration_closed` when `can_register` is false (checked before the body, so a closed site never says `email_taken`); the session's guest members are attached to the profile (same member id and history; see Guests). **Only without email**: while `email_enabled` is true it answers 400 `sign_up_by_mail` for every address, before it reads the body (075) |
+| `POST /api/auth/sign-up` | `{email, display_name}` | 075, ADR 033: **200 `{}`** for a free and a taken address alike. A free one gets a mail with `/sign-up/<token>` (signed, 24 hours; it carries the newest invitation and the guest names of this session), a taken one the mail "This address already has a Sharelo account". Sent after the answer; a failure is logged only. Checked in this order: 403 `registration_closed`; 503 `email_disabled` without email; 400 `invalid_display_name`, `invalid_email`; 429 `throttled` on the 6th in an hour for one address **or** one client address (own budget, kind `signup`) |
+| `POST /api/auth/sign-up/confirm` | `{token, password}` | **201** `{me, group_id, join_token}`: creates the account with a verified address, takes over the link's guest names that are still held, signs in. The page opens `group_id` when it is set, else the share link `join_token`, else the groups list. 400 `sign_up_link_invalid` (changed, or older than 24 hours), `email_taken` (link used, or the account was made meanwhile), `weak_password` (the link still works); 403 `registration_closed` when sign-up is closed and the link carries neither a working invitation nor a held guest name |
 | `POST /api/auth/login` | `{email, password}` | same |
 | `POST /api/auth/google` | `{id_token}` | same (200); 503 `google_disabled` when `GOOGLE_CLIENT_ID` is unset; 403 `registration_closed` only when it would create a new account and `can_register` is false (an existing profile or email account always signs in) |
 | Throttle | — | `auth` scope, 10/min per client address: `CF-Connecting-IP` when `TRUST_CF_HEADER=1` (server, behind the tunnel), else `REMOTE_ADDR` (`sharelo/net.py:client_ip`) |
 | `POST /api/auth/password-reset` | `{email}` | always **200 `{}`** — known, unknown, inactive or malformed address alike (never reveals an account); a known active account gets one mail with `/reset/<uid>/<token>` (Django's token, valid 1 hour, single use: it hashes the password and `last_login`, so a sign-in after the mail also voids it); the mail is sent after the answer (067), a send failure is logged, still 200; finishing the reset also verifies the address and ends the account's push devices and older change-email links; 429 `throttled` on the 6th request in an hour for one address **or** one client address |
 | `POST /api/auth/password-reset/confirm` | `{uid, token, new_password}` | sets the password (normal validators, 400 `weak_password`), signs this session in and returns the `/api/me` body; every other session of the user ends on its next request (session auth hash); 400 `reset_link_invalid` for a bad uid, a used, tampered or >1 h old token |
-| `POST /api/auth/verify-email/send` | — | signed-in profile only (else 401 `not_authenticated`): mails `/verify/<token>` (signed, 3 days); 400 `already_verified`; 502 `email_send_failed`; 429 on the 6th in an hour. Register sends the same mail once (recorded, never refused, a failure does not fail the sign-up) |
-| `POST /api/auth/verify-email/confirm` | `{token}` | no sign-in needed (the link may open on another device): `{email_verified: true}`; idempotent (a second confirm keeps the first time); 400 `verify_link_invalid` when tampered, older than 3 days, or the account's email changed. Google sign-in also marks the email verified (only the address Google vouched for) |
+| `POST /api/auth/verify-email/send` | — | signed-in profile only (else 401 `not_authenticated`): mails `/verify/<token>` (signed, 7 days since 084); 400 `already_verified`; 502 `email_send_failed`; 429 on the 6th in an hour. Register sends the same mail once (recorded, never refused, a failure does not fail the sign-up) |
+| `POST /api/auth/verify-email/confirm` | `{token}` | no sign-in needed (the link may open on another device): `{email_verified: true}`; idempotent (a second confirm keeps the first time); 400 `verify_link_invalid` when tampered, older than 7 days, or the account's email changed. Google sign-in also marks the email verified (only the address Google vouched for) |
 | `POST /api/auth/logout` | — | releases every guest member the session holds (their names become claimable from the link again), then clears the session |
 
 ## Health and `/api/me` additions (ticket 044)
@@ -24,6 +26,37 @@ All routes are under `/api/`, session-cookie authenticated. Errors are always `{
 - `/api/me` gains `time_zone` (IANA name, the server's `TIME_ZONE`, `Europe/Rome` in
   production): the frontend shows the date of every server timestamp (`last_run_at`,
   `last_used_at`) in this zone (`lib/dates.ts:dateInZone`), never the phone's and never UTC.
+
+## Limits, confirmed addresses and the server's facts (ticket 084, ADR 039)
+
+- `GET /api/about/` (public, no query): `{operator_name, operator_contact, hosting, backup_days, backup_remote_days, receipt_days, demo_enabled,
+  behind_cloudflare, email_enabled, push_enabled, google_enabled, limits: {groups, group_members, expenses_per_day, import_rows,
+  receipt_mb}}`, and since 090 `operator_address`, `operator_register` (company number; both optional). `null` = the operator did not enter it; `backup_remote_days: null` = backups do not leave the server.
+- Limits per account; `data: {limit}`:
+
+| Code | Status | Where |
+|---|---|---|
+| `limit_expenses` | **429** | `POST groups/{id}/expenses/`, after the look-up of `client_id`, so a repeat is still 200. The app keeps the expense and asks again once an hour |
+| `limit_groups` | 409 | `POST groups/`, a Splitwise import into a new group |
+| `limit_members` | 409 | joining, adding a name, imports that add people |
+| `limit_import_rows` | 409 | `POST …/bank-imports/`, `splitwise-csv/import`, `splitwise/import/`; the Splitwise previews say it as `refusal_code`. Nothing is written |
+| `limit_receipts` | 409 | `POST …/receipts/` |
+
+- `/api/me` `profile.must_confirm`: this server sends mail, the address was never confirmed, and the account is not one without limits.
+  Then 403 `email_not_confirmed` for: `share-link`, `restore-access`, receipts, `account/email`, `PATCH account/payment-details`, and an
+  import that adds an account. `GET groups/{id}/` has `can_invite: false` and `share_token: null`.
+- 403 `account_blocked` from `auth/login` and `auth/google`, only after the right password or a valid Google token.
+- `auth/register` and a new account through `auth/google` answer 429 `throttled` after 5 in an hour for one visitor.
+- `registration_open` is false while the operator has closed sign-up on `/admin/accounts/`.
+
+## The demo (ticket 085, ADR 040)
+
+The whole API again under `/demo/api/…`, inside the visitor's own demo. The cookie `sharelo_demo` (`Path=/demo`, 24 hours) says which one; the sign-in cookie means nothing there.
+
+- `POST /demo/api/demo/start` (CSRF token, no body) → 200 `{group_id, ends_at}` and the cookie. With the cookie of a running demo it answers with that one. 429 `demo_full` at the limit, 404 `demo_closed` when switched off. Without `/demo` in front: 404.
+- Any other address without a running demo: 410 `demo_ended`.
+- 403 `demo_blocked` with one sentence for what a demo cannot do; the table is `sharelo/demo/rules.py`. A group outside the demo is 404 first.
+- `GET me` has `demo: {ends_at}` there and `null` (or nothing) everywhere else; `can_register` is the real server's. `share_token` is always null, `can_invite` false.
 
 ## Account (ticket 043)
 
@@ -81,8 +114,8 @@ and claiming through a share link share another one: 30 per minute. `X-Forwarded
 `throttled` even for the right password, for an address without an account too. Google and password reset
 keep working (ADR 024).
 
-Reset and verification mails have their own limit on top (ticket 028): 5 per hour per address
-and per client address, one budget each for `reset` and `verify`, counted in Postgres
+Reset, verification and sign-up mails have their own limit on top (tickets 028, 075): 5 per hour per address
+and per client address, one budget each for `reset`, `verify` and `signup`, counted in Postgres
 (`accounts.EmailRequest`, rows kept one hour, the address stored as an HMAC) so that
 every gunicorn worker sees the same count and a deploy does not reset it
 (`accounts/services/email_limits.py`).
@@ -133,6 +166,8 @@ need the CSRF token (see above), guests included.
 | `groups/{id}/members/` | POST | `{display_name}` → 201 member row (`status: unclaimed`); any member, guests included; `name_taken`, `invalid_display_name` |
 | `groups/{id}/share-link` | POST | no body → `{share_token}`: a new link, the old one is 404 at once; an account is needed (067) |
 | `groups/{id}/members/{m}/end-access` | POST | no body → group detail; the person stops seeing the group at once, name and money stay, the share link is replaced (067, ADR 025). 403 `joined_earlier`, 400 `own_access`, 409 `no_access_to_end` (a placeholder, or already ended; a deleted account's name looks like a guest and is accepted). `members[].can_end_access` says where it is allowed |
+| `groups/{id}/members/{m}/restore-access` | POST | no body → group detail; undoes the end (076, ADR 032): the name is `unclaimed` again and can be taken through the share link, with its old balance. Any member with an account (guest → 401). 409 `access_not_ended`. `members[].can_restore_access` says where it is offered |
+| `groups/{id}/leave` | POST | `{accept_open_balance?}` → `{left: true}`; the caller's own access ends, guests too; the share link stays (076). 409 `open_balance` with `data.net_cents` (+ is owed, − owes) without the flag; 409 `last_account` when nobody else has an account |
 | `groups/{id}/link` | POST | `{active}`; profiles only (guest → 401) |
 | `groups/{id}/make-main` | POST | no body → `{main_group_id}`; ticket 051, ADR 016. Profiles only (guest session → 401 `not_authenticated`), non-member → 404; a session whose only member here is a guest → 400 `member_not_in_group`. Already the main group → nothing written, same 200. Changes only the caller's `main_group` and links: no main group yet → every other group of the caller is linked to it; otherwise every link of the caller (active or not, flag kept) moves to the new main group, and the link from the new main group is turned around into an active link from the old one. Other people's Home never changes. Budgets stay with their group: after a change the caller sees the new main group's budgets |
 | `join/{token}/` | GET, POST | GET is public, sets the CSRF cookie and records the group in the session as an invite to register (`invite_tokens`, last 20; a replaced link invites nobody), returns `group_name, currency, member_names, unclaimed_members: [{id, display_name}]`; POST `{display_name}` ("I'm new"); a guest who joins again gets the same member |
@@ -145,8 +180,8 @@ need the CSRF token (see above), guests included.
 | `groups/{id}/descriptions/` | GET | what each description was last filed as (069, ADR 027): `[{description, category, split: {preset, params} or null, payer, last_date}]`, newest use first, one row per shop key, at most 200, read from the group's live expenses. `?text=` → the 0 or 1 row of that text's key, however old; without an expense the bank memory (030) answers, with `payer` and `last_date` null. `category` null: this person's pickers do not offer it. `split` null: only exact cents would repeat it. Presets are in service form (`equal`, `personal`, `full_for_other` always with `other_id`, `percentage` with `basis_points`, `shares`). Blank or over 300 characters → 400 `invalid_parameter` |
 | `groups/{id}/rate/` | GET | `?currency=USD&date=YYYY-MM-DD` → `{currency, date, rate, source}` (group units per 1 foreign unit, string; `source` of the expense currency's rate: `ecb`, `secondary`, `manual` or `fixed`, 049); 400 `no_rate` when there is none within 7 days; 400 `invalid_request` for the group's own currency; preview only, the POST stays the authority |
 | `groups/{id}/expenses/{eid}/` | PATCH, DELETE | DELETE is soft and idempotent (204) |
-| `groups/{id}/balances/` | GET | `nets`, `transfers` (`from_member` pays `to_member`; each carries `to_profile`, the creditor's profile id or null for a guest, and `can_move_to_home`, a display hint that is true only for the debtor's own session when the group is not their main group, both members have profiles, both profiles share that main group and the currencies match; `move-to-home` stays the authority), per-member `paid/owed_share/net` |
-| `groups/{id}/summary/` | GET | the shareable summary (018): `group {id, name}`, `currency`, `total_spent_cents` (every live expense, `personal` included; equals the sum of `owed_share`), `per_member [{member_id, display_name, paid, owed_share, net}]`, `transfers [{from_member, to_member, amount_cents}]` (same as `balances`, without the Move-to-Home hints), `recent_expenses` (last 10 live, `-date, -id`, each `{id, date, description, amount_cents, paid_by: [member_id]}`); built only from `services/summary.py:group_summary`, constant queries; guests 200, outsiders 404 |
+| `groups/{id}/balances/` | GET | `nets`, `transfers` (`from_member` pays `to_member`; each carries `to_profile`, the creditor's profile id or null for a guest, and `can_move_to_home`, a display hint that is true only for the debtor's own session when the group is not their main group, both members have profiles, both profiles share that main group and the currencies match; `move-to-home` stays the authority), per-member `paid/owed_share/net`; all figures of one answer are from the same moment, also while somebody saves (078, ADR 031) |
+| `groups/{id}/summary/` | GET | the shareable summary (018): `group {id, name}`, `currency`, `total_spent_cents` (every live expense, `personal` included; equals the sum of `owed_share`), `per_member [{member_id, display_name, paid, owed_share, net}]`, `transfers [{from_member, to_member, amount_cents}]` (same as `balances`, without the Move-to-Home hints), `recent_expenses` (last 10 live, `-date, -id`, each `{id, date, description, amount_cents, paid_by: [member_id]}`); built only from `services/summary.py:group_summary`, constant queries, everything from the same moment (078); guests 200, outsiders 404 |
 | `groups/{id}/settlements/` | GET, POST | POST `{from_member, to_member, amount_cents, date, notes?}`; rows carry `twin_group_name` (group of the twin row, null without a twin) and `is_home_side` (true for the Home row of a Move to Home pair); the badge reads "<trip>: moved to Home" with the trip = `twin_group_name` on the Home side, else the group's own name |
 | `groups/{id}/settlements/{sid}/` | DELETE | soft delete (204); a row with a `twin` → 400 `twin_settlement`; another group's id → 404 |
 | `groups/{id}/move-to-home` | POST | `{to_profile, amount_cents, date}`; the main group → 400 `not_a_sub_group` |
@@ -154,7 +189,7 @@ need the CSRF token (see above), guests included.
 | `groups/{id}/subscriptions/` | GET, POST | payments that repeat (066, see "Found payments") |
 | `groups/{id}/subscriptions/{id}/dismiss`, `groups/{id}/subscriptions/{id}/` | POST, DELETE | stop tracking / suggest again |
 | `groups/{id}/recurring/{rid}/` | PATCH, DELETE | |
-| `groups/{id}/recurring/{rid}/pause`, `resume`, `skip` | POST | `skip` on a paused rule is refused: 400 `rule_paused` (resume it first) |
+| `groups/{id}/recurring/{rid}/pause`, `resume`, `skip` | POST | `skip` on a paused rule is refused: 400 `rule_paused` (resume it first). `resume`, creating a rule and editing a running one: 409 `rule_needs_ended_member` while its payer or split names somebody whose access ended (076). `paused_for` on a rule: whose ended access made the app pause it; `pause` clears it ("keep it paused"). The group detail lists these rules as `paused_rules: [{id, description, member, needs_change}]` |
 | `groups/{id}/recurring/status/` | GET | `{last_run_at}`: when `run_daily` last ran (ISO datetime), `null` before the first run; same for every group |
 
 ## Creating an expense
@@ -175,6 +210,11 @@ combining it with `preset` is 400 `invalid_request`.
 | `percentage` | `percent_payer` (integer 0–100, two members) or `basis_points {member: bp}` | same |
 | `exact` | `cents {member: cents}` | same |
 | `shares` | `shares {member: n}` | same |
+
+### Who it is split between (ticket 076, ADR 032)
+
+`half`, `equal`, `percent_payer` and an unnamed `full_for_other` are between the members whose access was not ended. `params`, `payer_member` and `payers`/`splits` may name an ended one on purpose, here only: on a bank row or
+a shop rule it is 400 `member_not_in_group`. A PATCH splits between those and everybody who is in the expense already.
 
 ### Once per id (ticket 073, ADR 030)
 
@@ -530,7 +570,6 @@ Built in `ledger/services/insights.py` from the same `analytics`/`home` reads; a
 | Param / by | Where | What |
 |---|---|---|
 | `total_cents` (response) | every report except `top_expenses` | sum of the rows' `cents` |
-| `projection_cents` | whole current month or year (`from ≤ today ≤ to`) | `total × days_in_period / days_elapsed`, integer half-even; `null` for a past/future period or a free range. `by=year`: the current year's |
 | `per_month_cents` | whole year | total / months elapsed (12 for a past year, today's month number for the current one), half-even; else `null` |
 | `compare=prev\|last_year` | `by=category` over a whole calendar month or year | `prev`: previous month / year; `last_year`: same month a year earlier (a year: the previous year). Adds `compare: {from, to, total_cents}`, per row `compare_cents` + `diff_cents` (a key in one period only counts 0 in the other; rows with `cents: 0` sort last), and `changes`: the top 3 rows by `\|diff_cents\|` (then key; unchanged rows never listed). In `trips=lines` a trip line takes part like a category. Any other `by` or a free range → 400 `invalid_compare` |
 | `category=<level-1 id>` | `by=category\|month\|member\|member_category\|fixed_flexible\|top_expenses` | that category and its children only; with `level=2` the labels are the child names only. In Home `trips=lines` mode trips are left out (there a trip is its own line, so the figures match the category's bar); `trips=spread` includes the trips' expenses of that category. A child or unknown id → 400 `invalid_category` |
@@ -665,6 +704,24 @@ rule and the answer in one transaction. Refusals write nothing:
 | `from_tracked` already became a rule | 409 `already_a_rule` |
 | DELETE on something not dismissed | 409 `not_dismissed` |
 
+### Look ahead (ticket 080, ADR 035)
+
+| Route | Who | Answer |
+|---|---|---|
+| `GET groups/{id}/analytics/look-ahead/`, `GET home/analytics/look-ahead/` | members and guests; a profile with a Home | the running month. Params `person`, `measure`, `kind` as on the other reports |
+| `GET groups/{id}/recurring/upcoming/` | members and guests | `{currency, today, to, total_cents, rows}`: known payments up to today + 29 days, whole amounts of the group |
+
+The first answers `{currency, today, from, to, spent_cents, dated_later_cents, known {total_cents, rows}, known_end_cents, estimate, expected, usual_month_cents, unanswered}`.
+
+- `spent_cents` = the month's `total_cents` of the other reports; `dated_later_cents` is its part dated after today.
+- A known row: `{key, label, date, cents, rule_id, tracked_id, group_id, group_name, state}`; one of the two ids is set. `state`: `due`; `late` (expected before today, not recorded);
+  `in_review` (waits in the CALLER's own bank review, with the row's amount). Dates before the 1st are never listed. Foreign groups at today's rate, per member.
+- `estimate` (null with fewer than 2 full months): `{cents, months ["YYYY-MM"], days_left, left_out [{expense_id, label, date, cents}]}`. `cents` = everyday spending of the last 3 (or 2) full months ×
+  days left / days in them, half-even. Everyday leaves out recurring payments, linked trips and the one-off purchases in `left_out`.
+- `expected` (null together with `estimate`): `{cents, low_cents, high_cents}`; `cents` = spent + known + estimate, always the middle.
+- `usual_month_cents`: the middle total of those months (two: their average). `unanswered`: payments that look recurring and are in no part, `[{label, group_id, group_name}]`.
+- 400 `invalid_member` (`person` is nobody here), `no_rate` (a planned foreign payment without a rate).
+
 ## Search and filters (ticket 032)
 
 `GET groups/{id}/expenses/` — every parameter is optional and they AND together:
@@ -775,7 +832,8 @@ not exist (404). A personal budget whose owner no longer has this group as Home 
 
 A status row has the fields of the list row plus `budget_id`, `category_id`, `period_from`, `period_to`, `limit_cents`, `carried_cents`, `available_cents`,
 `spent_cents`, `remaining_cents` (negative when over), `over_by_cents` (≥ 0), `percent_tenths` (spent / available in tenths of a percent, floored; null when
-nothing is available), `state`, `projected_cents` (027's half-even projection; the current month of a monthly budget only), `projected_over`,
+nothing is available), `state`, `projected_cents` (080: spent + known payments + everyday estimate of its categories and owner; the running month of a monthly budget only, null when a planned
+payment has no rate), `projected_over`, `projected_estimated` (false: no estimate, so the end is "at least" this),
 `year_passed_tenths`, `expected_cents`, `ahead_cents` (the current year of a yearly budget only).
 
 - **Spent** is the Insights figure with trips spread: our shares (profiles of the main group, never
@@ -794,6 +852,60 @@ nothing is available), `state`, `projected_cents` (027's half-even projection; t
   get a new budget. `visible_to_others` has no history.
 - **Suggestion:** the average of the last six full months, counted as the budget would be; up to and including the month of Home's first
   expense nothing is full. Yearly: the sum × 12 / months, divided once. Both amounts are null without full months or spending.
+
+## Trips (ticket 081, ADR 036)
+
+Only for groups of kind `trip`. Members and guests read; dates and budgets need an account (guest: 401).
+
+| Route | Notes |
+|---|---|
+| `GET groups/{id}/trip/` | `{currency, start_date, end_date, views}`. `views` is empty while no date and no budget the caller sees is set, and for a group of another kind |
+| `PATCH groups/{id}/trip/` | `{start_date?, end_date?}`, each a date or null. 400 `trip_needs_start`, `invalid_range`, `not_a_trip` |
+| `POST groups/{id}/trip/budgets/` | `{amount_cents, person: "group" or "me", visible_to_others?}`. 409 `budget_exists`; 400 `invalid_amount`, `not_personal` (only a personal one is shared), `solo_group` (alone in the group: `me`), `not_a_trip` |
+| `PATCH`, `DELETE groups/{id}/trip/budgets/{b}/` | `{amount_cents?, visible_to_others?}`. The whole group's: any member with an account; a personal one: its owner. Shared by somebody else 403 `not_your_budget`, hidden 404 as an unknown id |
+
+`PATCH` and `POST` answer with the whole trip, as `GET`.
+
+- **Views:** everyone (`person_id` null), me, and each person who shares a budget. In a group of one only me. Amounts are owed shares, as "Spent" in Insights.
+- **`days`:** one row per date, from the earliest date on earth now to two weeks after the latest, as if nothing more is recorded. The device takes the row of its own date.
+- **In advance:** `per_day` on the expense when set; else dated before `start_date`, or category Plane or Hotel (the default ones). `advance.rows` holds the 20 largest with the reason.
+- **A row:** `advance.cents + before_cents + today_cents + later_cents = total_cents`. With `left = budget − advance − before − later` and `n = days_left`:
+  `can_spend_cents = ⌊left / n⌋ − today`. Below 0 it is null and `over_cents` says how much, with `state` `over_today`, or `over_budget` when `left − today` is below 0.
+  `coming_days_cents` = `⌊(left − today) / (n − 1)⌋`; before the trip, what the budget leaves for each day of it.
+  `average_cents` = before / finished days. `plan_diff_cents` = left − (budget − advance) × n / all days; plus is under the plan.
+- **`local`:** the main figure in the currency most expenses of the last three days were paid in, at the latest stored rate. Null for the group's own currency or without a rate.
+
+`per_day` (true, false or null = automatic) is a field of every expense, on `POST` and `PATCH expenses/`. `GET groups/{id}/` has `trip_start`.
+
+### A finished trip (ticket 082, ADR 037)
+
+| Route | Notes |
+|---|---|
+| `GET groups/{id}/trip/summary/` | members and guests; a group of another kind: 400 `not_a_trip` |
+| `GET trips/compare/` | `{currency, trips}`: every group of kind `trip` this session is in, the account's and a guest's own, newest first. Without a session an empty list, as `GET groups/` |
+
+- **`finished_from`** (both, and `GET groups/{id}/trip/`): the trip is over when the device's date is this or later. The day after `end_date`; without one, 14 days after the last expense (by its date, at least
+  `start_date`), and null while no expense counts per day. The figures are always sent; the client decides whether to show them.
+- **`first`, `last`, `days`:** the dates as set; a missing one from the expenses that count per day, or from all when none does. Inclusive.
+- **`from`, `to`:** the range of all expenses and days. `analytics/?by=category` over it has the same `total_cents` and `categories`.
+- **`people_count`:** people with a share above 0 in at least one expense. `per_person_day_cents` = total ÷ (`people_count` × `days`), half-even; null without people or days. `people` lists every member;
+  `expense_count` 0 = not counted.
+- **`advance_cents` + `on_spot_cents` = `total_cents`**, by the rule of the trip card.
+- **`top_day`:** the day of the trip with the largest total, a tie: the earlier. **`top_expenses`:** five.
+- **`budgets`:** those the caller may see (ADR 036); `left_cents` below 0 = over.
+- **`converted`** (compare): total and average in `currency` (the main group's, else EUR), each day at its own rate; null without a rate.
+
+## Paying and reminding (ticket 083, ADR 038)
+
+| Route | |
+|---|---|
+| `GET account/payment-details` | mine: `{revolut, wise, paypal, iban, iban_holder}`, `""` = not entered. Accounts only |
+| `PATCH account/payment-details` | the fields that change, and `password` (or `id_token` for an account with Google). `wrong_password`, `google_reauth_required`, `google_mismatch`, 429 after 20 wrong passwords an hour; `invalid_payment_name`, `invalid_iban`, `invalid_iban_holder`, `iban_holder_required`; 502 `email_send_failed` = nothing was changed. One mail to the owner per change |
+| `GET groups/{id}/pay/{member}/` | only while Balances suggests a payment from me to that member, else 400 `no_debt`: `{to_member, name, amount_cents, currency, after, services: [{service, name, url, amount_in_link}], bank: {iban, holder, reference, qr} \| null}`. `url` null = copy the name. `qr` = rows of 0 and 1 without margin, null when no code can be made. Never kept on the device |
+| `POST groups/{id}/pay/{member}/paid` | `{amount_cents, after, date}`, `after` as received. 201 recorded, 200 = it was recorded already (same row). 409 `payment_amount_differs`, `payment_undone`, `payment_recorded_meanwhile` |
+| `POST groups/{id}/members/{member}/remind` | a push to somebody who owes me (`no_debt` otherwise): `{sent}`; false = it reached no device and does not count. 409 `reminded_recently` within 72 hours, per person reminded and group |
+
+The setting `reminders` of `notifications` turns the last one off.
 
 ## Push notifications (ticket 033)
 
@@ -846,7 +958,8 @@ in `_e2e`.
   before it; a group already in use keeps its kind. Edited with `PATCH groups/{id}/`.
 - **Sections** (`section` on each row): `main` = the caller's main group; `hidden` = hidden by the
   caller and still hidden (below); `active` = not settled, or its last activity or its creation
-  date is within 60 days of Rome today (future dates count); else `settled`. The client groups rows
+  date is within 60 days of Rome today (future dates count); else `settled`. A settled trip that is
+  finished (`finished_from` ≤ Rome today, 082) is `settled` at once. The client groups rows
   by it and filters on `kind`, `years`, `settled`, `has_my_personal` and the name; the main group is
   never filtered out.
 - **Hide** (`ledger.GroupPreference`, one row per person and group, `hidden_at` cleared on unhide,

@@ -221,6 +221,49 @@ test("after five errors only every five minutes", async () => {
   expect(posts()).toHaveLength(7);
 });
 
+const FULL_DAY = { status: 429, json: { code: "limit_expenses", detail: "limit_expenses: 300 expenses were added today." } };
+
+test("084: the day is full: the reason in words, one request an hour for a whole group, and all go out once it is over", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-27T10:00:00Z") });
+  for (const n of [1, 2, 3]) await offlineSave(w({}, { description: `Row ${n}` }));
+  faults.push(isPost(FULL_DAY));
+  await flush();
+  expect(rows()).toHaveLength(3);
+  for (const r of rows()) expect(r).toMatchObject({ state: "error", tries: 0, maybe: false, reason: { code: "limit_expenses", text: "300 expenses were added today." } });
+  expect(posts()).toHaveLength(1);
+
+  // The app looks again every half minute. Until midnight in Rome that is 13 hours: 13 more requests, not 1,560.
+  for (let half = 1; half <= 13 * 120; half++) {
+    vi.setSystemTime(new Date(Date.parse("2026-12-27T10:00:00Z") + half * 30_000));
+    await flush();
+  }
+  expect(posts()).toHaveLength(14);
+
+  faults = [];
+  vi.advanceTimersByTime(60 * 60_000);
+  await flush();
+  expect(rows()).toEqual([]);
+  expect([...there.values()].map((b) => b.description).sort()).toEqual(["Row 1", "Row 2", "Row 3"]);
+});
+
+test("084: 'Send now' asks at once, and another error takes the reason away", async () => {
+  await offlineSave();
+  faults.push(isPost(FULL_DAY));
+  await flush();
+  await flush();
+  expect(posts()).toHaveLength(1);
+  faults = [isPost({ status: 500, json: { code: "server_error", detail: "boom" } })];
+  await flush(true);
+  expect(only()).toMatchObject({ state: "error", tries: 1 });
+  expect(only().reason).toBeUndefined();
+});
+
+test("084: a save online at the limit closes the form and waits with its reason", async () => {
+  faults.push(isPost(FULL_DAY));
+  expect(await save(w(), [])).toBeNull();
+  expect(only()).toMatchObject({ state: "error", reason: { code: "limit_expenses" }, values: { amountText: "12.50", description: "Mercato" } });
+});
+
 test("a line that loses every POST but nothing else: two tries, then one every half minute", async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-27T13:05:00Z") });
   await offlineSave();
@@ -358,7 +401,7 @@ test("a row open in a form is not sent under it", async () => {
 test("a row sent from another tab meanwhile: the edit says so instead of vanishing", async () => {
   await offlineSave();
   const { id } = only();
-  await store.dropWaiting(id);
+  await store.changeWaiting(id, () => null);
   await load();
   await expect(edit(id, edited, [])).rejects.toBeInstanceOf(CannotKeep);
 });
@@ -501,13 +544,68 @@ test("no room offline: Save says so and nothing half-kept stays", async () => {
   expect(rows()).toEqual([]);
 });
 
+test("online with a device that refuses: sent at once, one expense, and the form was never told that it is stored (087)", async () => {
+  store.putWaiting = async () => {
+    throw new DOMException("no", "UnknownError");
+  };
+  const stored = vi.fn();
+  expect(await save(w(), [], { stored })).toMatchObject({ id: 70 });
+  expect(there.size).toBe(1);
+  expect(stored).not.toHaveBeenCalled();
+  expect(store.rows.size).toBe(0);
+});
+
+test.each([true, false])("the form is told once the expense is stored, before anything is sent (online: %s) (087)", async (online) => {
+  if (!online) {
+    faults.push(() => "cut before");
+    noAnswer();
+  }
+  const stored = vi.fn(() => {
+    expect(store.rows.size).toBe(1);
+    expect(posts()).toEqual([]);
+  });
+  await save(w(), [], { stored });
+  expect(stored).toHaveBeenCalledTimes(1);
+});
+
+test("the device fails after it has stored the expense: it waits, and is not offered to be typed again (087)", async () => {
+  const change = store.changeWaiting;
+  store.changeWaiting = async () => {
+    throw new DOMException("no", "UnknownError");
+  };
+  expect(await save(w(), [])).toBeNull();
+  store.changeWaiting = change;
+  await flush();
+  expect(there.size).toBe(1);
+});
+
+test("a read of the device that ends after a newer one shows nothing old (087)", async () => {
+  await store.putWaiting({ ...w(), v: 1, id: "a", files: [], createdAt: 1, state: "waiting", tries: 0, maybe: false, replaces: [] });
+  const read = store.waiting;
+  let late!: () => void;
+  const old = await read();
+  store.waiting = async () => {
+    await new Promise<void>((r) => (late = r));
+    return old;
+  };
+  const slow = load();
+  store.waiting = read;
+  await store.putWaiting({ ...w(), v: 1, id: "b", files: [], createdAt: 2, state: "waiting", tries: 0, maybe: false, replaces: [] });
+  await load();
+  late();
+  await slow;
+  expect(rows().map((r) => r.id)).toEqual(["a", "b"]);
+});
+
 test("no room for the receipts after a lost answer: the expense waits and says what is missing", async () => {
   faults.push(isPost("cut after"));
-  const patch = store.patchWaiting;
-  store.patchWaiting = async (id, p) => {
-    if (p.files) throw new DOMException("full", "QuotaExceededError");
-    return patch(id, p);
-  };
+  const change = store.changeWaiting;
+  store.changeWaiting = (id, to) =>
+    change(id, (s) => {
+      const next = to(s);
+      if (next && next.files.length > 0) throw new DOMException("full", "QuotaExceededError");
+      return next;
+    });
   await save(w(), [photo("r1")]);
   expect(only()).toMatchObject({ filesLost: true, files: [] });
 });
@@ -543,4 +641,20 @@ test("the clean-up during a request: the row does not come back", async () => {
   await flush();
   expect(store.rows.size).toBe(0);
   expect(rows()).toEqual([]);
+});
+
+test("an expense written before somebody's access ended is held back, not split another way (076)", async () => {
+  const people = (status: string) => [1, 2, 3].map((id) => ({ id, display_name: `P${id}`, status: id === 3 ? status : "joined" })) as unknown as GroupDetail["members"];
+  groups[1] = group({ members: people("joined") });
+  await offlineSave(w({ memberIds: [1, 2, 3] }, { preset: "equal" }));
+  groups[1] = group({ members: people("ended") });
+  serverAnswered();
+  await flush();
+  expect(posts()).toEqual([]);
+  expect(only().reason?.text).toBe("The people in Home have changed. Check the split.");
+  // One written afterwards, for the two who are left, goes out.
+  await offlineSave(w({ memberIds: [1, 2] }, { preset: "half" })).catch(() => undefined);
+  serverAnswered();
+  await flush();
+  expect(posts()).toHaveLength(1);
 });

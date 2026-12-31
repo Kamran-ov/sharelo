@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { api, ApiError, type Me, type Schemas } from "../api";
 import { Button, ErrorText, LoadFailure } from "../components/ui";
 import { currentSubscription, enableOnThisDevice, forgetDevice, pushSupported } from "../lib/push";
+import { inDemo } from "../lib/demo";
+import { NotInDemo } from "../components/Demo";
 
 type Prefs = Required<Schemas["NotificationPrefs"]>;
 export const prefsKey = ["notification-prefs"] as const;
@@ -14,6 +16,7 @@ export const PREF_LABELS: [keyof Prefs, string][] = [
   ["weekly", "Weekly summary (Monday 08:00)"],
   ["budgets", "A budget reaches 80% or goes over"],
   ["prices", "A subscription changes its price"],
+  ["reminders", "Somebody reminds me of an open payment"],
 ];
 
 export const IPHONE_HINT = "On iPhone, add Sharelo to the Home Screen first (iOS 16.4 or later), then open it from there.";
@@ -40,6 +43,13 @@ function useDeviceState(): [DeviceState, (s: DeviceState) => void] {
 
 /** Settings → Notifications (ticket 033): hidden without VAPID keys and for guests. */
 export default function NotificationSettings({ me }: { me: Me | undefined }) {
+  if (inDemo())
+    return (
+      <div className="space-y-3 rounded-card border border-line bg-card p-4">
+        <h2 className="font-heading text-lg font-semibold">Notifications</h2>
+        <NotInDemo what="push" />
+      </div>
+    );
   if (!me?.profile || !me.push_public_key) return null;
   return <Section publicKey={me.push_public_key} />;
 }

@@ -17,6 +17,8 @@ STATUS = {
     "registration_closed": 403,
     "profile_required": 403,
     "google_disabled": 503,
+    # 075: sign-up by mail on a server that sends none.
+    "email_disabled": 503,
     "throttled": 429,
     "email_send_failed": 502,
     "import_conflict": 409,
@@ -44,6 +46,11 @@ STATUS = {
     # End access (067): nobody uses the name; the person took their place before you.
     "no_access_to_end": 409,
     "joined_earlier": 403,
+    # Leaving and giving access back (076).
+    "access_not_ended": 409,
+    "last_account": 409,
+    "open_balance": 409,
+    "rule_needs_ended_member": 409,
     # A partner's personal budget that they let you see (071); a hidden one is 404.
     "not_your_budget": 403,
     # Household categories (058): a sibling with the same folded name; a merge whose count moved.
@@ -55,10 +62,29 @@ STATUS = {
     "splitwise_unavailable": 502,
     # 048: Splitwise itself refused (403); an upstream refusal, not "not allowed in Sharelo".
     "splitwise_forbidden": 502,
+    # "Did you pay?" (083): answered already, with another amount, taken back, or typed by hand.
+    "payment_amount_differs": 409,
+    "payment_undone": 409,
+    "payment_recorded_meanwhile": 409,
+    "reminded_recently": 409,
     # Receipts (070). 404: the row is there, its file is not.
     "receipt_file_missing": 404,
     "too_many_receipts": 409,
     "storage_full": 507,
+    # Limits per account (084). 429 = tomorrow it works: the app keeps the expense and sends it
+    # again (lib/outbox.ts). The others need somebody to do something.
+    "limit_expenses": 429,
+    "limit_groups": 409,
+    "limit_members": 409,
+    "limit_import_rows": 409,
+    "limit_receipts": 409,
+    "email_not_confirmed": 403,
+    "account_blocked": 403,
+    # The demo (085).
+    "demo_blocked": 403,
+    "demo_closed": 404,
+    "demo_ended": 410,
+    "demo_full": 429,
 }
 
 log = logging.getLogger("sharelo.api.errors")

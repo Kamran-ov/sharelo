@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 
 import { Button } from "../../components/ui";
+import { useHoldLayout } from "../useIsDesktop";
 import { focusables } from "./focus";
 
 /**
@@ -29,6 +30,7 @@ export default function Dialog({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const titleId = useId();
+  useHoldLayout();
   const cancel = useRef(onCancel);
   cancel.current = onCancel;
   useEffect(() => {

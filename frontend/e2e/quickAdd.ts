@@ -41,8 +41,8 @@ export async function joinRome(page: Page) {
   return romeMembers(page);
 }
 
-/** Taps Undo and waits for the server's answer. Reading balances while the delete is being written
- *  can answer 400 `balance_drift` (ticket 078); the app itself reads them only afterwards. */
+/** Taps Undo and waits for the server's answer: a balance read before the delete commits is rightly
+ *  the old one (ticket 078). */
 export async function undo(page: Page) {
   const gone = page.waitForResponse((r) => r.request().method() === "DELETE" && r.url().includes("/expenses/"));
   await page.getByRole("button", { name: "Undo" }).click();

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Ticket 047: start the real cron image with the server's pair of compose files and prove it
-# stays up and can back up. CI only (job `cron-smoke`, `make cron-smoke`): it creates and
+# stays up and can back up. CI only (job `server`, `make cron-smoke`): it creates and
 # bind-mounts the host's /var/backups/sharelo and /etc/sharelo exactly as deploy/bootstrap.sh
 # does, which must never happen on a laptop or the server. See docs/testing.md.
 set -euo pipefail
@@ -59,6 +59,15 @@ if [ "$failed" = 0 ]; then
     sudo test -s "$file" || fail "(c) $file is missing or empty on the host"
     "${compose[@]}" exec -T cron pg_restore --list "$file" >/dev/null ||
       fail "(c) pg_restore cannot read $file"
+    # 079: the image's own rclone copies and compares, with a folder as the remote.
+    offsite=$("${compose[@]}" exec -T -e BACKUP_REMOTE=/tmp/offsite cron /app/deploy/backup.sh 2>&1) ||
+      fail "(e) backup.sh with a remote failed"
+    echo "$offsite"
+    grep -q ', copied and checked: /tmp/offsite' <<<"$offsite" || fail "(e) the copy was not checked"
+    if grep -q 'ERROR' <<<"$offsite"; then fail "(e) rclone logged an ERROR"; fi
+    pinned=$(sed -n 's/^version=//p' deploy/install-rclone.sh)
+    "${compose[@]}" exec -T cron rclone version | grep -qx "rclone v$pinned" ||
+      fail "(e) the image does not have rclone $pinned"
     # 068: that backup restores, with the image's own pg client against postgres:17.
     if check=$("${compose[@]}" exec -T cron /app/deploy/verify-backup.sh 2>&1); then
       echo "$check"

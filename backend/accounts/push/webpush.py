@@ -15,6 +15,7 @@ from django.utils import timezone
 
 from accounts.models import PushSubscription
 from accounts.push.endpoints import endpoint_allowed
+from sharelo.demo import schemas
 
 logger = logging.getLogger(__name__)
 
@@ -56,6 +57,9 @@ def _webpush(subscription_info: dict, data: str, timeout: float) -> int:
 
 def send(sub: PushSubscription, payload: dict) -> Outcome:
     host = urlsplit(sub.endpoint).hostname
+    if schemas.current() is not None:
+        logger.warning("push skipped: a demo sends none")
+        return Outcome.FAILED
     if not endpoint_allowed(sub.endpoint):
         logger.warning("push skipped: endpoint host %s is not a push service", host)
         return Outcome.FAILED

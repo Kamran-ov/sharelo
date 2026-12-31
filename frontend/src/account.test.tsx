@@ -57,6 +57,8 @@ function mockApi(replies: Record<string, Reply[]>, initialMe: object = ME, meDel
       if (method === "GET" && path === "/groups/") return new Response(JSON.stringify([]), { status: 200 });
       // 064: the own names list, likewise a read.
       if (method === "GET" && path === "/account/own-names/") return new Response(JSON.stringify([]), { status: 200 });
+      // 083: my payment details, likewise a read.
+      if (method === "GET" && path === "/account/payment-details") return new Response(JSON.stringify({ revolut: "", wise: "", paypal: "", iban: "", iban_holder: "" }), { status: 200 });
       calls.push({ method, path, body: init?.body ? JSON.parse(String(init.body)) : undefined });
       const next = replies[`${method} ${path}`]?.shift() ?? { status: 200, body: {} };
       // Like the server: once the account is gone, /api/me answers signed out.
@@ -217,7 +219,7 @@ test("a_me_fetch_in_flight_during_delete_does_not_sign_the_page_back_in", async 
   // Asked before the delete: answers "signed in", but only after the delete has returned.
   void client.refetchQueries({ queryKey: ["me"] });
   fireEvent.click(screen.getByTestId("delete-confirm"));
-  expect(await screen.findByTestId("login-notice", {}, { timeout: 3000 })).toHaveTextContent("Your account was deleted.");
+  expect(await screen.findByTestId("login-notice")).toHaveTextContent("Your account was deleted.");
   await new Promise((r) => setTimeout(r, 300));
   expect(screen.queryByText("groups page")).not.toBeInTheDocument();
 });

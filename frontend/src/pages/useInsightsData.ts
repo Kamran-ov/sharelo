@@ -27,6 +27,7 @@ import {
   type TripsMode,
 } from "../lib/insights";
 import { localToday } from "../lib/dates";
+import type { LookAhead } from "../lib/lookAhead";
 import { LENS_KEYS, mapPerson, peopleOf, readLens, type Measure } from "../lib/people";
 import { groupKey } from "./GroupShell";
 
@@ -40,6 +41,13 @@ export function useReport(path: string, params: Record<string, string>, enabled 
     queryFn: () => api<Report>("GET", `${path}?${query}`),
     enabled,
   });
+}
+
+/** The running month's expected end (080); `path` is the scope's analytics address. */
+export function useLookAhead(path: string, params: Record<string, string>, enabled: boolean) {
+  const query = new URLSearchParams(params).toString();
+  const url = `${path}look-ahead/${query ? `?${query}` : ""}`;
+  return useQuery({ queryKey: ["insights", url], queryFn: () => api<LookAhead>("GET", url), enabled });
 }
 
 /** The one reader of the period in the URL, for both layouts (`lib/insights.ts:readPeriod`). */

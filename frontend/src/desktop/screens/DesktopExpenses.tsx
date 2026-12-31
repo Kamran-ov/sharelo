@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { splitGroup } from "../../lib/sharing";
 import { useMemo, useState } from "react";
 import { Link, useOutletContext } from "react-router-dom";
 
@@ -19,6 +20,7 @@ import { editValues, type SheetSubmit } from "../../pages/expenseForm";
 import { useGroup } from "../../pages/GroupShell";
 import { errorText, useExpenseActions } from "../../pages/useExpenseActions";
 import { LastKnown } from "../../components/Offline";
+import { TripCard } from "../../components/TripCard";
 import { WaitingBlock } from "../../components/Waiting";
 import { useExpenseList, type AnyRow } from "../../pages/useExpenseList";
 import { useAddAgain } from "../addAgain";
@@ -99,13 +101,14 @@ export default function DesktopExpenses() {
   /** One inline change through the phone's PATCH body: the form's values with one field changed. */
   const saveField = async (r: AnyRow, change: Partial<FormValues>) => {
     const initial = editValues(group, r);
-    await actions.patch(r.id, buildPatchBody({ ...initial, ...change }, initial, group));
+    await actions.patch(r.id, buildPatchBody({ ...initial, ...change }, initial, splitGroup(group, r)));
     await actions.refresh();
   };
 
   const ownRow = (r: AnyRow) => r.group_id === undefined || r.group_id === group.id;
   const editable = !home;
-  const memberIds = group.members.map((m) => m.id);
+  /** 076: a stored expense keeps its people, also those whose access ended since. */
+  const peopleIds = (r: AnyRow) => splitGroup(group, r).members.map((m) => m.id);
 
   /** 057: the form's reading of a row, and what an inline edit of `field` may do with it. */
   const formOf = (r: AnyRow) => editValues(group, r);
@@ -173,7 +176,7 @@ export default function DesktopExpenses() {
           ? {
               kind: "select",
               value: (r) => String(r.payers[0]?.member ?? ""),
-              options: () => group.members.map((m) => ({ value: String(m.id), label: m.id === me ? `${m.display_name} (you)` : m.display_name })),
+              options: (r) => splitGroup(group, r).members.map((m) => ({ value: String(m.id), label: m.id === me ? `${m.display_name} (you)` : m.display_name })),
               label: (r) => `Paid by of ${r.description}`,
               intercept: toPanel("payer"),
               save: (r, v) => saveField(r, { payerId: Number(v) }),
@@ -226,7 +229,7 @@ export default function DesktopExpenses() {
               kind: "select",
               value: (r) => whoOfRow(formOf(r).who),
               options: (r) => [
-                ...splitChoices(memberIds.length, L.memberName(otherOf(r.payers[0]?.member ?? me ?? memberIds[0], memberIds))).map((c) => ({ value: c.who, label: c.label })),
+                ...splitChoices(peopleIds(r).length, L.memberName(otherOf(r.payers[0]?.member ?? me ?? 0, peopleIds(r)))).map((c) => ({ value: c.who, label: c.label })),
                 { value: PANEL, label: "Custom… (opens the panel)" },
               ],
               label: (r) => `Split of ${r.description}`,
@@ -308,6 +311,9 @@ export default function DesktopExpenses() {
         <h1 className="font-heading text-xl font-semibold">{home ? "Expenses with linked trips" : "Expenses"}</h1>
         <ExportButton source={L.source} what={summary ? exportLine(summary, currency) : ""} disabled={!summary?.count} payments={!group.is_solo} />
       </header>
+      <div className="max-w-4xl empty:hidden">
+        <TripCard group={group} />
+      </div>
       <LastKnown groupId={group.id} reads={[`${L.source.route}?`]} />
       <WaitingBlock groupId={group.id} />
       {tree.isError ? (

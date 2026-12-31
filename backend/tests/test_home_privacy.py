@@ -37,6 +37,8 @@ QUERIES: dict[str, list[dict]] = {
     ]
     + [{"compare": "prev", "trips": "spread"}, {"level": 2, "trips": "spread"}],
     "/api/home/analytics/people/": [{}, {"kind": "personal"}],
+    # 080: Bea's secret trip has a rule due this month.
+    "/api/home/analytics/look-ahead/": list(WHO),
     # 065: the running year, a past one and the default; everyone and each partner.
     "/api/home/analytics/year/": [{}]
     + [
@@ -258,18 +260,27 @@ def test_each_partner_gets_the_budget_alert_their_own_home_reached(w, push):
     ]
 
 
-def test_a_payment_the_partner_tracks_in_her_own_group_stays_hers(w):
+def _before_and_after_bea_tracks_a_payment(w, viewer) -> tuple[dict, dict]:
     """066: a tracked payment is a Home line only for a viewer who is in its group."""
     secret = w.secret_trip()
     me = w.member(secret, w.b)
     for month in (9, 10, 11):
         day = datetime.date(2026, month, 5)
         add(secret, {me: 7654321}, {me: 7654321}, w.rent, day, "personal", "Secret plan")
-    before = everything_seen(w, w.a), everything_seen(w, w.b)
+    before = everything_seen(w, viewer)
     found = tracked.overview(secret, [], nov(28)).suggestions
     tracked.answer(secret, found[0].expense_id, "track", [], nov(28))
-    after = everything_seen(w, w.a), everything_seen(w, w.b)
-    assert after[0] == before[0]
-    assert not any(b"Secret plan" in body for body in after[0].values())
-    assert after[1] != before[1]  # Bea's own Home has the line
-    assert any(b"tracked:" in body for body in after[1].values())
+    return before, everything_seen(w, viewer)
+
+
+# One test per viewer (089): each asks every Home route twice.
+def test_a_payment_the_partner_tracks_in_her_own_group_stays_hers(w):
+    before, after = _before_and_after_bea_tracks_a_payment(w, w.a)
+    assert after == before
+    assert not any(b"Secret plan" in body for body in after.values())
+
+
+def test_the_partner_sees_the_payment_she_tracks_in_her_own_group(w):
+    before, after = _before_and_after_bea_tracks_a_payment(w, w.b)
+    assert after != before
+    assert any(b"tracked:" in body for body in after.values())

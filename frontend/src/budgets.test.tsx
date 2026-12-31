@@ -3,13 +3,14 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { MemoryRouter, Outlet, Route, Routes } from "react-router-dom";
 
 import type { GroupDetail } from "./api";
+import { lookAhead } from "./lib/lookAhead.fixture";
 import Insights from "./pages/Insights";
 import InsightsCategory from "./pages/InsightsCategory";
 import BudgetSettings from "./pages/BudgetSettings";
 
 const group = { id: 7, name: "Home", currency: "EUR", is_main: true, my_member_id: 1, members: [] } as unknown as GroupDetail;
 const ME = { authenticated: true, profile: { id: 1, display_name: "Ann", main_group_id: 7 }, guest_memberships: [] };
-const report = { currency: "EUR", from: "2026-11-01", to: "2026-11-30", total_cents: 50000, projection_cents: null, per_month_cents: null, rows: [{ key: "20", label: "Food and drink", cents: 50000, compare_cents: 0, diff_cents: 50000 }], changes: [] };
+const report = { currency: "EUR", from: "2026-11-01", to: "2026-11-30", total_cents: 50000, per_month_cents: null, rows: [{ key: "20", label: "Food and drink", cents: 50000, compare_cents: 0, diff_cents: 50000 }], changes: [] };
 const statusRow = (over: object) => ({
   period: "monthly",
   period_from: "2026-11-01",
@@ -27,6 +28,7 @@ const statusRow = (over: object) => ({
   state: "ok",
   projected_cents: null,
   projected_over: false,
+  projected_estimated: false,
   ...over,
 });
 const STATUS = {
@@ -35,7 +37,7 @@ const STATUS = {
   rows: [
     statusRow({}),
     statusRow({ budget_id: 2, category_id: 20, category_label: "Food and drink", level: 1, limit_cents: 50000, spent_cents: 40350, percent_tenths: 807, state: "warning" }),
-    statusRow({ budget_id: 3, category_id: 30, category_label: "Transportation", level: 1, limit_cents: 40000, spent_cents: 42310, over_by_cents: 2310, percent_tenths: 1057, state: "over", projected_cents: 51240, projected_over: true }),
+    statusRow({ budget_id: 3, category_id: 30, category_label: "Transportation", level: 1, limit_cents: 40000, spent_cents: 42310, over_by_cents: 2310, percent_tenths: 1057, state: "over", projected_cents: 51240, projected_over: true, projected_estimated: true }),
   ],
 };
 const TREE = [{ id: 20, name: "Food and drink", children: [{ id: 21, name: "Groceries" }] }];
@@ -62,6 +64,7 @@ function insightsRoutes(status: unknown) {
     if (path === "/me") return { body: ME };
     if (path.startsWith("/groups/7/budgets/status/")) return { body: status };
     if (path.includes("by=top_expenses")) return { body: { ...report, rows: [] } };
+    if (path.includes("/look-ahead/")) return { body: lookAhead() };
     return { body: report };
   };
 }
@@ -102,7 +105,7 @@ test("test_budgets_card_sits_below_the_hero_with_one_row_per_budget", async () =
   expect(within(card).getAllByTestId("budget-row")).toHaveLength(3);
   expect(within(card).getByText("312.80 / 400.00")).toBeInTheDocument();
   const headings = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
-  expect(headings.slice(0, 2)).toEqual(["Insights", "Budgets"]);
+  expect(headings.slice(0, 3)).toEqual(["Insights", "Look ahead", "Budgets"]);
   expect(calls.some((c) => c.path === "/groups/7/budgets/status/?month=2026-11")).toBe(true);
 });
 
@@ -116,8 +119,8 @@ test("test_warning_and_over_rows_carry_icon_and_words_not_colour_alone", async (
   expect(within(warning).getByTestId("budget-state").querySelector("svg")).not.toBeNull();
   expect(within(over).getByTestId("budget-state")).toHaveTextContent("105.7% · over by 23.10");
   expect(within(over).getByTestId("budget-state").querySelector("svg")).not.toBeNull();
-  expect(within(over).getByText("on track to 512.40")).toBeInTheDocument();
-  expect(within(over).getByRole("img")).toHaveAccessibleName("Transportation: 423.10 of 400.00, 105.7%, over by 23.10, on track to 512.40");
+  expect(within(over).getByText("expected 512.40")).toBeInTheDocument();
+  expect(within(over).getByRole("img")).toHaveAccessibleName("Transportation: 423.10 of 400.00, 105.7%, over by 23.10, expected 512.40");
 });
 
 test("test_budgets_card_absent_without_budgets", async () => {

@@ -11,6 +11,7 @@ from django.db.models import Exists, OuterRef, Prefetch, Q
 from django.utils import timezone
 
 from accounts.models import Profile
+from accounts.services import payment_details
 from ledger.errors import LedgerError
 from ledger.models import (
     Budget,
@@ -24,8 +25,10 @@ from ledger.models import (
     Receipt,
     RecurringRule,
     Settlement,
+    TripBudget,
 )
 from ledger.services import receipts
+from ledger.services.sharing import sharing_ids
 from ledger.services.splits import split_for_preset
 
 FORMAT = "sharelo-export/2"
@@ -57,7 +60,10 @@ def _profile_part(profile: Profile) -> dict:
             "weekly": profile.notify_weekly,
             "budgets": profile.notify_budgets,
             "prices": profile.notify_prices,
+            "reminders": profile.notify_reminders,
         },
+        # 083: my own; nobody else's are ever in here.
+        "payment_details": payment_details.read(profile),
         # 060: my bank formats (header names and settings only, never a statement line).
         "bank_formats": _bank_formats(profile),
         # 064: my own names and account numbers, as I typed them.
@@ -116,6 +122,7 @@ def _expenses(
             "date": e.date.isoformat(),
             "description": e.description,
             "notes": e.notes,
+            "per_day": e.per_day,
             "amount_cents": e.amount_cents,
             "currency": e.currency,
             "original_amount_cents": e.original_amount_cents,
@@ -154,19 +161,21 @@ def _settlements(group: Group, me: Member) -> list[dict]:
     ]
 
 
-def _rule_involves(rule: RecurringRule, me: Member, member_ids: list[int]) -> bool:
+def _rule_involves(rule: RecurringRule, me: Member, sharing: list[int], named: list[int]) -> bool:
     if rule.payer_id == me.id:
         return True
     try:
         shares = split_for_preset(
-            rule.split_type, rule.amount_cents, member_ids, rule.payer_id, rule.split_params
+            rule.split_type, rule.amount_cents, sharing, rule.payer_id, rule.split_params, named
         )
     except LedgerError:
         return False
     return shares.get(me.id, 0) > 0
 
 
-def _rules(group: Group, me: Member, member_ids: list[int], labels: dict[int, str]) -> list[dict]:
+def _rules(
+    group: Group, me: Member, sharing: list[int], named: list[int], labels: dict[int, str]
+) -> list[dict]:
     rows = RecurringRule.objects.filter(group=group).order_by("id")
     return [
         {
@@ -186,7 +195,7 @@ def _rules(group: Group, me: Member, member_ids: list[int], labels: dict[int, st
             "paused": r.paused,
         }
         for r in rows
-        if _rule_involves(r, me, member_ids)
+        if _rule_involves(r, me, sharing, named)
     ]
 
 
@@ -217,11 +226,28 @@ def _budgets(group: Group, profile: Profile, labels: dict[int, str]) -> list[dic
     ]
 
 
+def _trip(group: Group, profile: Profile) -> dict:
+    """The dates, the whole group's budget and my own; never another person's (081)."""
+    rows = TripBudget.objects.filter(group=group).filter(Q(owner=None) | Q(owner=profile))
+    return {
+        "start_date": group.trip_start.isoformat() if group.trip_start else None,
+        "end_date": group.trip_end.isoformat() if group.trip_end else None,
+        "budgets": [
+            {
+                "amount_cents": b.amount_cents,
+                "personal": b.owner_id is not None,
+                "visible_to_others": b.visible_to_others,
+            }
+            for b in rows.order_by("id")
+        ],
+    }
+
+
 def _group_part(
     group: Group, me: Member, profile: Profile, labels: dict[int, str], files: dict[str, Path]
 ) -> dict:
     members = list(Member.objects.filter(group=group).order_by("id").values("id", "display_name"))
-    member_ids = [m["id"] for m in members]
+    sharing, named = sharing_ids(group), [m["id"] for m in members]
     return {
         "id": group.id,
         "name": group.name,
@@ -232,8 +258,9 @@ def _group_part(
         "members": members,
         "expenses": _expenses(group, me, labels, files),
         "settlements": _settlements(group, me),
-        "recurring_rules": _rules(group, me, member_ids, labels),
+        "recurring_rules": _rules(group, me, sharing, named, labels),
         "budgets": _budgets(group, profile, labels),
+        "trip": _trip(group, profile),
     }
 
 

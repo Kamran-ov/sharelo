@@ -1,0 +1,71 @@
+{% extends "ledger/operator_base.html" %}
+{% block title %}Sharelo accounts{% endblock %}
+{% block body %}
+  <h1>Accounts</h1>
+  <p>
+    {{ totals.accounts }} account{{ totals.accounts|pluralize }}: {{ totals.confirmed }} confirmed,
+    {{ totals.blocked }} blocked, {{ totals.without_limits }} without limits.
+    <span{% if totals.near %} class="bad"{% endif %}>{{ totals.near }} near a limit.</span>
+  </p>
+  <p>
+    Size of the data {{ server.database|filesizeformat }}, free on the disk {{ server.free|filesizeformat }},
+    receipts that count for no account {{ server.nobody|filesizeformat }}.
+  </p>
+
+  <h2>Sign-up</h2>
+  {% if not sign_up.allowed %}
+  <p>Closed in .env (REGISTRATION_OPEN). People with a share link can still sign up.</p>
+  {% elif sign_up.open %}
+  <p>Open for everybody.</p>
+  <form method="post" action="/admin/accounts/close-sign-up">{% csrf_token %}<button>Close sign-up now</button></form>
+  {% else %}
+  <p class="bad">Closed on this page. People with a share link can still sign up.</p>
+  <form method="post" action="/admin/accounts/open-sign-up">{% csrf_token %}<button>Open sign-up again</button></form>
+  {% endif %}
+  <p>
+    New in the last 30 days:
+    {% for day, count in sign_ups %}{{ day|date:"Y-m-d" }}: {{ count }}{% if not forloop.last %}, {% endif %}{% empty %}nobody{% endfor %}
+  </p>
+
+  <h2>All accounts, most storage first</h2>
+  <form method="get" action="/admin/accounts/">
+    <input type="search" name="q" value="{{ q }}" aria-label="Part of an address" placeholder="Part of an address">
+    <label><input type="checkbox" name="near" value="1"{% if near %} checked{% endif %}> only near a limit</label>
+    <button>Show</button>
+  </form>
+  <p>{{ page.count }} found, page {{ page.number }} of {{ page.pages }}.</p>
+  <table>
+    <tr>
+      <th>Account</th><th>Created</th><th>Last sign-in</th><th>State</th>
+      <th class="number">Receipts</th><th class="number">Groups created</th><th class="number">Largest group</th>
+      <th class="number">Expenses today</th><th class="number">Rows imported today</th><th>Change</th>
+    </tr>
+    {% for a in page.rows %}
+    <tr>
+      <td>{{ a.user.email }}</td>
+      <td class="day" data-label="created">{{ a.created_at|date:"Y-m-d" }}</td>
+      <td class="day" data-label="last sign-in">{{ a.user.last_login|date:"Y-m-d"|default:"–" }}</td>
+      <td{% if not a.user.is_active %} class="bad"{% endif %}>
+        {% if not a.user.is_active %}⚠ blocked, {% endif %}{% if a.email_verified_at %}confirmed{% else %}not confirmed{% endif %}{% if a.user.is_superuser %}, operator{% elif a.no_limits == "before_084" %}, no limits (old account){% elif a.no_limits %}, no limits{% endif %}
+      </td>
+      <td class="number" data-label="receipts">{{ a.receipt_bytes|filesizeformat }}</td>
+      <td class="number" data-label="groups created">{{ a.groups_made }}</td>
+      <td class="number" data-label="largest group">{{ a.largest_group }}</td>
+      <td class="number" data-label="expenses today">{{ a.expenses_today }}</td>
+      <td class="number" data-label="rows imported today">{{ a.rows_today }}</td>
+      <td>
+        {% if not a.user.is_superuser %}
+        <form method="post" action="/admin/accounts/{% if a.user.is_active %}block{% else %}unblock{% endif %}">{% csrf_token %}<input type="hidden" name="account" value="{{ a.pk }}"><button>{% if a.user.is_active %}Block{% else %}Unblock{% endif %}</button></form>
+        {% if a.no_limits != "before_084" %}
+        <form method="post" action="/admin/accounts/{% if a.no_limits %}limit{% else %}free{% endif %}">{% csrf_token %}<input type="hidden" name="account" value="{{ a.pk }}"><button>{% if a.no_limits %}Set limits{% else %}No limits{% endif %}</button></form>
+        {% endif %}
+        {% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+  <p>
+    {% if previous %}<a href="{{ previous }}">Previous</a>{% endif %}
+    {% if next %}<a href="{{ next }}">Next</a>{% endif %}
+  </p>
+{% endblock %}

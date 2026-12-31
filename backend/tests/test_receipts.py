@@ -4,6 +4,7 @@ import datetime
 import fcntl
 import hashlib
 import io
+import json
 import re
 import uuid
 
@@ -200,7 +201,8 @@ def test_an_upload_id_used_elsewhere_reveals_nothing(world, api_a, api_b, api_c,
     known = uuid.uuid4()
     first = add(api_a, expense, encoded(picture(120, 100)), upload_id=known)
     row = Receipt.objects.get()
-    secrets = (first["id"], row.file_name, row.sha256, str(row.bytes), "120")
+    secrets = (first["id"], row.file_name, row.sha256)
+    sizes = {str(row.bytes), "120", "100"}
 
     # Another group, by somebody who was never in the first one.
     cee = groups.create_group(world.c, "Cee", "EUR")
@@ -217,7 +219,11 @@ def test_an_upload_id_used_elsewhere_reveals_nothing(world, api_a, api_b, api_c,
     )
     r = upload(api_c, cee.id, other.id, photo(), upload_id=known)
     assert r.status_code == 201
-    assert [s for s in secrets if s in r.content.decode()] == []
+    told = r.content.decode()
+    assert [s for s in secrets if s in told] == []
+    # Whole numbers only: the new receipt's random id may hold the digits of a size by chance.
+    assert not sizes & set(re.findall(r"(?<![\w.:-])\d+(?![\w.:-])", told))
+    assert sizes & set(re.findall(r"(?<![\w.:-])\d+(?![\w.:-])", json.dumps(first)))
     assert body(api_c.get(url(other, r.json()["id"]))) != body(api_a.get(url(expense, first["id"])))
 
     # Another expense of the same group, and the group after its access ended.

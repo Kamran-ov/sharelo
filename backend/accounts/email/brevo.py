@@ -4,6 +4,8 @@ import json
 import urllib.error
 import urllib.request
 
+from sharelo.demo import schemas
+
 API_URL = "https://api.brevo.com/v3/smtp/email"
 TIMEOUT_SECONDS = 10
 
@@ -19,6 +21,8 @@ def send(
     *, api_key: str, sender: tuple[str, str], to: str, subject: str, text: str, html: str
 ) -> str:
     """Send one email; returns Brevo's messageId. Any failure raises BrevoError."""
+    if schemas.current() is not None:
+        raise BrevoError(None, "a demo sends no mail")
     name, address = sender
     payload = {
         "sender": {"name": name, "email": address} if name else {"email": address},

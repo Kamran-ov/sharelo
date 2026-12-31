@@ -2,10 +2,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useOutletContext } from "react-router-dom";
 
+import ConfirmFirst, { useSendVerification } from "../components/ConfirmFirst";
 import { api, ApiError, type GroupDetail, type Me, type RecurringStatus } from "../api";
 import { useMe, useServerZone } from "../auth";
-import { GroupAccessSheet, useGroupAccess } from "../components/groupAccess";
+import { GroupAccessSheet, LeaveGroup, useGroupAccess } from "../components/groupAccess";
 import { GroupTypeCard } from "../components/groupList";
+import { TripSettingsCard } from "../components/TripCard";
 import Icon from "../components/Icon";
 import { ReceiptStorage } from "../components/Receipts";
 import { Button, Card, ErrorText, INPUT, LoadFailure } from "../components/ui";
@@ -17,6 +19,8 @@ import DefaultSplits from "./DefaultSplits";
 import ShopRules from "./ShopRules";
 import { groupKey } from "./GroupShell";
 import { useAddPerson } from "./useAddPerson";
+import { inDemo } from "../lib/demo";
+import { NotInDemo } from "../components/Demo";
 
 const STATUS_LABEL: Record<GroupDetail["members"][number]["status"], string> = {
   joined: "joined",
@@ -59,13 +63,7 @@ export const VERIFY_BANNER_TEXT = "Verify your email address.";
 
 /** Shown only to a profile whose email is not verified yet (ticket 028). */
 export function VerifyEmailBanner() {
-  const send = useMutation({ mutationFn: () => api<object>("POST", "/auth/verify-email/send") });
-  const error =
-    send.error instanceof ApiError
-      ? send.error.code === "throttled"
-        ? "Too many requests. Try again in an hour."
-        : send.error.detail || send.error.code
-      : null;
+  const { send, error } = useSendVerification();
   return (
     <Card variant="soft" className="space-y-2 p-4">
       <p className="text-md">{VERIFY_BANNER_TEXT}</p>
@@ -92,7 +90,7 @@ export const EMAIL_OFF_TEXT = "Email is off on this server: password reset and e
 /** 044 class 11: a server without an email key sends no mail at all (067).
  * Shown over https only, so a laptop or dev run (http) stays quiet. */
 export function EmailOffBanner({ me, protocol = window.location.protocol }: { me: Me | undefined; protocol?: string }) {
-  if (!me || me.email_enabled || protocol !== "https:") return null;
+  if (!me || me.demo || me.email_enabled || protocol !== "https:") return null;
   return (
     <div role="alert" className="rounded-card border border-danger bg-card p-4">
       <p className="break-words text-md text-danger">
@@ -137,16 +135,22 @@ export default function Settings() {
       <VerifyEmailGate me={me} />
       <div className="space-y-2 rounded-card border border-line bg-card p-4">
         <h2 className="font-heading text-lg font-semibold">Share link</h2>
-        <p className="break-all rounded-md bg-sunken p-3 text-sm" data-testid="share-url">
-          {shareUrl}
-        </p>
-        <button className="min-h-11 w-full rounded-md border border-line bg-card font-medium" onClick={copy}>
-          {copyFailed ? "Could not copy" : copied ? "Copied" : "Copy link"}
-        </button>
-        {me?.profile && (
-          <button className="min-h-11 w-full rounded-md border border-line bg-card font-medium" onClick={() => access.ask({ kind: "link" })}>
-            Replace link
-          </button>
+        {group.can_invite === false ? (
+          inDemo() ? <NotInDemo what="invite" /> : <ConfirmFirst to="invite people" />
+        ) : (
+          <>
+            <p className="break-all rounded-md bg-sunken p-3 text-sm" data-testid="share-url">
+              {shareUrl}
+            </p>
+            <button className="min-h-11 w-full rounded-md border border-line bg-card font-medium" onClick={copy}>
+              {copyFailed ? "Could not copy" : copied ? "Copied" : "Copy link"}
+            </button>
+            {me?.profile && (
+              <button className="min-h-11 w-full rounded-md border border-line bg-card font-medium" onClick={() => access.ask({ kind: "link" })}>
+                Replace link
+              </button>
+            )}
+          </>
         )}
       </div>
       <div className="space-y-2 rounded-card border border-line bg-card p-4">
@@ -166,6 +170,15 @@ export default function Settings() {
                   onClick={() => access.ask({ kind: "end", member: m })}
                 >
                   End access
+                </button>
+              )}
+              {m.can_restore_access && (
+                <button
+                  className="min-h-11 shrink-0 px-2 text-sm font-medium text-primary"
+                  aria-label={`Give ${m.display_name} access again`}
+                  onClick={() => access.ask({ kind: "restore", member: m })}
+                >
+                  Give access again
                 </button>
               )}
             </li>
@@ -188,6 +201,7 @@ export default function Settings() {
       </p>
       {status.isError && <LoadFailure label="the daily job status" error={status.error} retrying={status.isFetching} onRetry={() => void status.refetch()} />}
       <GroupTypeCard group={group} />
+      <TripSettingsCard group={group} />
       <div className="px-1">
         <ReceiptStorage storage={group.receipt_storage} />
       </div>
@@ -210,6 +224,7 @@ export default function Settings() {
           )}
         </div>
       )}
+      {!group.is_solo && <LeaveGroup access={access} />}
       <p className="px-1 text-xs text-muted" data-testid="app-version">
         {versionText(me?.version)}
       </p>

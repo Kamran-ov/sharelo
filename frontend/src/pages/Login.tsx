@@ -4,6 +4,7 @@ import { Navigate, useLocation, useNavigate } from "react-router-dom";
 
 import { hasAccess, meKey, useMe } from "../auth";
 import AuthForm from "../components/AuthForm";
+import { LegalLinks } from "../components/LegalLinks";
 import Logo from "../components/Logo";
 import { OthersRows } from "../components/Waiting";
 import { Card, LoadFailure } from "../components/ui";
@@ -18,6 +19,8 @@ export default function Login() {
   // 069: the home-screen shortcut goes on after signing in; every other page still leads to Groups.
   const from = (useLocation().state as { from?: string } | null)?.from;
   const next = from === "/add" ? "/add" : "/groups";
+  // 085: "Create account" on the landing page and in the demo.
+  const [creating] = useState(new URLSearchParams(useLocation().search).has("new"));
   const [notice] = useState(peekLoginNotice);
   useEffect(clearLoginNotice, []);
   if (me && hasAccess(me)) return <Navigate to={next} replace />;
@@ -37,6 +40,8 @@ export default function Login() {
         <AuthForm
           googleEnabled={me?.google_enabled ?? false}
           canRegister={me?.can_register ?? false}
+          emailEnabled={me?.email_enabled ?? false}
+          startCreating={creating}
           onSignedIn={(signedIn) => {
             qc.setQueryData(meKey, signedIn);
             void keepThisDevice(signedIn);
@@ -44,6 +49,7 @@ export default function Login() {
           }}
         />
       </Card>
+      <LegalLinks className="text-center" />
     </main>
   );
 }

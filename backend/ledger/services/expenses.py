@@ -10,6 +10,8 @@ from django.db.models import QuerySet, Sum
 from django.db.models.functions import TruncMonth
 from django.utils import timezone
 
+from accounts.models import Profile
+from accounts.services import limits
 from ledger.errors import LedgerError
 from ledger.models import (
     Category,
@@ -25,6 +27,7 @@ from ledger.models import (
 )
 from ledger.services import merchants
 from ledger.services.rates import convert_with_rate, quantize_rate, resolve_foreign_amount
+from ledger.services.sharing import all_ids, people_of, sharing_ids
 from ledger.services.splits import split_for_preset
 
 _CURRENCY_RE = re.compile(r"^[A-Z]{3}$")
@@ -141,6 +144,8 @@ def create_expense(
     import_batch: ImportBatch | None = None,
     recurring_rule: RecurringRule | None = None,
     notes: str = "",
+    per_day: bool | None = None,
+    counts_for: Profile | None = None,
 ) -> Expense:
     _validate(
         group,
@@ -170,6 +175,8 @@ def create_expense(
                     import_batch=import_batch,
                     recurring_rule=recurring_rule,
                     notes=notes,
+                    per_day=per_day,
+                    counts_for=counts_for,
                     merchant_key=merchants.merchant_key(description),
                     **_original_fields(
                         amount_cents, currency, original_amount_cents, original_currency, rate_used
@@ -204,16 +211,22 @@ def find_by_client_id(group: Group, client_id: uuid.UUID) -> Expense | None:
 
 
 def create_once(
-    group: Group, client_id: uuid.UUID | None, create: Callable[[str | None], Expense]
+    group: Group,
+    client_id: uuid.UUID | None,
+    create: Callable[[str | None], Expense],
+    who: limits.Whom | None = None,
 ) -> tuple[Expense, bool]:
     """`create(external_id)` unless this id already made an expense; the expense, and whether it is
     new. Two requests at once both find nothing; the unique constraint lets one of them through
-    and the other reads the winner."""
-    if client_id is None:
-        return create(None), True
-    known = find_by_client_id(group, client_id)
+    and the other reads the winner. `who`: the account whose day the expense counts for (084),
+    asked after the id, because a repeat adds nothing."""
+    known = find_by_client_id(group, client_id) if client_id is not None else None
     if known is not None:
         return known, False
+    if who is not None:
+        limits.check_expenses(who)
+    if client_id is None:
+        return create(None), True
     try:
         return create(_client_external_id(client_id)), True
     except LedgerError as exc:
@@ -249,6 +262,7 @@ def update_expense(
     original_currency: str | None,
     rate_used: Decimal | None,
     notes: str,
+    per_day: bool | None,
     solo_member: Member | None = None,
 ) -> Expense:
     """Writes every column it is handed: no defaults, so a caller that forgets `notes` or the
@@ -286,6 +300,7 @@ def update_expense(
         expense.category = category
         expense.split_type = split_type
         expense.notes = notes
+        expense.per_day = per_day
         for field, value in _original_fields(
             amount_cents, currency, original_amount_cents, original_currency, rate_used
         ).items():
@@ -310,8 +325,10 @@ def patch_expense(
     """Apply a partial edit: every key absent from `changes` keeps its stored value (039).
 
     `changes` holds the keys given (`description`, `amount_cents`, `date`, `category`, `notes`,
-    `payer_member`, `preset`+`params` already in service vocabulary, `payers`+`splits`+
-    `split_type`, and the original-amount keys). An expense keeps its `split_type` but not the
+    `per_day`, `payer_member`, `preset`+`params` already in service vocabulary, `payers`+`splits`+
+    `split_type`, and the original-amount keys). `member_ids` are those who share now; whoever is
+    in the expense already stays in its split (`sharing.people_of`, 076). An expense keeps its
+    `split_type` but not the
     preset params, so splits are never guessed from the old ones: a changed amount or payer
     needs `preset` or `payers`+`splits`, unless the stored split reproduces from its split_type
     without params.
@@ -320,7 +337,7 @@ def patch_expense(
     d = changes
     cur_payers = {p.member_id: p.paid_cents for p in expense.payers.all()}
     cur_splits = {s.member_id: s.owed_cents for s in expense.splits.all()}
-    member_ids = sorted(member_ids)
+    member_ids = people_of(expense, member_ids)
     date = d.get("date", expense.date)
     amount, original = _patched_amount(expense, d, date)
 
@@ -342,7 +359,8 @@ def patch_expense(
                     "invalid_request",
                     f"a {expense.split_type} expense needs preset or payers+splits to change",
                 )
-        splits = split_for_preset(split_type, amount, member_ids, payer, params)
+        named = all_ids(group) if "preset" in d or "payer_member" in d else ()
+        splits = split_for_preset(split_type, amount, member_ids, payer, params, named)
         payers = {payer: amount}
 
     return update_expense(
@@ -356,6 +374,7 @@ def patch_expense(
         splits=splits,
         split_type=split_type,
         notes=d.get("notes", expense.notes),
+        per_day=d.get("per_day", expense.per_day),
         solo_member=solo_member,
         **original,
     )
@@ -433,7 +452,7 @@ def bulk_update(
         missing = [i for i in wanted if i not in found]
         if missing:
             raise LedgerError("not_found", f"expense {missing[0]} is not in this group")
-        member_ids = sorted(group.members.values_list("id", flat=True))
+        member_ids = sharing_ids(group)
         for expense in rows:
             if action == "delete":
                 delete_expense(expense)
@@ -459,6 +478,7 @@ def _preset_values(
     date: datetime.date,
     amount_cents: int | None,
     rest: dict[str, Any],
+    named: Collection[int] = (),
 ) -> tuple[int, dict[int, int]]:
     """Amount and splits for a preset; the one computation behind create and revive."""
     if amount_cents is None:
@@ -470,8 +490,8 @@ def _preset_values(
             group, date, original_amount, original_currency, rest.get("rate_used")
         )
     if member_ids is None:
-        member_ids = sorted(group.members.values_list("id", flat=True))
-    return amount_cents, split_for_preset(preset, amount_cents, member_ids, payer_id, params)
+        member_ids = sharing_ids(group)
+    return amount_cents, split_for_preset(preset, amount_cents, member_ids, payer_id, params, named)
 
 
 def create_expense_from_preset(
@@ -486,8 +506,10 @@ def create_expense_from_preset(
     date: datetime.date,
     category: Category,
     amount_cents: int | None = None,
+    named: Collection[int] = (),
     **rest: Any,
 ) -> Expense:
+    """`named`: who may be named on purpose besides those who share (`splits.split_for_preset`)."""
     amount_cents, splits = _preset_values(
         group,
         preset=preset,
@@ -497,6 +519,7 @@ def create_expense_from_preset(
         date=date,
         amount_cents=amount_cents,
         rest=rest,
+        named=named,
     )
     return create_expense(
         group,
@@ -557,6 +580,7 @@ def revive_expense_from_preset(
             split_type=preset,
             # A revive is a new decision on an imported row, which carries no notes.
             notes=rest.get("notes", ""),
+            per_day=None,
             original_amount_cents=rest.get("original_amount_cents"),
             original_currency=rest.get("original_currency"),
             rate_used=rest.get("rate_used"),

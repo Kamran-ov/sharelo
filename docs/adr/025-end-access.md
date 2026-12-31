@@ -12,7 +12,7 @@ Status: accepted (ticket 067; decided by Kamran in #105).
   access; whoever joined before the stranger ends theirs, and the third person joins again under a new name.
 - **At once:** membership is read on every request, and Home, pushes and the export start from the members that carry a
   profile. If it was the person's main group, they have none until they choose one.
-- **What goes on:** rules that name the person, and their share in new equal splits. Pausing a rule would silently stop the
+- **What goes on (replaced by ADR 032, ticket 076):** rules that name the person, and their share in new equal splits. Pausing a rule would silently stop the
   rent for everybody else. Draft ticket 076.
 - A deleted account's name cannot be told apart from a guest in old data, so "End access" is offered for it too. It then only
   marks the name and replaces the link.

@@ -14,7 +14,15 @@ from rest_framework.response import Response
 from accounts.api.csrf import CsrfProtectedAPIView
 from accounts.api.throttles import LinkThrottle
 from accounts.models import Profile
-from accounts.services.access import add_guest_member, guest_ids, member_for, remember_invite
+from accounts.services import limits
+from accounts.services.access import (
+    add_guest_member,
+    guest_ids,
+    is_confirmed,
+    member_for,
+    remember_invite,
+    require_confirmed,
+)
 from ledger.api import serializers as sz
 from ledger.api.access import GroupScopedView, profile_of, require_profile
 from ledger.api.presets import to_service_preset
@@ -28,6 +36,7 @@ from ledger.models import (
     ExpensePayer,
     ExpenseSplit,
     Group,
+    GroupKind,
     GroupLink,
     Member,
     Receipt,
@@ -44,6 +53,7 @@ from ledger.services import (
     expenses,
     group_list,
     groups,
+    look_ahead,
     notifications,
     people,
     rates,
@@ -56,7 +66,9 @@ from ledger.services import (
     year_review,
 )
 from ledger.services.analytics import KINDS, MEASURES, Lens
-from ledger.services.splits import default_split_for, split_for_preset
+from ledger.services.insights import Scope
+from ledger.services.sharing import all_ids, default_split, people_of, sharing_ids
+from ledger.services.splits import split_for_preset
 from sharelo import params as params_
 
 PAGE_SIZE = 50
@@ -75,19 +87,27 @@ def _group_detail(request, group: Group, me: Member | None) -> dict:
         else None
     )
     slots = people.color_slots(group, profile)
+    in_demo = getattr(request, "demo", None) is not None
+    can_invite = not in_demo and (profile is None or is_confirmed(profile))
     return {
         **_group_summary(profile, group, link.active if link is not None else None),
-        "share_token": group.share_token,
+        # 084: an account that never confirmed its address cannot invite anybody;
+        # 085: nor can a demo.
+        "share_token": group.share_token if can_invite else None,
+        "can_invite": can_invite,
         "members": [
             {
                 **_member_row(m),
                 "color_slot": slots[m.id],
                 "can_end_access": me is not None and groups.can_end_access(me, m),
+                "can_restore_access": me is not None and groups.can_restore_access(me, m),
             }
             for m in group.members.order_by("id")
         ],
         "my_member_id": me.id if me else None,
         "receipt_storage": vars(receipts.storage(group)),
+        "paused_rules": recurring.paused_by_the_app(group),
+        "trip_start": group.trip_start if group.kind == GroupKind.TRIP else None,
     }
 
 
@@ -213,7 +233,7 @@ class ShareLinkView(GroupScopedView):
     """Replaces the group's share link (067): the old one stops working at once."""
 
     def post(self, request, group_id):
-        require_profile(request)
+        require_confirmed(require_profile(request))
         return Response({"share_token": groups.replace_share_link(self.group)})
 
 
@@ -223,9 +243,33 @@ class EndAccessView(GroupScopedView):
 
     def post(self, request, group_id, mid):
         require_profile(request)
-        groups.end_access(self.group, self.me, mid)
+        paused = groups.end_access(self.group, self.me, mid)
+        notifications.notify_rules_paused(paused, self.me)
         self.group.refresh_from_db()
         return Response(_group_detail(request, self.group, self.me))
+
+
+@extend_schema(request=None, responses=sz.GroupDetailSerializer)
+class RestoreAccessView(GroupScopedView):
+    """Undo: the name can be taken again through the share link (076, ADR 032)."""
+
+    def post(self, request, group_id, mid):
+        require_confirmed(require_profile(request))
+        groups.restore_access(self.group, self.me, mid)
+        return Response(_group_detail(request, self.group, self.me))
+
+
+@extend_schema(request=sz.LeaveSerializer, responses=sz.LeaveResultSerializer)
+class LeaveView(GroupScopedView):
+    """The caller's own access ends; guests too. An open balance needs a yes (076)."""
+
+    def post(self, request, group_id):
+        data = sz.LeaveSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        paused = groups.leave_group(self.group, self.me, data.validated_data["accept_open_balance"])
+        # Their account is off the group already, so everybody left is one of the others.
+        notifications.notify_rules_paused(paused)
+        return Response({"left": True})
 
 
 def _group_by_token(token: str) -> Group:
@@ -321,7 +365,10 @@ class CategoryDefaultsView(GroupScopedView):
     def put(self, request, group_id):
         if not isinstance(request.data, dict):
             raise exceptions.ParseError("expected an object keyed by category id")
-        member_ids = sorted(self.group.members.values_list("id", flat=True))
+        member_ids = sharing_ids(self.group)
+        # A default that names somebody without access is kept (076): the page sends every stored
+        # default back when one changes, and an undo makes it work again.
+        named = all_ids(self.group)
         stored = set(
             CategoryDefault.objects.filter(group=self.group).values_list("category_id", flat=True)
         )
@@ -340,7 +387,7 @@ class CategoryDefaultsView(GroupScopedView):
                 member_ids,
             )
             # Dry run: a bad default fails when saved, not on the next expense.
-            split_for_preset(split_type, 100, member_ids, self.me.id, params)
+            split_for_preset(split_type, 100, member_ids, self.me.id, params, named)
             if not Category.objects.filter(pk=category_id).exists():
                 raise LedgerError("not_found")
             categories.require_usable_id(
@@ -524,10 +571,12 @@ class ExpenseListView(GroupScopedView):
         data.is_valid(raise_exception=True)
         d = data.validated_data
         categories.require_usable(self.household, d["category"])
+        who = limits.whom(self.group, self.me.profile)
         expense, is_new = expenses.create_once(
             self.group,
             client_id,
-            lambda external_id: _create_expense(self.group, d, solo, external_id),
+            lambda external_id: _create_expense(self.group, d, solo, external_id, who.profile),
+            who,
         )
         if is_new:
             notifications.notify_expense_added(expense, self.me)
@@ -597,14 +646,20 @@ def _keys(request) -> list[str]:
 
 
 def _create_expense(
-    group: Group, d: dict[str, Any], solo: Member | None = None, external_id: str | None = None
+    group: Group,
+    d: dict[str, Any],
+    solo: Member | None,
+    external_id: str | None,
+    counts_for: Profile | None,
 ) -> Expense:
     common: dict[str, Any] = {
+        "counts_for": counts_for,
         "description": d["description"],
         "currency": group.currency,
         "date": d["date"],
         "category": d["category"],
         "notes": d.get("notes", ""),
+        "per_day": d.get("per_day"),
         "external_id": external_id,
         **{k: d[k] for k in _ORIGINAL_KEYS if k in d},
     }
@@ -627,12 +682,12 @@ def _create_expense(
             amount_cents=d.get("amount_cents"),
             **common,
         )
-    member_ids = sorted(group.members.values_list("id", flat=True))
+    member_ids = sharing_ids(group)
     payer = d["payer_member"]
     if "preset" in d:
         preset, params = d["preset"], d.get("params")
     else:
-        preset, params = default_split_for(group, d["category"])
+        preset, params = default_split(group, d["category"], member_ids)
     split_type, service_params = to_service_preset(preset, params, payer, member_ids)
     return expenses.create_expense_from_preset(
         group,
@@ -640,6 +695,8 @@ def _create_expense(
         payer_id=payer,
         member_ids=member_ids,
         params=service_params,
+        # A late bill may name somebody whose access ended, on purpose (076).
+        named=all_ids(group),
         amount_cents=d.get("amount_cents"),
         **common,
     )
@@ -675,7 +732,7 @@ def _update_expense(
     group: Group, e: Expense, d: dict[str, Any], solo: Member | None = None
 ) -> None:
     """Translate API presets, then let the service merge the body over the stored expense."""
-    member_ids = sorted(group.members.values_list("id", flat=True))
+    member_ids = sharing_ids(group)
     changes = dict(d)
     if "preset" in changes:
         payer = changes.get("payer_member")
@@ -685,7 +742,7 @@ def _update_expense(
                 raise LedgerError("invalid_request", "send payers+splits for a multi-payer expense")
             payer = current[0]
         changes["preset"], changes["params"] = to_service_preset(
-            changes["preset"], changes.get("params"), payer, member_ids
+            changes["preset"], changes.get("params"), payer, people_of(e, member_ids)
         )
     expenses.patch_expense(e, changes, member_ids=member_ids, solo_member=solo)
 
@@ -697,7 +754,8 @@ class BalancesView(GroupScopedView):
             return Response(
                 {"currency": self.group.currency, "nets": {}, "transfers": [], "members": []}
             )
-        nets = balances.net_balances(self.group)
+        rows = balances.member_summaries(self.group)  # one read for the whole answer (078)
+        nets = {mid: row["net"] for mid, row in rows.items()}
         members = {m.id: m for m in self.group.members.select_related("profile")}
         viewer = self.me
         home = None
@@ -721,10 +779,7 @@ class BalancesView(GroupScopedView):
                 "currency": self.group.currency,
                 "nets": {str(m): c for m, c in nets.items()},
                 "transfers": transfers,
-                "members": [
-                    {"member_id": mid, **row}
-                    for mid, row in sorted(balances.member_summaries(self.group).items())
-                ],
+                "members": [{"member_id": mid, **row} for mid, row in sorted(rows.items())],
             }
         )
 
@@ -933,6 +988,15 @@ class RecurringStatusView(GroupScopedView):
         return Response({"last_run_at": recurring.job_status("run_daily")})
 
 
+class UpcomingPaymentsView(GroupScopedView):
+    """The next 30 days of known payments, whole amounts (080)."""
+
+    @extend_schema(responses=sz.UpcomingPaymentsSerializer)
+    def get(self, request, group_id):
+        found = look_ahead.upcoming(self.group, self.me, today())
+        return Response(sz.UpcomingPaymentsSerializer(found).data)
+
+
 class PauseView(RuleActionView):
     action = "pause"
 
@@ -1071,6 +1135,31 @@ class HomeAnalyticsView(CsrfProtectedAPIView):
             lens=_lens(params, home=True),
         )
         return Response(sz.AnalyticsSerializer(report).data)
+
+
+class GroupLookAheadView(GroupScopedView):
+    """The running month of this group: spent, still to come, expected end (080)."""
+
+    @extend_schema(parameters=_LENS_PARAMS, responses=sz.LookAheadSerializer)
+    def get(self, request, group_id):
+        lens = _lens(request.query_params, home=False)
+        analytics_report.check_person(self.group, lens)
+        scope = Scope(self.group, home=False, lens=lens)
+        found = look_ahead.report(scope, today(), self.me)
+        return Response(sz.LookAheadSerializer(found).data)
+
+
+class HomeLookAheadView(CsrfProtectedAPIView):
+    """The running month of the caller's Home (080)."""
+
+    @extend_schema(parameters=_LENS_PARAMS, responses=sz.LookAheadSerializer)
+    def get(self, request):
+        main_group = _home_group(request)
+        lens = _lens(request.query_params, home=True)
+        analytics_report.check_person(main_group, lens)
+        scope = Scope(main_group, home=True, viewer=require_profile(request), lens=lens)
+        found = look_ahead.report(scope, today(), None)
+        return Response(sz.LookAheadSerializer(found).data)
 
 
 class HomeTripAnalyticsView(CsrfProtectedAPIView):
@@ -1368,7 +1457,9 @@ class BudgetStatusView(BudgetScopedView):
         if year is None:
             month = params_.month_param(query, default=today().replace(day=1))
             year = month.year
-            rows = budgets.budget_status(self.group, month, today(), viewer=self.profile)
+            rows = budgets.budget_status(
+                self.group, month, today(), viewer=self.profile, ahead=True
+            )
         else:
             rows = budgets.year_status(self.group, year, today(), viewer=self.profile)
         body = {

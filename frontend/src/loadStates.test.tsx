@@ -36,7 +36,7 @@ function mockApi(routes: [string, (c: Call) => Reply][]) {
 }
 
 const SERVER_ERROR: Reply = { status: 500, json: { code: "server_error", detail: "boom" } };
-const report = (over: object = {}) => ({ currency: "EUR", from: "2026-11-01", to: "2026-11-30", rows: [], total_cents: 0, projection_cents: null, per_month_cents: null, ...over });
+const report = (over: object = {}) => ({ currency: "EUR", from: "2026-11-01", to: "2026-11-30", rows: [], total_cents: 0, per_month_cents: null, ...over });
 const ME = { authenticated: true, profile: { main_group_id: 7 }, guest_memberships: [], google_enabled: false, can_register: true };
 
 function wrap(ui: React.ReactNode, url = "/") {
@@ -139,7 +139,7 @@ test("test_account_sheet_group_name_failure_shows_retry", async () => {
     ["GET /groups/9/", () => (fail ? SERVER_ERROR : { json: { id: 9, name: "Rome trip" } })],
     ["GET /me", () => ({ json: ME })],
   ]);
-  wrap(<AccountSheet googleEnabled={false} canRegister onClose={() => {}} />);
+  wrap(<AccountSheet googleEnabled={false} canRegister emailEnabled={false} onClose={() => {}} />);
   fireEvent.change(screen.getByLabelText("Your name"), { target: { value: "Gus" } });
   fireEvent.change(screen.getByLabelText("Email"), { target: { value: "g@example.com" } });
   fireEvent.change(screen.getByLabelText("Password"), { target: { value: "correct-horse-battery-9" } });

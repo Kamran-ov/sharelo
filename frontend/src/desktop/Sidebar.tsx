@@ -12,13 +12,15 @@ import { GuestSignOutBody } from "../pages/GuestSignOutSheet";
 import SidePanel from "./ui/SidePanel";
 import { useAskBeforeSignOut } from "../components/Waiting";
 import { useSignOut } from "./useSignOut";
+import { inDemo, kept } from "../lib/demo";
+import { leaveDemo } from "../components/Demo";
 
 export const COLLAPSED_KEY = "sharelo.sidebar.collapsed";
 
 /** Per-device memory; storage can throw (private mode, blocked site data): then it is expanded. */
 export function readCollapsed(): boolean {
   try {
-    return window.localStorage.getItem(COLLAPSED_KEY) === "1";
+    return kept.getItem(COLLAPSED_KEY) === "1";
   } catch {
     return false;
   }
@@ -26,7 +28,7 @@ export function readCollapsed(): boolean {
 
 export function writeCollapsed(on: boolean): void {
   try {
-    window.localStorage.setItem(COLLAPSED_KEY, on ? "1" : "0");
+    kept.setItem(COLLAPSED_KEY, on ? "1" : "0");
   } catch {
     // Not remembered on this device; the sidebar still works.
   }
@@ -62,7 +64,7 @@ export function effectiveWidth(stored: number | null, viewport: number): number 
 
 export function readWidth(): number | null {
   try {
-    const raw = window.localStorage.getItem(WIDTH_KEY);
+    const raw = kept.getItem(WIDTH_KEY);
     return raw === null || raw.trim() === "" ? null : clampWidth(Number(raw));
   } catch {
     return null;
@@ -72,8 +74,8 @@ export function readWidth(): number | null {
 /** null forgets the width (double-click reset). */
 export function writeWidth(n: number | null): void {
   try {
-    if (n === null) window.localStorage.removeItem(WIDTH_KEY);
-    else window.localStorage.setItem(WIDTH_KEY, String(n));
+    if (n === null) kept.removeItem(WIDTH_KEY);
+    else kept.setItem(WIDTH_KEY, String(n));
   } catch {
     // Not remembered on this device; the sidebar still resizes.
   }
@@ -372,14 +374,14 @@ export default function Sidebar({
         {name !== null && (
           <button
             type="button"
-            title="Sign out"
+            title={inDemo() ? "Leave the demo" : "Sign out"}
             data-testid="sidebar-sign-out"
             disabled={logout.isPending}
             className={`${item(collapsed, false)} w-full`}
-            onClick={() => (me && !me.authenticated ? setGuestSignOut(true) : leaving.ask())}
+            onClick={() => (inDemo() ? leaveDemo() : me && !me.authenticated ? setGuestSignOut(true) : leaving.ask())}
           >
             <Icon name="logout" size={18} />
-            <Label collapsed={collapsed}>{logout.isPending ? "Signing out…" : "Sign out"}</Label>
+            <Label collapsed={collapsed}>{inDemo() ? "Leave the demo" : logout.isPending ? "Signing out…" : "Sign out"}</Label>
           </button>
         )}
         {logout.isError && (
@@ -393,7 +395,7 @@ export default function Sidebar({
           <GuestSignOutBody onClose={() => setGuestSignOut(false)} />
         </SidePanel>
       )}
-      {account && me && <AccountSheet googleEnabled={me.google_enabled} canRegister={me.can_register} onClose={() => setAccount(false)} />}
+      {account && me && <AccountSheet googleEnabled={me.google_enabled} canRegister={me.can_register} emailEnabled={me.email_enabled} onClose={() => setAccount(false)} />}
     </nav>
   );
 }

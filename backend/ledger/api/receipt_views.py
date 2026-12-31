@@ -42,7 +42,12 @@ class ReceiptListView(ReceiptScopedView):
         data.is_valid(raise_exception=True)
         file = data.validated_data["file"]
         row, new = receipts.add_receipt(
-            self.group, expense.pk, file, file.size, data.validated_data["upload_id"]
+            self.group,
+            expense.pk,
+            file,
+            file.size,
+            data.validated_data["upload_id"],
+            self.me.profile,
         )
         return Response(sz.ReceiptOutSerializer(row).data, status=201 if new else 200)
 

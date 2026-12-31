@@ -6,6 +6,7 @@ import { useMemo, useSyncExternalStore } from "react";
 
 import { api, ApiError, type ExpenseRow, type Schemas } from "../api";
 import { ReceiptFileError, type Prepared, type ReceiptKind } from "./receiptImage";
+import { apiUrl } from "./demo";
 
 export type Receipt = Schemas["ReceiptOut"];
 
@@ -96,7 +97,9 @@ async function send(u: Upload) {
     if (e instanceof ApiError && e.status === 404) return drop(u.uploadId);
     const status = e instanceof ApiError ? e.status : 0;
     const error = e instanceof ApiError && status !== 0 && status < 500 ? e.detail : status === 507 ? "There is no room for files on the server right now." : "The upload did not get through.";
-    change(u.uploadId, { state: "failed", error, retry: !FINAL.has(status) });
+    // 084: at the storage limit the same file fits later, when old receipts are erased or the operator helps.
+    const later = e instanceof ApiError && e.code === "limit_receipts";
+    change(u.uploadId, { state: "failed", error, retry: later || !FINAL.has(status) });
   }
 }
 
@@ -144,6 +147,6 @@ export function useReceipts(row: WithReceipts): Receipt[] {
   }, [row, added, removed]);
 }
 
-export const receiptUrl = (groupId: number, expenseId: number, id: string, query = "") => `/api/groups/${groupId}/expenses/${expenseId}/receipts/${id}/${query}`;
+export const receiptUrl = (groupId: number, expenseId: number, id: string, query = "") => apiUrl(`/groups/${groupId}/expenses/${expenseId}/receipts/${id}/${query}`);
 
 export type { ReceiptKind };

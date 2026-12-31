@@ -108,6 +108,7 @@ def test_me_anonymous_shape():
         "push_public_key": None,  # 033: no VAPID keys in tests
         "time_zone": settings.TIME_ZONE,  # 044: dates of timestamps are shown in this zone
         "version": {"commit": None, "deployed_at": None},
+        "demo": None,  # 085: only under /demo
     }
 
 
@@ -127,6 +128,7 @@ def test_me_authenticated_shape():
         "push_public_key",
         "time_zone",
         "version",
+        "demo",
     }
     assert set(me["profile"]) == {
         "id",
@@ -134,6 +136,7 @@ def test_me_authenticated_shape():
         "email",
         "main_group_id",
         "email_verified",
+        "must_confirm",
         "has_password",
         "google_linked",
     }

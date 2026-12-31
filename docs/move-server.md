@@ -30,6 +30,10 @@ in step 2:
 | `TUNNEL_TOKEN` | the tunnel does not start; the token is in Cloudflare → Zero Trust → Networks → Tunnels |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | no phone gets notifications until each person turns them on again |
 | `BREVO_API_KEY`, `EMAIL_FROM` | no emails; a new key can be made at Brevo |
+| `OPERATOR_NAME`, `OPERATOR_CONTACT`, `HOSTING` | the privacy page says they are missing. **Change `HOSTING`** when the new server is at another company or place |
+| `OPERATOR_ADDRESS`, `OPERATOR_REGISTER` | nothing, if they were empty; else the privacy page and the terms lose these lines, and nothing reports it |
+| `LIMIT_GROUPS`, `LIMIT_GROUP_MEMBERS`, `LIMIT_EXPENSES_PER_DAY`, `LIMIT_IMPORT_ROWS`, `LIMIT_RECEIPT_MB` | nothing, if they were empty; else the limits go back to the defaults |
+| `DEMO_OPEN`, `DEMO_MAX`, `DEMO_PER_NETWORK` | nothing, if they were empty; else the demo is on again with its default limits. Open demos do not move; they end |
 | `GOOGLE_CLIENT_ID` | no Google sign-in until it is set |
 | `BACKUP_REMOTE` and `/etc/sharelo/rclone.conf` (`rclone.conf`) | no copies of the backups off the server |
 | `HC_BACKUP_URL`, `HC_DAILY_URL`, `HC_DEPLOY_URL` | no alarms from healthchecks.io |
@@ -144,7 +148,7 @@ same, only the machine at its end is new.
 |---|---|
 | Open the app on your phone | you are still signed in; Balances and the last expenses are the ones you know |
 | `sudo $COMPOSE ps` | `db`, `backend`, `cron`, `cloudflared` running |
-| `sudo $COMPOSE exec cron /app/deploy/backup.sh` | `backup: …` without `no figures`; with R2: `copied to …` |
+| `sudo $COMPOSE exec cron /app/deploy/backup.sh` | `backup: …` without `no figures`; with R2: `copied and checked: …` |
 | `sudo $COMPOSE exec cron /app/deploy/verify-backup.sh` | last line `OK: …` |
 | `https://<your host>/admin/health/` | `verify_backup` is OK today, and alarms go to at least 1 device |
 | Next morning after 08:15, the same page | all four jobs ran today |
@@ -170,3 +174,6 @@ instead: `sudo deploy/move-out.sh` on the new server; on the old one `sudo rm /v
 
 Not before the new one has done all of this: one week without an alarm, one Sunday check with `OK` in
 `/var/log/sharelo/verify.log`, and, if you use R2, a backup from the new server in the bucket. Until then leave the old one stopped.
+
+And not later than **14 days** after the move: the privacy page promises that deleted data is gone from the server after that time, and the
+old server still holds all of it.

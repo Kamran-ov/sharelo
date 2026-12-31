@@ -17,7 +17,8 @@ from django.db.models import Prefetch, QuerySet
 from ledger.errors import LedgerError
 from ledger.models import Expense, ExpensePayer, ExpenseSplit, Group, MerchantMemory, SplitType
 from ledger.services import categories, merchants
-from ledger.services.splits import split_for_preset
+from ledger.services.sharing import people_of, sharing_ids
+from ledger.services.splits import named_ids, split_for_preset
 
 MAX_ROWS = 200
 
@@ -38,11 +39,12 @@ def payer_of(expense: Expense) -> int:
     return max(expense.payers.all(), key=lambda p: (p.paid_cents, -p.member_id)).member_id
 
 
-def _readings(
-    expense: Expense, member_ids: list[int], memory: MerchantMemory | None
-) -> list[Preset]:
+def _readings(expense: Expense, sharing: list[int], memory: MerchantMemory | None) -> list[Preset]:
     """Every preset that gives the expense's shares to the cent, the stored split type first. An
-    expense does not keep its params, so they come from the shop's memory or a round percentage."""
+    expense does not keep its params, so they come from the shop's memory or a round percentage.
+    It is read with the people it had, then only what works between those who share now counts
+    (076): "equally" among three is still "equally" among the two who are left."""
+    member_ids = people_of(expense, sharing)
     owed = {s.member_id: s.owed_cents for s in expense.splits.all() if s.owed_cents}
     payer = payer_of(expense)
     tries: list[Preset] = [(SplitType.PERSONAL.value, {}), (SplitType.EQUAL.value, {})]
@@ -67,7 +69,17 @@ def _readings(
             continue
         if {m: c for m, c in shares.items() if c} == owed:
             found.append((preset, params))
-    return found
+    if member_ids == sharing:
+        return found
+    return [(preset, params) for preset, params in found if _usable(preset, params, payer, sharing)]
+
+
+def _usable(preset: str, params: dict[str, Any], payer: int, sharing: list[int]) -> bool:
+    if preset == SplitType.PERSONAL and payer not in sharing:
+        return False
+    if preset == SplitType.FULL_FOR_OTHER and "other_id" not in params:
+        return False  # "the other" was somebody of then
+    return named_ids(preset, params) <= set(sharing)
 
 
 def split_of(
@@ -156,7 +168,7 @@ def last_used(
     if text is not None:
         rows = rows.filter(merchant_key=merchants.merchant_key(text))
     expenses = _newest_per_key(rows)
-    member_ids = sorted(group.members.values_list("id", flat=True))
+    member_ids = sharing_ids(group)
     keys = [e.merchant_key for e in expenses] if text is None else [merchants.merchant_key(text)]
     memories = {
         m.merchant_key: m for m in MerchantMemory.objects.filter(group=group, merchant_key__in=keys)
@@ -169,7 +181,7 @@ def last_used(
             e.description,
             e.category_id if e.category_id in usable else None,
             repeatable_split(e, member_ids, memories.get(e.merchant_key)),
-            payer_of(e),
+            payer if (payer := payer_of(e)) in member_ids else None,
             e.date,
         )
         for e in expenses

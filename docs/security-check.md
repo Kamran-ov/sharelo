@@ -40,16 +40,43 @@ with the built app, and a seeded database. Never against the live address.
 | 16 | Low | Move to Home told which profile numbers exist | fixed |
 | 17 | Low | API answers had no `Cache-Control` | fixed: `no-store` |
 | 18 | Low | No limit on a multipart body before it was written to disk | fixed: 5 MiB |
-| 19 | Low | Sign-up says that an address is taken (needs a share link or open sign-up) | **left**, draft ticket 075 |
+| 19 | Low | Sign-up says that an address is taken (needs a share link or open sign-up) | fixed with email on: ticket 075, ADR 033. A server without email still says it (Kamran's decision) |
 | 20 | Low | npm findings in build and test tools, never shipped | what `npm audit fix` could; **rest left**, draft ticket 074 |
 | 21 | Low | The app container runs as root | **left**: it shares its image with `cron`, which writes to root-owned backup folders |
-| 22 | High | A person who joined through a leaked link could never be removed | fixed: "End access", ADR 025. Rest: draft ticket 076 |
+| 22 | High | A person who joined through a leaked link could never be removed | fixed: "End access", ADR 025. What it left (new splits, rules, undo, leaving): ticket 076, ADR 032. Undo closes the person's old guest sessions |
 | 23 | Low | A rule, shop rule or default split could be saved with a share for somebody outside the group, and then failed on every use. Found by the new id test | fixed in `split_for_preset` |
 
 Nothing that is left lets somebody read or change another person's data.
 
 **Ticket 070** added the first uploaded files that are kept. `tests/test_receipts_private.py` asks for a receipt's full address
 signed out, as an outsider and as every kind of former member. The limits and their reasons are in `docs/adr/028-receipt-files.md`.
+
+## Demo (ticket 085)
+
+| Area | How it is checked now |
+|---|---|
+| A demo reaches nothing outside | `tests/test_demo_access.py`: every route of the two tables above with real ids, and against another demo |
+| The next request on the same connection | `tests/test_demo_rules.py`: after an answer, a refusal, an exception, a stream and a lost connection |
+| Every route is decided, every refusal says so and sends nothing | `tests/test_demo_rules.py`; a route without a decision is refused and fails a test |
+| Nothing left, nothing in backups or numbers | `tests/test_demo_end.py`, `tests/test_demo_backups.py`, `tests/test_demo_rules.py` |
+| Search engines keep three pages only | `tests/test_landing_page.py` |
+
+## Strangers (ticket 084)
+
+| Area | How it is checked now |
+|---|---|
+| The operator's pages and buttons | `tests/test_operator_page.py`: signed out, member and staff are refused, a button needs the CSRF token, and no text or amount of any group is in any answer |
+| Accounts deleted by themselves | `tests/test_clean_up.py`: one run over 26 kinds of account deletes exactly one |
+| One account cannot fill the disk | `tests/test_limits.py`; a new way to create groups, people, expenses, receipts or imports fails a guard |
+| A blocked account | `tests/test_unconfirmed_and_blocked.py` |
+| The privacy page is true | `tests/test_privacy_page.py`: a new table or outgoing address needs a sentence |
+
+Known and accepted: settlements, rules and categories have no limit of their own, and there is no limit on requests. A block is for the account, not the person.
+
+## Payment details (ticket 083)
+
+`test_payment_details_are_in_no_answer_for_somebody_who_does_not_owe` calls every route of both access tables as nine kinds of people and searches the answers, unpacked files included, for the details of one person. A new route joins by its row in
+the tables. A source guard lists the modules that may read the table. Changing them: `test_changing_the_iban_needs_the_password_and_sends_one_mail`. Known and accepted: any member can make up a debt and then see the details (ADR 038).
 
 ## Speed
 

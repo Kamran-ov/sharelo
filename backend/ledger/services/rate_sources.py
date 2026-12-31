@@ -18,6 +18,7 @@ from decimal import Decimal, InvalidOperation
 
 from django.conf import settings
 
+from sharelo.demo import schemas
 from sharelo.user_agent import user_agent
 
 log = logging.getLogger(__name__)
@@ -74,6 +75,8 @@ def _open(url: str, timeout: float, deadline: float | None) -> bytes:
 def download(url: str, deadline: float | None = None) -> bytes:
     """One GET under the deadline: timeout min(10 s, time left). Raises DeadlinePassed, or the
     network error for the caller to log."""
+    if schemas.current() is not None:
+        raise urllib.error.URLError("a demo downloads nothing")
     left = remaining(deadline)
     timeout = REQUEST_TIMEOUT_SECONDS if left is None else min(REQUEST_TIMEOUT_SECONDS, left)
     body = _open(url, timeout, deadline)

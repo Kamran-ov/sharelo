@@ -96,7 +96,9 @@ def test_crontab_runs_run_daily_0600_notifications_0800_and_backup_0330():
     notify = [line for line in lines if "send_notifications" in line]
     assert notify == ["0 8 * * * python manage.py send_notifications"]
     # 068: test_crontab_runs_check_and_watch (test_backup_watch.py) pins the other two.
-    assert len(lines) == 5
+    # 085: demos end after 24 hours, so not once a day.
+    assert "*/10 * * * * python manage.py demos" in lines
+    assert len(lines) == 6
 
 
 def test_compose_prod_declares_expected_services():

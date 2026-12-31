@@ -4,15 +4,18 @@ import { Link, useNavigate } from "react-router-dom";
 
 import { api, ApiError, type GroupDetail, type GroupListRow } from "../api";
 import { meKey, useMe } from "../auth";
-import { activeFilterCount, hasFilters, NO_FILTERS, openKey, organise, yearOptions, type Sort } from "../lib/groupList";
+import { activeFilterCount, canCompareTrips, hasFilters, NO_FILTERS, openKey, organise, yearOptions, type Sort } from "../lib/groupList";
 import { signOut } from "../lib/push";
 import { useAskBeforeSignOut, WaitingSummary } from "../components/Waiting";
 import { GroupTags, SectionHeading, SectionToggle } from "../components/groupList";
 import Logo from "../components/Logo";
 import { Button, Card, ErrorText, INPUT, LoadFailure, SEG_TRACK, segItem } from "../components/ui";
+import { useHoldLayout } from "../desktop/useIsDesktop";
 import GroupFilterSheet from "./GroupFilterSheet";
 import GuestSignOutSheet from "./GuestSignOutSheet";
 import { useGroupFilters, useGroupRows, useHideGroup, useSort, useStoredOpen } from "./useGroupList";
+import { inDemo } from "../lib/demo";
+import { leaveDemo } from "../components/Demo";
 
 // EUR first (the default for this household), then common ECB-published currencies.
 export const CURRENCIES = ["EUR", "USD", "GBP", "CHF", "SEK", "NOK", "DKK", "PLN", "CZK", "HUF", "RON", "TRY", "JPY", "CAD", "AUD"];
@@ -100,6 +103,7 @@ export function NewGroupSheet({
   onCreated?: (group: GroupDetail, kind: Kind) => void;
 }) {
   const form = useNewGroupForm({ hasMainGroup, onClose, onCreated });
+  useHoldLayout();
   return (
     <div className="fixed inset-0 z-10 flex items-end justify-center bg-overlay/60">
       <form
@@ -181,9 +185,9 @@ export default function Groups() {
         <button
           className="min-h-11 shrink-0 px-2 text-sm text-muted underline disabled:opacity-50"
           disabled={logout.isPending}
-          onClick={() => (me && !me.authenticated ? setGuestSignOut(true) : leaving.ask())}
+          onClick={() => (inDemo() ? leaveDemo() : me && !me.authenticated ? setGuestSignOut(true) : leaving.ask())}
         >
-          {logout.isPending ? "Signing out…" : "Sign out"}
+          {inDemo() ? "Leave the demo" : logout.isPending ? "Signing out…" : "Sign out"}
         </button>
         </span>
       </header>
@@ -214,6 +218,11 @@ export default function Groups() {
                 <option value="name">Name</option>
               </select>
             </label>
+            {canCompareTrips(rows) && (
+              <Link to="/trips" className="flex min-h-10 items-center text-sm font-semibold text-primary">
+                Compare trips
+              </Link>
+            )}
             {filtered && (
               <button type="button" className="min-h-10 px-1 text-sm text-muted underline" onClick={() => setFilters(NO_FILTERS)}>
                 Clear all

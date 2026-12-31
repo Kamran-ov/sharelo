@@ -1,4 +1,5 @@
 // Ticket 066: found and tracked payments on both layouts, over canned API answers.
+import { upcoming } from "./lib/lookAhead.fixture";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Outlet, Route, Routes } from "react-router-dom";
 
@@ -153,6 +154,7 @@ function routes(state: State, extra: ApiRoutes = {}): ApiRoutes {
     "GET /categories/": () => ({ json: tree }),
     "GET /groups/1/recurring/status/": () => ({ json: { last_run_at: null } }),
     "GET /groups/1/recurring/": () => ({ json: [] }),
+    "GET /groups/1/recurring/upcoming/": () => ({ json: upcoming({ total_cents: 0, rows: [] }) }),
     "GET /groups/1/analytics/": () => ({ json: { currency: "EUR", rows: [], total_cents: 123400, per_month_cents: 10283 } }),
     "GET /groups/1/subscriptions/": () => ({ json: { currency: "EUR", suggestions: [], tracked: [], dismissed: [], ...state } }),
     ...extra,

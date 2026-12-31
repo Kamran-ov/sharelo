@@ -216,13 +216,21 @@ PERSON_FKS = {
     ("ledger.GroupPreference", "profile", "CASCADE"): "own view of a group (056), nobody else's",
     ("ledger.Budget", "created_by", "SET_NULL"): "budget kept without a creator",
     ("ledger.Budget", "owner", "CASCADE"): "my personal budgets removed (071), nobody else's",
+    ("ledger.TripBudget", "created_by", "SET_NULL"): "trip budget kept without a creator",
+    ("ledger.TripBudget", "owner", "CASCADE"): "my personal trip budgets removed (081)",
     ("accounts.PushSubscription", "profile", "CASCADE"): "devices removed",
+    ("accounts.PaymentDetails", "profile", "CASCADE"): "my payment details removed (083)",
     ("accounts.NotificationSent", "profile", "CASCADE"): "claims removed",
     ("importers.SplitwisePersonMap", "owner", "CASCADE"): "my remembered matches removed (050)",
     ("importers.SplitwisePersonMap", "profile", "CASCADE"): "a match pointing at me removed (050)",
     # 060: my bank formats are mine alone; their pks stay reserved by the sequence, so ids of
     # rows already staged with them in shared groups never collide.
     ("importers.BankFormat", "owner", "CASCADE"): "my bank formats removed (060)",
+    # 084: whose limit a row counts for. The rows stay with the shared group and count for nobody.
+    ("ledger.Group", "created_by", "SET_NULL"): "the group stays, made by nobody (084)",
+    ("ledger.Expense", "counts_for", "SET_NULL"): "the expense stays (084)",
+    ("ledger.Receipt", "counts_for", "SET_NULL"): "the receipt stays (084)",
+    ("ledger.ImportBatch", "counts_for", "SET_NULL"): "the import stays (084)",
     ("importers.OwnAccountName", "owner", "CASCADE"): "my names and account numbers removed (064)",
 }
 

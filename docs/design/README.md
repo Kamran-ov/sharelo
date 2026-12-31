@@ -13,7 +13,7 @@ Approved by Kamran on 2026-11-20. This folder is the source of truth for the loo
 | `screens/Expenses.dc.html` | Expenses list (390 px phone). |
 | `screens/AddExpense.dc.html` | Add-expense bottom sheet. |
 | `screens/Balances.dc.html` | Balances, suggested payments, Move to Home, Share. |
-| `screens/InsightsMonth.dc.html` | Insights, Month view (Home + linked trips): hero, On track, Where it went, Fixed vs flexible, Biggest changes, Year over year, Trips this year. |
+| `screens/InsightsMonth.dc.html` | Insights, Month view (Home + linked trips): hero, On track (replaced by the Look ahead card, ticket 080), Where it went, Fixed vs flexible, Biggest changes, Year over year, Trips this year. |
 | `screens/InsightsYear.dc.html` | Insights, Year view: hero, Month by month, Where it went. |
 | `screens/InsightsCategory.dc.html` | One level-1 category: sub-category bars, last 6 months, biggest of the period. |
 
@@ -35,6 +35,11 @@ markup for exact layout, sizes and values. They are not app code and are not ser
 - Bottom nav: 5 items (Expenses, Balances, Insights, Recurring, Settings; Insights only for a signed-in profile with a main group), active item in `--brand-primary` and weight 600.
 - Icons: simple 2 px stroke line icons, round caps; no emoji.
 - Touch targets ≥ `--tap-min`.
+
+## Landing page (ticket 085)
+
+`frontend/landing.html` with `src/landing/landing.css`: the tokens and no Tailwind, under 200,000 bytes before the pictures (`scripts/check-landing.mjs`). Its pictures and the
+preview for shared links (`frontend/public/landing/`) are taken from the demo with `make landing-shots`; take them again after a change of the look.
 
 ## How to change the look
 

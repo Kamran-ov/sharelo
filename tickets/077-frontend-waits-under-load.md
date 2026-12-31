@@ -1,10 +1,10 @@
 ---
 id: 077
 title: Frontend tests do not time out when the whole suite runs at once
-status: draft
+status: done
 risk: low
-depends_on: [068]
-pr:
+depends_on: [078]
+pr: 121
 ---
 
 ## Goal

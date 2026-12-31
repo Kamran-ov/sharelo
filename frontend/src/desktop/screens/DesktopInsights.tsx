@@ -10,6 +10,7 @@ import { api, type CategoryNode, type GroupDetail } from "../../api";
 import { BudgetsCard } from "../../components/BudgetBars";
 import { ChartCard } from "../../components/charts";
 import Icon from "../../components/Icon";
+import { LookAheadCard } from "../../components/LookAhead";
 import { CompareLink, InsightsTabs, PersonFilter, UnknownPerson } from "../../components/PersonFilter";
 import { YearReviewLink } from "../../components/YearReviewParts";
 import { LoadFailure, LoadingBlock, QueryState, segItem, SEG_TRACK, INPUT } from "../../components/ui";
@@ -24,6 +25,7 @@ import {
   currentPeriod,
   daySpanText,
   frequencyText,
+  isCurrent,
   isCurrentOrLater,
   monthColumns,
   monthKeyName,
@@ -46,10 +48,11 @@ import {
   type InsightScope,
   type TripsMode,
 } from "../../lib/insights";
+import { expectedText, hasLookAhead } from "../../lib/lookAhead";
 import { formatMoney } from "../../lib/money";
 import { lensActive, lensListLink, lensParams, lensWord } from "../../lib/people";
 import { budgetPeriod, useBudgetStatus, useHomeIsSolo } from "../../pages/budgetQueries";
-import { isTripKey, useInsightsScope, usePeriodState, usePrefs, useReport, type InsightsState, type ReportRow } from "../../pages/useInsightsData";
+import { isTripKey, useInsightsScope, useLookAhead, usePeriodState, usePrefs, useReport, type InsightsState, type ReportRow } from "../../pages/useInsightsData";
 import { shopListLink } from "../../pages/InsightsControls";
 import DesktopCompare from "../insights/DesktopCompare";
 import { RankedBars, SplitBar, TimeChart, type Mark } from "../insights/charts";
@@ -155,6 +158,8 @@ function Dashboard({ group, state, scope, path, mainGroupId, scopeSwitch, span }
   const subs = useReport(HOME, { by: "subscriptions", ...who }, !compareTab && home);
   const shops = useReport(HOME, { ...range, by: "top_merchants", ...who }, !compareTab && home);
   const budgetStatus = useBudgetStatus(budgetPeriod(period), home && !compareTab);
+  const ahead = period.kind === "month" && isCurrent(period, today);
+  const look = useLookAhead(path, who, ahead && !compareTab);
   const tree = useCategories(group.id, home);
 
   const panel = parsePanel(params.get("panel"));
@@ -218,12 +223,12 @@ function Dashboard({ group, state, scope, path, mainGroupId, scopeSwitch, span }
   }
   const budgets = budgetView(budgetStatus.data?.rows ?? [], { lens, me: state.me.data?.profile?.id ?? null, solo: homeIsSolo });
   const budgetRows = budgets.kind === "rows" ? budgets.rows : [];
-  const projection = cats.data?.projection_cents;
   if (home && period.kind === "month" && budgetStatus.isSuccess && budgetRows.length > 0) {
     const counts = budgetCounts(budgetRows);
     tiles.push({ key: "budgets", label: "Budgets", value: counts.value, sub: counts.sub, onClick: () => document.getElementById("insights-budgets")?.scrollIntoView?.({ block: "center" }) });
-  } else if (projection != null && period.kind !== "range") {
-    tiles.push({ key: "track", label: "On track for", value: `~${formatMoney(projection)}`, sub: periodEndText(period) });
+  } else if (ahead && look.data && hasLookAhead(look.data, home ? null : group)) {
+    const end = look.data.expected;
+    tiles.push({ key: "expected", label: `Expected ${periodEndText(period)}`, value: end ? `~${formatMoney(end.cents)}` : formatMoney(look.data.known_end_cents), sub: end ? expectedText(look.data) : "at least: spent and known payments" });
   }
 
   // ---- over time ----
@@ -345,7 +350,7 @@ function Dashboard({ group, state, scope, path, mainGroupId, scopeSwitch, span }
         const rows = d.rows.slice(-5);
         const marks: Mark[] = rows.map((r) => ({ key: r.key, label: r.key, name: r.key, cents: r.cents, selected: period.kind === "year" && r.key === String(period.year) }));
         return (
-          <ChartCard title="Year over year" table={rows} footer={home && d.projection_cents != null && <p className="text-xs text-muted">{today.slice(0, 4)} so far; on track for ~{formatMoney(d.projection_cents)}</p>}>
+          <ChartCard title="Year over year" table={rows}>
             <TimeChart label="Spending by year" height={120} marks={marks} onSelect={(m) => setPeriod({ kind: "year", year: Number(m.key), month: 1 })} />
           </ChartCard>
         );
@@ -421,6 +426,11 @@ function Dashboard({ group, state, scope, path, mainGroupId, scopeSwitch, span }
       )}
     </QueryState>
   );
+  const lookAheadCard = ahead && period.kind === "month" && (
+    <QueryState query={look} label="look ahead">
+      {(d) => <LookAheadCard data={d} by={periodEndText(period)} here={home ? mainGroupId : group.id} group={home ? null : group} measure={lens.measure} />}
+    </QueryState>
+  );
   const membersCard = state.people.length > 1 && <CompareLink onOpen={() => state.setTab(true)} />;
 
   const ctx: PanelContext = { scope, group, mainGroupId, path, range, rangeLabel: label, currency, fixedCents, dayRows, lens };
@@ -463,9 +473,12 @@ function Dashboard({ group, state, scope, path, mainGroupId, scopeSwitch, span }
           <>
             <KpiStrip tiles={tiles} />
             {empty ? (
-              <p className="rounded-card border border-line bg-card p-6 text-md" data-testid="insights-empty">
-                {lens.person ? `Nothing for ${lens.person.label} in ${label}.` : `Nothing ${verb} in ${label} yet.`}
-              </p>
+              <>
+                <p className="rounded-card border border-line bg-card p-6 text-md" data-testid="insights-empty">
+                  {lens.person ? `Nothing for ${lens.person.label} in ${label}.` : `Nothing ${verb} in ${label} yet.`}
+                </p>
+                {lookAheadCard && <div className="max-w-[640px]">{lookAheadCard}</div>}
+              </>
             ) : (
               <>
                 <div className="grid grid-cols-12 gap-4">
@@ -477,6 +490,7 @@ function Dashboard({ group, state, scope, path, mainGroupId, scopeSwitch, span }
                   </div>
                 </div>
                 <div className="grid grid-cols-3 items-start gap-4">
+                  {lookAheadCard}
                   {changesCard}
                   {fixedCard}
                   {budgetsCard}

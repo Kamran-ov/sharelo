@@ -28,9 +28,12 @@ FIELDS = (
     "over_by_cents",
     "percent_tenths",
     "state",
-    "projected_cents",
-    "projected_over",
 )
+# Recorded too, but no longer compared: 080 gave both a new meaning (spent + known + everyday
+# instead of 027's total × days / days passed). What loses its guard here is only that the
+# migration left the OLD forecast alone; the new one is pinned in `test_ledger_budgets.py`
+# (section "expected end").
+REPLACED_BY_080 = {"projected_cents", "projected_over"}
 
 
 def make_budgets(Budget, BudgetLimit, world) -> None:
@@ -74,4 +77,9 @@ def record(world) -> None:
 
 
 def recorded() -> dict:
-    return json.loads(FIXTURE.read_text())
+    found = json.loads(FIXTURE.read_text())
+    for rows in found["months"].values():
+        for row in rows:
+            for field in REPLACED_BY_080:
+                del row[field]
+    return found

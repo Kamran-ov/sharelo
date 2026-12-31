@@ -125,7 +125,6 @@ def _migrate_to_latest():
     executor.migrate(executor.loader.graph.leaf_nodes())
 
 
-@pytest.mark.serial  # migrates the shared test database back and forth
 @pytest.mark.django_db(transaction=True, serialized_rollback=True)
 def test_0009_moves_formats_to_people_and_keeps_every_row():
     old = _old_world()
@@ -166,7 +165,6 @@ def test_0009_moves_formats_to_people_and_keeps_every_row():
     assert set(PendingBankRow.objects.values_list("direction", flat=True)) == {"out"}
 
 
-@pytest.mark.serial
 @pytest.mark.django_db(transaction=True, serialized_rollback=True)
 def test_old_mapping_reads_the_same_rows_and_ids_after_the_migration():
     """A 042 mapping, migrated, reads the Intesa fixture to the same ids it gave before."""
@@ -182,7 +180,6 @@ def test_old_mapping_reads_the_same_rows_and_ids_after_the_migration():
     assert ids and ids == [r.row.external_id for r in after.preview.lines if r.row]
 
 
-@pytest.mark.serial
 @pytest.mark.django_db(transaction=True, serialized_rollback=True)
 def test_migrated_format_owner_change_still_flags_old_rows():
     """A group format created by A and used by B goes to A; B's next upload of the same rows

@@ -38,6 +38,12 @@ async function expectDesktopScreen(page: Page, route: DesktopRoute) {
     expect(box!.width, `${where}: auth column width`).toBeLessThanOrEqual(440);
     const centre = box!.x + box!.width / 2;
     expect(Math.abs(centre - 720), `${where}: centred`).toBeLessThanOrEqual(2);
+  } else if (route.screen === "legal") {
+    // 084: pages of text are a centred reading column, wider than a phone, never the whole screen
+    expect(box!.width, `${where}: wider than a phone column`).toBeGreaterThan(600);
+    expect(box!.width, `${where}: lines stay readable`).toBeLessThanOrEqual(760);
+    const centre = box!.x + box!.width / 2;
+    expect(Math.abs(centre - 720), `${where}: centred`).toBeLessThanOrEqual(2);
   } else {
     // shell screens use the main area; a phone column would be 480 px
     expect(box!.width, `${where}: screen width`).toBeGreaterThanOrEqual(900);

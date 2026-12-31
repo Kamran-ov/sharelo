@@ -2,6 +2,7 @@ import type { components } from "./api/types";
 import { isNoConnection, noAnswer, serverAnswered } from "./lib/connection";
 import { device, MAX_READ_AGE_MS, type DeviceStore } from "./lib/deviceStore";
 import { isKept, isMe, noteAnswer, noteMe } from "./lib/savedReads";
+import { apiUrl, demoEnded } from "./lib/demo";
 
 export type Schemas = components["schemas"];
 export type Me = Schemas["Me"];
@@ -88,7 +89,7 @@ async function send(method: string, path: string, body: unknown, token: string |
   if (body !== undefined && !form) headers["Content-Type"] = "application/json";
   if (method !== "GET" && token) headers["X-CSRFToken"] = token;
   try {
-    return await fetch(`/api${path}`, {
+    return await fetch(apiUrl(path), {
       method,
       headers,
       credentials: "same-origin",
@@ -199,7 +200,10 @@ async function refusal(res: Response): Promise<ApiError> {
   try {
     const err = (await res.json()) as { code?: string; detail?: string; data?: Record<string, unknown> };
     code = err.code ?? code;
+    if (code === "demo_ended") demoEnded();
     detail = err.detail ?? detail;
+    // 084: whole sentences for the person; the server puts the code in front of every detail.
+    if (/^(limit_\w+|email_not_confirmed|account_blocked|demo_\w+)$/.test(code)) detail = detail.replace(`${code}: `, "");
     data = err.data;
   } catch {
     // non-JSON error body (proxy error page): keep the generic network code
@@ -214,3 +218,4 @@ export type SplitwiseApiPreview = Schemas["SplitwiseApiPreview"];
 export type SplitwiseApiImportResult = Schemas["SplitwiseApiImportResult"];
 export type SplitwiseCsvImportResult = Schemas["SplitwiseCsvImportResult"];
 export type SplitwisePeople = Schemas["SplitwisePeople"];
+export type SignUpResult = Schemas["SignUpResult"];

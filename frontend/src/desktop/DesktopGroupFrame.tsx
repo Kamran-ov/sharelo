@@ -2,6 +2,7 @@ import { Link, Outlet, useParams } from "react-router-dom";
 
 import { ApiError, type Me } from "../api";
 import { useMe } from "../auth";
+import { PausedRulesCard } from "../components/PausedRules";
 import { LoadFailure } from "../components/ui";
 import { WaitingBlock } from "../components/Waiting";
 import { shouldPromptMain } from "../lib/mainPrompt";
@@ -31,8 +32,9 @@ export default function DesktopGroupFrame() {
   }
   return (
     <div className="flex flex-col pt-4" data-testid="desktop-group">
-      {me && !me.authenticated && <GuestBanner googleEnabled={me.google_enabled} canRegister={me.can_register} />}
+      {me && !me.authenticated && <GuestBanner googleEnabled={me.google_enabled} canRegister={me.can_register} emailEnabled={me.email_enabled} />}
       {shouldPromptMain(me, group.data) && <MainGroupPrompt group={group.data} me={me as Me} />}
+      <PausedRulesCard group={group.data} className="mx-5 mb-3" />
       <Outlet context={group.data} />
     </div>
   );

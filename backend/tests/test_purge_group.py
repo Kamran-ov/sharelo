@@ -66,7 +66,7 @@ def test_purge_group_leaves_no_row_pointing_at_the_group():
     from django.core.files.uploadedfile import SimpleUploadedFile
 
     from importers.banks import shop_rules
-    from ledger.services import budgets, merchants, recurring
+    from ledger.services import budgets, merchants, recurring, trips
     from tests.test_account_delete import FIXTURES
 
     diary, me = w.diary, DeleteWorld.m(w.diary, w.a)
@@ -92,6 +92,8 @@ def test_purge_group_leaves_no_row_pointing_at_the_group():
     other = register("solo@example.com", "correct-horse-battery-staple", "Sol")
     own_main = groups.create_group(other, "Mine", "EUR", as_main=True)
     budgets.create_budget(own_main, w.groceries, 10000, other)
+    groups.set_kind(diary, "trip")
+    trips.create_budget(diary, 10000, w.a, personal=True)
     member_ids = list(Member.objects.filter(group=diary).values_list("id", flat=True))
     assert len(_referencing_rows(diary.id, member_ids)) >= 8
 

@@ -154,12 +154,15 @@ def test_correcting_an_old_expense_corrects_every_later_month(solo):
     assert solo.row(D(2026, 12, 1), today).carried_cents == 40000 + 40000 - 51235
 
 
-def test_projection_is_measured_against_what_is_available(solo):
+def test_expected_end_is_measured_against_what_is_available(solo):
     solo.budget(40000, D(2026, 11, 1), carry_over=True)
     solo.spend(20000, D(2026, 11, 10))  # 200.00 more in December
     solo.spend(25000, D(2026, 12, 10))
-    row = solo.row(D(2026, 12, 1), D(2026, 12, 15))
-    assert (row.projected_cents, row.available_cents, row.projected_over) == (51667, 60000, False)
+    solo.spend(25000, D(2026, 12, 11))
+    today = D(2026, 12, 15)
+    (row,) = budget_status(solo.home, D(2026, 12, 1), today, viewer=solo.p, ahead=True)
+    # Over the limit of 400.00, inside the 600.00 that are available.
+    assert (row.projected_cents, row.available_cents, row.projected_over) == (50000, 60000, False)
 
 
 # ---- yearly ---------------------------------------------------------------------------------

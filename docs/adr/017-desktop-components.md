@@ -38,7 +38,22 @@ fold), not only in spacing.
 ## Consequences
 
 - Two renderings of some screens to maintain; the shared hooks keep their behaviour identical.
-- A resize across 1024 px re-mounts the frame: the URL (page, filters) is kept, an open panel or
-  sheet and its typed text are not.
+- A resize across 1024 px re-mounts the frame: the URL (page, filters) is kept. ~~An open panel or
+  sheet and its typed text are not.~~ Changed by ticket 088, see the addendum.
 - Desktop tests stub `window.matchMedia` per test (`desktop/testing.ts`); without a stub every
   vitest renders the phone layout.
+
+## Addendum (ticket 088): an open panel is not lost any more
+
+Losing an open panel was accepted in 052. Issue #138 showed the price: a window made half a screen wide, a turned
+tablet or Ctrl+P closed the panel and lost what was typed, and in tests a full-page picture did it at random.
+
+**Decision:** while a panel, a sheet or something else that a swap would throw away is open, the layout does not
+change. It is read again when the last one closes (`desktop/useIsDesktop.ts:useHoldLayout`). This is the rule 065 had for
+its print view, for everything.
+
+**Rejected:** waiting some milliseconds before a swap (hides the test's case, a person still loses the text); keeping
+the state above the frame or in the URL (every form would need it, and typed text does not belong in a URL).
+
+**Consequence:** below 1024 px the desktop frame can be on the screen as long as a panel is open. A hold that is never
+released would freeze the layout silently, so each kind of holder has a test that it lets go.

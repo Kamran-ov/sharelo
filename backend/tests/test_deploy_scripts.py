@@ -11,6 +11,7 @@ import os
 import re
 import shutil
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -116,12 +117,14 @@ def test_backup_fails_when_rclone_copy_fails(tmp_path):
 
 @pytest.mark.django_db
 def test_backup_copies_to_remote_when_set(tmp_path):
+    """Exactly today's two files go there; what arrives is in test_backup_remote.py (079)."""
     log = tmp_path / "calls.log"
     env = with_stubs(stub_bin(tmp_path, "rclone"), clean_env(), log)
     result = backup(tmp_path, PATH=env["PATH"], STUB_LOG=str(log), BACKUP_REMOTE="r2:x")
     assert result.returncode == 0, result.stderr
     folder = tmp_path / "backups"
-    assert calls(log) == [f"rclone copy {folder / name} r2:x" for name in todays_pair()]
+    copied = [c for c in calls(log) if c.startswith("rclone copy ")]
+    assert copied == [f"rclone copy --checksum {folder / name} r2:x" for name in todays_pair()]
 
 
 @pytest.mark.django_db
@@ -722,6 +725,21 @@ def test_nightly_backup_leaves_predeploy_dump_alone(tmp_path):
     assert dumps(tmp_path) == sorted([*expected, "predeploy.dump", "predeploy.sha"])
 
 
+@pytest.mark.django_db
+@pytest.mark.parametrize(("days", "stays"), [(13, True), (14, False)])
+def test_an_old_predeploy_dump_goes_after_the_days_of_the_privacy_page(tmp_path, days, stays):
+    folder = tmp_path / "backups"
+    folder.mkdir()
+    at = time.time() - days * 24 * 3600 - 60
+    for name in ("predeploy.dump", "predeploy.sha", "notes.txt"):
+        (folder / name).write_text("x")
+        os.utime(folder / name, (at, at))
+    assert backup(tmp_path).returncode == 0
+    left = {"predeploy.dump", "predeploy.sha"} & set(dumps(tmp_path))
+    assert left == ({"predeploy.dump", "predeploy.sha"} if stays else set())
+    assert (folder / "notes.txt").exists()
+
+
 def test_predeploy_backup_removes_old_dump_when_pg_dump_fails(tmp_path):
     folder = tmp_path / "backups"
     folder.mkdir()
@@ -794,7 +812,7 @@ def test_backup_ping_that_hangs_is_bounded(tmp_path):
 
     silent = SilentServer()
     try:
-        result = backup(tmp_path, HC_BACKUP_URL=silent.url, HC_MAX_TIME="1")
+        result = backup(tmp_path, HC_BACKUP_URL=silent.url, HC_MAX_TIME="0.2")
     finally:
         silent.close()
     assert result.returncode == 0, result.stderr

@@ -4,7 +4,7 @@ import pytest
 from rest_framework.test import APIClient
 
 from ledger.api import views
-from ledger.models import Category
+from ledger.models import Category, ExchangeRate
 from ledger.services import groups
 from tests.insights_world import D, InsightsWorld, make_profile
 
@@ -72,17 +72,24 @@ def test_budgets_crud_round_trip(w, today):
     assert [r["category"] for r in ann.get(url(w)).json()] == [w.food.id]
 
 
-def test_status_reports_spent_state_and_projection(w):
+def test_status_reports_spent_state_and_expected_end(w):
     ann = login(w.a)
     create(ann, w, w.groceries, 40000)
+    # The Tokyo rule has a payment planned in yen. Without a rate for today there is no expected
+    # end, and everything else is still answered.
+    (row,) = ann.get(url(w, "status/")).json()["rows"]
+    assert (row["spent_cents"], row["projected_cents"]) == (32013, None)
+    ExchangeRate.objects.create(date=TODAY, currency="JPY", rate_to_eur=160)
     body = ann.get(url(w, "status/")).json()  # default: this month (Nov 2026)
     assert (body["currency"], body["month"]) == ("EUR", "2026-11")
     (row,) = body["rows"]
     assert row["spent_cents"] == 32013
     assert (row["percent_tenths"], row["state"], row["over_by_cents"]) == (800, "warning", 0)
     assert row["remaining_cents"] == 40000 - 32013
-    # 32013 * 30 / 28 = 34299.64… → 34300
-    assert (row["projected_cents"], row["projected_over"]) == (34300, False)
+    # October has one purchase of groceries and the months around it none: a one-off, so 0 for
+    # the 2 days left. The rice box of 10 November was never recorded: 1040 yen-cents are 6.
+    assert (row["projected_cents"], row["projected_over"]) == (32013 + 6, False)
+    assert row["projected_estimated"] is True
 
 
 def test_unknown_category_is_invalid_category(w):

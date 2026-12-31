@@ -29,6 +29,16 @@ def env_bool(name: str, default: bool = False) -> bool:
     raise RuntimeError(f"{name}={value!r} is not one of 1, true, 0, false")
 
 
+def env_number(name: str, default: int) -> int:
+    """A whole number above 0. Anything else refuses to boot: "no limit" is never a typo away."""
+    value = os.environ.get(name, "").strip()
+    if value == "":
+        return default
+    if not (value.isascii() and value.isdigit() and int(value) > 0):
+        raise RuntimeError(f"{name}={value!r} is not a whole number above 0")
+    return int(value)
+
+
 SECRET_KEY = required_env("SECRET_KEY")
 DEBUG = os.environ.get("DEBUG", "") == "1"
 ALLOWED_HOSTS = [h for h in os.environ.get("ALLOWED_HOSTS", "localhost,127.0.0.1").split(",") if h]
@@ -58,6 +68,8 @@ MIDDLEWARE = [
     "sharelo.headers.BodyLimitMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
+    # /demo/api/ (085). Before the session, which means nothing in a demo.
+    "sharelo.demo.middleware.DemoMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -116,7 +128,7 @@ RECEIPTS_DIR = Path(
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework.authentication.SessionAuthentication"],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.AllowAny"],
-    "DEFAULT_THROTTLE_RATES": {"auth": "10/min", "link": "30/min"},
+    "DEFAULT_THROTTLE_RATES": {"auth": "10/min", "link": "30/min", "demo": "10/min"},
     # 0 = ignore X-Forwarded-For, so a client cannot mint a fresh throttle bucket per request.
     "NUM_PROXIES": 0,
     "EXCEPTION_HANDLER": "accounts.api.errors.handler",
@@ -198,11 +210,41 @@ if E2E:
     SECURE_SSL_REDIRECT = False
     SECURE_HSTS_SECONDS = 0
     SECURE_PROXY_SSL_HEADER = None
-    REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"] = {"auth": "100000/min", "link": "100000/min"}
+    REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"] = {
+        "auth": "100000/min",
+        "link": "100000/min",
+        "demo": "100000/min",
+    }
 
 # Closed unless Kamran opens it; a session that opened a share link may still register
 # (accounts/services/access.py:can_register).
 REGISTRATION_OPEN = env_bool("REGISTRATION_OPEN", False)
+
+# What one account may add (084; counted in accounts/services/limits.py, docs/ops.md "Limits").
+LIMIT_GROUPS = env_number("LIMIT_GROUPS", 100)
+LIMIT_GROUP_MEMBERS = env_number("LIMIT_GROUP_MEMBERS", 50)
+LIMIT_EXPENSES_PER_DAY = env_number("LIMIT_EXPENSES_PER_DAY", 300)
+LIMIT_IMPORT_ROWS = env_number("LIMIT_IMPORT_ROWS", 10_000)
+LIMIT_RECEIPT_MB = env_number("LIMIT_RECEIPT_MB", 500)
+
+# The demo without an account (085, docs/ops.md "Demo"): on or off, how many at the same time, and
+# how many of these for one network.
+DEMO_OPEN = env_bool("DEMO_OPEN", True)
+DEMO_MAX = env_number("DEMO_MAX", 50)
+DEMO_PER_NETWORK = env_number("DEMO_PER_NETWORK", 10)
+
+# What the privacy page says about this server (084). An empty one is a problem on /admin/health/.
+OPERATOR_NAME = os.environ.get("OPERATOR_NAME", "").strip()
+OPERATOR_CONTACT = os.environ.get("OPERATOR_CONTACT", "").strip()
+# Optional (090): an empty one has no line on the page and is no problem.
+OPERATOR_ADDRESS = os.environ.get("OPERATOR_ADDRESS", "").strip()
+OPERATOR_REGISTER = os.environ.get("OPERATOR_REGISTER", "").strip()
+HOSTING = os.environ.get("HOSTING", "").strip()
+# How long backups stay: here (deploy/backup.sh reads the same variable) and at BACKUP_REMOTE, where
+# a rule of the storage removes them. watch_backups reports a file that is older.
+BACKUP_KEEP = env_number("BACKUP_KEEP", 14)
+BACKUP_REMOTE_DAYS = env_number("BACKUP_REMOTE_DAYS", 90)
+BACKUP_REMOTE_ON = bool(os.environ.get("BACKUP_REMOTE", ""))
 
 # Trust Cloudflare's CF-Connecting-IP (sharelo/net.py:client_ip). Safe only on the server, where
 # no service publishes a host port, so every request comes through cloudflared and Cloudflare
@@ -218,7 +260,8 @@ EMAIL_FROM = os.environ.get("EMAIL_FROM", "")
 if BREVO_API_KEY and "@" not in EMAIL_FROM:
     raise RuntimeError("EMAIL_FROM is missing or not an address while BREVO_API_KEY is set")
 DEFAULT_FROM_EMAIL = EMAIL_FROM or "Sharelo <no-reply@localhost>"
-EMAIL_ENABLED = bool(BREVO_API_KEY)
+# True under E2E too: mails do arrive there, as files (075).
+EMAIL_ENABLED = bool(BREVO_API_KEY) or E2E
 if BREVO_API_KEY:
     EMAIL_BACKEND = "accounts.email.backend.BrevoEmailBackend"
 elif E2E:

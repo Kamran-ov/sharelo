@@ -47,6 +47,7 @@ class Command(BaseCommand):
     def _dump(self, path: Path, snapshot: str) -> None:
         # The snapshot lives as long as this transaction, so pg_dump runs inside it.
         command = ["pg_dump", "--format=custom", "--no-owner", f"--snapshot={snapshot}"]
+        command.append("--exclude-schema=demo_*")  # 085: as in deploy/backup.sh
         done = subprocess.run([*command, "--file", str(path), os.environ["DATABASE_URL"]])
         if done.returncode != 0:
             raise CommandError(f"pg_dump failed (exit {done.returncode})")

@@ -27,6 +27,8 @@ from django.db.models import Exists, OuterRef
 from django.utils import timezone
 
 from accounts.models import Profile
+from accounts.services import limits
+from accounts.services.access import forget_guest, require_confirmed
 from ledger.errors import LedgerError
 from ledger.models import (
     Group,
@@ -34,11 +36,13 @@ from ledger.models import (
     GroupLink,
     GroupPreference,
     Member,
+    RecurringRule,
     Settlement,
     new_share_token,
 )
 from ledger.services import insights
 from ledger.services.balances import net_balances, simplify_debts
+from ledger.services.recurring import pause_rules_needing
 
 SOLO_SPLIT_KEYS = ("payer_member", "preset", "params", "payers", "splits", "split_type")
 SOLO_RULE_SPLIT_KEYS = ("payer", "split_type", "split_params")
@@ -143,8 +147,9 @@ def set_main_group(profile: Profile, group: Group) -> Profile:
 def create_group(profile: Profile, name: str, currency: str, as_main: bool = False) -> Group:
     if as_main and profile.main_group_id is not None:
         raise LedgerError("main_group_exists", f"profile {profile.pk} already has a main group")
+    limits.check_groups(profile)
     kind = GroupKind.HOME if as_main else GroupKind.OTHER
-    group = Group.objects.create(name=name, currency=currency, kind=kind)
+    group = Group.objects.create(name=name, currency=currency, kind=kind, created_by=profile)
     Member.objects.create(
         group=group,
         display_name=profile.display_name,
@@ -168,23 +173,30 @@ def join_group_by_token(
     if profile is None:
         if as_main:
             raise LedgerError("guest_cannot_have_main", "a guest has no profile")
-        return _new_member(group, display_name, None)
+        return _new_member(group, display_name, None, acting=None)
     member = Member.objects.filter(group=group, profile=profile).first()
     if as_main and profile.main_group_id != group.pk:
         _adopt_main(profile, group)
     if member is not None:
         return member
-    member = _new_member(group, display_name, profile)
+    member = _new_member(group, display_name, profile, acting=profile)
     if not as_main:
         _auto_link(profile, group)
     return member
 
 
 def _new_member(
-    group: Group, display_name: str, profile: Profile | None, claimed: bool = True
+    group: Group,
+    display_name: str,
+    profile: Profile | None,
+    claimed: bool = True,
+    *,
+    acting: Profile | None,
 ) -> Member:
+    """`acting`: the account that adds the name, for the limit (084); None for a guest."""
     if Member.objects.filter(group=group, display_name=display_name).exists():
         raise LedgerError("name_taken", f"{display_name!r} is already in group {group.pk}")
+    limits.check_members(group, acting)
     return Member.objects.create(
         group=group,
         display_name=display_name,
@@ -205,7 +217,36 @@ def add_placeholder_member(group: Group, display_name: str, by_member: Member) -
     """A name only; anyone with the share link may later claim it."""
     if by_member.group_id != group.pk:
         raise LedgerError("not_a_member", f"member {by_member.pk} is not in group {group.pk}")
-    return _new_member(group, _clean_name(display_name), None, claimed=False)
+    name = _clean_name(display_name)
+    return _new_member(group, name, None, claimed=False, acting=by_member.profile)
+
+
+@transaction.atomic
+def correct_name(display_name: str, *, member_id: int | None = None, email: str = "") -> int:
+    """The operator corrects a name on request (090; the app itself never changes one): one name in
+    one group, or an account's name and its name in every group. All or nothing, with the rules
+    of a new name. Writes names only, so no balance can move. Returns how many names changed."""
+    name = _clean_name(display_name)
+    if email:
+        profile = Profile.objects.select_for_update().filter(user__email__iexact=email).first()
+        if profile is None:
+            raise LedgerError("not_found", f"no account {email}")
+        found = Member.objects.filter(profile=profile)
+    else:
+        profile = None
+        found = Member.objects.filter(pk=member_id)
+        if not found.exists():
+            raise LedgerError("not_found", f"member {member_id}")
+    members = list(found.select_for_update().order_by("pk"))
+    for member in members:
+        others = Member.objects.filter(group_id=member.group_id).exclude(pk=member.pk)
+        if others.filter(display_name=name).exists():
+            raise LedgerError("name_taken", f"{name!r} is already in group {member.group_id}")
+    if profile is not None:
+        profile.display_name = name
+        profile.save(update_fields=["display_name"])
+    Member.objects.filter(pk__in=[m.pk for m in members]).update(display_name=name)
+    return len(members) + (profile is not None)
 
 
 PROFILE_NOT_SHARED = "Choose someone you already share a group with"
@@ -235,7 +276,9 @@ def add_profile_member(group: Group, profile: Profile, by_member: Member) -> Mem
     existing = Member.objects.filter(group=group, profile=profile).first()
     if existing is not None:
         return existing
-    member = _new_member(group, _clean_name(profile.display_name), profile)
+    require_confirmed(by_member.profile)
+    name = _clean_name(profile.display_name)
+    member = _new_member(group, name, profile, acting=by_member.profile)
     _auto_link(profile, group)
     return member
 
@@ -328,15 +371,21 @@ def _has_access(member: Member) -> bool:
     )
 
 
-@transaction.atomic
-def end_access(group: Group, viewer: Member, member_id: int) -> Member:
-    """The person stops seeing the group at once and the name stays, as after deleting an account
-    (ADR 012, 025). No expense, payer, split, settlement or rule is written, so no balance moves.
-    The share link is replaced too, or the old one would let them straight back in."""
-    from importers.models import BankRowDraft, BankRowStatus, PendingBankRow
-
+def _locked_members(group: Group) -> dict[int, Member]:
+    """The group's members, read once its row is locked. Ending, leaving and giving back take this
+    lock; an expense, settlement or rule being saved holds a key lock on the row, so a balance read
+    after it is the real one."""
     Group.objects.select_for_update().get(pk=group.pk)
-    members = {m.pk: m for m in Member.objects.filter(group=group).select_related("profile")}
+    return {m.pk: m for m in Member.objects.filter(group=group).select_related("profile")}
+
+
+@transaction.atomic
+def end_access(group: Group, viewer: Member, member_id: int) -> list[RecurringRule]:
+    """The person stops seeing the group at once and the name stays, as after deleting an account
+    (ADR 012, 025). No expense, payer, split or settlement is written, so no balance moves.
+    The share link is replaced too, or the old one would let them straight back in. Returns the
+    recurring rules that were paused because they need the person (076)."""
+    members = _locked_members(group)
     target, me = members.get(member_id), members.get(viewer.pk)
     if target is None or me is None:
         raise LedgerError("not_found", f"member {member_id}")
@@ -346,6 +395,35 @@ def end_access(group: Group, viewer: Member, member_id: int) -> Member:
         raise LedgerError("no_access_to_end", "nobody uses this name")
     if not can_end_access(me, target):
         raise LedgerError("joined_earlier", "only someone who joined earlier can do this")
+    paused = _close_access(group, target)
+    replace_share_link(group)
+    return paused
+
+
+@transaction.atomic
+def leave_group(
+    group: Group, viewer: Member, accept_open_balance: bool = False
+) -> list[RecurringRule]:
+    """The person ends their own access (076, ADR 032). The share link stays: they go by choice,
+    and invitations already sent should keep working."""
+    members = _locked_members(group)
+    me = members.get(viewer.pk)
+    if me is None or not _has_access(me):
+        raise LedgerError("not_found", f"member {viewer.pk}")
+    if not any(m.profile_id is not None for m in members.values() if m.pk != me.pk):
+        # Nobody could manage the group any more, or even open it.
+        raise LedgerError("last_account", "nobody else in this group has an account")
+    net = net_balances(group)[me.pk]
+    if net != 0 and not accept_open_balance:
+        raise LedgerError(
+            "open_balance", "your balance here is not settled", data={"net_cents": net}
+        )
+    return _close_access(group, me)
+
+
+def _close_access(group: Group, target: Member) -> list[RecurringRule]:
+    from importers.models import BankRowDraft, BankRowStatus, PendingBankRow
+
     if target.profile is not None:
         locked = _locked_profile(target.profile)
         if locked.main_group_id == group.pk:
@@ -361,7 +439,31 @@ def end_access(group: Group, viewer: Member, member_id: int) -> Member:
     target.profile = None
     target.access_ended_at = timezone.now()
     target.save(update_fields=["profile", "access_ended_at"])
-    replace_share_link(group)
+    return pause_rules_needing(group, target)
+
+
+def can_restore_access(viewer: Member, target: Member) -> bool:
+    """Any member with an account. "Only who joined earlier" cannot hold here: when the first
+    member leaves, nobody did. A newcomer gains nothing by it, they see the share link anyway."""
+    return viewer.profile_id is not None and target.access_ended_at is not None
+
+
+@transaction.atomic
+def restore_access(group: Group, viewer: Member, member_id: int) -> Member:
+    """The name can be taken again through the share link, with its old balance (076). Nobody is put
+    back in: the account was not remembered, and a person who left decides themselves. Rules stay
+    paused, somebody may have entered the bill again meanwhile."""
+    members = _locked_members(group)
+    target, me = members.get(member_id), members.get(viewer.pk)
+    if target is None or me is None:
+        raise LedgerError("not_found", f"member {member_id}")
+    if target.access_ended_at is None:
+        raise LedgerError("access_not_ended", "this person's access was not ended")
+    if not can_restore_access(me, target):
+        raise LedgerError("not_authenticated", "sign in to do this")
+    target.access_ended_at = target.guest_claimed_at = None
+    target.save(update_fields=["access_ended_at", "guest_claimed_at"])
+    forget_guest(target.pk)
     return target
 
 
@@ -580,6 +682,7 @@ def purge_order() -> tuple:
         MerchantMemory,
         RecurringRule,
         SubscriptionAnswer,
+        TripBudget,
     )
 
     return (
@@ -592,6 +695,7 @@ def purge_order() -> tuple:
         SubscriptionAnswer,  # before RecurringRule: it may name one (066)
         RecurringRule,
         Budget,  # limits cascade
+        TripBudget,
         ImportBatch,
         CategoryDefault,
         GroupLink,

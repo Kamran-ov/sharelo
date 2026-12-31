@@ -1,0 +1,1 @@
+{% extends "email/base.txt" %}{% block body %}Your payment details in Sharelo were changed: {{ changed }}. People who owe you money see the new ones from now on. If this wasn't you, sign in, change your password and correct your payment details under Account. Sharelo:{% endblock %}{% block ignore %}You get this email after every change of these details.{% endblock %}

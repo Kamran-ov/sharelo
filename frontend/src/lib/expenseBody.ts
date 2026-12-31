@@ -19,6 +19,8 @@ export interface FormValues {
   exactTexts: Record<number, string>;
   sharesTexts: Record<number, string>;
   subset: number[];
+  /** Whether a trip counts it per day (081). Null, or missing in a form kept by an older version: automatic. */
+  perDay?: boolean | null;
 }
 
 export interface GroupLike {
@@ -33,16 +35,21 @@ export function parseRate(text: string): string | null {
   return /^\d+(\.\d{1,8})?$/.test(t) && Number(t) > 0 ? t : null;
 }
 
+/** Those it is split between, and whoever else was given a number by hand (076). */
+function withNamed(ids: number[], texts: Record<number, string>, read: (text: string) => number | null): number[] {
+  return [...ids, ...Object.keys(texts).map(Number).filter((id) => !ids.includes(id) && (read(texts[id]) || 0) > 0)];
+}
+
 function splitPart(v: FormValues, group: GroupLike): { preset: string; params?: Record<string, unknown> } | null {
   const ids = group.members.map((m) => m.id);
   if (v.mode === "exact") {
     const cents: Record<number, number> = {};
-    for (const id of ids) cents[id] = parseAmount(v.exactTexts[id] ?? "") ?? 0;
+    for (const id of withNamed(ids, v.exactTexts, parseAmount)) cents[id] = parseAmount(v.exactTexts[id] ?? "") ?? 0;
     return { preset: "exact", params: { cents } };
   }
   if (v.mode === "shares") {
     const shares: Record<number, number> = {};
-    for (const id of ids) shares[id] = Number.parseInt(v.sharesTexts[id] ?? "0", 10) || 0;
+    for (const id of withNamed(ids, v.sharesTexts, (t) => Number.parseInt(t, 10))) shares[id] = Number.parseInt(v.sharesTexts[id] ?? "0", 10) || 0;
     return { preset: "shares", params: { shares } };
   }
   if (v.mode === "subset") {
@@ -64,6 +71,7 @@ export function buildCreateBody(v: FormValues, group: GroupLike, rate: string | 
     description: v.description.trim(),
     date: v.date,
     category: v.category,
+    ...(typeof v.perDay === "boolean" ? { per_day: v.perDay } : {}),
     ...(group.is_solo ? {} : { payer_member: v.payerId }),
     ...(foreign
       ? { original_currency: v.currency, original_amount_cents: cents, ...(rate ? { rate_used: rate } : {}) }
@@ -86,6 +94,7 @@ export function buildPatchBody(v: FormValues, initial: FormValues, group: GroupL
   if (amountChanged) {
     Object.assign(body, foreign ? { original_currency: v.currency, original_amount_cents: cents } : { amount_cents: cents });
   }
+  if ((v.perDay ?? null) !== (initial.perDay ?? null)) body.per_day = v.perDay ?? null;
   if (group.is_solo) return body;
   if (payerChanged) body.payer_member = v.payerId;
   if (amountChanged || payerChanged || splitKey(v) !== splitKey(initial)) {
@@ -95,7 +104,8 @@ export function buildPatchBody(v: FormValues, initial: FormValues, group: GroupL
 }
 
 export function exactSum(v: FormValues, group: GroupLike): number {
-  return group.members.reduce((sum, m) => sum + (parseAmount(v.exactTexts[m.id] ?? "") ?? 0), 0);
+  const ids = withNamed(group.members.map((m) => m.id), v.exactTexts, parseAmount);
+  return ids.reduce((sum, id) => sum + (parseAmount(v.exactTexts[id] ?? "") ?? 0), 0);
 }
 
 export { otherOf };

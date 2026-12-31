@@ -67,6 +67,7 @@ else
   no_receipts="RECEIPTS_DIR is missing or empty"
 fi
 
+# Demos (ticket 085) are schemas named demo_*: never in a backup, here and in db_figures.
 # Dump and figures in one snapshot. Whatever goes wrong with the figures never costs the backup:
 # exit 3 = the dump is there without them, anything else = dump again without the app.
 no_figures=""
@@ -76,7 +77,7 @@ if [ "$rc" != 0 ]; then
   no_figures=", no figures"
   rm -f "$figures_partial"
   if [ "$rc" != 3 ]; then
-    pg_dump --format=custom --no-owner --file "$partial" "$DATABASE_URL" ||
+    pg_dump --format=custom --no-owner --exclude-schema='demo_*' --file "$partial" "$DATABASE_URL" ||
       fail "pg_dump failed; no backup written"
   fi
 fi
@@ -119,6 +120,10 @@ fi
 find "$dir" -maxdepth 1 -type f -name 'sharelo-[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9].dump' -print0 |
   sort -rz | tail -zn +"$((keep + 1))" | sed -z 's/^\(.*\)\.dump$/&\x00\1.json/' | xargs -0r rm -f --
 
+# The rollback needs these only minutes after a deploy. Older ones would keep data longer than the
+# privacy page says (ticket 084).
+find "$dir" -maxdepth 1 -type f \( -name predeploy.dump -o -name predeploy.sha \) -mtime "+$((keep - 1))" -delete
+
 # After the old dumps are gone: the copies none of the kept ones names. The names are printed.
 pruned=""
 if [ -z "$no_figures" ]; then
@@ -126,24 +131,50 @@ if [ -z "$no_figures" ]; then
     no_receipts=${no_receipts:-old receipt files could not be removed}
 fi
 
+# copy_off <file or folder> <where> [flags for the comparison]: copy, then compare (ticket 079).
+# Says what is wrong in $problem, in our words: rclone's own lines go to the log only, because they
+# can name the account and the problem goes out with the ping.
+copy_off() {
+  from=$1
+  to=$2
+  shift 2
+  problem="rclone copy to $to failed"
+  # --checksum: without it a damaged file there with the right size and time would stay.
+  rclone copy --checksum "$from" "$to" || return 1
+  problem="the copy of $(basename "$from") at $to"
+  # --one-way: there are always more days there than here.
+  compared=$(rclone check --one-way --combined - "$@" "$from" "$to") && return 0
+  case "$compared" in
+    *'* '*) problem="$problem differs" ;;
+    *'+ '*) problem="$problem is missing" ;;
+    *) problem="$problem could not be read back" ;;
+  esac
+  return 1
+}
+
 if [ -n "${BACKUP_REMOTE:-}" ]; then
-  rclone copy "$file" "$BACKUP_REMOTE" ||
-    fail "rclone copy to $BACKUP_REMOTE failed; local copy kept at $file"
+  # --download reads the copy back and compares every byte: a few MB, and true for every kind of
+  # remote. The receipts are too many for that every night; their checksums are compared.
+  copy_off "$file" "$BACKUP_REMOTE" --download || fail "$problem; local copy kept at $file"
   if [ -z "$no_figures" ]; then
-    rclone copy "$figures" "$BACKUP_REMOTE" ||
-      fail "rclone copy to $BACKUP_REMOTE failed; local copy kept at $figures"
+    copy_off "$figures" "$BACKUP_REMOTE" --download || fail "$problem; local copy kept at $figures"
   fi
   if [ -d "$receipts" ]; then
-    rclone copy "$receipts" "$BACKUP_REMOTE/receipts" ||
-      no_receipts=${no_receipts:-rclone copy of the receipts to $BACKUP_REMOTE failed}
+    copy_off "$receipts" "$BACKUP_REMOTE/receipts" || no_receipts=${no_receipts:-$problem}
   fi
-  if [ -n "$pruned" ]; then
-    # By name, never "make it the same": an empty folder here must not empty the copy there.
-    printf '%s\n' "$pruned" | rclone delete --files-from - "$BACKUP_REMOTE/receipts" ||
-      echo "backup.sh: erased receipts are still at $BACKUP_REMOTE" >&2
+  # Written down until the remote has deleted them, or one failure would keep them there for ever
+  # (ticket 084). By name, never "make it the same": an empty folder here must not empty the copy.
+  to_erase="$dir/.receipts-to-erase"
+  [ -z "$pruned" ] || printf '%s\n' "$pruned" >>"$to_erase"
+  if [ -s "$to_erase" ]; then
+    if rclone delete --files-from "$to_erase" "$BACKUP_REMOTE/receipts"; then
+      rm -f "$to_erase"
+    else
+      echo "backup.sh: erased receipts are still at $BACKUP_REMOTE; tried again next time" >&2
+    fi
   fi
 fi
-summary="backup: $file ($(wc -c <"$file") bytes)${BACKUP_REMOTE:+, copied to $BACKUP_REMOTE}${copied:+, $copied}$no_figures"
+summary="backup: $file ($(wc -c <"$file") bytes)${BACKUP_REMOTE:+, copied and checked: $BACKUP_REMOTE}${copied:+, $copied}$no_figures"
 echo "$summary"
 if [ -n "$no_receipts" ]; then
   # Before a deploy only a warning: one lost photo must not stop every release.

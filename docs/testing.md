@@ -10,7 +10,8 @@ least test time. All targets finish on their own (no watch modes) and print `mak
 | `make test-all` | `make test`, then `make e2e` | locally |
 | `make test-changed` | pytest `--testmon` + `vitest run --changed` | locally, quick loop |
 | `make e2e-one T=<file.spec.ts or title grep>` | one spec (no rebuild unless `frontend/dist` is missing) | locally |
-| `make test-backend` / `make test-frontend` | one layer (`PYTEST_ARGS=` / `VITEST_ARGS=` narrow it) | both |
+| `make test-backend` / `make test-frontend` | one layer (`PYTEST_ARGS=` / `VITEST_ARGS=` narrow it; `PART=1/2` = one part of the backend tests) | both |
+| `make test-times-backend` / `make test-times-frontend` | after a run with `TIMES=1`: total, 10 slowest, red when one test took over 30 s | CI |
 | `make test-frontend-one T=<file> [G=<title grep>]` | one vitest file; **exits 1 when 0 tests ran** | locally |
 | `make lint-backend` / `make lint-frontend` | one half of `make lint` | both |
 | `make test-docs` | only the `reads_docs` tests | CI docs job |
@@ -52,6 +53,10 @@ frontend reads must contain the local `make e2e` summary line (CLAUDE.md Definit
   and partial values to each parameter and bad ids to each path id, and fails on any status
   other than 200/400/404. A parameter the view reads (recorded during the valid request) or
   that drf-spectacular declares but the row does not list fails the table.
+- **A write in the middle of a read (078):** `tests/interleave.py`. `sweep(read, prepare)` repeats a read once per statement it
+  makes, and each time a second connection commits a write right after that statement. Assert that no step `is_mixed`: the answer
+  is the one before the write or the one after it. The helper fails when no write ran, when it used the reader's connection, or when it
+  changes nothing. Needs committed data (`transaction=True`). Use it for figures that must agree with each other.
 - **Update routes (039):** a new PATCH or PUT route fails
   `test_partial_update_census.py::test_census_covers_every_update_route` until it has a `CENSUS`
   entry; a new POST fails until it is in `CENSUS` or in `NOT_UPDATES` with a one-line reason.
@@ -95,7 +100,8 @@ frontend reads must contain the local `make e2e` summary line (CLAUDE.md Definit
   the matrix, tests run with `TIME_ZONE=UTC` (`settings_test`). Use `calendar_today` (the
   frozen date) in a marked test instead of reading the clock again.
 - **Frontend unit:** `src/lib/<module>.test.ts` next to the module. Keep logic in `lib/` so it
-  is testable without a browser.
+  is testable without a browser. `findBy…` and `waitFor` wait up to 5 s, and a test may take 20 s;
+  both limits are in `src/setupTests.ts` (077), so do not give a single wait a shorter one.
 - **e2e:** `frontend/e2e/<area>.spec.ts`; import `test`/`expect` from `./fixtures` (never from
   `@playwright/test`), start with `test.beforeEach(() => resetFixture())`, assert only data
   your own test created or the fixture seeds. Never hard-code a port: use `baseURL`
@@ -114,20 +120,60 @@ body or query field that names a row needs one in `tests/test_api_foreign_ids.py
   measured it saved nothing (38 s fresh vs 41 s reused on 4 cores).
 - **`serial` marker:** a test that cannot share the machine with other workers gets
   `@pytest.mark.serial` with the reason on the line above. `make test-backend` runs
-  `-m "not serial"` in parallel, then `-m serial` alone (exit 5, "none collected", counts as
-  success). Fix order dependence at the root first; `serial` is the last resort. Today no
-  test is marked.
+  `-m "not serial"` in parallel (`--dist worksteal`), then `-m serial` alone (exit 5, "none collected", counts as
+  success). Fix order dependence at the root first; `serial` is the last resort. Marked today: tests with threads that
+  race on purpose. A test that migrates its database back and forth needs no mark, each worker has its own.
+- **Order (089):** `worksteal` gives a worker that is done tests of another one, so an ordinary test may follow a
+  `transaction=True` one, which leaves the database empty. `tests/conftest.py` brings the seeded rows back first. A test must
+  never count on what ran before it.
+- **Autovacuum is off in the test databases (089)**, set per table by `django_db_setup`. A test's rows are never committed,
+  so it found empty tables and told the planner so; then a small `SUM` took half a minute, at random. Nothing changes on the
+  server. A test about a query plan calls `ANALYZE` itself.
 - **e2e:** worker `N` gets database `sharelo_w<N>_e2e`, backend port `81NN`, preview port
   `41NN`, mail directory `frontend/.e2e-mail/wN/`. `make e2e` runs
   `e2e_prepare --workers $E2E_WORKERS` first: migrate `sharelo_e2e` once, then clone it per
   worker with `CREATE DATABASE … TEMPLATE`. `resetFixture()` calls `e2e_reset --worker N`.
   The `_e2e` guard refuses every other name.
 
+## Data shared by the tests of a file (ticket 089)
+
+A table test with a hundred rows built the same households a hundred times. `tests/shared_world.py` builds them once:
+
+```python
+@shared
+def _start():                      # or: w = shared(InsightsWorld)
+    world = World()
+    return world, make_rome_ids(world)
+```
+
+- Each test gets a deep copy of what was returned, runs in a savepoint and has its own receipts folder. Nothing it changes is seen by the next.
+- One set of data is open at a time. A test that asks for other data, or for none, does not see it. A test takes at most one `shared` fixture.
+- With `calendar_matrix` it is built once per frozen day.
+- Not for `transaction=True`: the run says so and fails.
+- Use it when many tests of one file start from the same data. For a few tests a plain fixture is simpler.
+
+## Parts and slow tests (ticket 089)
+
+- **Parts:** CI runs the backend tests as `PART=1/2` and `PART=2/2` on two machines. `tests/parts.py` gives whole files to the parts by the
+  seconds in `tests/part_seconds.json`. A new file needs nothing, it counts as a usual one. Without `PART` everything runs.
+- **Renew the seconds** when the two jobs drift more than a minute apart. The artifacts `coverage-1` and `coverage-2` of a CI run hold the
+  reports, for one day: `gh run download <run-id> -p 'coverage-*' -D /tmp/ci`, then
+  `cd /tmp/ci && python3 <repo>/scripts/test_times.py --write-parts --serial coverage-1/times-serial.xml --serial coverage-2/times-serial.xml coverage-*/times-parallel.xml`
+- **Slow tests:** the summary of each CI run shows the number of tests, the total and the 10 slowest, with set-up apart. **One test may take 30 s,
+  set-up included; above that the job fails and names it.** What to do: look at what it repeats, share its data, or split it into
+  tests that say one thing each. Do not raise the limit, and do not raise `timeout-minutes`: a part should stay under 8 minutes.
+- **Compare only the same processor.** GitHub gives different ones, and an AMD EPYC 7763 takes 1.6 times as long as an Intel Xeon 6975P-C.
+  Each backend job prints its processor.
+
 ## Coverage
 
 `COVERAGE=1 make test` (CI does this): pytest-cov over both pytest passes (`--cov-append` on
 the serial pass, so `serial` tests count) followed by `coverage report --skip-covered
---sort=cover` (least covered first), and `vitest run --coverage` (v8). No threshold yet.
+--sort=cover` (least covered first), and `vitest run --coverage` (v8). No threshold yet. Python 3.12 counts the lines itself
+(`core = "sysmon"` in `pyproject.toml`), which costs almost nothing; the old tracer cost a sixth of the time.
+
+On a pull request `decide` writes one figure for both backend parts to the summary (`scripts/coverage_total.py`), or
+`coverage: not combined (<reason>)`. A missing part is that reason, never a smaller figure. It does not touch the gate.
 
 ## Troubleshooting
 
@@ -145,11 +191,18 @@ the serial pass, so `serial` tests count) followed by `coverage report --skip-co
   Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1194/…`: the image
   ships a newer headless shell than the pinned Playwright expects, so run
   `CHROMIUM_PATH=/opt/pw-browsers/chromium make e2e` (ticket 038: 104 passed that way).
+- **Something disappears around a full-page picture:** `page.screenshot({ fullPage: true })` sometimes makes the
+  window 1 px wide for about 30 ms, so the app swaps to the phone layout and back and mounts the page again (088).
+  Open panels stay; what is only on the page (marked rows, scroll position) does not. Change the window's width in a
+  spec with `drawnAt` from `helpers.ts`, which waits until the page has drawn.
 - **Fewer cores / debugging one spec:** `E2E_WORKERS=1 make e2e-one T=…`. The `isolation`
   spec skips itself with one worker.
 - **vitest and time zones:** the threads pool cannot change a thread's time zone, so the npm
   scripts set `TZ=Europe/Rome`, and a file that switches `process.env.TZ` mid-test runs in a
-  fork (`poolMatchGlobs` in `vite.config.ts`).
+  process of its own: add it to `OWN_ZONE` in `vite.config.ts` (the project `own-zone`, 074).
+- **A test shows the desktop layout and should show the phone:** jsdom has a window 1024 px wide.
+  `setupTests.ts` removes its `matchMedia`, so no width means the phone (074); `setWidth` in
+  `src/desktop/testing.ts` sets one.
 
 ## Concurrent runs (ticket 037)
 
@@ -187,7 +240,9 @@ explicitly (`override_settings`, or the subprocess `env`). `CONN_MAX_AGE = 0` is
 
 ## Cloud session setup
 
-`scripts/cloud-setup.sh` starts Postgres. In the cloud image, `make install` then fails twice
+`scripts/cloud-setup.sh` starts Postgres and installs the server's rclone (ticket 079). The backup tests need that
+program, as they need `pg_dump`: without it, or with another version, `test_backup_remote.py` fails and names
+`deploy/install-rclone.sh`; it never skips. CI installs it in the backend jobs. In the cloud image, `make install` then fails twice
 on Debian's system Python, a property of the image and not of the pins (a clean
 `python3.12 -m venv` installs them with `--no-deps` and `pip check` is clean):
 
@@ -211,7 +266,7 @@ PATH=/tmp/venv/bin:$PATH make test PYTHON=/tmp/venv/bin/python
 ```
 
 The image's default `python3` is 3.11; CI runs 3.12. Treat a local green as provisional until
-CI's `backend` job is green on the same head.
+CI's backend jobs are green on the same head.
 
 ## Updating a dependency (ticket 037)
 
@@ -231,6 +286,23 @@ Keep packages that are in `requirements.txt` out of `requirements-dev.txt` (it i
 runtime file with `-r`). The frontend is pinned by `frontend/package-lock.json`; every install
 is `npm ci` (Makefile, both Dockerfiles, CI), never `npm install`, also tested.
 
+**Node (074):** the frontend tests need **Node 22.22.2 or newer** (24: 24.15.0 or newer), because of jsdom 31. npm only warns
+about an older one. Two places name it, and a test compares both with what jsdom asks for: `node-version` in `ci.yml` and
+`frontend/Dockerfile` (`USE_DOCKER=1 make test` runs vitest in it). The root `Dockerfile` only builds the app, so any Node 22 does.
+
+**Build and test tools of the frontend (074):**
+
+- vitest and `@vitest/coverage-v8` always have the same version. When npm refuses a new major version (`ERESOLVE`), take the old ones
+  out first: `npm uninstall --package-lock-only vitest @vitest/coverage-v8 jsdom`, then add the new ones.
+- Vite builds what is shipped. After an update, compare `frontend/dist` before and after: the size, the list in `sw.js`, the name of
+  `workbox-*.js` and the manifest. Run all of `make e2e`.
+- Run `npm audit`. Its findings of 2026-12-30 are in `tests/test_requirements.py` (`FINDINGS`), so an old version cannot come back.
+- **Three moderate findings stay** (`ACCEPTED` there): `workbox-build` 7.4.1, the newest, with the `glob` 11 it asks for and that one's
+  `minimatch`. They are about a cancelled search and about patterns from strangers. Here `glob` lists the files of our own build with
+  the patterns in `vite.config.ts`, and nothing of it is shipped. An override to `glob` 15 clears them; it gave the same 18 files in
+  the service worker in another order, and 074 had decided to keep it only if the worker stays the same. `workbox-build` 7.3.0 would
+  clear them too, but ships older code. When a newer `workbox-build` is out, update it and empty `ACCEPTED`.
+
 ## Single-file vitest (ticket 037)
 
 `vitest run <file> -t "<no match>"` exits 0 and looks green. Use
@@ -244,26 +316,37 @@ failed (skipped tests do not count). pytest needs no wrapper: 0 collected exits 
 copy only, first runs every target once on the clean copy (must be green), then plants one error
 per check, each with a unique `SELFTEST_SENTINEL_*`: a type error (`make lint`), a failing vitest
 (`make test-frontend-one`, `make test-frontend`), a filter that matches nothing
-(`make test-frontend-one G=`), a failing pytest (`make test-backend`), an unused import
+(`make test-frontend-one G=`), a failing pytest (`make test-backend`), a test that sleeps too long (`make test-times-backend`), an unused import
 (`make lint-backend`) and a `>=` requirement (`tests/test_requirements.py`). Each step checks
 the exit code, the sentinel and the runner's own failure count, so a red for another reason
-fails the self-test. It prints one `selftest: <step> ok` line per step (about 35 s).
+fails the self-test. It prints one `selftest: <step> ok` line per step (about 2 minutes).
 
-## CI jobs (ticket 037)
+## CI jobs (tickets 037, 086)
 
 | Job | Runs when | What |
 |---|---|---|
-| `detect` | always | `scripts/ci_paths.py` classifies the changed paths (PR: base…head; push: before…sha; `workflow_dispatch`: the `paths` input) into `docs_only`, `images`, `selftest`; fails if git fails or an output is missing |
-| `backend` | not docs-only | `make install-backend PIP_FLAGS=--no-deps`, `make lint-backend`, `make test-backend` (coverage) |
-| `frontend` | not docs-only | `make install-frontend`, `make lint-frontend`, `make test-frontend` (coverage), `make frontend-build` (also checks that the offline start is complete: `scripts/check-shell.mjs`, 073) |
-| `docs` | docs-only PR | `make test-docs` (`pytest -m reads_docs`) |
-| `selftest` | Makefile, `scripts/`, workflows, test settings/plugins, requirements, `package*.json`, `tsconfig*`, `vite.config.ts`; every push to develop/main | `make selftest` |
-| `images` | `Dockerfile*`, `deploy/`, `compose*.yml`, requirements, `package*.json`, `vite.config.ts`, workflows, `scripts/cron-smoke.sh`, `scripts/move-rehearsal.sh`, `scripts/move_rehearsal_app.py`; always on `main` | multi-arch `docker buildx` |
-| `cron-smoke` | same as `images` | `make cron-smoke` (ticket 047): builds `backend` + `cron` and starts `db backend cron` with the server compose pair (project `sharelo-cron-smoke`), host dirs `/var/backups/sharelo` and `/etc/sharelo` created root-owned mode 700 as `deploy/bootstrap.sh` does; after 150 s asserts (a) the cron container is `running` with RestartCount `0`, (b) its log has `read crontab: /etc/crontab` and no `level=fatal`, (c) `backup.sh` inside it prints and writes today's dump, readable by `pg_restore --list`, (d) `verify-backup.sh` restores it and says `OK:` (068). Refuses (exit 2) without `CI=true`; never run it on a laptop or the server |
-| `move-out`, `move-in` | same as `images` | `scripts/move-rehearsal.sh` (ticket 068): a whole server move with real containers. `move-out` on x86 fills an app and runs `deploy/move-out.sh`; the package goes as an artifact (invented data) to `move-in` on **another machine, Arm**, which runs `deploy/move-in.sh` and signs in through the API; groups, sums and balances must be the same. Not covered: `--go-live`, there is no tunnel in CI. Refuses without `CI=true` |
+| `detect` | every event that can change the answer | `scripts/ci_paths.py detect`: which jobs this event needs, minus those that already passed on the same code; sets `gate` to pending |
+| `backend-1`, `backend-2` | code changed | `make install-backend PIP_FLAGS=--no-deps`, `make lint-backend`, `make test-backend PART=1/2` or `2/2` (coverage), `make test-times-backend`. The same steps in both; if one fails, only that one runs again (089) |
+| `frontend` | code changed | `make install-frontend`, `make lint-frontend`, `make test-frontend` (coverage), `make test-times-frontend`, `make frontend-build` (also checks that the offline start is complete: `scripts/check-shell.mjs`, 073) |
+| `docs` | only docs changed, or the code passed with other docs | `make test-docs` (`pytest -m reads_docs`) |
+| `selftest` | Makefile, `scripts/`, workflows, test settings/plugins, requirements, `package*.json`, `tsconfig*`, `vite.config.ts`; every release | `make selftest` |
+| `server` | `Dockerfile*`, `deploy/`, `compose*.yml`, requirements, `package*.json`, `vite.config.ts`, workflows, `scripts/cron-smoke.sh`, `scripts/move-rehearsal.sh`, `scripts/move_rehearsal_app.py`; every release | Builds and starts our images on x86, `move-in` on Arm (until 089 a job `images` built both once more). One job since 086, both parts build the same images. First `make cron-smoke` (ticket 047): builds `backend` + `cron` and starts `db backend cron` with the server compose pair (project `sharelo-cron-smoke`), host dirs `/var/backups/sharelo` and `/etc/sharelo` created root-owned mode 700 as `deploy/bootstrap.sh` does; after 150 s asserts (a) the cron container is `running` with RestartCount `0`, (b) its log has `read crontab: /etc/crontab` and no `level=fatal`, (c) `backup.sh` inside it prints and writes today's dump, readable by `pg_restore --list`, (d) `verify-backup.sh` restores it and says `OK:` (068). Refuses (exit 2) without `CI=true`; never run it on a laptop or the server. Then `scripts/move-rehearsal.sh` (ticket 068): a whole server move with real containers. The `out` half, here on x86, fills an app and runs `deploy/move-out.sh`; the package goes as an artifact (invented data) to `move-in` on **another machine, Arm**, which runs `deploy/move-in.sh` and signs in through the API; groups, sums and balances must be the same. Not covered: `--go-live`, there is no tunnel in CI. Refuses without `CI=true` |
+| `move-in` | with `server` | the `in` half, see `server` |
+| `decide` | on a PR, after the others | `scripts/ci_paths.py gate`: writes the commit status `gate`; before it, one coverage figure for both parts |
 
-A push to a ticket branch cancels that branch's previous run (`concurrency`); `develop` and
-`main` always finish, and a push there never counts as docs-only.
+**When (086, ADR 034):**
+
+- **A ticket PR** runs only `detect` until it has the label `result-review`. This holds for every branch `claude/…`, and for any branch
+  that changes more than docs. A PR with only docs from another branch (`tickets/…`) runs `docs` without a label.
+- **A release** (PR into `main`, push to `main`) needs every job, whatever changed; only docs changed: `docs`.
+- **The same code is not tested twice.** Two fingerprints (SHA-256 over mode, blob and path of `git ls-tree -r`), one without the docs paths and one
+  with them, are the names of two artifacts, kept 14 days. A job is left out only when GitHub says that the job of that name succeeded in a run of this
+  workflow, in this repository, with the same fingerprint. In any doubt it runs. A run started by hand never leaves anything out.
+- **The commit status `gate`** is what a merge waits for: `pending` without the label, while checks run and after a cancelled run; `failure` when a needed
+  job did not end in `success` (a skipped one too); `success` only after the PR was read again and still has the same head and the label.
+- To see why a job did or did not run, open the `detect` job: it prints what is needed and what is left.
+
+A push to a ticket branch cancels that branch's previous run (`concurrency`); `develop` and `main` always finish.
 
 **Docs-only** = every changed path is a root `*.md` (`README.md`, `CLAUDE.md`), under `docs/`
 except `docs/design/` (the frontend design guard, `make icons` and `test_emails.py` read it), or
@@ -280,10 +363,25 @@ Limits: opens in a subprocess a test starts are not seen, and the frontend is no
 time; instead `test_docs_audit.py::test_frontend_never_references_a_docs_only_path` scans
 `frontend/src`, `guard`, `scripts` and the configs for any reference to a docs-only path.
 
+## Command guard (ticket 086)
+
+`scripts/bash_guard.py` is a Claude Code hook (`.claude/settings.json`, `PreToolUse` for `Bash`). It rejects commands that a cloud session's
+permission check would refuse without a word, and says what to do instead:
+
+- writing a file of the repository from the shell (`>`, `tee`, inline Python or Node): use the Write or Edit tool;
+- `&`, `nohup`, `watch`, `tail -f`, `sh -c`: run it in the foreground, one command;
+- loops and `sleep`; dev servers; followed logs; a force-push, a push to `main` or `develop`, `git merge`; `sudo`; `rm -rf` on a top folder.
+
+After such a sentence, carry on: it is not a refusal. The hook never approves anything, the allow and deny rules still apply, and when it cannot
+read a command the normal check decides. `/tmp`, heredocs for `gh`, `git commit -F -` or `psql`, `make` and generators pass.
+**A new deny rule needs its sentence** in the script and an example in `tests/test_bash_guard.py`, or `test_every_deny_rule_has_a_sentence` fails.
+
+Try one: `echo '{"tool_input": {"command": "make test &"}}' | python3 scripts/bash_guard.py`
+
 ## vitest pool (ticket 037)
 
 Measured, not assumed (tabloto found threads slower). Full `npx vitest run`, `TZ=Europe/Rome`,
-wall seconds, 3 runs each, `poolMatchGlobs` unchanged:
+wall seconds, 3 runs each, with the vitest 2 of that time:
 
 | Machine | `--pool=threads` | `--pool=forks` (default) | Kept |
 |---|---|---|---|

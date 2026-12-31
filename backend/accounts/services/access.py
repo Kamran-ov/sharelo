@@ -1,8 +1,12 @@
 from collections.abc import Iterable
 
 from django.conf import settings
+from django.contrib.sessions.models import Session
 from django.db.models import Q
+from django.utils import timezone
 
+from accounts.models import OperatorSwitch, Profile
+from accounts.services import limits
 from ledger.errors import LedgerError
 from ledger.models import Group, Member
 
@@ -62,6 +66,19 @@ def add_guest_member(request, member: Member) -> None:
         request.session.modified = True
 
 
+def forget_guest(member_id: int) -> None:
+    """Takes this member out of every stored session (076). A name can be given back after its
+    access was ended, and claimed again; a browser from before (a lost phone) must not follow.
+    Decoding every session is fine at this size, as in account deletion (043)."""
+    store_class = Session.get_session_store_class()
+    for row in Session.objects.filter(expire_date__gt=timezone.now()).iterator():
+        if member_id not in (row.get_decoded().get(GUEST_KEY) or []):
+            continue
+        store = store_class(row.session_key)
+        store[GUEST_KEY] = [i for i in store.get(GUEST_KEY) or [] if i != member_id]
+        store.save()
+
+
 def remember_invite(request, group: Group) -> None:
     tokens = [t for t in (request.session.get(INVITE_KEY) or []) if t != group.share_token]
     tokens.append(group.share_token)
@@ -69,10 +86,69 @@ def remember_invite(request, group: Group) -> None:
     request.session.modified = True
 
 
+def sessions_hold(member_ids: Iterable[int]) -> set[int]:
+    """Which of these members some stored session still holds as a guest (075)."""
+    wanted, found = set(member_ids), set()
+    if not wanted:
+        return found
+    for row in Session.objects.filter(expire_date__gt=timezone.now()).iterator():
+        found |= wanted.intersection(row.get_decoded().get(GUEST_KEY) or [])
+    return found
+
+
+def newest_invite(request) -> str | None:
+    """The token of the newest share link this session opened that still works (075)."""
+    tokens = request.session.get(INVITE_KEY) or []
+    if not tokens:
+        return None
+    works = set(Group.objects.filter(share_token__in=tokens).values_list("share_token", flat=True))
+    return next((t for t in reversed(tokens) if t in works), None)
+
+
+def invited_group(token: str | None) -> Group | None:
+    """The group a share token opens now; None when it was replaced."""
+    return Group.objects.filter(share_token=token).first() if token else None
+
+
+def is_confirmed(profile: Profile) -> bool:
+    """Whether the account may invite, upload and cause mails (084). On a server without email
+    nobody could confirm, so nobody has to."""
+    return (
+        profile.email_verified_at is not None
+        or not settings.EMAIL_ENABLED
+        or limits.exempt(profile)
+    )
+
+
+def require_confirmed(profile: Profile) -> None:
+    if not is_confirmed(profile):
+        raise LedgerError(
+            "email_not_confirmed",
+            "Confirm your email first. You can send the mail again in your account settings.",
+        )
+
+
+def refuse_blocked(user) -> None:
+    """Only for somebody who has proved who they are: it says that the account exists (084)."""
+    if user.is_active:
+        return
+    contact = settings.OPERATOR_CONTACT
+    how = f" Contact the operator: {contact}" if contact else ""
+    raise LedgerError("account_blocked", f"This account is blocked.{how}")
+
+
+def sign_up_open() -> bool:
+    """`.env` allows it and the operator has not closed it on the page (084). The one reader of
+    both."""
+    if not settings.REGISTRATION_OPEN:
+        return False
+    return not OperatorSwitch.objects.filter(name=OperatorSwitch.SIGN_UP_CLOSED, on=True).exists()
+
+
 def can_register(request) -> bool:
     """The one sign-up rule: the switch is open, or this session came through a share link
     (opened one that still works, or holds a guest membership)."""
-    if settings.REGISTRATION_OPEN:
+    if sign_up_open():
         return True
     invites = request.session.get(INVITE_KEY) or []
     if invites and Group.objects.filter(share_token__in=invites).exists():
@@ -80,6 +156,10 @@ def can_register(request) -> bool:
     return bool(guest_ids(request))
 
 
+def closed() -> LedgerError:
+    return LedgerError("registration_closed", "Sign-up is closed. Ask for a group link to join.")
+
+
 def require_can_register(request) -> None:
     if not can_register(request):
-        raise LedgerError("registration_closed", "Sign-up is closed. Ask for a group link to join.")
+        raise closed()

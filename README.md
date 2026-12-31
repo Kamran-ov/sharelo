@@ -190,7 +190,7 @@ cp .env.example .env
 # edit .env: set SECRET_KEY (generator line inside)
 docker compose -f compose.prod.yml up -d --build
 docker compose -f compose.prod.yml logs backend    # migrations ran, gunicorn listening
-# open http://localhost:8000
+# open http://localhost:8000: the landing page, with a demo that needs no account
 ```
 
 Phone test through a Cloudflare tunnel: `cloudflared tunnel --url http://localhost:8000`, then switch modes.

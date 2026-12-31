@@ -202,6 +202,7 @@ def test_slow_uploads_do_not_keep_the_app_from_answering(gunicorn_port):
         ("GET /reset/MQ/dk48ph-971ecee4", "/reset/[hidden]"),
         ("https://x.test/verify/eyJwIjo:1abc:sig.", "/verify/[hidden]"),
         ("/confirm-email/eyJwIjo:1abc", "/confirm-email/[hidden]"),
+        ("/sign-up/eyJlIjo:1abc:sig", "/sign-up/[hidden]"),
         ("Key (username)=(ann.b+c@example.co.uk) already exists", "(username)=([hidden])"),
         ("Cookie: sessionid=abc123; csrftoken=def456", "sessionid=[hidden]; csrftoken=[hidden]"),
         ("{'X-Splitwise-Key': 'k-secret'}", "'X-Splitwise-Key': '[hidden]"),

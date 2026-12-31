@@ -23,7 +23,9 @@ test("test_desktop_replace_link_and_end_access", async ({ page, browser }, testI
   await question.getByRole("button", { name: "End access" }).click();
   const row = page.getByRole("row").filter({ hasText: "Gil" });
   await expect(row).toContainText("Access ended");
-  await expect(row.getByRole("button")).toHaveCount(0);
+  // Nothing left to end; since 076 the one button gives the access back.
+  await expect(row.getByRole("button", { name: "End access of Gil" })).toHaveCount(0);
+  await expect(row.getByRole("button")).toHaveText(["Give access again"]);
   await shot(page, testInfo, "067", "-after");
   expect(await lookAtLink(browser, second)).toBe(404);
   expect((await flat.guest.request.get(`/api/groups/${flat.id}/`)).status()).toBe(404);

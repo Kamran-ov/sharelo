@@ -79,13 +79,16 @@ test("test_fonts_load_from_own_origin", async ({ page }) => {
 });
 
 test("test_built_css_defines_no_token_twice", () => {
-  const dir = path.resolve(process.cwd(), "dist/assets");
-  const built = readdirSync(dir)
-    .filter((f) => f.endsWith(".css"))
-    .map((f) => readFileSync(path.join(dir, f), "utf8"))
-    .join("\n");
+  const dist = path.resolve(process.cwd(), "dist");
+  const dir = path.join(dist, "assets");
+  // 085: the app and the landing page have a stylesheet each, with the tokens in it. No page may load two.
+  const sheets = readdirSync(dir).filter((f) => f.endsWith(".css"));
+  const loaded = ["index.html", "landing.html"].map((page) => [...readFileSync(path.join(dist, page), "utf8").matchAll(/href="\/assets\/([^"]+\.css)"/g)].map((m) => m[1]));
+  expect(loaded.map((l) => l.length)).toEqual([1, 1]);
+  expect(loaded.flat().sort()).toEqual(sheets.sort());
+  const texts = sheets.map((f) => readFileSync(path.join(dir, f), "utf8"));
   const selfRefs = (text: string) => [...text.matchAll(/--([\w-]+):\s*var\(--\1\)/g)].map((m) => m[0]);
-  expect(selfRefs(built)).toEqual([]);
+  for (const built of texts) expect(selfRefs(built)).toEqual([]);
   expect(selfRefs("a{--font-heading:var(--font-heading)}")).toEqual(["--font-heading:var(--font-heading)"]);
 
   const tokens = readFileSync(path.resolve(process.cwd(), "src/styles/tokens.css"), "utf8");
@@ -93,7 +96,7 @@ test("test_built_css_defines_no_token_twice", () => {
   for (const name of ["--font-heading", "--radius-lg", "--brand-primary"]) {
     // Minification may drop spaces after commas; compare without whitespace.
     const norm = (v: string) => v.replace(/\s+/g, "");
-    expect(values(built, name).map(norm).sort(), name).toEqual(values(tokens, name).map(norm).sort());
+    for (const built of texts) expect(values(built, name).map(norm).sort(), name).toEqual(values(tokens, name).map(norm).sort());
   }
 });
 

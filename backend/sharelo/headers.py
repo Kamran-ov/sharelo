@@ -23,6 +23,8 @@ CONTENT_SECURITY_POLICY = "; ".join(
     )
 )
 DOCS_PATH = "/api/docs/"
+# The only addresses a search engine may keep (085); their titles are in sharelo/spa.py.
+INDEXED = {"/", "/privacy", "/terms"}
 # The largest other upload is a 2 MiB bank file; Django reads JSON up to 2.5 MB.
 MAX_BODY_BYTES = 5 * 1024 * 1024
 # 070: a file of 10,485,760 bytes (receipts.MAX_FILE_BYTES) and 65,536 for its multipart wrapping.
@@ -39,6 +41,9 @@ class HeadersMiddleware:
         # The interactive docs load their scripts from a CDN and exist only with DEBUG=1.
         if not (settings.DEBUG and request.path == DOCS_PATH):
             response.headers.setdefault("Content-Security-Policy", CONTENT_SECURITY_POLICY)
+        # 085: join links and mail links hold keys, and nothing else here is for a search engine.
+        if request.path not in INDEXED:
+            response.headers.setdefault("X-Robots-Tag", "noindex")
         if request.path.startswith("/api/"):
             response.headers.setdefault("Cache-Control", "no-store")
         return response

@@ -4,6 +4,7 @@
 
 import type { GroupKind, GroupListRow, GroupSummary } from "../api";
 import { foldText } from "./highlight";
+import { kept } from "./demo";
 
 /** A row as the list screens get it; the sidebar's rows may lack the list-only columns. */
 export type ListRow = GroupSummary & Partial<Omit<GroupListRow, keyof GroupSummary>>;
@@ -81,6 +82,9 @@ export function yearOptions(rows: ListRow[]): number[] {
   return [...new Set(rows.flatMap((g) => g.years ?? []))].sort((a, b) => b - a);
 }
 
+/** Compare trips (082) is offered from two trips on. */
+export const canCompareTrips = (rows: ListRow[]): boolean => rows.filter((g) => g.kind === "trip").length > 1;
+
 const byName = (a: ListRow, b: ListRow) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }) || a.id - b.id;
 
 export function sortRows<T extends ListRow>(rows: T[], sort: Sort): T[] {
@@ -142,7 +146,7 @@ export const openKey = (scope: "groups" | "sidebar", section: string) => `sharel
 
 export function readStored(key: string): string | null {
   try {
-    return window.localStorage.getItem(key);
+    return kept.getItem(key);
   } catch {
     return null;
   }
@@ -150,7 +154,7 @@ export function readStored(key: string): string | null {
 
 export function writeStored(key: string, value: string): void {
   try {
-    window.localStorage.setItem(key, value);
+    kept.setItem(key, value);
   } catch {
     // Not remembered on this device.
   }

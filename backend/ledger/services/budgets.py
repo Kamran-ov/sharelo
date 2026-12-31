@@ -29,7 +29,8 @@ from django.utils import timezone
 from accounts.models import Profile
 from ledger.errors import LedgerError
 from ledger.models import Budget, BudgetLimit, BudgetPeriod, Category, Group, Member
-from ledger.services import home, insights
+from ledger.services import home, insights, look_ahead
+from ledger.services.one_moment import one_moment
 from sharelo import params
 
 State = Literal["ok", "warning", "over"]
@@ -372,8 +373,10 @@ class BudgetStatus:
     over_by_cents: int
     percent_tenths: int | None  # null when nothing is available
     state: State
+    # The expected end (080): the running month of a monthly budget, only when asked for.
     projected_cents: int | None
     projected_over: bool
+    projected_estimated: bool  # False: spent and known only, so "at least"
     # The current year of a yearly budget only.
     year_passed_tenths: int | None
     expected_cents: int | None
@@ -398,6 +401,7 @@ def _status(
     today: datetime.date,
     viewer: Profile,
     people: dict[int, str],
+    forecast: look_ahead.BudgetForecast | None,
 ) -> BudgetStatus:
     budget, category = item.budget, item.budget.category
     start, end = item.start, item.end
@@ -407,12 +411,13 @@ def _status(
         carried = _carried(item, spent_by, keys)
     limit = item.limit_cents
     available = limit + (carried or 0)
-    projected, passed, expected, ahead = None, None, None, None
+    projected, estimated, passed, expected, ahead = None, False, None, None, None
     if budget.period == BudgetPeriod.YEARLY:
-        # No projection: one insurance bill in January would project to 73 times itself.
+        # No expected end: one insurance bill in January would make every month expensive.
         passed, expected, ahead = _pace(limit, spent, start, end, today)
-    else:
-        projected = insights.projection(spent, start, end, today)
+    elif forecast is not None and start <= today <= end:
+        still, estimated = forecast.still(keys, budget.owner_id)
+        projected = spent + still
     return BudgetStatus(
         budget_id=budget.id,
         category_id=category.id,
@@ -436,6 +441,7 @@ def _status(
         state=state_for(spent, available),
         projected_cents=projected,
         projected_over=projected is not None and projected > available,
+        projected_estimated=estimated,
         year_passed_tenths=passed,
         expected_cents=expected,
         ahead_cents=ahead,
@@ -448,6 +454,7 @@ def _statuses(
     today: datetime.date,
     viewer: Profile,
     on_time: bool = False,
+    forecast: look_ahead.BudgetForecast | None = None,
 ) -> list[BudgetStatus]:
     """One Home read over every period (and carried month) the items need."""
     if not items:
@@ -457,7 +464,10 @@ def _statuses(
     spent = _Spent(home.home_cells(group, date_from, date_to, viewer=viewer, on_time=on_time))
     keys = _category_keys([i.budget.category for i in items])
     people = names(group, items)
-    rows = [_status(i, spent, keys[i.budget.category_id], today, viewer, people) for i in items]
+    rows = [
+        _status(i, spent, keys[i.budget.category_id], today, viewer, people, forecast)
+        for i in items
+    ]
     return sorted(rows, key=lambda s: (s.category_label, s.budget_id))
 
 
@@ -467,13 +477,39 @@ def budget_status(
     today: datetime.date | None = None,
     *,
     viewer: Profile,
+    ahead: bool = False,
 ) -> list[BudgetStatus]:
     """Every budget the viewer may see in `month`, the yearly ones for that month's whole year.
 
     Spent is the viewer's Home figure (063), so it equals the bar in their Insights; a partner
-    who linked a group the viewer is not in can see a higher one for the same budget."""
-    items = live_budgets(visible(group, viewer), month_start(month))
-    return _statuses(group, items, today or timezone.localdate(), viewer)
+    who linked a group the viewer is not in can see a higher one for the same budget.
+
+    `ahead` adds the expected end (080). Warnings and the weekly summary do not need it."""
+    today = today or timezone.localdate()
+    if not ahead or month_start(month) != month_start(today):
+        items = live_budgets(visible(group, viewer), month_start(month))
+        return _statuses(group, items, today, viewer)
+    with one_moment():
+        items = live_budgets(visible(group, viewer), month_start(month))
+        forecast = _forecast(group, viewer, today) if any(_is_monthly(i) for i in items) else None
+        return _statuses(group, items, today, viewer, forecast=forecast)
+
+
+def _is_monthly(item: PeriodBudget) -> bool:
+    return item.budget.period == BudgetPeriod.MONTHLY
+
+
+def _forecast(
+    group: Group, viewer: Profile, today: datetime.date
+) -> look_ahead.BudgetForecast | None:
+    """None when a planned foreign payment has no rate: what was spent is still true, so the
+    budgets are shown without an expected end instead of not at all."""
+    try:
+        return look_ahead.BudgetForecast(group, viewer, today)
+    except LedgerError as exc:
+        if exc.code != "no_rate":
+            raise
+        return None
 
 
 def year_status(

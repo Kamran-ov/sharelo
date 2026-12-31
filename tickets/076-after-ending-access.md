@@ -1,10 +1,10 @@
 ---
 id: 076
 title: What is left after ending a person's access
-status: draft
+status: done
 risk: normal
-depends_on: [067]
-pr:
+depends_on: [077]
+pr: 122
 ---
 
 ## Goal
@@ -22,3 +22,6 @@ pr:
 - A new 50/50 expense after ending an access is split among the others only (pytest).
 - Past expenses and balances are unchanged (pytest).
 - After undo, the person sees the group under the old name, with the old balance (e2e).
+
+## Operator decision (2026-12-28)
+A recurring rule paid by the person whose access ended is paused, and the other members are told. Leaving a group with an open balance is allowed after a warning; the balance stays.

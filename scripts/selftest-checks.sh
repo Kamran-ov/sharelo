@@ -108,6 +108,25 @@ has_re "(^|[^0-9])1 failed"
 rm "$COPY/backend/tests/test_selftest_planted.py"
 ok
 
+# ---- step 4b: a test that takes too long fails the guard (089) -----------------------------
+STEP="4b slow tests (make test-times-backend)"
+cat >"$COPY/backend/tests/test_selftest_planted.py" <<'EOF'
+import time
+
+
+def test_selftest_sentinel_sleeps():
+    time.sleep(1.2)
+EOF
+run 0 make --no-print-directory test-backend TIMES=1 PYTEST_ARGS=tests/test_selftest_planted.py
+run 0 make --no-print-directory test-times-backend
+has "1 tests"
+sed -i 's/^LIMIT = 30.0$/LIMIT = 1.0/' "$COPY/scripts/test_times.py"
+run nonzero make --no-print-directory test-times-backend
+has "test_selftest_planted.py::test_selftest_sentinel_sleeps took 1."
+cp "$ROOT/scripts/test_times.py" "$COPY/scripts/test_times.py"
+rm "$COPY/backend/tests/test_selftest_planted.py"
+ok
+
 # ---- step 5: an unused import makes lint-backend fail ------------------------------------
 STEP="5 ruff (make lint-backend)"
 echo 'import os as SELFTEST_SENTINEL_RUFF' >"$COPY/backend/selftest_planted.py"

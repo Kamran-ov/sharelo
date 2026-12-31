@@ -2,6 +2,12 @@ from django.conf import settings
 from django.db import models
 
 
+class NoLimits(models.TextChoices):
+    NONE = "", "limits apply"
+    BEFORE_084 = "before_084"
+    OPERATOR = "operator"
+
+
 class Profile(models.Model):
     """One person across every group; their per-group identity is `ledger.Member`."""
 
@@ -24,7 +30,15 @@ class Profile(models.Model):
     notify_weekly = models.BooleanField(default=False)
     notify_budgets = models.BooleanField(default=True)
     notify_prices = models.BooleanField(default=True)  # a tracked subscription's price (066)
+    notify_reminders = models.BooleanField(default=True)  # an open payment (083)
     created_at = models.DateTimeField(auto_now_add=True)
+    # Why this account has no limits, needs no confirmed address and is never cleaned up (084).
+    # `before_084` is written by migration 0013 only; the operator can give or take `operator`.
+    no_limits = models.CharField(
+        max_length=12, choices=NoLimits.choices, blank=True, default=NoLimits.NONE
+    )
+    # When the mail before a clean-up went out; set only when sending worked (084).
+    clean_up_reminded_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         constraints = [
@@ -36,11 +50,37 @@ class Profile(models.Model):
         ]
 
 
+class OperatorSwitch(models.Model):
+    """What the operator turned on or off on their page (084); it works from the next request."""
+
+    SIGN_UP_CLOSED = "sign_up_closed"
+
+    name = models.CharField(max_length=30, unique=True)
+    on = models.BooleanField(default=False)
+    changed_at = models.DateTimeField(auto_now=True)
+
+
+class PaymentDetails(models.Model):
+    """How somebody can be paid (083, ADR 038). A table of its own, so that no answer about a
+    profile carries it by accident. Written by `services/payment_details.py` only."""
+
+    profile = models.OneToOneField(
+        Profile, on_delete=models.CASCADE, related_name="payment_details"
+    )
+    revolut = models.CharField(max_length=40, blank=True, default="")
+    wise = models.CharField(max_length=40, blank=True, default="")
+    paypal = models.CharField(max_length=40, blank=True, default="")
+    iban = models.CharField(max_length=34, blank=True, default="")
+    iban_holder = models.CharField(max_length=70, blank=True, default="")
+    updated_at = models.DateTimeField(auto_now=True)
+
+
 class EmailRequestKind(models.TextChoices):
     RESET = "reset"
     VERIFY = "verify"
     CHANGE = "change"
     LOGIN = "login"  # a wrong password (067)
+    SIGNUP = "signup"  # 075
 
 
 class EmailRequest(models.Model):
@@ -82,7 +122,8 @@ class PushSubscription(models.Model):
 class NotificationSent(models.Model):
     """The only idempotence guard for scheduled pushes: one row per (profile, key), claimed
     before sending. Keys: `weekly:<ISO year>-W<ww>`, `budget:<id>:<YYYY-MM or YYYY>:warning|over`,
-    `price:<answer id>:<old>:<new>:<YYYY-MM>` (066)."""
+    `price:<answer id>:<old>:<new>:<YYYY-MM>` (066). `remind:<group>` (083) is taken again after
+    72 hours, so its `created_at` is the last reminder."""
 
     profile = models.ForeignKey(Profile, on_delete=models.CASCADE, related_name="+")
     key = models.CharField(max_length=100)

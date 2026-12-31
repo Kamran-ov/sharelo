@@ -43,6 +43,128 @@ The script rewrites the one `REGISTRATION_OPEN=` line in `.env` and recreates th
 seconds), because a setting in `.env` is read only when the container starts. Check:
 `curl -s https://$SHARELO_HOST/api/me` shows `"registration_open": true` or `false`.
 
+**With email on, a new person gets a mail** (075): the form asks for name and address, the link in the
+mail (24 hours) for the password. The page says "Check your inbox" for every address, also when the
+mail could not be sent. So if somebody says no mail came: look at Brevo's log, then at
+`sudo $COMPOSE logs backend | grep 'sign-up email failed'`. "Send again" works later, and
+`create_account` always. Closing sign-up also stops links already sent, except those of people who
+were invited by a share link that still works.
+
+**At once, without a shell** (084): `/admin/accounts/` › **Close sign-up now**. It works from the next request. The page can only close
+and reopen what `.env` allows; share links keep working.
+
+## Accounts of strangers (ticket 084)
+
+`https://<host>/admin/accounts/`, for superusers: how many accounts, sign-ups per day, storage and today's use of each, who is near a limit
+(80 % or more). It shows addresses and numbers, no names, expenses or amounts.
+
+**Block** signs the account out everywhere and refuses every new sign-in. Its groups and balances stay for the others, and its recurring rules
+go on. The person is told to write to `OPERATOR_CONTACT`. A block is for the account: with a share link they can come back as a guest, so
+replace that link too. **Unblock** gives everything back except the devices for notifications.
+
+### Limits
+
+| `.env` | Default | Counts |
+|---|---|---|
+| `LIMIT_GROUPS` | 100 | groups the account created |
+| `LIMIT_GROUP_MEMBERS` | 50 | people in a group, also those who left |
+| `LIMIT_EXPENSES_PER_DAY` | 300 | typed expenses since midnight, deleted ones too |
+| `LIMIT_IMPORT_ROWS` | 10000 | new rows of one import, and of all imports since midnight |
+| `LIMIT_RECEIPT_MB` | 500 | receipt files, deleted ones for 30 more days |
+
+After a change: `sudo $COMPOSE up -d backend cron`. Anything but a whole number above 0 stops the app from starting. Lowering a limit deletes
+nothing. What guests do counts for the account that made the group (ADR 039).
+
+Accounts from before 084, accounts made with `create_account`, superusers, and accounts with **No limits** on the page have none. With 500 MB,
+about 40 full accounts fill 20 GB. The app stops taking receipts below 2 GB free, whatever the limits say.
+
+### Accounts nobody uses
+
+`run_daily` deletes an account that was never confirmed, never used and not signed in to for 22 days: a mail on day 22, the account on day 30
+at the earliest. Any expense, rule, format or second person in a group keeps it. It prints `accounts reminded: N, deleted: N`. Without email
+nothing is deleted.
+
+### Privacy page and terms
+
+`/privacy` and `/terms`. The words are in `frontend/src/lib/legal.ts`. **Read and approve both before you open sign-up**; they are a draft, not
+legal advice. What differs per server comes from `.env`:
+
+| `.env` | Example |
+|---|---|
+| `OPERATOR_NAME` | the name of the person or company that runs the server |
+| `OPERATOR_CONTACT` | an address people can write to; it is public |
+| `OPERATOR_ADDRESS` | optional, on one line: `Example Street 1, 20100 Milan`. Without it the page has no such line |
+| `OPERATOR_REGISTER` | optional, the company number: `MI-1234567`. Without it the page has no such line |
+| `HOSTING` | `Amazon Web Services, Frankfurt. Backups at Cloudflare R2`: who has the disk, and who has the second copy |
+| `BACKUP_REMOTE_DAYS` | 90, the same number as the lifecycle rule in R2 |
+
+`/admin/health/` says which are missing; the two optional ones never are. When the page says something else than what happens, the daily "Backup
+problem" push says so (below).
+
+**Before strangers can sign up** (090). The program cannot check these:
+
+- Read both texts. The legal bases were drafted from the text of the GDPR, not by a lawyer.
+- Name, and for a company also address and company number, are in `.env`.
+- You have a data processing agreement with Cloudflare, with Brevo and with the company that has the server.
+- For each company in the United States that the page names: is it on the list at `dataprivacyframework.gov`, or do its terms hold the standard
+  contract clauses? The page tells people to ask you.
+- Google's button: with `GOOGLE_CLIENT_ID` the sign-in page loads it from Google before anybody presses it. The page gives an interest as the
+  basis. That is the weakest point; leave `GOOGLE_CLIENT_ID` empty if you are not sure.
+
+### A request about personal data
+
+The page promises an answer within **one month** (two more if it is difficult, said within the first), free of charge (GDPR, Article 12).
+First make sure that you write to the right person: answer to the address of the account, or ask something only that person can know.
+
+| They want | Do |
+|---|---|
+| A copy | Account › Download. What the file leaves out: the queries below |
+| Their name corrected or removed | the command below; `--to "Person 3"` removes it and keeps every balance |
+| An expense corrected | anybody in the group can |
+| Everything deleted | Account › Delete. Names in shared groups stay: change them with the command. Descriptions and notes that name the person are changed in the group |
+| To object, or have the use limited | decide, and answer with the reason. Blocking the account stops its use and keeps the data |
+
+There is no command that removes bank rows of a deleted account from a shared group. No member sees them.
+
+A name cannot be changed in the app. Find it, then change it in one group, or for an account everywhere:
+
+```sh
+sudo $COMPOSE exec backend python manage.py correct_name --find "Bea"
+sudo $COMPOSE exec backend python manage.py correct_name --member 12 --to "Beatrice"
+sudo $COMPOSE exec backend python manage.py correct_name --email bea@example.com --to "Beatrice"
+```
+
+It writes names and nothing else. If one group already has the new name, nothing changes at all. The old name stays in the backups for as long as
+the page says.
+
+What the download leaves out, for one address (`sudo $COMPOSE exec db psql -U sharelo`):
+
+```sql
+-- request: waiting bank rows
+SELECT r.date, r.amount_cents, r.currency, r.description, r.hints FROM importers_pendingbankrow r JOIN ledger_member m ON m.id = r.uploaded_by_id JOIN accounts_profile p ON p.id = m.profile_id JOIN auth_user u ON u.id = p.user_id WHERE u.email = 'bea@example.com';
+-- request: shop rules
+SELECT s.match_text, s.action, s.deleted_at FROM importers_shoprule s JOIN ledger_member m ON m.id = s.created_by_id JOIN accounts_profile p ON p.id = m.profile_id JOIN auth_user u ON u.id = p.user_id WHERE u.email = 'bea@example.com';
+-- request: Splitwise matches
+SELECT s.sw_key, s.placeholder_name, s.updated_at FROM importers_splitwisepersonmap s JOIN accounts_profile p ON p.id = s.owner_id JOIN auth_user u ON u.id = p.user_id WHERE u.email = 'bea@example.com';
+-- request: devices
+SELECT d.id, d.endpoint FROM accounts_pushsubscription d JOIN accounts_profile p ON p.id = d.profile_id JOIN auth_user u ON u.id = p.user_id WHERE u.email = 'bea@example.com';
+```
+
+### Demo and landing page
+
+Ticket 085, `docs/adr/040-demo-in-its-own-schema.md`. Whoever is not signed in gets the landing page at `/`. "Try the demo" opens a copy of an invented household. It is a Postgres schema `demo_…` of its own, ends after 24 hours and is in no backup.
+
+| `.env` | Meaning |
+|---|---|
+| `DEMO_OPEN=false` | no demo, and no button for it. Demos that are open go on until they end |
+| `DEMO_MAX` | how many at the same time (50); each takes about 3 MB on the disk |
+| `DEMO_PER_NETWORK` | how many of these for one network (10). Phones of one mobile provider can share an address |
+
+`cron` runs `manage.py demos` every 10 minutes: it drops what has ended and makes the day's data. If a demo is older than 25 hours, the daily "Backup problem" push says so; look at `sudo $COMPOSE logs cron`. To drop all of them at once:
+`sudo $COMPOSE exec backend python manage.py shell -c "from sharelo.demo import demos; demos.drop_all()"`.
+
+**Read and approve before release:** the text of the landing page (`frontend/landing.html`), and "The demo" on `/privacy`. The pictures come from the demo: `make landing-shots`, look at them, commit `frontend/public/landing/`.
+
 ## Import Splitwise history on the server
 
 Three steps: dry run, import, check. The API key is passed for each command only and is never
@@ -164,6 +286,11 @@ Every morning at 08:15 `watch_backups` looks at them. It sends superusers a push
 |---|---|
 | `The restore check failed: …` | the reason is in the message and in `verify.log`; `docs/deploy.md` section 9 explains each one |
 | `The restore check has never run`, or `last ran N days ago` | run it by hand: `sudo $COMPOSE exec cron /app/deploy/verify-backup.sh` |
+| `The newest backup off the server is N hours old` (more than 36), or `There is no backup off the server` | the copy to R2 fails: a backup by hand says why (`docs/deploy.md` section 7) |
+| `The backups off the server cannot be read` | R2 did not answer or refused: `sudo $COMPOSE logs cron`, look for `rclone`. A token that was removed or `rclone.conf` are the usual reasons |
+| `<name> is still on this server, but the privacy page says 14 days` (084) | an old dump or move package: delete the named file. After days without backups the old ones stay longer; that ends by itself |
+| `<name> is still off the server, but the privacy page says 90 days` | the lifecycle rule in R2 is missing or has another number (`docs/deploy.md` section 7) |
+| `sharelo_failed_… is still as a database, but …` | a rollback set it aside: look, then drop it (next section) |
 | `The newest backup is N hours old` (more than 36), or `There is no backup` | `sudo $COMPOSE logs --tail 100 cron`, then a backup by hand |
 
 The push needs a superuser with notifications turned on in Settings; the health page says when there is none. It cannot report that
@@ -251,7 +378,7 @@ share link or open registration.
 
 ## Email (Brevo)
 
-Password reset and "Verify your email" mails go through Brevo's free plan (300 emails a day).
+Sign-up, password reset and "Verify your email" mails go through Brevo's free plan (300 emails a day).
 Without `BREVO_API_KEY` the app works and writes each email to the backend log instead, and the
 backend logs one warning per worker at start: `BREVO_API_KEY is empty: …`.
 
@@ -269,7 +396,8 @@ backend logs one warning per worker at start: `BREVO_API_KEY is empty: …`.
    Back in Brevo press **Authenticate**; wait until the domain shows **Authenticated** (minutes,
    sometimes an hour).
 4. **Senders → Add a sender**: `no-reply@<your domain>`, name `Sharelo`.
-5. **SMTP & API → API keys → Generate a new API key**, name it `sharelo`. Copy it once.
+5. **SMTP & API → API keys → Generate a new API key**, name it `sharelo`. Copy it once. Which key, its
+   permission, and the monthly test that keeps it alive: [`docs/deploy.md`](deploy.md) "Email: the right Brevo key".
 6. In `/opt/sharelo/.env`:
    ```sh
    BREVO_API_KEY=xkeysib-…
@@ -284,8 +412,8 @@ backend logs one warning per worker at start: `BREVO_API_KEY is empty: …`.
    It prints `sent via brevo, message id <…>`. A Brevo refusal prints its status and reason
    (`401` = wrong key, `400 … sender` = sender not added or domain not authenticated) and exits 1.
 
-Limits: 5 reset mails per hour per address and per visitor, and separately 5 verification mails;
-the 6th gets "Too many requests. Try again in an hour." To rotate the key: generate a new one in
+Limits: 5 reset mails per hour per address and per visitor, and separately 5 verification mails
+and 5 sign-up mails; the 6th gets "Too many requests. Try again in an hour." To rotate the key: generate a new one in
 Brevo, put it in `.env`, `sudo deploy/update.sh`, then delete the old key in Brevo.
 
 ## Push notifications
@@ -964,7 +1092,7 @@ One migration, `ledger 0022`: a new, empty table. The deploy creates a new volum
 
 | Check | Expected |
 |---|---|
-| Cloudflare → R2 → bucket → Settings → Object lifecycle rules | the 30-day rule has the prefix `sharelo-`. Until then R2 drops receipts after 30 days, and the next night copies them again |
+| Cloudflare → R2 → bucket → Settings → Object lifecycle rules | the rule (30 days then, 90 since ticket 079) has the prefix `sharelo-`. Until then R2 drops receipts after 30 days, and the next night copies them again |
 | `sudo docker volume ls`, look for `receipts` | one volume ending in `_receipts` |
 | iPhone and Android: add an expense with "Take photo", held sideways | the photo is upright in the expense and full screen; pinching zooms. **Not testable here**: no real camera |
 | iPhone: "Choose files" → a photo taken outdoors; download it again from the expense and look at its details in Photos | no map |
@@ -1061,3 +1189,212 @@ The phone gets the new version the second time it opens the app after the deploy
 
 **On the iPhone, use the app from the home screen.** Safari clears websites that were not opened for 7 days, and with them expenses that still wait. The installed app and Safari
 do not share their data.
+
+## v0.7.0 could lose an expense typed on a phone (fixed by ticket 087)
+
+**Text for the release notes, and for people who use Sharelo on a phone:**
+
+> Version 0.7.0 could lose an expense on a phone if you closed or reloaded the app within a moment after tapping Save, with or without internet. With two browser tabs open, a change to an expense that was still
+> waiting to be sent, or its deletion, could be lost as well. This is fixed. A lost expense cannot be restored. Please compare the expenses you typed on a phone since you got version 0.7.0 (released on
+> 28 December 2026) with your bank statement or receipts, and add what is missing.
+
+- Affected: only the phone layout, for the loss at Save. The desktop panel waited for the storing already.
+- No query finds a lost expense: it was never on the server, and nothing is left on the device.
+- The phone gets the fixed version the second time it opens the app after the deploy. Until then the old one still runs.
+
+## Production checks after deploying ticket 090 (expected values)
+
+No migration.
+
+| Do | Expected |
+|---|---|
+| `/privacy` and `/terms` before the new settings are in `.env` | your name and `Contact: …`; no line that starts with "Address:" or "Company number:"; "private person" nowhere |
+| Put `OPERATOR_ADDRESS` and `OPERATOR_REGISTER` into `.env` (a company), `sudo $COMPOSE up -d backend`, reload | 1 line "Address: …" and 1 line "Company number: …" on each page |
+| `/admin/health/` with both empty | no problem about them |
+| `/privacy` › "Services outside the EU" | Cloudflare, and Google only if sign-in or notifications are on |
+| `correct_name --find` with your own name | your account and one line for each of your groups; nothing changes |
+
+## Production checks after deploying ticket 087 (expected values)
+
+Open the installed app twice first, so that it runs the new version.
+
+| Do | Expected |
+|---|---|
+| Flight mode on. Add `1.11 test a`, Save, and swipe the app away the moment the form is gone. Open it again. Five times, with 1.11, 1.12, 1.13, 1.14 and 1.15 | **5** rows "Waiting to send" |
+| Flight mode off, app in front | within 30 seconds **0** rows; the group has exactly **5** more expenses, together **5.65** |
+| Online: `2.22 test b`, Save, swipe away at once, open again | within 30 seconds exactly **1** expense of 2.22 |
+| `sudo $COMPOSE exec db psql -U sharelo -c "SELECT count(*), count(DISTINCT external_id) FROM ledger_expense WHERE external_id LIKE 'app:%'"` | two equal numbers |
+| Delete the 6 test expenses | the balance is as before |
+
+## Production checks after deploying ticket 078 (expected values)
+
+| Do | Expected |
+|---|---|
+| Before the deploy, open `/api/groups/<id>/balances/` of the main group and of one trip in the browser and save both; do the same after it, with no change to expenses in between | the files are identical |
+| Same two groups, in the answer after the deploy | the `net` values of `members` add up to **0**, and each equals the value under `nets` |
+| Groups list | the main group's "my balance" equals your value on its Balances page, to the cent |
+| Main group → Balances → Share | each person's figure equals the Balances page; the total equals the sum of the shares |
+| Add an expense of 10.00, split equally, and tap Undo while Balances is open in a second window; reload that window several times during it | every reload shows your balance either as before or moved by exactly 5.00; never an error |
+| The next backup check (Sunday 07:30, or `verify-backup.sh` by hand) | last line starts with `OK` |
+
+## Production checks after deploying ticket 076 (expected values)
+
+**Before the deploy**, count the rules the next daily job will pause: running, due by tomorrow, and paid by or naming somebody whose access ended. Rules paused by hand are left out, because `rules paused:` does not
+count them either.
+
+```sql
+WITH ended AS (SELECT id, group_id FROM ledger_member WHERE access_ended_at IS NOT NULL)
+SELECT count(*) FROM ledger_recurringrule r
+WHERE r.deleted_at IS NULL AND NOT r.paused
+  AND r.next_date <= current_date + 1 AND (r.end_date IS NULL OR r.next_date <= r.end_date)
+  AND EXISTS (SELECT 1 FROM ended e WHERE e.group_id = r.group_id AND (
+        e.id = r.payer_id
+     OR (r.split_type = 'percentage' AND r.split_params->'basis_points' ? e.id::text)
+     OR (r.split_type = 'exact' AND r.split_params->'cents' ? e.id::text)
+     OR (r.split_type = 'shares' AND r.split_params->'shares' ? e.id::text)
+     OR (r.split_type = 'full_for_other' AND coalesce(r.split_params->>'other_id', e.id::text) = e.id::text)));
+```
+
+| Check | How | Expected |
+|---|---|---|
+| Rules are paused, none fails | `sudo $COMPOSE logs cron` after the next 06:00 UTC run | `rules paused:` = the number above, `rules failed: 0`. A rule due later is paused on its date |
+| The others know | open a group with such a rule | the card "… is paused: … no longer has access" in every tab, gone after Resume, Keep paused or Delete |
+| No balance moved | `python manage.py db_figures` before and after the deploy | the same balance for every member, to the cent |
+| New splits | a test group of three; end one person's access; add 10.00 split equally | 5.00 and 5.00; the third person's balance unchanged |
+| Undo | give the access back, open the share link in a private window, take the name | the old balance; a browser that was open before stays outside |
+
+## Production checks after deploying ticket 075 (expected values)
+
+1. `curl -s https://$SHARELO_HOST/api/me` shows `"email_enabled": true`.
+2. Run `sudo $COMPOSE exec db psql -U sharelo -c "SELECT count(*) FROM auth_user"` and note the number.
+3. In a private window, create an account with **your own, existing** address, then with a new one. Both pages say "Check your inbox", and both `POST /api/auth/sign-up` answer `200` with `{}`. Brevo's log shows exactly
+   **2** new mails: "This address already has a Sharelo account" and "Finish creating your Sharelo account". The count of step 2 is still the same.
+4. Open a test group's share link in a private window, create an account with another new address, and open the mail on the phone. After choosing the password, that group's join page appears, signed in. The count is now **1** more, and
+   `SELECT email_verified_at IS NOT NULL FROM accounts_profile ORDER BY id DESC LIMIT 1` says `t`.
+5. The link is hidden in logs. The server keeps no access log, so an empty search alone would prove nothing. Two checks:
+
+```sh
+sudo $COMPOSE exec backend python manage.py shell -c "from sharelo.logs import redact; print(redact('GET /sign-up/abc:1:x')); print(redact('POST /api/auth/sign-up/confirm'))"
+# prints: GET /sign-up/[hidden]
+#         POST /api/auth/sign-up/confirm
+
+sudo $COMPOSE logs backend | grep -cP '(?<!/auth)/sign-up/(?!\[hidden\])'   # after step 4: 0
+```
+
+## Production checks after deploying ticket 079 (expected values)
+
+No migration. First, once: change the lifecycle rule in R2 to **90 days** (prefix `sharelo-`), and add `no_check_bucket = true` to
+`/etc/sharelo/rclone.conf`.
+
+| Check | Expected |
+|---|---|
+| `sudo $COMPOSE exec cron rclone version` | first line `rclone v1.76.1` |
+| `sudo $COMPOSE exec cron /app/deploy/backup.sh > /tmp/b 2>&1; tail -n 1 /tmp/b; grep -c ERROR /tmp/b` | `backup: … copied and checked: r2:sharelo-backups …`, then `0`. Before 079 there was a `501` line for every new file. **Not testable here**: tests use a folder as the remote |
+| `time sudo $COMPOSE exec cron python manage.py watch_backups` | `0 problems; newest backup …; newest copy off the server taken <today> …; pushes sent: 0`, in a few seconds. It asks R2 only for the list of names and for one file, however many days are there, and gives up after 120 s. Put the measured time into PR #134 |
+| `sudo $COMPOSE exec -e BACKUP_REMOTE=r2:does-not-exist cron python manage.py watch_backups` | `1 problems`, `The backups off the server cannot be read`, and **one push** on your phone (none if today's alarm was already sent). Then run the row above again, so the health page is right |
+| The compare command in `docs/deploy.md` section 7 | `0 differences found`, and two matching files for every day since R2 was set up, at most 28 |
+
+## Production checks after deploying ticket 080 (expected values)
+
+No migration, nothing stored.
+
+| Check | Expected |
+|---|---|
+| Insights › Home, this month, Look ahead | "Spent so far" = the number at the top of the page. Spent + Known + Everyday = the middle of the range, to the cent |
+| The same card, "Known, still to come" | every active rule and tracked payment with a date left this month, once; none that is already in the expense list |
+| The day after a rule's date | it left Known and is in Spent; the middle changed only by the everyday part (one day less) |
+| "Usual month" | the middle one of the last three month totals in Insights |
+| "Without one-off purchases" | the large purchases you remember. A regular bill in this list means it is not tracked: track it on the Recurring page |
+| Recurring › Next 30 days, "waiting in your bank review" | only on the phone of the person who uploaded the file |
+| Time of `/api/home/analytics/look-ahead/` in the browser's network tab | under 1 second |
+| "On track for" | nowhere, also not in the year view |
+
+## Production checks after deploying ticket 081 (expected values)
+
+Migration `ledger 0025`: three empty columns and one empty table; no row is changed.
+
+| Check | Expected |
+|---|---|
+| `python manage.py db_figures` before and after the deploy | the same expenses, sums and balances. The only new table is `ledger_tripbudget` with 0 rows; `django_migrations` has one more |
+| `SELECT count(*) FROM ledger_expense WHERE per_day IS NOT NULL` and `SELECT count(*) FROM ledger_group WHERE trip_start IS NOT NULL`, right after the deploy | 0 and 0 |
+| Any trip group, Expenses | looks as before, no trip card. Settings has a new "Trip" card with "No dates set" |
+| Set dates and a budget on a trip | Paid in advance + Daily spending so far + Dated later = Total = the group's total in Insights over the whole trip, to the cent |
+| The figure by hand | (budget − paid in advance − daily spending before today − dated later) ÷ days left, rounded down, minus today = "You can still spend …" |
+| "Paid in advance", opened | your flights and hotels. An Airbnb filed under another category is missing here: open it and choose "Count per day: No" |
+| Set "Budget for me" without sharing it, then look on the partner's phone | no sign of it |
+
+## Production checks after deploying ticket 082 (expected values)
+
+No migration. On a real trip that is over:
+
+| Check | Expected |
+|---|---|
+| Trip summary › See in Insights, on the desktop | the same total; difference 0.00 |
+| On the summary | Paid in advance + On the spot = the total, and the people add up to it |
+| By hand: total ÷ (people × days) | "per person per day", to the cent, and the same figure in Compare trips |
+| Groups list | a finished trip with every balance at 0.00 is under Settled, with an open balance under Active. No group of another type changed its section |
+| Old trips without dates, also those from Splitwise | show "Trip finished" once on each device, until dismissed |
+| Share › Save as image, with both choices left as they are | no amount, and no name but your own. Read the title: a name of somebody outside the group can only be in there |
+
+## Production checks after deploying ticket 083 (expected values)
+
+One migration (`accounts 0012`), one new package (`segno`, in the image).
+
+| Check | Expected |
+|---|---|
+| Account › My payment details: enter your PayPal.Me name. On your partner's phone, who owes you: Balances › Pay › Open PayPal | PayPal shows **your** name and the exact amount. This is the real confirmation of the link format (ADR 038). If not, remove the name and report it |
+| The same with a Revolut and a Wise name | the name shown, and the name pasted after Copy, is exactly the one you stored |
+| Scan the QR code with a banking app, do not send | holder, IBAN, the amount to the cent and "Sharelo: <group>" are filled in |
+| Balances before and after opening PayPal | the same; difference 0.00, no new row in History |
+| Yes on two devices of the payer | one new row in History, the debt is 0.00 |
+| Change one detail | one mail, without the IBAN in it. With a wrong password nothing changes and no mail comes |
+| Remind twice | one notification, then "was already reminded on …" with the date of the next one |
+
+## Production checks after deploying ticket 084 (expected values)
+
+Two migrations (`accounts 0013`, `ledger 0026`); both only add columns and one table. **Before the deploy** write down N:
+`sudo $COMPOSE exec db psql -U sharelo -d sharelo -tc "SELECT count(*) FROM accounts_profile"`.
+
+| Check | Expected |
+|---|---|
+| `https://<host>/admin/accounts/` | "N accounts", "N without limits", "0 near a limit" |
+| `/admin/health/` before `OPERATOR_NAME`, `OPERATOR_CONTACT` and `HOSTING` are in `.env`, and after | 3 lines "… is empty", then none |
+| The morning after, `sudo $COMPOSE logs cron \| grep accounts` | `accounts reminded: 0, deleted: 0` |
+| Both partners add an expense and a receipt; balances before and after the deploy | works as before; difference 0.00 |
+| A test account through a share link, `LIMIT_EXPENSES_PER_DAY=2` in `.env`, three expenses; then take the line out | 2 in the group, 1 waiting with the reason; after opening it and Save: 3 |
+| Block the test account while it is open on a phone, then unblock | the next page is the sign-in page; your group and balances are unchanged; after unblocking it signs in again |
+| Close sign-up on the page, `/login` in a private window | no "Create account"; after opening a share link there it is back. Open sign-up again |
+| `/privacy` | your name, contact and host; "14 days on the server, and 90 days in a second place". **Compare 90 with the rule in R2 by eye**: the app sees only the files |
+| 15 days after a deploy: `ls -l /var/backups/sharelo/predeploy.*` | no such file |
+
+## Production checks after deploying ticket 085 (expected values)
+
+| Check | Expected |
+|---|---|
+| `/` in a private window | the landing page; "Create account" only if sign-up is open |
+| `/` signed in, and the installed app on both phones | your groups, no landing page |
+| "Try the demo" 15 minutes after the deploy, timed twice | under 2 seconds each; the second opens the same demo |
+| `sudo $COMPOSE exec db psql -U sharelo -d sharelo -tc "SELECT count(*) FROM pg_namespace WHERE nspname LIKE 'demo\\_%'"` with one demo open | 2: the demo and the day's data |
+| "Size of the data" on `/admin/accounts/` before and after the deploy | about 15–20 MB less: Postgres' own tables no longer count |
+| All numbers on `/admin/accounts/` before and with a demo open | the same |
+| The next morning: `sudo $COMPOSE exec cron sh -c "pg_restore --list /var/backups/sharelo/sharelo-<day>.dump \| grep -c demo_"` | 0 |
+| The count of schemas 24 hours and 10 minutes after the demo started | 1 |
+| The address in a messenger | title, sentence and picture |
+| `curl -sI https://<host>/login \| grep -i x-robots`, then `/` | `noindex`, then nothing |
+
+## Merges wait for `gate` (ticket 086, once)
+
+CI writes a commit status `gate` on every pull request. GitHub refuses a merge without it only after these clicks (issue #132), after 086 is merged:
+
+1. GitHub → Settings → Rules → Rulesets → `protect-develop` → "Require status checks to pass" → Add checks → `gate`. Leave "Require branches to be
+   up to date before merging" **off**. Save.
+2. The same in `protect-main`.
+
+| Check | How | Expected |
+|---|---|---|
+| The rule is there | `gh api repos/Kamran-ov/sharelo/rules/branches/develop --jq '.[].type'`, then with `main` | `required_status_checks` in both lists |
+| A ticket PR cannot be merged early | on a PR with the label `plan-review`: `gh pr view <n> --json mergeStateStatus` | `BLOCKED`, the merge button refuses, and `gate` says "waits for the label result-review" |
+| A reviewed one can | the same PR with `result-review` and all jobs green | `gate` is green, `CLEAN` |
+| A merge costs one job | Actions → the `develop` run after a merge | `detect` ran, at most `docs` too; the other jobs are skipped |
+
+`gate` stays pending although all jobs are green: the label or the head changed while they ran. Take `result-review` off and put it on again.

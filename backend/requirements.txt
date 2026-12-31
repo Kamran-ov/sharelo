@@ -12,6 +12,7 @@ gunicorn==23.0.0
 openpyxl==3.1.5
 defusedxml==0.7.1
 pillow==13.0.0
+segno==1.6.6
 
 # transitive (pip freeze in a clean Python 3.12 venv)
 aiohappyeyeballs==2.7.1

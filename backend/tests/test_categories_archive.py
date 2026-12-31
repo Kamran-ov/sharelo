@@ -87,7 +87,6 @@ def test_hidden_default_parent_hides_its_children_and_refuses_new_ones(world, ap
     assert api_a.post(CATS, {"name": "Bakery", "parent": food.id}, format="json").status_code == 201
 
 
-@pytest.mark.serial  # migrates the shared test database back and forth
 @pytest.mark.django_db(transaction=True, serialized_rollback=True)
 def test_migration_0018_keeps_existing_categories_default():
     executor = MigrationExecutor(connection)

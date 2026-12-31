@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 
 import Icon from "../../components/Icon";
+import { useHoldLayout } from "../useIsDesktop";
 
 /**
  * Right-hand panel for details, edit and add (052). Not modal: no scrim, the list beside it stays
@@ -11,6 +12,7 @@ import Icon from "../../components/Icon";
 export default function SidePanel({ title, onClose, children, footer }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode }) {
   const ref = useRef<HTMLElement>(null);
   const titleId = useId();
+  useHoldLayout();
   const closeRef = useRef(onClose);
   useEffect(() => {
     closeRef.current = onClose;

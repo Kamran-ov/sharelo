@@ -6,6 +6,7 @@ import fcntl
 import io
 import json
 import re
+import shutil
 import subprocess
 import sys
 import uuid
@@ -245,12 +246,41 @@ def test_copies_go_to_the_remote_and_erased_ones_are_removed_by_name(tmp_path, r
     env = with_stubs(stub_bin(tmp_path, "rclone"), clean_env(), log)
     env = {k: env[k] for k in ("PATH", "STUB_LOG")} | {"BACKUP_REMOTE": "r2:b"}
     backed_up(tmp_path, **env)
-    assert f"rclone copy {pool} r2:b/receipts" in calls(log)
+    assert f"rclone copy --checksum {pool} r2:b/receipts" in calls(log)
     assert not any("rclone delete" in c for c in calls(log))
     erase(rows[0])
     backed_up(tmp_path, **env)
-    assert calls(log)[-1] == "rclone delete --files-from - r2:b/receipts"
+    to_erase = tmp_path / "backups" / ".receipts-to-erase"
+    assert calls(log)[-1] == f"rclone delete --files-from {to_erase} r2:b/receipts"
     assert not any("sync" in c for c in calls(log))
+    assert not to_erase.exists()
+
+
+def test_a_failed_erase_at_the_remote_is_done_the_next_night(tmp_path, rows, pool):
+    """084: the names were known on one night only, so a copy could stay there for ever. The real
+    rclone and a folder; the first `delete` fails."""
+    remote = tmp_path / "offsite"
+    remote.mkdir()
+    bad = tmp_path / "bad"
+    bad.mkdir()
+    real = shutil.which("rclone")
+    fake = bad / "rclone"
+    fake.write_text(f'#!/bin/sh\n[ "$1" != delete ] || exit 1\nexec {real} "$@"\n')
+    fake.chmod(0o755)
+    env = {"BACKUP_REMOTE": str(remote)}
+    backed_up(tmp_path, **env)
+    there = remote / "receipts" / rows[0].file_name
+    assert there.is_file()
+    erase(rows[0])
+
+    night = backed_up(tmp_path, **env, PATH=f"{bad}:{clean_env()['PATH']}")
+    assert "tried again next time" in night.stderr
+    assert there.is_file() and rows[0].file_name not in names(pool)
+
+    backed_up(tmp_path, **env)
+    assert not there.exists()
+    assert (remote / "receipts" / rows[1].file_name).is_file()
+    assert not (tmp_path / "backups" / ".receipts-to-erase").exists()
 
 
 def test_the_backup_holds_the_lock_the_daily_job_needs(tmp_path, rows):

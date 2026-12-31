@@ -7,6 +7,7 @@ import { INPUT, SEG_TRACK, segItem } from "../components/ui";
 import { otherOf, type Who } from "../lib/presets";
 import { MONTH_NAMES } from "../lib/recurrence";
 import type { RuleLike } from "../lib/ruleBody";
+import { ENDED_MARK } from "../lib/sharing";
 import { useRuleForm } from "./useRuleForm";
 
 const input = INPUT;
@@ -28,7 +29,7 @@ interface Props {
 }
 
 export default function RuleSheet({ group, tree, editing, draft, warning, error, busy, onSubmit, onClose }: Props) {
-  const { v, set, ids, two, solo, nameOf, categoryName, cents, dayOk, endOk, valid, preview, body } = useRuleForm(group, tree, editing, draft);
+  const { v, set, ids, payerIds, two, solo, nameOf, categoryName, cents, dayOk, endOk, valid, preview, body } = useRuleForm(group, tree, editing, draft);
   const [picking, setPicking] = useState(false);
   const counts = useMemo(() => new Map<number, number>(), []);
 
@@ -83,7 +84,7 @@ export default function RuleSheet({ group, tree, editing, draft, warning, error,
         <>
         <div>
           <span className="text-sm text-muted">Who paid</span>
-          {two ? (
+          {two && payerIds.length === 2 ? (
             <div className={SEG_TRACK} role="group" aria-label="Who paid">
               {ids.map((id) => (
                 <button key={id} type="button" aria-pressed={v.payerId === id} className={seg(v.payerId === id)} onClick={() => set({ payerId: id })}>
@@ -93,9 +94,9 @@ export default function RuleSheet({ group, tree, editing, draft, warning, error,
             </div>
           ) : (
             <select className={input} value={v.payerId} onChange={(e) => set({ payerId: Number(e.target.value) })} aria-label="Who paid">
-              {ids.map((id) => (
+              {payerIds.map((id) => (
                 <option key={id} value={id}>
-                  {nameOf(id)}
+                  {ids.includes(id) ? nameOf(id) : `${nameOf(id)} (${ENDED_MARK})`}
                 </option>
               ))}
             </select>

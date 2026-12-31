@@ -184,6 +184,83 @@ def test_e2e_reset_with_budgets_carries_fifty_euros(e2e_on, as_e2e_database):
     assert (row.carried_cents, row.available_cents, row.spent_cents) == (5000, 45000, 0)
 
 
+@pytest.mark.calendar_matrix
+def test_e2e_reset_with_look_ahead_says_the_same_whatever_today_is(e2e_on, as_e2e_database):
+    """080: the specs read these rows, so they must be there on the 1st and on the last day."""
+    from django.utils import timezone
+
+    from accounts.models import Profile
+    from ledger.models import Group
+    from ledger.services import look_ahead
+    from ledger.services.insights import Scope
+
+    call_command("e2e_reset", "--with-look-ahead")
+    alice = Profile.objects.get(user__email="a@example.com")
+    home = Group.objects.get(name="Home")
+    found = look_ahead.report(Scope(home, home=True, viewer=alice), timezone.localdate(), None)
+    rows = {r["label"]: (r["cents"], r["state"]) for r in found["known"]["rows"]}
+    assert rows["Spotify"] == (1499, "in_review")
+    assert rows["Netflix"][0] == 1799
+    assert [r["label"] for r in found["estimate"]["left_out"]] == ["Sofa"]
+    assert [r["label"] for r in found["unanswered"]] == ["Landlord"]
+
+
+@pytest.mark.calendar_matrix
+def test_e2e_reset_with_trip_says_the_same_whatever_today_is(e2e_on, as_e2e_database):
+    """081: the specs and the screenshots read these figures."""
+    from django.utils import timezone
+
+    from ledger.models import Group, Member
+    from ledger.services import trips
+
+    call_command("e2e_reset", "--with-trip")
+    today = timezone.localdate()
+
+    def card(name):
+        group = Group.objects.get(name=name)
+        me = Member.objects.get(group=group, display_name="Alice")
+        found = trips.report(group, me)["views"]
+        return found and next(d for d in found[0]["days"] if d["date"] == today)
+
+    bali = card("Bali")
+    assert (bali["can_spend_cents"], bali["plan_diff_cents"]) == (3000, -1200)
+    assert bali["local"] == {"currency": "USD", "cents": 3300}
+    assert (card("Lisbon")["state"], card("Lisbon")["over_cents"]) == ("over_budget", 3000)
+    assert (card("Oslo")["state"], card("Oslo")["average_cents"]) == (None, 5300)
+    assert (card("Paris")["phase"], card("Paris")["days_to_go"]) == ("before", 12)
+    assert card("Plain") == []
+
+
+@pytest.mark.calendar_matrix
+def test_e2e_reset_with_finished_trip_says_the_same_whatever_today_is(e2e_on, as_e2e_database):
+    """082: the specs and the screenshots read these figures."""
+    from django.utils import timezone
+
+    from accounts.models import Profile
+    from ledger.models import Group, Member
+    from ledger.services import trip_summary
+
+    call_command("e2e_reset", "--with-finished-trip")
+    today = timezone.localdate()
+    rome = Group.objects.get(name="Bea and Alice in Rome")
+    found = trip_summary.report(rome, Member.objects.get(group=rome, display_name="Alice"))
+    assert (found["total_cents"], found["days"], found["people_count"]) == (101100, 10, 3)
+    assert found["per_person_day_cents"] == 3370
+    assert [r["label"] for r in found["top_expenses"]] == [
+        "Flight",
+        "Hotel",
+        "Dinner with Carla",
+        "Gift 50.00 for Bea",
+        "Boat for Bea",
+    ]
+    alice = Profile.objects.get(user__email="a@example.com")
+    rows = {t["name"]: t for t in trip_summary.compare(alice, [])["trips"]}
+    done = {name for name, t in rows.items() if t["finished_from"] and t["finished_from"] <= today}
+    assert done == {"Bea and Alice in Rome", "New York", "Old weekend"}
+    assert rows["New York"]["converted"]["total_cents"] == 40000
+    assert "Bali" in rows
+
+
 def test_e2e_reset_with_solo_seeds_a_profile_without_groups(e2e_on, as_e2e_database):
     from accounts.models import Profile
     from ledger.models import Member
@@ -293,3 +370,43 @@ def test_e2e_reset_with_found_payments_seeds_each_case(e2e_on, as_e2e_database):
     ]
     call_command("e2e_reset", "--tracked-payments", "10")
     assert len(tracked.report(Group.objects.get(name="Home"), [], today)["tracked"]) == 10
+
+
+def test_e2e_reset_with_operator_makes_a_full_day_and_an_unconfirmed_account(
+    e2e_on, as_e2e_database, settings
+):
+    """084: what the specs and the screenshots start from."""
+    from accounts.models import Profile
+    from accounts.services import limits
+    from accounts.services.access import is_confirmed
+    from ledger.errors import LedgerError
+
+    settings.EMAIL_ENABLED = True
+    settings.LIMIT_EXPENSES_PER_DAY = 7
+    call_command("e2e_reset", "--with-operator")
+    people = {p.display_name: p for p in Profile.objects.select_related("user")}
+    assert people["Olga"].user.is_superuser
+    with pytest.raises(LedgerError, match="limit_expenses"):
+        limits.check_expenses(limits.whom(people["Nora"].main_group, people["Nora"]))
+    assert not is_confirmed(people["Uma"])
+    assert is_confirmed(people["Alice"]) and limits.exempt(people["Alice"])
+
+
+def test_e2e_reset_with_payment_details_makes_both_debts(e2e_on, as_e2e_database):
+    """083: what the specs and the screenshots start from."""
+    from accounts.models import Profile
+    from accounts.services import payment_details
+    from ledger.models import Group, Member
+    from ledger.services import pay
+
+    call_command("e2e_reset", "--with-payment-details")
+
+    def owed(name, debtor, creditor):
+        group = Group.objects.get(name=name)
+        who = {m.display_name: m for m in Member.objects.filter(group=group)}
+        return pay.owed(group, who[debtor], who[creditor].id)
+
+    assert owed("Home", "Alice", "Bea") == 3420
+    assert owed("Weekend", "Bea", "Alice") == 1200
+    bea = Profile.objects.get(user__email="b@example.com")
+    assert payment_details.read(bea)["iban"] == "NL91ABNA0417164300"

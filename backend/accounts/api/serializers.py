@@ -7,6 +7,16 @@ class RegisterSerializer(serializers.Serializer):
     display_name = serializers.CharField(allow_blank=True)
 
 
+class SignUpSerializer(serializers.Serializer):
+    email = serializers.CharField(allow_blank=True)
+    display_name = serializers.CharField(allow_blank=True)
+
+
+class SignUpConfirmSerializer(serializers.Serializer):
+    token = serializers.CharField(allow_blank=True)
+    password = serializers.CharField(trim_whitespace=False, allow_blank=True)
+
+
 class LoginSerializer(serializers.Serializer):
     email = serializers.CharField(allow_blank=True)
     password = serializers.CharField(trim_whitespace=False, allow_blank=True)
@@ -44,6 +54,7 @@ class MeProfileSerializer(serializers.Serializer):
     email = serializers.CharField()
     main_group_id = serializers.IntegerField(allow_null=True)
     email_verified = serializers.BooleanField()
+    must_confirm = serializers.BooleanField()
     has_password = serializers.BooleanField()
     google_linked = serializers.BooleanField()
 
@@ -59,6 +70,10 @@ class VersionSerializer(serializers.Serializer):
     deployed_at = serializers.CharField(allow_null=True)
 
 
+class MeDemoSerializer(serializers.Serializer):
+    ends_at = serializers.DateTimeField()
+
+
 class MeSerializer(serializers.Serializer):
     authenticated = serializers.BooleanField()
     profile = MeProfileSerializer(allow_null=True)
@@ -71,6 +86,17 @@ class MeSerializer(serializers.Serializer):
     push_public_key = serializers.CharField(allow_null=True)
     time_zone = serializers.CharField(help_text="IANA zone timestamps' dates are shown in (044)")
     version = VersionSerializer()
+    demo = MeDemoSerializer(required=False, allow_null=True, help_text="Only in a demo (085)")
+
+
+class SignUpResultSerializer(serializers.Serializer):
+    me = MeSerializer()
+    group_id = serializers.IntegerField(
+        allow_null=True, help_text="Open this group: the person is in it"
+    )
+    join_token = serializers.CharField(
+        allow_null=True, help_text="Open this share link: invited, but not in the group yet"
+    )
 
 
 class StrictBooleanField(serializers.BooleanField):
@@ -88,6 +114,7 @@ class NotificationPrefsSerializer(serializers.Serializer):
     weekly = StrictBooleanField(required=False)
     budgets = StrictBooleanField(required=False)
     prices = StrictBooleanField(required=False)
+    reminders = StrictBooleanField(required=False)
 
 
 class PushKeysSerializer(serializers.Serializer):
@@ -120,6 +147,26 @@ class EmailChangeResultSerializer(serializers.Serializer):
 class PasswordChangeSerializer(serializers.Serializer):
     current_password = serializers.CharField(trim_whitespace=False, allow_blank=True)
     new_password = serializers.CharField(trim_whitespace=False, allow_blank=True)
+
+
+class PaymentDetailsSerializer(serializers.Serializer):
+    revolut = serializers.CharField(allow_blank=True)
+    wise = serializers.CharField(allow_blank=True)
+    paypal = serializers.CharField(allow_blank=True)
+    iban = serializers.CharField(allow_blank=True)
+    iban_holder = serializers.CharField(allow_blank=True)
+
+
+class PaymentDetailsChangeSerializer(serializers.Serializer):
+    """Only what is sent changes. Not trimmed here: the service refuses a line break."""
+
+    revolut = serializers.CharField(required=False, allow_blank=True, trim_whitespace=False)
+    wise = serializers.CharField(required=False, allow_blank=True, trim_whitespace=False)
+    paypal = serializers.CharField(required=False, allow_blank=True, trim_whitespace=False)
+    iban = serializers.CharField(required=False, allow_blank=True, trim_whitespace=False)
+    iban_holder = serializers.CharField(required=False, allow_blank=True, trim_whitespace=False)
+    password = serializers.CharField(required=False, allow_blank=True, trim_whitespace=False)
+    id_token = serializers.CharField(required=False)
 
 
 class SoloGroupSerializer(serializers.Serializer):

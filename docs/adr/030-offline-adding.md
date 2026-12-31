@@ -22,6 +22,19 @@ Status: accepted (ticket 073). Replaces the last paragraph of ADR 001.
   the four seconds are a small plugin in `vite.config.ts`.
 - **No sending in the background.** iPhone has none, so the app promises none.
 
+## Addendum (ticket 087): stored first, then "saved"
+
+v0.7.0 closed the phone's form at the tap and wrote the expense afterwards. A page that went away in between took the write with it: the browser drops a transaction that has not completed. So:
+
+- **A form closes only after the write has completed** (`FormBehind.stored`), or, in a browser that stores nothing, after the server has answered. A device that refuses, is full, or does not answer
+  within 5 seconds leaves the form open with everything typed. After the 5 seconds the write is aborted, so that a second Save cannot store it twice. Writes ask for `durability: "strict"`.
+- **The stored row decides, never a tab's copy.** `DeviceStore.changeWaiting` reads and writes in one transaction and is the only way to change or remove a waiting row. The text that is sent is the one stored at that moment.
+- **Requests for one id run one after the other in all tabs** (Web Lock `sharelo-row-<id>`), so a DELETE cannot overtake the POST it takes back. A browser without Web Locks does without this.
+- **Two cases of a delete, on purpose different:**
+  1. *While the request runs:* the row becomes "deleting", nothing but the server's yes ends that state, and the next round deletes the expense on the server. The person's delete is carried out.
+  2. *After the request has ended:* there is no waiting row any more, it is an expense like all others, which people in the group may have read. Nothing is deleted; the form says "This expense was sent meanwhile. You find it in the list."
+- **A refusal always finds its text again:** in the form if it is still there, otherwise the row stays in the list as "Not sent" with the reason.
+
 ## Rejected
 
 - **Background Sync:** Chromium only, and a second way to send.

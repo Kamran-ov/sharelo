@@ -23,6 +23,12 @@ export const BACKEND_ENV = {
   // The specs create accounts through the UI; registration.spec.ts covers the closed switch by
   // rewriting /api/me (ticket 025).
   REGISTRATION_OPEN: "true",
+  // 084: what the privacy page says about this server; the limits are the defaults.
+  OPERATOR_NAME: "Ada Example",
+  OPERATOR_CONTACT: "ada@example.com",
+  OPERATOR_ADDRESS: "Example Street 1, 20100 Milan",
+  OPERATOR_REGISTER: "MI-1234567",
+  HOSTING: "Example Host, Milan",
   // No BREVO_API_KEY: Django's file backend writes every email into the worker's mailDir;
   // password-reset.spec.ts reads the links (ticket 028).
   // Ticket 033: a throwaway test-only VAPID pair so Settings shows Notifications. E2E mode never
@@ -53,18 +59,20 @@ export default defineConfig<E2EOptions>({
     { name: "isolation", testMatch: "isolation.spec.ts" },
     {
       name: "phone",
-      testIgnore: ["pwa.spec.ts", "security.spec.ts", "desktop*.spec.ts", "isolation.spec.ts"],
+      testIgnore: ["pwa.spec.ts", "security.spec.ts", "landing.spec.ts", "desktop*.spec.ts", "isolation.spec.ts"],
       dependencies: ["isolation"],
     },
     // Django serving the built SPA itself (no vite preview): the worker's backend port.
     // Only here do the pages carry the server's headers (067: security.spec.ts).
-    { name: "served", testMatch: ["pwa.spec.ts", "security.spec.ts"], dependencies: ["isolation"], use: { target: "backend" } },
+    { name: "served", testMatch: ["pwa.spec.ts", "security.spec.ts", "landing.spec.ts"], dependencies: ["isolation"], use: { target: "backend" } },
     {
       name: "desktop",
       testMatch: "desktop*.spec.ts",
       dependencies: ["isolation"],
       use: { viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false },
     },
+    // 085: makes the pictures of the landing page (`make landing-shots`), checks nothing.
+    ...(process.env.LANDING_SHOTS ? [{ name: "pictures", testMatch: "landing-pictures.shots.ts" }] : []),
   ],
   // Playwright owns every server: it starts them and stops them. Nobody runs them by hand.
   webServer: Array.from({ length: WORKERS }, (_, worker): NonNullable<PlaywrightTestConfig["webServer"]> => [

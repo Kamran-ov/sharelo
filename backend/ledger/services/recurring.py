@@ -18,8 +18,9 @@ from django.db import transaction
 from django.utils import timezone
 
 from ledger.errors import LedgerError
-from ledger.models import Frequency, Group, JobRun, Member, RecurringRule, Source
+from ledger.models import Frequency, Group, JobRun, Member, RecurringRule, Source, SplitType
 from ledger.services.expenses import create_expense_from_preset
+from ledger.services.sharing import all_ids, ended_members, needs_ended, sharing_ids
 from ledger.services.splits import split_for_preset
 
 logger = logging.getLogger(__name__)
@@ -41,6 +42,8 @@ _EDITABLE = {
 class GenerateResult:
     created: list = field(default_factory=list)
     failed: list[tuple[int, str]] = field(default_factory=list)
+    # Rules that needed somebody whose access ended (076): paused instead.
+    paused: list[RecurringRule] = field(default_factory=list)
 
 
 def _occurrence_in_month(year: int, month: int, day_of_month: int) -> datetime.date:
@@ -85,11 +88,26 @@ def _check(rule: RecurringRule) -> None:
         raise LedgerError("invalid_end_date", "end_date is before start_date")
     if rule.payer.group_id != rule.group_id:
         raise LedgerError("not_a_member", f"payer {rule.payer_id} is not in the group")
-    member_ids = list(Member.objects.filter(group_id=rule.group_id).values_list("id", flat=True))
     # Dry run so a bad preset or params fails when the rule is saved, not on the due date.
-    split_for_preset(
-        rule.split_type, rule.amount_cents, member_ids, rule.payer_id, rule.split_params
+    shares = split_for_preset(
+        rule.split_type,
+        rule.amount_cents,
+        sharing_ids(rule.group),
+        rule.payer_id,
+        rule.split_params,
+        named=all_ids(rule.group),
     )
+    ended = needs_ended(rule, ended_members(rule.group))
+    if ended is None:
+        if rule.split_type == SplitType.FULL_FOR_OTHER:
+            # Always by name (076): with other people in the group, "the other" is somebody else.
+            [other] = shares
+            rule.split_params = {"other_id": other}
+    elif not rule.paused:
+        raise LedgerError(
+            "rule_needs_ended_member",
+            f"{ended.display_name} no longer has access. Choose somebody else first.",
+        )
 
 
 def create_rule(group: Group, **fields: Any) -> RecurringRule:
@@ -121,7 +139,7 @@ def update_rule(
     for name, value in fields.items():
         setattr(rule, name, value)
     _check(rule)
-    touched = [*fields, "updated_at"]
+    touched = [*fields, "split_params", "updated_at"]
     if reschedule:
         assert today is not None
         rule.next_date = first_occurrence(max(rule.next_date, today), rule)
@@ -133,19 +151,58 @@ def update_rule(
 
 def delete_rule(rule: RecurringRule) -> None:
     rule.deleted_at = timezone.now()
-    rule.save(update_fields=["deleted_at", "updated_at"])
+    rule.paused_for = None
+    rule.save(update_fields=["deleted_at", "paused_for", "updated_at"])
 
 
 def pause_rule(rule: RecurringRule) -> None:
-    rule.paused = True
-    rule.save(update_fields=["paused", "updated_at"])
+    """By hand. On a rule the app paused (076) it means "keep it paused": nobody asks again."""
+    rule.paused, rule.paused_for = True, None
+    rule.save(update_fields=["paused", "paused_for", "updated_at"])
+
+
+def _pause_for(rule: RecurringRule, member: Member) -> RecurringRule:
+    rule.paused, rule.paused_for = True, member
+    rule.save(update_fields=["paused", "paused_for", "updated_at"])
+    return rule
+
+
+def pause_rules_needing(group: Group, member: Member) -> list[RecurringRule]:
+    """This person's access just ended: every running rule that cannot go on without them stops
+    (076). A rule split equally and paid by somebody else goes on, between the others."""
+    running = RecurringRule.objects.select_for_update().filter(group=group, paused=False)
+    return [
+        _pause_for(rule, member)
+        for rule in running.order_by("id")
+        if needs_ended(rule, {member.pk: member}) is not None
+    ]
+
+
+def paused_by_the_app(group: Group) -> list[dict[str, Any]]:
+    """The rules somebody still has to decide about (076), for the card on every tab."""
+    rules = list(
+        RecurringRule.objects.filter(group=group, paused=True, paused_for__isnull=False).order_by(
+            "id"
+        )
+    )
+    ended = ended_members(group) if rules else {}
+    return [
+        {
+            "id": r.id,
+            "description": r.description,
+            "member": r.paused_for_id,
+            "needs_change": needs_ended(r, ended) is not None,
+        }
+        for r in rules
+    ]
 
 
 def resume_rule(rule: RecurringRule, today: datetime.date) -> None:
     """Paused months are not back-filled: the cursor jumps to the first occurrence from today."""
-    rule.paused = False
+    rule.paused, rule.paused_for = False, None
+    _check(rule)
     rule.next_date = first_occurrence(max(rule.next_date, today), rule)
-    rule.save(update_fields=["paused", "next_date", "updated_at"])
+    rule.save(update_fields=["paused", "paused_for", "split_params", "next_date", "updated_at"])
 
 
 def skip_next(rule: RecurringRule) -> None:
@@ -165,6 +222,8 @@ def _is_due(rule: RecurringRule, today: datetime.date) -> bool:
 
 
 def _lock(rule_id: int) -> RecurringRule | None:
+    # The group first, as `groups.end_access` does: the other way round the two could deadlock.
+    Group.objects.select_for_update().filter(recurring_rules=rule_id).first()
     # Re-read after the lock: a concurrent run may already have moved the cursor.
     return (
         RecurringRule.objects.select_for_update()
@@ -174,12 +233,18 @@ def _lock(rule_id: int) -> RecurringRule | None:
     )
 
 
-def _generate_one(rule_id: int, today: datetime.date):
+def _generate_one(rule_id: int, today: datetime.date, result: GenerateResult):
     """One occurrence. Returns (more_to_do, expense_or_None)."""
     try:
         with transaction.atomic():
             rule = _lock(rule_id)
             if rule is None or not _is_due(rule, today):
+                return False, None
+            # Asked again here (076): the access may have ended before rules were paused for it,
+            # or in the second this rule was saved.
+            ended = needs_ended(rule, ended_members(rule.group))
+            if ended is not None:
+                result.paused.append(_pause_for(rule, ended))
                 return False, None
             expense = create_expense_from_preset(
                 rule.group,
@@ -224,7 +289,7 @@ def generate_due(today: datetime.date) -> GenerateResult:
         more = True
         while more:
             try:
-                more, expense = _generate_one(rule_id, today)
+                more, expense = _generate_one(rule_id, today, result)
             except LedgerError as exc:
                 result.failed.append((rule_id, exc.code))
                 break

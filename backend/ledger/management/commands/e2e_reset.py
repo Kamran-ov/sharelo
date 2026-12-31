@@ -9,10 +9,19 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import connection, transaction
 from django.utils import timezone
 
-from accounts.models import Profile
-from ledger.management import export_seed, found_payments_seed, year_review_seed
+from accounts.models import NoLimits, Profile
+from ledger.management import (
+    export_seed,
+    found_payments_seed,
+    look_ahead_seed,
+    operator_seed,
+    pay_seed,
+    trip_seed,
+    year_review_seed,
+)
 from ledger.models import Category, CategoryDefault, ExchangeRate, Expense, Group, Member
 from ledger.services import expenses, groups, merchants, recurring
+from sharelo.demo import demos
 from sharelo.e2e import is_e2e_database, worker_database_name
 
 # Reference data that migrations seed; wiping it would leave the app unusable.
@@ -38,6 +47,7 @@ def database_name() -> str:
 
 
 def wipe() -> None:
+    demos.drop_all()
     with connection.cursor() as cur:
         # Deferred FK checks from earlier writes in this transaction would block TRUNCATE.
         cur.execute("SET CONSTRAINTS ALL IMMEDIATE")
@@ -65,7 +75,10 @@ def wipe() -> None:
 def _profile(email: str, display_name: str) -> Profile:
     # Direct creation, not `register`: the ticket's fixture password is on the common-password list.
     user = get_user_model().objects.create_user(username=email, email=email, password=PASSWORD)
-    return Profile.objects.create(user=user, display_name=display_name)
+    # As accounts from before 084: their address is not confirmed, and that restricts nothing.
+    return Profile.objects.create(
+        user=user, display_name=display_name, no_limits=NoLimits.BEFORE_084
+    )
 
 
 def seed() -> None:
@@ -526,6 +539,16 @@ class Command(BaseCommand):
             help="reset Playwright worker N's database instead of DATABASE_URL's (034)",
         )
         parser.add_argument(
+            "--with-payment-details",
+            action="store_true",
+            help="also payment details of Bea, a debt to her and one to Alice (083)",
+        )
+        parser.add_argument(
+            "--with-operator",
+            action="store_true",
+            help="also the operator, an account whose day is full and an unconfirmed one (084)",
+        )
+        parser.add_argument(
             "--with-solo",
             action="store_true",
             help="also seed solo@example.com, a profile with no group yet (036)",
@@ -559,6 +582,21 @@ class Command(BaseCommand):
             "--with-found-payments",
             action="store_true",
             help="also seed payments that repeat, two of them tracked, ending near today (066)",
+        )
+        parser.add_argument(
+            "--with-look-ahead",
+            action="store_true",
+            help="also seed three months of spending and payments due around today (080)",
+        )
+        parser.add_argument(
+            "--with-trip",
+            action="store_true",
+            help="also seed five trips: running, over budget, no budget, before, nothing set (081)",
+        )
+        parser.add_argument(
+            "--with-finished-trip",
+            action="store_true",
+            help="also seed three finished trips, one in USD, and a running one (082)",
         )
         parser.add_argument(
             "--tracked-payments",
@@ -617,6 +655,12 @@ class Command(BaseCommand):
                 year_review_seed.seed_many(Group.objects.get(name="Home"), options["many_expenses"])
             if options["with_found_payments"]:
                 found_payments_seed.seed_found_payments(Group.objects.get(name="Home"))
+            if options["with_look_ahead"]:
+                look_ahead_seed.seed_look_ahead(Group.objects.get(name="Home"))
+            if options["with_trip"]:
+                trip_seed.seed_trips()
+            if options["with_finished_trip"]:
+                trip_seed.seed_finished_trips()
             if options["tracked_payments"]:
                 found_payments_seed.seed_tracked(
                     Group.objects.get(name="Home"), options["tracked_payments"]
@@ -633,6 +677,10 @@ class Command(BaseCommand):
                 seed_bank_formats()
             if options["with_split_payments"]:
                 seed_split_payments()
+            if options["with_payment_details"]:
+                pay_seed.seed_payment_details(Group.objects.get(name="Home"), PASSWORD)
+            if options["with_operator"]:
+                operator_seed.seed_operator(PASSWORD, settings.LIMIT_EXPENSES_PER_DAY)
             if options["with_long_text"]:
                 seed_long_text(Group.objects.get(name="Home"))
         self.stdout.write("e2e fixture ready")

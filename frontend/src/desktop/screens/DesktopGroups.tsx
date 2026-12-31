@@ -6,7 +6,7 @@ import { useMe } from "../../auth";
 import { GroupTags, SectionHeading, SectionToggle } from "../../components/groupList";
 import { Amount, Button, ErrorText } from "../../components/ui";
 import { WaitingSummary } from "../../components/Waiting";
-import { hasFilters, KIND_LABEL, NO_FILTERS, openKey, organise, yearOptions, type GroupFilters, type Sort, type Status } from "../../lib/groupList";
+import { canCompareTrips, hasFilters, KIND_LABEL, NO_FILTERS, openKey, organise, yearOptions, type GroupFilters, type Sort, type Status } from "../../lib/groupList";
 import { formatMoney } from "../../lib/money";
 import { NewGroupFields, useNewGroupForm, type Kind } from "../../pages/Groups";
 import { useGroupFilters, useGroupRows, useHideGroup, useSort, useStoredOpen } from "../../pages/useGroupList";
@@ -188,6 +188,11 @@ export default function DesktopGroups() {
           <p className="text-sm text-muted">Balances are in each group's own currency.</p>
         </div>
         <div className="flex items-center gap-2">
+          {canCompareTrips(rows) && (
+            <Link to="/trips" className="inline-flex min-h-10 items-center rounded-md border border-line bg-card px-4 font-medium">
+              Compare trips
+            </Link>
+          )}
           {signedIn && me?.profile && (
             <Link to="/import" className="inline-flex min-h-10 items-center rounded-md border border-line bg-card px-4 font-medium" data-testid="groups-import">
               Import

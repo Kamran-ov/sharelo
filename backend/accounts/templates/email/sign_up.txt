@@ -1,0 +1,1 @@
+{% extends "email/base.txt" %}{% block body %}Someone, hopefully you, asked to create a Sharelo account with this address. If it was not you, ignore this mail: no account exists. Open this link to choose a password and finish. It works for 24 hours:{% endblock %}

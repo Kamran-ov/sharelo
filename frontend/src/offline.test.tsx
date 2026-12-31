@@ -157,6 +157,194 @@ test("the desktop panel closes offline too, with the same body as the phone", as
   expect(snapshot().rows[0].body).toEqual(phoneBody);
 });
 
+// ---- 087: "saved" means stored ----
+
+/** The device takes no write until `now()`; it gives up when it is told to, like the real one. */
+function gate() {
+  const real = store.putWaiting;
+  let open!: () => void;
+  const opened = new Promise<void>((r) => (open = r));
+  store.putWaiting = async (row, signal?: AbortSignal) => {
+    await Promise.race([opened, new Promise((_, no) => signal?.addEventListener("abort", () => no(signal.reason as Error)))]);
+    return real(row);
+  };
+  return {
+    now: () => act(async () => open()),
+    normal: () => void (store.putWaiting = real),
+  };
+}
+const refuseWith = (error: Error) => {
+  const real = store.putWaiting;
+  store.putWaiting = async () => Promise.reject(error);
+  return { normal: () => void (store.putWaiting = real) };
+};
+const newExpense = () => screen.queryByRole("dialog", { name: "New expense" });
+
+describe("test_storing_fails_and_the_form_keeps_everything", () => {
+  const full = "This device is full, so the expense is not saved. Free some space, or save when you are online.";
+  const cannot = "There is no connection, and this browser cannot keep expenses offline.";
+  test.each([
+    ["full", () => refuseWith(new DOMException("full", "QuotaExceededError")), full],
+    ["refused", () => refuseWith(new DOMException("no", "UnknownError")), cannot],
+    ["no answer", gate, cannot],
+  ])("%s", async (kind, breakIt, message) => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+    onTestFinished(() => void vi.useRealTimers());
+    const { cut } = await phone();
+    cut();
+    const form = await openAdd();
+    type(form, "12.50 mercato");
+    fireEvent.change(form.getByLabelText("Description"), { target: { value: "mercato rionale" } });
+    fireEvent.change(form.getByLabelText("Date"), { target: { value: "2026-12-24" } });
+    fireEvent.click(form.getByRole("button", { name: /›|Choose…/, expanded: false }));
+    fireEvent.click(form.getByRole("tab", { name: "Food and drink" }));
+    fireEvent.click(form.getByRole("option", { name: "Dining out" }));
+    fireEvent.click(form.getByRole("button", { name: "Only me" }));
+    const device = breakIt();
+    fireEvent.click(form.getByRole("button", { name: "Save" }));
+    if (kind === "no answer") await act(() => vi.advanceTimersByTimeAsync(5_000));
+
+    expect(await form.findByText(message)).toBeInTheDocument();
+    expect(newExpense()).toBeInTheDocument();
+    expect(form.getByLabelText(/^Amount/)).toHaveValue("12.50");
+    expect(form.getByLabelText("Description")).toHaveValue("mercato rionale");
+    expect(form.getByLabelText("Date")).toHaveValue("2026-12-24");
+    expect(form.getByRole("button", { name: "Food and drink › Dining out" })).toBeInTheDocument();
+    expect(form.getByRole("button", { name: "Only me" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByTestId("waiting-row")).toBeNull();
+
+    device.normal();
+    fireEvent.click(form.getByRole("button", { name: "Save" }));
+    expect(await screen.findAllByTestId("waiting-row")).toHaveLength(1);
+    expect(newExpense()).toBeNull();
+    expect(store.rows.size).toBe(1);
+    expect([...store.rows.values()][0].body).toMatchObject({ amount_cents: 1250, description: "mercato rionale", date: "2026-12-24", category: 11, preset: "personal" });
+  });
+
+  test("a device that stores: the form closes and one row waits", async () => {
+    const { cut } = await phone();
+    cut();
+    type(await openAdd(), "12.50 mercato");
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findAllByTestId("waiting-row")).toHaveLength(1);
+    expect(newExpense()).toBeNull();
+  });
+});
+
+test.each(["offline", "online"])("%s: the form is there until the expense is stored, and a second tap stores nothing more", async (where) => {
+  const { cut, calls } = await phone();
+  if (where === "offline") cut();
+  const device = gate();
+  type(await openAdd(), "12.50 mercato");
+  const save = screen.getByRole("button", { name: "Save" });
+  fireEvent.click(save);
+  fireEvent.click(save);
+  await act(async () => void (await new Promise((r) => setTimeout(r, 30))));
+  expect(newExpense()).toBeInTheDocument();
+  expect(save).toBeDisabled();
+  expect(screen.queryByText("saving…")).toBeNull();
+  expect(calls.filter((c) => c.method === "POST")).toEqual([]);
+  await device.now();
+  await waitFor(() => expect(newExpense()).toBeNull());
+  if (where === "offline") expect(await screen.findAllByTestId("waiting-row")).toHaveLength(1);
+  else await waitFor(() => expect(calls.filter((c) => c.method === "POST")).toHaveLength(1));
+});
+
+test("a device that needs four seconds is slow, not broken: one row", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+  onTestFinished(() => void vi.useRealTimers());
+  const { cut } = await phone();
+  cut();
+  const device = gate();
+  type(await openAdd(), "12.50 mercato");
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await act(() => vi.advanceTimersByTimeAsync(4_000));
+  expect(newExpense()).toBeInTheDocument();
+  await device.now();
+  expect(await screen.findAllByTestId("waiting-row")).toHaveLength(1);
+  await act(() => vi.advanceTimersByTimeAsync(5_000));
+  expect(newExpense()).toBeNull();
+  expect(store.rows.size).toBe(1);
+});
+
+/** Online: the server refuses, but only once `now()` is called. */
+async function refusedLater(el: React.ReactNode, path: string) {
+  let answer!: () => void;
+  const until = new Promise<void>((r) => (answer = r));
+  mockApi(api({ "POST /groups/1/expenses/": () => ({ status: 400, json: { code: "no_rate", detail: "No rate for that day" } }) }));
+  const real = globalThis.fetch;
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    if (init?.method === "POST") await until;
+    return real(url, init);
+  });
+  const view = renderWith(el, path);
+  await waitFor(() => expect(store.reads.has("/groups/1/category-defaults/")).toBe(true));
+  return { view, now: () => act(async () => answer()) };
+}
+
+test("refused with the page still open: the form is back with the text, and no row stays", async () => {
+  const { now } = await refusedLater(page("expenses", <Expenses />), "/g/1/expenses");
+  await waitFor(() => expect(screen.getByLabelText("Add expense")).toBeEnabled());
+  type(await openAdd(), "12.50 mercato");
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await screen.findByText("saving…");
+  await now();
+  const form = within(await screen.findByRole("dialog", { name: "New expense" }));
+  expect(form.getByText("No rate for that day")).toBeInTheDocument();
+  expect(form.getByLabelText("Description")).toHaveValue("mercato");
+  expect(store.rows.size).toBe(0);
+});
+
+test.each(["phone page", "desktop panel"])("refused after the %s was left: the expense is in the list with its reason", async (where) => {
+  const desktop = where === "desktop panel";
+  if (desktop) setWidth(1440);
+  const { view, now } = await refusedLater(
+    desktop ? <AddExpensePanel groupId={1} onClose={() => undefined} onSaved={() => undefined} onWaits={() => undefined} /> : page("expenses", <Expenses />),
+    desktop ? "/" : "/g/1/expenses",
+  );
+  if (desktop) await screen.findByRole("dialog", { name: "Add expense" });
+  else {
+    await waitFor(() => expect(screen.getByLabelText("Add expense")).toBeEnabled());
+    await openAdd();
+  }
+  type(screen, "12.50 mercato");
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect([...store.rows.values()][0]?.maybe).toBe(true)); // the request is on its way
+  view.unmount();
+  await now();
+  await waitFor(() => expect(snapshot().rows).toMatchObject([{ state: "refused", body: { description: "mercato" }, reason: { text: "No rate for that day" } }]));
+  await waitFor(() => expect(snapshot().saving.size).toBe(0));
+});
+
+test.each([true, false])("Delete of a waiting expense when the device refuses (%s): said in the form, and nothing is gone", async (refuses) => {
+  await phone();
+  await put(waits());
+  fireEvent.click(within(await screen.findByTestId("waiting-row")).getByRole("button"));
+  if (refuses) store.changeWaiting = async () => Promise.reject(new DOMException("no", "UnknownError"));
+  fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
+  fireEvent.click(screen.getByRole("button", { name: "Delete for good" }));
+  if (refuses) {
+    expect(await screen.findByText("This device did not accept the change. Try again.")).toBeInTheDocument();
+    expect(store.rows.size).toBe(1);
+  } else {
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Waiting expense" })).toBeNull());
+    expect(store.rows.size).toBe(0);
+  }
+});
+
+test("a waiting expense that another tab sends while it is open here: the form stays, and Save says where it is", async () => {
+  await phone();
+  await put(waits());
+  fireEvent.click(within(await screen.findByTestId("waiting-row")).getByRole("button"));
+  fireEvent.change(await screen.findByLabelText("Description"), { target: { value: "Mercato and more" } });
+  store.rows.clear();
+  await act(() => load());
+  expect(screen.queryByTestId("waiting-row")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(await screen.findByText("This expense was sent meanwhile. You find it in the list.")).toBeInTheDocument();
+  expect(screen.getByLabelText("Description")).toHaveValue("Mercato and more");
+});
+
 test("a stored expense opens offline, but Save and Delete are off and say why", async () => {
   const { cut, on } = await phone();
   cut();

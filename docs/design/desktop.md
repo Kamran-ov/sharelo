@@ -13,8 +13,14 @@ grids or a centred phone column on a big screen are a failed result.
 - `frontend/src/desktop/useIsDesktop.ts` (`DESKTOP_QUERY`) is the only place the breakpoint
   lives. No `lg:`/`xl:` variants in phone pages; no second media query anywhere.
 - `App.tsx` keeps one route tree for both layouts; only the frame changes. Crossing 1024 px keeps
-  the URL, so the page, its URL filters and the server data stay. What a resize loses: an open
-  sheet or panel and the text typed in it (the frame re-mounts).
+  the URL, so the page, its URL filters and the server data stay. Everything else on the page is mounted again.
+- **The layout waits while something is open that a swap would throw away** (088, ADR 017 addendum): a panel, sheet,
+  dialog, full-screen photo, print view, a notice with Undo, a cell being edited, the bank format editor, a Splitwise
+  import with a key or file. It follows the window as soon as the last of them closes. `Sheet`, `SidePanel` and `Dialog`
+  do this themselves; anything else that opens calls `useHoldLayout()` (guard `guard/hold-layout.test.ts`). Never hold
+  for something that is only mounted: the layout would stop following the window, and nothing would say so.
+- Accepted, not a bug: a swap still loses marked rows of a table, an open filter menu, and small forms written directly
+  on a settings page (a new budget, a shop rule).
 - Without `matchMedia` (jsdom, old browsers) the answer is phone.
 
 ## Grid
@@ -216,6 +222,13 @@ both layouts (deep links keep working); the desktop dashboard never navigates to
   currencies differ). Fixed uses `source=recurring`, which is the rule-created set
   (`tests/test_insights_fixed_list.py` guards it). Flexible, member figures and subscriptions are
   not links: no list filter shows exactly those amounts.
+- **Look ahead (080):** `components/LookAhead.tsx`, the phone's card, is the first of the details, only in the running month, and also when nothing is spent yet. The last tile
+  is "Expected by <last day>" with the range below it, unless there are budgets to count. Next 30 days on Recurring is `components/NextPayments.tsx` on both layouts.
+- **Trip card (081):** `components/TripCard.tsx`, the phone's card, is above the filters on the Expenses screen of a trip; its figures stand in three columns, so that the table stays in sight.
+  Dates and budgets are edited in a `SidePanel`.
+- **Pay and Remind (083):** `components/{Pay,Remind}.tsx` stand in a `SidePanel` opened from the row's actions, the same content as the phone's sheets. The question "Did you pay …?" of an earlier visit (`PayQuestions`) is a card over any page, not modal. The QR code uses `--qr-dark` on `--qr-light` in both colour schemes.
+- **Finished trip (082):** `components/TripFinished.tsx` takes the trip card's place. The summary (`DesktopTripSummary`, `/g/:id/trip`) is one band and two columns of the year in review's cards; Share is a `SidePanel`.
+  Compare trips (`DesktopTripCompare`, `/trips`) is a `DataTable` whose rows come sorted, so that a trip without a rate stays last.
 - Panel rows are read-only; "Open in Expenses" opens the panel's exact filter on the Expenses page.
 
 ## Remaining screens (055)
@@ -226,7 +239,7 @@ both layouts (deep links keep working); the desktop dashboard never navigates to
 | `/g/:id/settings` | `desktop/screens/DesktopSettings.tsx` (+ `desktop/settings/*`) | `pages/Settings.tsx` | `lib/defaultSplits.ts`, `ShopRules.tsx:presetBody`/`whoOf`, `BudgetSettings.tsx:ERRORS`, `pages/useAddPerson.ts` |
 | `/account` | `DesktopSettings.tsx:DesktopAccount` (account sections only) | `pages/Account.tsx` | `Account.tsx:ChangeEmailForm`/`ChangePasswordForm`/`DeleteAccountForm`/`MainGroupCard` |
 | `/g/:id/insights/category/:cat`, `…/trip/:trip` | `desktop/insights/DrillDownRedirect.tsx` → the dashboard with `?panel=` | `pages/InsightsCategory.tsx`, `InsightsTrip.tsx` | `InsightsPanel.tsx:panelParam` |
-| `/login`, `/join/:token`, `/forgot`, `/reset/…`, `/verify/…`, `/confirm-email/…` | `desktop/AuthFrame.tsx` around the unchanged page | the same pages | — |
+| `/login`, `/join/:token`, `/forgot`, `/reset/…`, `/verify/…`, `/confirm-email/…`, `/sign-up/…` | `desktop/AuthFrame.tsx` around the unchanged page | the same pages | — |
 
 Rules these screens add:
 
@@ -243,7 +256,7 @@ Rules these screens add:
   server matched through notes, the shop key, or a letter `unaccent` maps differently (ø, æ, ß)
   shows unmarked text, never a mark on the wrong letters.
 - **Public pages** sit in a centred `--auth-width` (440 px) column; the pages themselves are the
-  phone's.
+  phone's. `/privacy` and `/terms` (084) are text to read: a centred column of 672 px.
 - After a desktop drill-down redirect the URL is the dashboard's (`insights?…&panel=…`); a resize to
   the phone shows the Insights page of that period without the drill-down, with the same numbers.
 
@@ -279,7 +292,8 @@ Rules these screens add:
   `lib/yearReview.ts:reviewModel`. Hidden amounts are left out there, once. Never format an amount in the
   components: it would escape the choice.
 - Print: `styles/print.css` applies only while `.review-print` is mounted. Paper is narrower than 1024 px, so
-  `useIsDesktop` keeps its answer meanwhile, or the layout swap would unmount the print view.
+  the print view holds the layout (`useHoldLayout`), or the swap would unmount it. Ctrl+P with a panel open prints the
+  desktop page with the panel (088).
 - Dark tokens are `screen` only: paper always gets the light values.
 
 ## Found and tracked payments (066)

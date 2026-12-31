@@ -13,6 +13,19 @@ def new_share_token() -> str:
     return secrets.token_urlsafe(16)
 
 
+def counts_for_field(**options) -> models.ForeignKey:
+    """The account whose limit a row counts for (084, ADR 039); written once, in no answer of the
+    API. The profile and not the member, so leaving a group does not set a count back."""
+    return models.ForeignKey(
+        "accounts.Profile",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+        **options,
+    )
+
+
 class GroupKind(models.TextChoices):
     """What a group is for (056): the default comes from `services.groups.default_kind`."""
 
@@ -27,6 +40,24 @@ class Group(models.Model):
     share_token = models.CharField(max_length=40, unique=True, default=new_share_token)
     created_at = models.DateTimeField(auto_now_add=True)
     kind = models.CharField(max_length=10, choices=GroupKind.choices, default=GroupKind.OTHER)
+    # A trip's first and last day (081), set by hand; read only while `kind` is trip.
+    trip_start = models.DateField(null=True, blank=True)
+    trip_end = models.DateField(null=True, blank=True)
+    # Whose limit of groups it counts for, and whose limits its guests use (084, ADR 039). Null:
+    # from before 084, or that account was deleted. Says nothing about rights in the group.
+    created_by = models.ForeignKey(
+        "accounts.Profile", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+
+    class Meta:
+        constraints = [
+            # `trip_start__isnull` is spelled out: a comparison with NULL passes a CHECK.
+            models.CheckConstraint(
+                condition=Q(trip_end__isnull=True)
+                | Q(trip_start__isnull=False, trip_end__gte=F("trip_start")),
+                name="group_trip_end_after_start",
+            ),
+        ]
 
 
 class Member(models.Model):
@@ -195,6 +226,7 @@ class ImportBatch(models.Model):
     # Splitwise API imports only (046): which Splitwise group the batch came from, so the import
     # page can say "imported before into <group>". UX only; (source, external_id) stays the guard.
     splitwise_group_id = models.BigIntegerField(null=True, blank=True)
+    counts_for = counts_for_field()
 
     class Meta:
         indexes = [models.Index(fields=["group", "file_sha256"], name="importbatch_group_sha")]
@@ -245,6 +277,11 @@ class RecurringRule(models.Model):
     next_date = models.DateField()
     end_date = models.DateField(null=True, blank=True)
     paused = models.BooleanField(default=False)
+    # The app paused the rule because it needs this person, whose access ended (076, ADR 032).
+    # Cleared when somebody resumes it, or says that it stays paused.
+    paused_for = models.ForeignKey(
+        Member, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     deleted_at = models.DateTimeField(null=True, blank=True)
@@ -306,9 +343,14 @@ class Expense(models.Model):
         RecurringRule, null=True, blank=True, on_delete=models.PROTECT, related_name="expenses"
     )
     notes = models.TextField(blank=True)
+    # Whether a trip counts it per day (081); null = decided by date and category
+    # (`services.trips.counts_per_day`).
+    per_day = models.BooleanField(null=True, blank=True)
     # `merchants.merchant_key(description)`, written only by create_expense/update_expense (032).
     # Derived text for the indexed `merchant=` filter and search; not money, not a balance.
     merchant_key = models.CharField(max_length=300, blank=True, default="")
+    # Typed expenses only; the index below serves it.
+    counts_for = counts_for_field(db_index=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     deleted_at = models.DateTimeField(null=True, blank=True)
@@ -322,6 +364,7 @@ class Expense(models.Model):
             # Needs the SQL functions of migration 0012; see ledger/search.py.
             GinIndex(OpClass(SearchText(), name="gin_trgm_ops"), name="expense_search_trgm"),
             models.Index(fields=["group", "merchant_key"], name="expense_group_merchant"),
+            models.Index(fields=["counts_for", "created_at"], name="expense_counts_for_day"),
         ]
         constraints = [
             models.CheckConstraint(condition=Q(amount_cents__gt=0), name="expense_amount_positive"),
@@ -389,6 +432,7 @@ class Receipt(models.Model):
     height = models.IntegerField(null=True)
     # Made on the device for each chosen file, so a repeated upload is recognised.
     upload_id = models.UUIDField()
+    counts_for = counts_for_field()
     created_at = models.DateTimeField(auto_now_add=True)
     deleted_at = models.DateTimeField(null=True, blank=True)
 
@@ -569,6 +613,52 @@ class BudgetLimit(models.Model):
             ),
             models.CheckConstraint(
                 condition=Q(valid_from__day=1), name="budget_limit_starts_on_first"
+            ),
+        ]
+
+
+class TripBudget(models.Model):
+    """What a trip may cost (081, ADR 036): one amount for the whole trip.
+
+    `owner` null = the whole group's. A personal one is private to its owner unless
+    `visible_to_others`: never read this table without `services.trips.visible`. The owner is an
+    account, not a member: a guest's name can be freed and taken by somebody else.
+    """
+
+    group = models.ForeignKey(Group, on_delete=models.PROTECT, related_name="trip_budgets")
+    owner = models.ForeignKey(
+        "accounts.Profile", null=True, blank=True, on_delete=models.CASCADE, related_name="+"
+    )
+    amount_cents = models.IntegerField()
+    visible_to_others = models.BooleanField(default=False)
+    created_by = models.ForeignKey(
+        "accounts.Profile", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    deleted_at = models.DateTimeField(null=True, blank=True)
+
+    objects = ActiveBudgetManager()
+    all_objects = models.Manager()
+
+    class Meta:
+        base_manager_name = "all_objects"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["group"],
+                condition=Q(deleted_at__isnull=True, owner__isnull=True),
+                name="uniq_live_group_trip_budget",
+            ),
+            models.UniqueConstraint(
+                fields=["group", "owner"],
+                condition=Q(deleted_at__isnull=True, owner__isnull=False),
+                name="uniq_live_personal_trip_budget",
+            ),
+            models.CheckConstraint(
+                condition=Q(amount_cents__gt=0), name="trip_budget_amount_positive"
+            ),
+            models.CheckConstraint(
+                condition=Q(visible_to_others=False) | Q(owner__isnull=False),
+                name="trip_budget_only_personal_is_shared",
             ),
         ]
 

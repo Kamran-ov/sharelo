@@ -8,8 +8,16 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 
 from importers.models import PendingBankRow, ShopRule
-from ledger.models import Expense, ExpensePayer, ExpenseSplit, ImportBatch, Receipt
-from ledger.services import groups, merchants
+from ledger.api import views
+from ledger.models import (
+    Expense,
+    ExpensePayer,
+    ExpenseSplit,
+    ImportBatch,
+    Receipt,
+    SubscriptionAnswer,
+)
+from ledger.services import budgets, groups, merchants, recurring, trips
 
 pytestmark = pytest.mark.django_db
 
@@ -130,6 +138,71 @@ def test_three_times_the_rows_need_the_same_number_of_queries(world, api_a, page
     assert queries(api_a, url) == few
 
 
+@pytest.mark.parametrize(
+    "page",
+    [
+        "groups/{home}/analytics/look-ahead/",
+        "home/analytics/look-ahead/",
+        "home/analytics/look-ahead/?measure=paid",
+        "groups/{home}/recurring/upcoming/",
+        "groups/{home}/budgets/status/",
+    ],
+)
+def test_looking_ahead_needs_the_same_number_of_queries_for_more_rows(
+    world, api_a, monkeypatch, page
+):
+    """080, on 10 July: full months before it, a rule, a tracked payment and waiting rows."""
+    today = datetime.date(2026, 7, 10)
+    monkeypatch.setattr(views, "today", lambda: today)
+    ann = world.member(world.a, world.home)
+    recurring.create_rule(
+        world.home,
+        description="Rent",
+        amount_cents=1000,
+        payer=ann,
+        split_type="equal",
+        category=world.groceries,
+        frequency="monthly",
+        day_of_month=20,
+        start_date=today,
+    )
+    budgets.create_budget(world.home, world.groceries, 100000, world.a, today)
+    add_expenses(world, world.home, 120, 0)
+    add_expenses(world, world.rome, 120, 0)
+    first = Expense.objects.filter(group=world.home).order_by("-date").first()
+    SubscriptionAnswer.objects.create(
+        group=world.home,
+        merchant_key=first.merchant_key,
+        label="Followed",
+        status="tracked",
+        currency="EUR",
+        frequency="monthly",
+        first_date=first.date,
+        first_cents=first.amount_cents,
+    )
+    add_bank_rows(world, 10, 0)
+    url = "/api/" + page.format(home=world.home.id)
+    queries(api_a, url)
+    few = queries(api_a, url)
+    add_expenses(world, world.home, 240, 120)
+    add_expenses(world, world.rome, 240, 120)
+    add_bank_rows(world, 100, 10)
+    assert queries(api_a, url) == few
+
+
+def test_the_trip_card_needs_the_same_number_of_queries_for_more_rows(world, api_a):
+    groups.set_kind(world.rome, "trip")
+    trips.set_dates(world.rome, {"start_date": DAY})
+    trips.create_budget(world.rome, 100000, world.a, personal=False)
+    trips.create_budget(world.rome, 100000, world.b, personal=True, visible_to_others=True)
+    add_expenses(world, world.rome, 10, 0)
+    url = f"/api/groups/{world.rome.id}/trip/"
+    queries(api_a, url)
+    few = queries(api_a, url)
+    add_expenses(world, world.rome, 90, 10)
+    assert queries(api_a, url) == few
+
+
 def test_balances_need_the_same_number_of_queries_for_more_members(world, api_a):
     url = f"/api/groups/{world.rome.id}/balances/"
     add_expenses(world, world.rome, 5, 0)
@@ -179,3 +252,31 @@ def test_a_rule_saved_during_a_bulk_import_counts_for_the_rows_after_it(world, a
     assert second.expense.category_id == world.groceries.id
     rule = ShopRule.objects.get(group=world.home)
     assert rule.last_used_at is not None and rule.last_used_at >= second.decided_at
+
+
+# One more query on this page is a decision: it is read on every tab of every group.
+GROUP_DETAIL = 12
+
+
+@pytest.mark.parametrize(("paused", "extra"), [(0, 0), (1, 1), (4, 1)])
+def test_the_group_detail_needs_exactly_these_queries(world, api_a, paused, extra):
+    """076: one query looks for rules the app paused, and only if there are some a second one
+    looks for whose access ended, however many rules there are."""
+    for n in range(paused):
+        recurring.create_rule(
+            world.rome,
+            description=f"Rent {n}",
+            amount_cents=1000,
+            payer=world.gus,
+            split_type="equal",
+            split_params={},
+            category=world.groceries,
+            frequency="monthly",
+            day_of_month=1,
+            start_date=DAY,
+        )
+    groups.end_access(world.rome, world.member(world.a, world.rome), world.gus.id)
+    with CaptureQueriesContext(connection) as seen:
+        r = api_a.get(f"/api/groups/{world.rome.id}/")
+    assert len(r.json()["paused_rules"]) == paused
+    assert len(seen) == GROUP_DETAIL + extra

@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 
 import { api, ApiError, type GroupDetail, type SettlementRow, type Transfer } from "../api";
 import { useNeedsInternet } from "../components/Offline";
@@ -14,6 +15,19 @@ export interface SettleDefaults {
   from: number;
   to: number;
   cents: number;
+}
+
+/** 083: "I paid another amount", asked on any page, opens the Settle form of that group's Balances. */
+export function useSettleFromElsewhere(open: (d: SettleDefaults) => void) {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const settle = (location.state as { settle?: SettleDefaults } | null)?.settle;
+  useEffect(() => {
+    if (!settle) return;
+    open(settle);
+    navigate(location.pathname, { replace: true, state: null }); // once: not again after a reload
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settle]);
 }
 
 const errorText = (e: unknown) => (e instanceof ApiError ? e.detail || e.code : "Something went wrong");

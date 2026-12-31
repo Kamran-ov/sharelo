@@ -1,10 +1,10 @@
 ---
 id: 075
 title: Sign-up does not say that an address is taken
-status: draft
+status: done
 risk: normal
-depends_on: [067]
-pr:
+depends_on: [076]
+pr: 125
 ---
 
 ## Goal
@@ -25,3 +25,6 @@ open sign-up, so it is a small leak (finding 19 in `docs/security-check.md`).
 
 ## Notes
 One more step for every new person. That is the price, and the reason why this is a draft.
+
+## Operator decision (2026-12-28)
+Approved: open sign-up is on and Brevo is set up on the server. If email is off, sign-up keeps working as it does today.

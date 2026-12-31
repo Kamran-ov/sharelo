@@ -18,7 +18,9 @@ from accounts.services import (
     export,
     google,
     password_reset,
+    payment_details,
     push,
+    sign_up,
     verification,
 )
 from accounts.services.access import (
@@ -26,10 +28,14 @@ from accounts.services.access import (
     can_register,
     guest_ids,
     held_guests,
+    is_confirmed,
+    newest_invite,
     require_can_register,
+    sign_up_open,
 )
 from ledger.errors import LedgerError
 from ledger.services import groups
+from sharelo.demo import demos
 from sharelo.net import client_ip
 
 
@@ -37,6 +43,9 @@ def me_body(request, guest_refused: list[dict] | None = None) -> dict:
     user = request.user
     profile = getattr(user, "profile", None) if user.is_authenticated else None
     guests = sorted(guest_ids(request))
+    demo = getattr(request, "demo", None)
+    # The operator's switch is in the real tables, so a demo asked before it was entered (085).
+    is_open = sign_up_open() if demo is None else request.sign_up_open
     return {
         "authenticated": profile is not None,
         "profile": None
@@ -47,16 +56,20 @@ def me_body(request, guest_refused: list[dict] | None = None) -> dict:
             "email": user.email,
             "main_group_id": profile.main_group_id,
             "email_verified": profile.email_verified_at is not None,
+            # 084: what an unconfirmed account cannot do yet (invite, receipts, payment details).
+            "must_confirm": not is_confirmed(profile),
             "has_password": user.has_usable_password(),
             "google_linked": bool(profile.google_sub),
         },
         "guest_memberships": guests,
         "guest_refused": guest_refused or [],
-        "google_enabled": bool(settings.GOOGLE_CLIENT_ID),
-        "registration_open": settings.REGISTRATION_OPEN,
-        "can_register": can_register(request),
+        "google_enabled": bool(settings.GOOGLE_CLIENT_ID) and demo is None,
+        "registration_open": is_open,
+        "can_register": can_register(request) if demo is None else is_open,
         "email_enabled": settings.EMAIL_ENABLED,
-        "push_public_key": settings.VAPID_PUBLIC_KEY if settings.PUSH_ENABLED else None,
+        "push_public_key": (
+            settings.VAPID_PUBLIC_KEY if settings.PUSH_ENABLED and demo is None else None
+        ),
         # The zone every timestamp's date is shown in (044 class 18): the server's, never the
         # phone's — the zone "today", expense dates and rates are decided in.
         "time_zone": settings.TIME_ZONE,
@@ -64,6 +77,7 @@ def me_body(request, guest_refused: list[dict] | None = None) -> dict:
             "commit": settings.SHARELO_COMMIT or None,
             "deployed_at": settings.SHARELO_DEPLOYED_AT or None,
         },
+        "demo": {"ends_at": demos.ends_at(demo)} if demo is not None else None,
     }
 
 
@@ -99,11 +113,50 @@ class RegisterView(CsrfProtectedAPIView):
     def post(self, request):
         # Before validation: a closed site must not reveal which emails are taken.
         require_can_register(request)
+        # With email on, only the click in a mail creates an account (075). Before validation
+        # too: the same answer for every address.
+        sign_up.refuse_direct()
         data = serializers.RegisterSerializer(data=request.data)
         data.is_valid(raise_exception=True)
-        profile = auth.register(**data.validated_data)
+        profile = auth.register_here(**data.validated_data, ip=client_ip(request))
         verification.send_after_register(profile, client_ip(request), emails.origin_of(request))
         return sign_in(request, profile.user, status=201)
+
+
+class SignUpView(CsrfProtectedAPIView):
+    throttle_classes = [AuthThrottle]
+
+    @extend_schema(request=serializers.SignUpSerializer, responses=serializers.EmptySerializer)
+    def post(self, request):
+        require_can_register(request)
+        data = serializers.SignUpSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        sign_up.request_sign_up(
+            **data.validated_data,
+            invite=newest_invite(request),
+            guest_ids=guest_ids(request),
+            ip=client_ip(request),
+            origin=emails.origin_of(request),
+        )
+        # The same body whether or not the address has an account.
+        return Response({})
+
+
+class SignUpConfirmView(CsrfProtectedAPIView):
+    throttle_classes = [AuthThrottle]
+
+    @extend_schema(
+        request=serializers.SignUpConfirmSerializer,
+        responses={201: serializers.SignUpResultSerializer},
+    )
+    def post(self, request):
+        data = serializers.SignUpConfirmSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        done = sign_up.confirm(**data.validated_data)
+        me = sign_in(request, done.profile.user).data
+        # After sign_in: this browser may have taken a name since the mail was asked for.
+        group_id, join_token = sign_up.landing(done)
+        return Response({"me": me, "group_id": group_id, "join_token": join_token}, status=201)
 
 
 class LoginView(CsrfProtectedAPIView):
@@ -124,7 +177,9 @@ class GoogleView(CsrfProtectedAPIView):
         data = serializers.GoogleSerializer(data=request.data)
         data.is_valid(raise_exception=True)
         claims = google.verify_id_token(data.validated_data["id_token"])
-        profile = auth.login_with_google(claims, allow_create=can_register(request))
+        profile = auth.login_with_google(
+            claims, allow_create=can_register(request), ip=client_ip(request)
+        )
         return sign_in(request, profile.user)
 
 
@@ -291,6 +346,32 @@ class PasswordChangeView(CsrfProtectedAPIView):
         # This session keeps working; every other session's auth hash no longer matches.
         update_session_auth_hash(request, profile.user)
         return Response({})
+
+
+class PaymentDetailsView(CsrfProtectedAPIView):
+    """My own (083). Somebody who owes me reads them through `groups/{id}/pay/{member}/`."""
+
+    def get_throttles(self):
+        return [AuthThrottle()] if self.request.method == "PATCH" else []
+
+    @extend_schema(responses=serializers.PaymentDetailsSerializer)
+    def get(self, request):
+        return Response(payment_details.read(_me(request)))
+
+    @extend_schema(
+        request=serializers.PaymentDetailsChangeSerializer,
+        responses=serializers.PaymentDetailsSerializer,
+    )
+    def patch(self, request):
+        profile = _me(request)
+        data = serializers.PaymentDetailsChangeSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        changes = dict(data.validated_data)
+        password, token = changes.pop("password", None), changes.pop("id_token", None)
+        claims = google.verify_id_token(token) if token else None
+        return Response(
+            payment_details.change(profile, changes, password, claims, emails.origin_of(request))
+        )
 
 
 class ExportView(APIView):

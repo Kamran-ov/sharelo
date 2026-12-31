@@ -6,6 +6,7 @@ import { LoadFailure, LoadingBlock } from "../components/ui";
 import { choiceOf, defaultsBody, LABELS, type Choice } from "../lib/defaultSplits";
 import { storedPercent } from "../lib/presets";
 import { useCategories, pickerTree } from "../lib/categories";
+import { endedNamed, restsText, sharingIds } from "../lib/sharing";
 
 export default function DefaultSplits({ group }: { group: GroupDetail }) {
   const qc = useQueryClient();
@@ -45,10 +46,11 @@ export default function DefaultSplits({ group }: { group: GroupDetail }) {
           <h3 className="text-sm font-semibold text-muted">{parent.name}</h3>
           {parent.children.map((k) => {
             const current = defaults.data[String(k.id)];
-            const twoOnly = group.members.length !== 2;
+            const twoOnly = sharingIds(group).length !== 2;
             // The sheet cannot honour these outside a 2-member group; keep them untouched instead of hiding them.
             const stored = choiceOf(current);
-            const choice = twoOnly && (stored === "custom" || stored === "all_other") ? "kept" : stored;
+            const rests = endedNamed(group, current?.params);
+            const choice = rests || (twoOnly && (stored === "custom" || stored === "all_other")) ? "kept" : stored;
             const percent = storedPercent(current?.params, me) ?? 50;
             return (
               <div key={k.id} className="flex flex-wrap items-center gap-2 py-1" data-testid={`default-${k.id}`}>
@@ -79,6 +81,7 @@ export default function DefaultSplits({ group }: { group: GroupDetail }) {
                     onBlur={(e) => save(k.id, "custom", Number(e.target.value))}
                   />
                 )}
+                {rests && <p className="w-full break-words text-xs text-muted">{restsText(rests)}</p>}
                 {saved === k.id && <span className="text-xs text-primary">Saved</span>}
                 {error?.category === k.id && (
                   <p role="alert" className="w-full break-words text-sm text-danger">

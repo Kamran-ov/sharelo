@@ -5,8 +5,8 @@ from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
-from accounts.services import email_limits
-from ledger.services import receipts
+from accounts.services import clean_up, email_limits
+from ledger.services import notifications, receipts
 from ledger.services.rates import ensure_rates, fetch_ecb_rates, used_secondary_currencies
 from ledger.services.recurring import generate_due, record_job_run
 from sharelo.healthchecks import ping
@@ -58,13 +58,18 @@ class Command(BaseCommand):
         email_limits.prune()  # 067: nothing about sign-ins stays longer than a day
 
         result = generate_due(today)
+        notifications.notify_rules_paused(result.paused)
+        cleaned = self._clean_up_accounts()
+        # After the clean-up: receipts of a group that just went are erased today.
         erased = self._erase_receipts()
         # Recorded before the failure check: the job did run, some rules just failed.
         record_job_run("run_daily", timezone.now())
         self.stdout.write(
             f"rates upserted: {rates}\n"
             f"expenses created: {len(result.created)}\n"
-            f"rules failed: {len(result.failed)}"
+            f"rules paused: {len(result.paused)}\n"
+            f"rules failed: {len(result.failed)}\n"
+            f"{cleaned}"
         )
         if erased:
             self.stdout.write(erased)
@@ -73,8 +78,20 @@ class Command(BaseCommand):
             raise CommandError(f"{len(result.failed)} rule(s) failed ({detail})")
         return (
             f"rates upserted: {rates}, expenses created: {len(result.created)}, "
-            f"rules failed: 0{rate_note}" + (f", {erased}" if erased else "")
+            f"rules paused: {len(result.paused)}, rules failed: 0{rate_note}, {cleaned}"
+            + (f", {erased}" if erased else "")
         )
+
+    def _clean_up_accounts(self) -> str:
+        """084: numbers only, never an address."""
+        try:
+            done = clean_up.run(timezone.now())
+        except Exception:
+            logger.exception("cleaning up accounts failed")
+            self.stderr.write("cleaning up accounts failed")
+            return "cleaning up accounts failed"
+        text = f"accounts reminded: {done.reminded}, deleted: {done.deleted}"
+        return text + (f", failed: {done.failed}" if done.failed else "")
 
     def _erase_receipts(self) -> str:
         """070: files deleted 30 days ago. A failure is noted; what is left goes tomorrow."""

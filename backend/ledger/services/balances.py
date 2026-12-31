@@ -6,15 +6,20 @@ A settlement raises the sender's net and lowers the receiver's by the same amoun
 group therefore always sum to 0; if they do not, `LedgerError("balance_drift")` is raised rather
 than returning wrong balances.
 
+The four sums are one SQL statement (078, ADR 031), so a write that commits during a read is in all
+of them or in none. Never split them into separate statements.
+
 `simplify_debts` is greedy: the largest debtor pays the largest creditor, ties broken by lowest
 member id, so the output is deterministic. Every step settles at least one person, so the
 number of transfers is below the number of people involved.
 """
 
 import datetime
+from dataclasses import dataclass, field
+from typing import Any
 
 from django.db import IntegrityError, transaction
-from django.db.models import Sum
+from django.db.models import BigIntegerField, QuerySet, Sum, Value
 from django.utils import timezone
 
 from ledger.errors import LedgerError
@@ -23,45 +28,70 @@ from ledger.models import ExpensePayer, ExpenseSplit, Group, ImportBatch, Member
 _DUPLICATE_CONSTRAINT = "uniq_settlement_source_external_id"
 
 
-def _sum_by_member(rows, field: str) -> dict[int, int]:
-    return {r["member_id"]: r["total"] for r in rows.values("member_id").annotate(total=Sum(field))}
+@dataclass
+class _Sums:
+    """Cents per member id."""
+
+    paid: dict[int, int] = field(default_factory=dict)
+    owed: dict[int, int] = field(default_factory=dict)
+    sent: dict[int, int] = field(default_factory=dict)
+    received: dict[int, int] = field(default_factory=dict)
+    members: dict[int, int] = field(default_factory=dict)  # a group's member ids, each with 0
+
+    def net(self, mid: int) -> int:
+        return (
+            self.paid.get(mid, 0)
+            - self.owed.get(mid, 0)
+            + self.sent.get(mid, 0)
+            - self.received.get(mid, 0)
+        )
+
+    def summary(self, mid: int) -> dict[str, int]:
+        return {
+            "paid": self.paid.get(mid, 0),
+            "owed_share": self.owed.get(mid, 0),
+            "net": self.net(mid),
+        }
 
 
-# The four sums below are the only definition of a net. `net_balances` scopes them to one
-# group, `nets_for_members` (055, the groups list) to a set of members across groups; both go
-# through the same managers and the same live filter, so the two routes cannot drift.
+def _part(kind: str, rows: QuerySet, member: str, cents: str) -> QuerySet:
+    summed = rows.order_by().values(member).annotate(kind=Value(kind), cents=Sum(cents))
+    return summed.values_list("kind", member, "cents")
 
 
-def _settlement_flows(group: Group) -> tuple[dict[int, int], dict[int, int]]:
-    return _settlement_flows_where({"group": group}, {"group": group})
+# The only definition of a net. `_group_sums` scopes it to one group, `nets_for_members` (055, the
+# groups list) to a set of members across groups; both go through the same managers and the same
+# live filter, so the two routes cannot drift.
 
 
-def _settlement_flows_where(
-    sent_scope: dict, received_scope: dict
-) -> tuple[dict[int, int], dict[int, int]]:
-    sent = _sum_by_member_key(sent_scope, "from_member_id")
-    received = _sum_by_member_key(received_scope, "to_member_id")
-    return sent, received
+def _read_sums(
+    expense_scope: dict[str, Any],
+    sent_scope: dict[str, Any],
+    received_scope: dict[str, Any],
+    *more: QuerySet,
+) -> _Sums:
+    live = {**expense_scope, "expense__deleted_at__isnull": True}
+    rows = _part("paid", ExpensePayer.objects.filter(**live), "member_id", "paid_cents").union(
+        _part("owed", ExpenseSplit.objects.filter(**live), "member_id", "owed_cents"),
+        _part("sent", Settlement.objects.filter(**sent_scope), "from_member_id", "amount_cents"),
+        _part(
+            "received", Settlement.objects.filter(**received_scope), "to_member_id", "amount_cents"
+        ),
+        *more,
+        all=True,
+    )
+    sums = _Sums()
+    for kind, member_id, cents in rows:
+        getattr(sums, kind)[member_id] = cents
+    return sums
 
 
-def _sum_by_member_key(scope: dict, key: str) -> dict[int, int]:
-    rows = Settlement.objects.filter(**scope).values(key).annotate(total=Sum("amount_cents"))
-    return {r[key]: r["total"] for r in rows}
-
-
-def _paid_and_owed(group: Group) -> tuple[dict[int, int], dict[int, int]]:
-    return _paid_and_owed_where({"expense__group": group})
-
-
-def _paid_and_owed_where(scope: dict) -> tuple[dict[int, int], dict[int, int]]:
-    live = {**scope, "expense__deleted_at__isnull": True}
-    paid = _sum_by_member(ExpensePayer.objects.filter(**live), "paid_cents")
-    owed = _sum_by_member(ExpenseSplit.objects.filter(**live), "owed_cents")
-    return paid, owed
-
-
-def _net(mid: int, paid, owed, sent, received) -> int:
-    return paid.get(mid, 0) - owed.get(mid, 0) + sent.get(mid, 0) - received.get(mid, 0)
+def _group_sums(group: Group) -> _Sums:
+    # In the same statement, so a new member and their first expense arrive together.
+    members = group.members.order_by().values_list(
+        Value("members"), "id", Value(0, output_field=BigIntegerField())
+    )
+    return _read_sums({"expense__group": group}, {"group": group}, {"group": group}, members)
 
 
 def _check_balanced(nets: dict[int, int]) -> None:
@@ -71,27 +101,24 @@ def _check_balanced(nets: dict[int, int]) -> None:
 
 
 def net_balances(group: Group) -> dict[int, int]:
-    paid, owed = _paid_and_owed(group)
-    sent, received = _settlement_flows(group)
-    nets = {
-        member_id: _net(member_id, paid, owed, sent, received)
-        for member_id in group.members.values_list("id", flat=True)
-    }
+    sums = _group_sums(group)
+    nets = {mid: sums.net(mid) for mid in sorted(sums.members)}
     _check_balanced(nets)
     return nets
 
 
 def nets_for_members(member_ids: list[int]) -> dict[int, int]:
-    """The net of each given member in its own group, in 4 queries however many groups.
+    """The net of each given member in its own group, in one statement however many groups.
 
     Same sums and sign as `net_balances` (055: "my balance" on the groups list). A member's
     group is not checked for balance here; `net_balances` does that on the group's own pages."""
     ids = list(member_ids)
     if not ids:
         return {}
-    paid, owed = _paid_and_owed_where({"member_id__in": ids})
-    sent, received = _settlement_flows_where({"from_member_id__in": ids}, {"to_member_id__in": ids})
-    return {mid: _net(mid, paid, owed, sent, received) for mid in ids}
+    sums = _read_sums(
+        {"member_id__in": ids}, {"from_member_id__in": ids}, {"to_member_id__in": ids}
+    )
+    return {mid: sums.net(mid) for mid in ids}
 
 
 def simplify_debts(nets: dict[int, int]) -> list[tuple[int, int, int]]:
@@ -165,17 +192,10 @@ def delete_settlement(group: Group, settlement_id: int) -> None:
 
 
 def member_summaries(group: Group) -> dict[int, dict[str, int]]:
-    """`member_summary` for every member from one pass of the sums: O(1) queries."""
-    paid, owed = _paid_and_owed(group)
-    sent, received = _settlement_flows(group)
-    out = {
-        mid: {
-            "paid": paid.get(mid, 0),
-            "owed_share": owed.get(mid, 0),
-            "net": _net(mid, paid, owed, sent, received),
-        }
-        for mid in group.members.values_list("id", flat=True)
-    }
+    """`member_summary` for every member. An answer that also needs the nets takes them from here:
+    a second read could see another state."""
+    sums = _group_sums(group)
+    out = {mid: sums.summary(mid) for mid in sorted(sums.members)}
     _check_balanced({mid: row["net"] for mid, row in out.items()})
     return out
 
@@ -183,11 +203,4 @@ def member_summaries(group: Group) -> dict[int, dict[str, int]]:
 def member_summary(group: Group, member: Member) -> dict[str, int]:
     if member.group_id != group.pk:
         raise LedgerError("member_not_in_group", f"member {member.pk}")
-    paid, owed = _paid_and_owed(group)
-    sent, received = _settlement_flows(group)
-    mid = member.pk
-    return {
-        "paid": paid.get(mid, 0),
-        "owed_share": owed.get(mid, 0),
-        "net": paid.get(mid, 0) - owed.get(mid, 0) + sent.get(mid, 0) - received.get(mid, 0),
-    }
+    return _group_sums(group).summary(member.pk)

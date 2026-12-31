@@ -5,6 +5,29 @@
         "version": "1.0.0"
     },
     "paths": {
+        "/api/about/": {
+            "get": {
+                "operationId": "about_retrieve",
+                "tags": [
+                    "about"
+                ],
+                "security": [
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/About"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/account/delete": {
             "get": {
                 "operationId": "account_delete_retrieve",
@@ -280,6 +303,77 @@
                 "responses": {
                     "200": {
                         "description": "No response body"
+                    }
+                }
+            }
+        },
+        "/api/account/payment-details": {
+            "get": {
+                "operationId": "account_payment_details_retrieve",
+                "description": "My own (083). Somebody who owes me reads them through `groups/{id}/pay/{member}/`.",
+                "tags": [
+                    "account"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PaymentDetails"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
+            "patch": {
+                "operationId": "account_payment_details_partial_update",
+                "description": "My own (083). Somebody who owes me reads them through `groups/{id}/pay/{member}/`.",
+                "tags": [
+                    "account"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedPaymentDetailsChange"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedPaymentDetailsChange"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedPaymentDetailsChange"
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PaymentDetails"
+                                }
+                            }
+                        },
+                        "description": ""
                     }
                 }
             }
@@ -571,6 +665,91 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/Me"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/auth/sign-up": {
+            "post": {
+                "operationId": "auth_sign_up_create",
+                "tags": [
+                    "auth"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SignUp"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SignUp"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SignUp"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "description": "No response body"
+                    }
+                }
+            }
+        },
+        "/api/auth/sign-up/confirm": {
+            "post": {
+                "operationId": "auth_sign_up_confirm_create",
+                "tags": [
+                    "auth"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SignUpConfirm"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SignUpConfirm"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SignUpConfirm"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SignUpResult"
                                 }
                             }
                         },
@@ -1143,6 +1322,32 @@
                 }
             }
         },
+        "/api/demo/start": {
+            "post": {
+                "operationId": "demo_start_create",
+                "tags": [
+                    "demo"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DemoStart"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/groups/": {
             "get": {
                 "operationId": "groups_list",
@@ -1439,6 +1644,76 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/Analytics"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/groups/{group_id}/analytics/look-ahead/": {
+            "get": {
+                "operationId": "groups_analytics_look_ahead_retrieve",
+                "description": "The running month of this group: spent, still to come, expected end (080).",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "kind",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "all",
+                                "personal",
+                                "shared"
+                            ]
+                        },
+                        "description": "personal = exactly one member has a share > 0; default all (063)"
+                    },
+                    {
+                        "in": "query",
+                        "name": "measure",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "paid",
+                                "spent"
+                            ]
+                        },
+                        "description": "spent = own shares (default); paid"
+                    },
+                    {
+                        "in": "query",
+                        "name": "person",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "one person's figures (063): a member id in a group, a profile id in Home"
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/LookAhead"
                                 }
                             }
                         },
@@ -3917,6 +4192,62 @@
                 }
             }
         },
+        "/api/groups/{group_id}/leave": {
+            "post": {
+                "operationId": "groups_leave_create",
+                "description": "The caller's own access ends; guests too. An open balance needs a yes (076).",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Leave"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Leave"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Leave"
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/LeaveResult"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/groups/{group_id}/link": {
             "post": {
                 "operationId": "groups_link_create",
@@ -4072,6 +4403,96 @@
             "post": {
                 "operationId": "groups_members_end_access_create",
                 "description": "The person stops seeing the group; name, expenses and balance stay (067, ADR 025).",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "mid",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/GroupDetail"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/groups/{group_id}/members/{mid}/remind": {
+            "post": {
+                "operationId": "groups_members_remind_create",
+                "description": "Every `groups/<group_id>/...` view derives from this; it is the only membership check.\n\nCSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.\nA missing group and a non-member get the same 404 so existence is not revealed.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "mid",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Reminded"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/groups/{group_id}/members/{mid}/restore-access": {
+            "post": {
+                "operationId": "groups_members_restore_access_create",
+                "description": "Undo: the name can be taken again through the share link (076, ADR 032).",
                 "parameters": [
                     {
                         "in": "path",
@@ -4295,6 +4716,126 @@
                                     "items": {
                                         "$ref": "#/components/schemas/SettlementOut"
                                     }
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/groups/{group_id}/pay/{mid}/": {
+            "get": {
+                "operationId": "groups_pay_retrieve",
+                "description": "How I can pay whom I owe (083). The only answer with somebody else's payment details.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "mid",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PayOut"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/groups/{group_id}/pay/{mid}/paid": {
+            "post": {
+                "operationId": "groups_pay_paid_create",
+                "description": "\"Yes, I paid\": records it once, however often it is sent.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "mid",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Paid"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Paid"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Paid"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SettlementOut"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SettlementOut"
                                 }
                             }
                         },
@@ -4714,6 +5255,43 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/RecurringStatus"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/groups/{group_id}/recurring/upcoming/": {
+            "get": {
+                "operationId": "groups_recurring_upcoming_retrieve",
+                "description": "The next 30 days of known payments, whole amounts (080).",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UpcomingPayments"
                                 }
                             }
                         },
@@ -5393,6 +5971,291 @@
                 }
             }
         },
+        "/api/groups/{group_id}/trip/": {
+            "get": {
+                "operationId": "groups_trip_retrieve",
+                "description": "What can still be spent today, for every date a device can have now (081).",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Trip"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
+            "patch": {
+                "operationId": "groups_trip_partial_update",
+                "description": "What can still be spent today, for every date a device can have now (081).",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedTripDates"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedTripDates"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedTripDates"
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Trip"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/groups/{group_id}/trip/budgets/": {
+            "post": {
+                "operationId": "groups_trip_budgets_create",
+                "description": "Every write answers with the whole card, so the screen needs no second request.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/TripBudgetWrite"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/TripBudgetWrite"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/TripBudgetWrite"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Trip"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/groups/{group_id}/trip/budgets/{tid}/": {
+            "patch": {
+                "operationId": "groups_trip_budgets_partial_update",
+                "description": "Every write answers with the whole card, so the screen needs no second request.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "tid",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedTripBudgetUpdate"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedTripBudgetUpdate"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedTripBudgetUpdate"
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Trip"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
+            "delete": {
+                "operationId": "groups_trip_budgets_destroy",
+                "description": "Every write answers with the whole card, so the screen needs no second request.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "tid",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No response body"
+                    }
+                }
+            }
+        },
+        "/api/groups/{group_id}/trip/summary/": {
+            "get": {
+                "operationId": "groups_trip_summary_retrieve",
+                "description": "What the trip cost (082). `finished_from` tells the page whether to show it yet.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TripSummary"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/home/analytics/": {
             "get": {
                 "operationId": "home_analytics_retrieve",
@@ -5527,6 +6390,68 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/Analytics"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/home/analytics/look-ahead/": {
+            "get": {
+                "operationId": "home_analytics_look_ahead_retrieve",
+                "description": "The running month of the caller's Home (080).",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "kind",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "all",
+                                "personal",
+                                "shared"
+                            ]
+                        },
+                        "description": "personal = exactly one member has a share > 0; default all (063)"
+                    },
+                    {
+                        "in": "query",
+                        "name": "measure",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "paid",
+                                "spent"
+                            ]
+                        },
+                        "description": "spent = own shares (default); paid"
+                    },
+                    {
+                        "in": "query",
+                        "name": "person",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "one person's figures (063): a member id in a group, a profile id in Home"
+                    }
+                ],
+                "tags": [
+                    "home"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/LookAhead"
                                 }
                             }
                         },
@@ -6968,10 +7893,110 @@
                     }
                 }
             }
+        },
+        "/api/trips/compare/": {
+            "get": {
+                "operationId": "trips_compare_retrieve",
+                "description": "The trips of this session next to each other (082), guests included, as `groups/`.",
+                "tags": [
+                    "trips"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TripCompare"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
         }
     },
     "components": {
         "schemas": {
+            "About": {
+                "type": "object",
+                "properties": {
+                    "operator_name": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "operator_contact": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "operator_address": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "optional (090)"
+                    },
+                    "operator_register": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "company number, optional (090)"
+                    },
+                    "hosting": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "backup_days": {
+                        "type": "integer"
+                    },
+                    "backup_remote_days": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "null: backups do not leave the server"
+                    },
+                    "receipt_days": {
+                        "type": "integer",
+                        "description": "until a deleted receipt is erased"
+                    },
+                    "behind_cloudflare": {
+                        "type": "boolean"
+                    },
+                    "email_enabled": {
+                        "type": "boolean"
+                    },
+                    "push_enabled": {
+                        "type": "boolean"
+                    },
+                    "google_enabled": {
+                        "type": "boolean"
+                    },
+                    "demo_enabled": {
+                        "type": "boolean"
+                    },
+                    "limits": {
+                        "$ref": "#/components/schemas/Limits"
+                    }
+                },
+                "required": [
+                    "backup_days",
+                    "backup_remote_days",
+                    "behind_cloudflare",
+                    "demo_enabled",
+                    "email_enabled",
+                    "google_enabled",
+                    "hosting",
+                    "limits",
+                    "operator_address",
+                    "operator_contact",
+                    "operator_name",
+                    "operator_register",
+                    "push_enabled",
+                    "receipt_days"
+                ]
+            },
             "Analytics": {
                 "type": "object",
                 "properties": {
@@ -6996,10 +8021,6 @@
                     },
                     "total_cents": {
                         "type": "integer"
-                    },
-                    "projection_cents": {
-                        "type": "integer",
-                        "nullable": true
                     },
                     "per_month_cents": {
                         "type": "integer",
@@ -8402,14 +9423,19 @@
                         "description": "spent / available in tenths of %, floored; null: none available"
                     },
                     "state": {
-                        "$ref": "#/components/schemas/StateEnum"
+                        "$ref": "#/components/schemas/BudgetStatusRowStateEnum"
                     },
                     "projected_cents": {
                         "type": "integer",
-                        "nullable": true
+                        "nullable": true,
+                        "description": "expected end (080): the running month of a monthly budget only"
                     },
                     "projected_over": {
                         "type": "boolean"
+                    },
+                    "projected_estimated": {
+                        "type": "boolean",
+                        "description": "false: spent and known payments only, so the end is at least this"
                     }
                 },
                 "required": [
@@ -8432,6 +9458,7 @@
                     "person_id",
                     "person_name",
                     "projected_cents",
+                    "projected_estimated",
                     "projected_over",
                     "remaining_cents",
                     "spent_cents",
@@ -8439,6 +9466,15 @@
                     "visible_to_others",
                     "year_passed_tenths"
                 ]
+            },
+            "BudgetStatusRowStateEnum": {
+                "enum": [
+                    "ok",
+                    "warning",
+                    "over"
+                ],
+                "type": "string",
+                "description": "* `ok` - ok\n* `warning` - warning\n* `over` - over"
             },
             "BudgetSuggestion": {
                 "type": "object",
@@ -9028,6 +10064,24 @@
                 "type": "string",
                 "description": "* `,` - ,\n* `;` - ;\n* `\t` - \t\n* `|` - |"
             },
+            "DemoStart": {
+                "type": "object",
+                "properties": {
+                    "group_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "The household; null when the visitor left it"
+                    },
+                    "ends_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                },
+                "required": [
+                    "ends_at",
+                    "group_id"
+                ]
+            },
             "Described": {
                 "type": "object",
                 "properties": {
@@ -9254,6 +10308,57 @@
                 "type": "string",
                 "description": "* `utf-8` - utf-8\n* `cp1252` - cp1252\n* `latin-1` - latin-1"
             },
+            "EverydayEstimate": {
+                "type": "object",
+                "properties": {
+                    "cents": {
+                        "type": "integer"
+                    },
+                    "months": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "YYYY-MM, oldest first"
+                    },
+                    "days_left": {
+                        "type": "integer",
+                        "description": "after today"
+                    },
+                    "left_out": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/LeftOut"
+                        }
+                    }
+                },
+                "required": [
+                    "cents",
+                    "days_left",
+                    "left_out",
+                    "months"
+                ]
+            },
+            "ExpectedEnd": {
+                "type": "object",
+                "properties": {
+                    "cents": {
+                        "type": "integer",
+                        "description": "spent + known + estimate"
+                    },
+                    "low_cents": {
+                        "type": "integer"
+                    },
+                    "high_cents": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "cents",
+                    "high_cents",
+                    "low_cents"
+                ]
+            },
             "ExpenseBulk": {
                 "type": "object",
                 "properties": {
@@ -9368,6 +10473,11 @@
                     "notes": {
                         "type": "string"
                     },
+                    "per_day": {
+                        "type": "boolean",
+                        "nullable": true,
+                        "description": "whether a trip counts it per day (081); null = by date and category"
+                    },
                     "client_id": {
                         "type": "string",
                         "format": "uuid",
@@ -9434,6 +10544,10 @@
                     },
                     "notes": {
                         "type": "string"
+                    },
+                    "per_day": {
+                        "type": "boolean",
+                        "nullable": true
                     },
                     "payers": {
                         "type": "array",
@@ -9677,7 +10791,11 @@
                         "description": "what the group is for (056); editable\n\n* `home` - home\n* `trip` - trip\n* `other` - other"
                     },
                     "share_token": {
-                        "type": "string"
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "can_invite": {
+                        "type": "boolean"
                     },
                     "members": {
                         "type": "array",
@@ -9690,9 +10808,23 @@
                     },
                     "receipt_storage": {
                         "$ref": "#/components/schemas/ReceiptStorage"
+                    },
+                    "paused_rules": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PausedRule"
+                        },
+                        "description": "rules the app paused because they need somebody without access (076)"
+                    },
+                    "trip_start": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true,
+                        "description": "set: expenses can be counted per day or in advance (081)"
                     }
                 },
                 "required": [
+                    "can_invite",
                     "currency",
                     "id",
                     "is_main",
@@ -9702,8 +10834,10 @@
                     "members",
                     "my_member_id",
                     "name",
+                    "paused_rules",
                     "receipt_storage",
-                    "share_token"
+                    "share_token",
+                    "trip_start"
                 ]
             },
             "GroupKindEnum": {
@@ -9843,6 +10977,10 @@
                         "type": "boolean",
                         "description": "you joined earlier and this person still sees the group (067)"
                     },
+                    "can_restore_access": {
+                        "type": "boolean",
+                        "description": "this person's access ended and you may give the name back (076)"
+                    },
                     "color_slot": {
                         "type": "integer",
                         "description": "1-8: the person's chart colour for this viewer (063); computed, never stored"
@@ -9850,6 +10988,7 @@
                 },
                 "required": [
                     "can_end_access",
+                    "can_restore_access",
                     "color_slot",
                     "display_name",
                     "id",
@@ -9953,6 +11092,10 @@
                     },
                     "notes": {
                         "type": "string"
+                    },
+                    "per_day": {
+                        "type": "boolean",
+                        "nullable": true
                     },
                     "payers": {
                         "type": "array",
@@ -10127,6 +11270,24 @@
                     "member_id"
                 ]
             },
+            "KnownPayments": {
+                "type": "object",
+                "properties": {
+                    "total_cents": {
+                        "type": "integer"
+                    },
+                    "rows": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PlannedPayment"
+                        }
+                    }
+                },
+                "required": [
+                    "rows",
+                    "total_cents"
+                ]
+            },
             "LastUpload": {
                 "type": "object",
                 "properties": {
@@ -10160,6 +11321,77 @@
                     "label",
                     "skipped",
                     "uploaded_at"
+                ]
+            },
+            "Leave": {
+                "type": "object",
+                "properties": {
+                    "accept_open_balance": {
+                        "type": "boolean",
+                        "default": false
+                    }
+                }
+            },
+            "LeaveResult": {
+                "type": "object",
+                "properties": {
+                    "left": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "left"
+                ]
+            },
+            "LeftOut": {
+                "type": "object",
+                "properties": {
+                    "expense_id": {
+                        "type": "integer"
+                    },
+                    "label": {
+                        "type": "string"
+                    },
+                    "date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "cents": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "cents",
+                    "date",
+                    "expense_id",
+                    "label"
+                ]
+            },
+            "Limits": {
+                "type": "object",
+                "properties": {
+                    "groups": {
+                        "type": "integer"
+                    },
+                    "group_members": {
+                        "type": "integer"
+                    },
+                    "expenses_per_day": {
+                        "type": "integer"
+                    },
+                    "import_rows": {
+                        "type": "integer"
+                    },
+                    "receipt_mb": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "expenses_per_day",
+                    "group_members",
+                    "groups",
+                    "import_rows",
+                    "receipt_mb"
                 ]
             },
             "Link": {
@@ -10197,6 +11429,81 @@
                 "required": [
                     "email",
                     "password"
+                ]
+            },
+            "LookAhead": {
+                "type": "object",
+                "properties": {
+                    "currency": {
+                        "type": "string"
+                    },
+                    "today": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "from": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "to": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "spent_cents": {
+                        "type": "integer"
+                    },
+                    "dated_later_cents": {
+                        "type": "integer",
+                        "description": "part of spent, after today"
+                    },
+                    "known": {
+                        "$ref": "#/components/schemas/KnownPayments"
+                    },
+                    "known_end_cents": {
+                        "type": "integer",
+                        "description": "spent + known"
+                    },
+                    "estimate": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/EverydayEstimate"
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "expected": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ExpectedEnd"
+                            }
+                        ],
+                        "nullable": true,
+                        "description": "null without an estimate"
+                    },
+                    "usual_month_cents": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "unanswered": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/UnansweredPayment"
+                        }
+                    }
+                },
+                "required": [
+                    "currency",
+                    "dated_later_cents",
+                    "estimate",
+                    "expected",
+                    "from",
+                    "known",
+                    "known_end_cents",
+                    "spent_cents",
+                    "to",
+                    "today",
+                    "unanswered",
+                    "usual_month_cents"
                 ]
             },
             "MakeMainResult": {
@@ -10285,6 +11592,15 @@
                     },
                     "version": {
                         "$ref": "#/components/schemas/Version"
+                    },
+                    "demo": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/MeDemo"
+                            }
+                        ],
+                        "nullable": true,
+                        "description": "Only in a demo (085)"
                     }
                 },
                 "required": [
@@ -10299,6 +11615,18 @@
                     "registration_open",
                     "time_zone",
                     "version"
+                ]
+            },
+            "MeDemo": {
+                "type": "object",
+                "properties": {
+                    "ends_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                },
+                "required": [
+                    "ends_at"
                 ]
             },
             "MeProfile": {
@@ -10320,6 +11648,9 @@
                     "email_verified": {
                         "type": "boolean"
                     },
+                    "must_confirm": {
+                        "type": "boolean"
+                    },
                     "has_password": {
                         "type": "boolean"
                     },
@@ -10334,7 +11665,8 @@
                     "google_linked",
                     "has_password",
                     "id",
-                    "main_group_id"
+                    "main_group_id",
+                    "must_confirm"
                 ]
             },
             "Member": {
@@ -10656,6 +11988,9 @@
                     },
                     "prices": {
                         "type": "boolean"
+                    },
+                    "reminders": {
+                        "type": "boolean"
                     }
                 }
             },
@@ -10691,6 +12026,31 @@
                 },
                 "required": [
                     "text"
+                ]
+            },
+            "Paid": {
+                "type": "object",
+                "properties": {
+                    "amount_cents": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": -2147483648
+                    },
+                    "after": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": -2147483648,
+                        "description": "`after` of GET groups/{id}/pay/{member}/"
+                    },
+                    "date": {
+                        "type": "string",
+                        "format": "date"
+                    }
+                },
+                "required": [
+                    "after",
+                    "amount_cents",
+                    "date"
                 ]
             },
             "PasswordChange": {
@@ -10866,6 +12226,11 @@
                     },
                     "notes": {
                         "type": "string"
+                    },
+                    "per_day": {
+                        "type": "boolean",
+                        "nullable": true,
+                        "description": "whether a trip counts it per day (081); null = by date and category"
                     }
                 }
             },
@@ -10895,6 +12260,36 @@
                     },
                     "prices": {
                         "type": "boolean"
+                    },
+                    "reminders": {
+                        "type": "boolean"
+                    }
+                }
+            },
+            "PatchedPaymentDetailsChange": {
+                "type": "object",
+                "description": "Only what is sent changes. Not trimmed here: the service refuses a line break.",
+                "properties": {
+                    "revolut": {
+                        "type": "string"
+                    },
+                    "wise": {
+                        "type": "string"
+                    },
+                    "paypal": {
+                        "type": "string"
+                    },
+                    "iban": {
+                        "type": "string"
+                    },
+                    "iban_holder": {
+                        "type": "string"
+                    },
+                    "password": {
+                        "type": "string"
+                    },
+                    "id_token": {
+                        "type": "string"
                     }
                 }
             },
@@ -10970,6 +12365,156 @@
                         "additionalProperties": {}
                     }
                 }
+            },
+            "PatchedTripBudgetUpdate": {
+                "type": "object",
+                "properties": {
+                    "amount_cents": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": -2147483648
+                    },
+                    "visible_to_others": {
+                        "type": "boolean"
+                    }
+                }
+            },
+            "PatchedTripDates": {
+                "type": "object",
+                "properties": {
+                    "start_date": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "end_date": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    }
+                }
+            },
+            "PausedRule": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "description": {
+                        "type": "string"
+                    },
+                    "member": {
+                        "type": "integer",
+                        "description": "whose access ended"
+                    },
+                    "needs_change": {
+                        "type": "boolean",
+                        "description": "Resume is refused until another payer or split is chosen"
+                    }
+                },
+                "required": [
+                    "description",
+                    "id",
+                    "member",
+                    "needs_change"
+                ]
+            },
+            "PayBank": {
+                "type": "object",
+                "properties": {
+                    "iban": {
+                        "type": "string"
+                    },
+                    "holder": {
+                        "type": "string"
+                    },
+                    "reference": {
+                        "type": "string"
+                    },
+                    "qr": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "nullable": true,
+                        "description": "European payment code, one string of 0 and 1 per row, without a margin"
+                    }
+                },
+                "required": [
+                    "holder",
+                    "iban",
+                    "qr",
+                    "reference"
+                ]
+            },
+            "PayOut": {
+                "type": "object",
+                "properties": {
+                    "to_member": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "amount_cents": {
+                        "type": "integer"
+                    },
+                    "currency": {
+                        "type": "string"
+                    },
+                    "after": {
+                        "type": "integer",
+                        "description": "Newest payment from me to this person, 0 = none; send it back with paid"
+                    },
+                    "services": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PayService"
+                        }
+                    },
+                    "bank": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/PayBank"
+                            }
+                        ],
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "after",
+                    "amount_cents",
+                    "bank",
+                    "currency",
+                    "name",
+                    "services",
+                    "to_member"
+                ]
+            },
+            "PayService": {
+                "type": "object",
+                "properties": {
+                    "service": {
+                        "$ref": "#/components/schemas/ServiceEnum"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "url": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Null: the service documents no address, copy the name"
+                    },
+                    "amount_in_link": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "amount_in_link",
+                    "name",
+                    "service",
+                    "url"
+                ]
             },
             "PayerOut": {
                 "type": "object",
@@ -11047,6 +12592,33 @@
                 ],
                 "type": "string",
                 "description": "* `weekly` - Weekly\n* `monthly` - Monthly\n* `yearly` - Yearly"
+            },
+            "PaymentDetails": {
+                "type": "object",
+                "properties": {
+                    "revolut": {
+                        "type": "string"
+                    },
+                    "wise": {
+                        "type": "string"
+                    },
+                    "paypal": {
+                        "type": "string"
+                    },
+                    "iban": {
+                        "type": "string"
+                    },
+                    "iban_holder": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "iban",
+                    "iban_holder",
+                    "paypal",
+                    "revolut",
+                    "wise"
+                ]
             },
             "PaymentPart": {
                 "type": "object",
@@ -11458,6 +13030,78 @@
                     "spent_cents"
                 ]
             },
+            "PhaseEnum": {
+                "enum": [
+                    "none",
+                    "before",
+                    "running",
+                    "open",
+                    "after"
+                ],
+                "type": "string",
+                "description": "* `none` - none\n* `before` - before\n* `running` - running\n* `open` - open\n* `after` - after"
+            },
+            "PlannedPayment": {
+                "type": "object",
+                "properties": {
+                    "key": {
+                        "type": "string"
+                    },
+                    "label": {
+                        "type": "string"
+                    },
+                    "date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "cents": {
+                        "type": "integer"
+                    },
+                    "rule_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "this or tracked_id is set"
+                    },
+                    "tracked_id": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "group_id": {
+                        "type": "integer"
+                    },
+                    "group_name": {
+                        "type": "string"
+                    },
+                    "state": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/PlannedPaymentStateEnum"
+                            }
+                        ],
+                        "description": "in_review: waits in the caller's own bank review\n\n* `due` - due\n* `late` - late\n* `in_review` - in_review"
+                    }
+                },
+                "required": [
+                    "cents",
+                    "date",
+                    "group_id",
+                    "group_name",
+                    "key",
+                    "label",
+                    "rule_id",
+                    "state",
+                    "tracked_id"
+                ]
+            },
+            "PlannedPaymentStateEnum": {
+                "enum": [
+                    "due",
+                    "late",
+                    "in_review"
+                ],
+                "type": "string",
+                "description": "* `due` - due\n* `late` - late\n* `in_review` - in_review"
+            },
             "PossiblyRecorded": {
                 "type": "object",
                 "properties": {
@@ -11749,6 +13393,18 @@
                     "display_name",
                     "email",
                     "password"
+                ]
+            },
+            "Reminded": {
+                "type": "object",
+                "properties": {
+                    "sent": {
+                        "type": "boolean",
+                        "description": "False: no notification reached the person, and none was counted"
+                    }
+                },
+                "required": [
+                    "sent"
                 ]
             },
             "Resolve": {
@@ -12219,7 +13875,9 @@
                         "type": "integer"
                     },
                     "payer": {
-                        "type": "integer"
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "null: their access ended (076)"
                     },
                     "split_type": {
                         "$ref": "#/components/schemas/SplitTypeEnum"
@@ -12314,6 +13972,10 @@
                     },
                     "paused": {
                         "type": "boolean"
+                    },
+                    "paused_for": {
+                        "type": "integer",
+                        "nullable": true
                     }
                 },
                 "required": [
@@ -12444,6 +14106,15 @@
                 ],
                 "type": "string",
                 "description": "* `main` - main\n* `active` - active\n* `settled` - settled\n* `hidden` - hidden"
+            },
+            "ServiceEnum": {
+                "enum": [
+                    "revolut",
+                    "wise",
+                    "paypal"
+                ],
+                "type": "string",
+                "description": "* `revolut` - revolut\n* `wise` - wise\n* `paypal` - paypal"
             },
             "SettlementOut": {
                 "type": "object",
@@ -12671,6 +14342,59 @@
                     "category",
                     "match_text",
                     "preset"
+                ]
+            },
+            "SignUp": {
+                "type": "object",
+                "properties": {
+                    "email": {
+                        "type": "string"
+                    },
+                    "display_name": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "display_name",
+                    "email"
+                ]
+            },
+            "SignUpConfirm": {
+                "type": "object",
+                "properties": {
+                    "token": {
+                        "type": "string"
+                    },
+                    "password": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "password",
+                    "token"
+                ]
+            },
+            "SignUpResult": {
+                "type": "object",
+                "properties": {
+                    "me": {
+                        "$ref": "#/components/schemas/Me"
+                    },
+                    "group_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "Open this group: the person is in it"
+                    },
+                    "join_token": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Open this share link: invited, but not in the group yet"
+                    }
+                },
+                "required": [
+                    "group_id",
+                    "join_token",
+                    "me"
                 ]
             },
             "SoloGroup": {
@@ -14278,15 +16002,6 @@
                     }
                 }
             },
-            "StateEnum": {
-                "enum": [
-                    "ok",
-                    "warning",
-                    "over"
-                ],
-                "type": "string",
-                "description": "* `ok` - ok\n* `warning` - warning\n* `over` - over"
-            },
             "StatusEnum": {
                 "enum": [
                     "joined",
@@ -14656,6 +16371,677 @@
                     "to_profile"
                 ]
             },
+            "Trip": {
+                "type": "object",
+                "properties": {
+                    "currency": {
+                        "type": "string"
+                    },
+                    "start_date": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "end_date": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "finished_from": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true,
+                        "description": "finished when the device's date is this or later (082)"
+                    },
+                    "views": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TripView"
+                        },
+                        "description": "empty: nothing is set, so no card"
+                    }
+                },
+                "required": [
+                    "currency",
+                    "end_date",
+                    "finished_from",
+                    "start_date",
+                    "views"
+                ]
+            },
+            "TripAdvance": {
+                "type": "object",
+                "properties": {
+                    "cents": {
+                        "type": "integer"
+                    },
+                    "count": {
+                        "type": "integer"
+                    },
+                    "rows": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TripAdvanceRow"
+                        },
+                        "description": "the 20 largest"
+                    }
+                },
+                "required": [
+                    "cents",
+                    "count",
+                    "rows"
+                ]
+            },
+            "TripAdvanceRow": {
+                "type": "object",
+                "properties": {
+                    "expense_id": {
+                        "type": "integer"
+                    },
+                    "description": {
+                        "type": "string"
+                    },
+                    "date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "cents": {
+                        "type": "integer"
+                    },
+                    "reason": {
+                        "$ref": "#/components/schemas/TripAdvanceRowReasonEnum"
+                    }
+                },
+                "required": [
+                    "cents",
+                    "date",
+                    "description",
+                    "expense_id",
+                    "reason"
+                ]
+            },
+            "TripAdvanceRowReasonEnum": {
+                "enum": [
+                    "before_start",
+                    "category",
+                    "by_hand"
+                ],
+                "type": "string",
+                "description": "* `before_start` - before_start\n* `category` - category\n* `by_hand` - by_hand"
+            },
+            "TripBudget": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "amount_cents": {
+                        "type": "integer"
+                    },
+                    "visible_to_others": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "amount_cents",
+                    "id",
+                    "visible_to_others"
+                ]
+            },
+            "TripBudgetWrite": {
+                "type": "object",
+                "properties": {
+                    "amount_cents": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": -2147483648
+                    },
+                    "person": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/PersonEnum"
+                            }
+                        ],
+                        "default": "group"
+                    },
+                    "visible_to_others": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "amount_cents"
+                ]
+            },
+            "TripCompare": {
+                "type": "object",
+                "properties": {
+                    "currency": {
+                        "type": "string",
+                        "description": "of the main group, else EUR"
+                    },
+                    "trips": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TripCompareRow"
+                        }
+                    }
+                },
+                "required": [
+                    "currency",
+                    "trips"
+                ]
+            },
+            "TripCompareRow": {
+                "type": "object",
+                "properties": {
+                    "group_id": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "currency": {
+                        "type": "string"
+                    },
+                    "finished_from": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "first": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "last": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "days": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "people_count": {
+                        "type": "integer"
+                    },
+                    "total_cents": {
+                        "type": "integer"
+                    },
+                    "per_person_day_cents": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "converted": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/TripConverted"
+                            }
+                        ],
+                        "nullable": true,
+                        "description": "in the answer's currency; null: a rate is missing"
+                    }
+                },
+                "required": [
+                    "converted",
+                    "currency",
+                    "days",
+                    "finished_from",
+                    "first",
+                    "group_id",
+                    "last",
+                    "name",
+                    "people_count",
+                    "per_person_day_cents",
+                    "total_cents"
+                ]
+            },
+            "TripConverted": {
+                "type": "object",
+                "properties": {
+                    "total_cents": {
+                        "type": "integer"
+                    },
+                    "per_person_day_cents": {
+                        "type": "integer",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "per_person_day_cents",
+                    "total_cents"
+                ]
+            },
+            "TripDay": {
+                "type": "object",
+                "properties": {
+                    "date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "phase": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/PhaseEnum"
+                            }
+                        ],
+                        "description": "none: no dates; open: running without an end date\n\n* `none` - none\n* `before` - before\n* `running` - running\n* `open` - open\n* `after` - after"
+                    },
+                    "days_to_go": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "days_left": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "with this day"
+                    },
+                    "total_cents": {
+                        "type": "integer",
+                        "description": "in advance + before + today + later"
+                    },
+                    "before_cents": {
+                        "type": "integer",
+                        "description": "per day, dated before this day"
+                    },
+                    "today_cents": {
+                        "type": "integer"
+                    },
+                    "later_cents": {
+                        "type": "integer",
+                        "description": "per day, dated after this day"
+                    },
+                    "average_cents": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "over the finished days"
+                    },
+                    "state": {
+                        "nullable": true,
+                        "description": "null: no budget\n\n* `ok` - ok\n* `over_today` - over_today\n* `over_budget` - over_budget",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/TripDayStateEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "can_spend_cents": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "still today; never negative, see over_cents"
+                    },
+                    "over_cents": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "coming_days_cents": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "a day: from tomorrow, or on the whole trip before it starts"
+                    },
+                    "plan_diff_cents": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "+ under, − over an even plan at the start of this day"
+                    },
+                    "budget_left_cents": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "local": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/TripLocal"
+                            }
+                        ],
+                        "nullable": true,
+                        "description": "the main figure in the currency used most in the last 3 days"
+                    }
+                },
+                "required": [
+                    "average_cents",
+                    "before_cents",
+                    "budget_left_cents",
+                    "can_spend_cents",
+                    "coming_days_cents",
+                    "date",
+                    "days_left",
+                    "days_to_go",
+                    "later_cents",
+                    "local",
+                    "over_cents",
+                    "phase",
+                    "plan_diff_cents",
+                    "state",
+                    "today_cents",
+                    "total_cents"
+                ]
+            },
+            "TripDayStateEnum": {
+                "enum": [
+                    "ok",
+                    "over_today",
+                    "over_budget"
+                ],
+                "type": "string",
+                "description": "* `ok` - ok\n* `over_today` - over_today\n* `over_budget` - over_budget"
+            },
+            "TripLocal": {
+                "type": "object",
+                "properties": {
+                    "currency": {
+                        "type": "string"
+                    },
+                    "cents": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "cents",
+                    "currency"
+                ]
+            },
+            "TripPerson": {
+                "type": "object",
+                "properties": {
+                    "person": {
+                        "type": "integer",
+                        "description": "a member"
+                    },
+                    "label": {
+                        "type": "string"
+                    },
+                    "color_slot": {
+                        "type": "integer"
+                    },
+                    "spent_cents": {
+                        "type": "integer"
+                    },
+                    "paid_cents": {
+                        "type": "integer"
+                    },
+                    "per_day_cents": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "expense_count": {
+                        "type": "integer",
+                        "description": "expenses with a share above 0; 0 = not counted as a person of the trip"
+                    }
+                },
+                "required": [
+                    "color_slot",
+                    "expense_count",
+                    "label",
+                    "paid_cents",
+                    "per_day_cents",
+                    "person",
+                    "spent_cents"
+                ]
+            },
+            "TripPlanned": {
+                "type": "object",
+                "properties": {
+                    "person_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "a member; null: everyone"
+                    },
+                    "person_name": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "mine": {
+                        "type": "boolean"
+                    },
+                    "amount_cents": {
+                        "type": "integer"
+                    },
+                    "spent_cents": {
+                        "type": "integer"
+                    },
+                    "left_cents": {
+                        "type": "integer",
+                        "description": "− over the budget"
+                    }
+                },
+                "required": [
+                    "amount_cents",
+                    "left_cents",
+                    "mine",
+                    "person_id",
+                    "person_name",
+                    "spent_cents"
+                ]
+            },
+            "TripSummary": {
+                "type": "object",
+                "properties": {
+                    "currency": {
+                        "type": "string"
+                    },
+                    "start_date": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true,
+                        "description": "as set by hand"
+                    },
+                    "end_date": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true,
+                        "description": "as set by hand"
+                    },
+                    "finished_from": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "first": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true,
+                        "description": "first day counted"
+                    },
+                    "last": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true,
+                        "description": "last day counted"
+                    },
+                    "days": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "first to last, inclusive"
+                    },
+                    "from": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true,
+                        "description": "Insights over from … to shows the same total"
+                    },
+                    "to": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "expense_count": {
+                        "type": "integer"
+                    },
+                    "total_cents": {
+                        "type": "integer"
+                    },
+                    "per_day_cents": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "people_count": {
+                        "type": "integer",
+                        "description": "people with a share in an expense"
+                    },
+                    "per_person_day_cents": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "advance_cents": {
+                        "type": "integer"
+                    },
+                    "on_spot_cents": {
+                        "type": "integer"
+                    },
+                    "on_spot_per_day_cents": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "categories": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/AnalyticsLeafRow"
+                        }
+                    },
+                    "people": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TripPerson"
+                        }
+                    },
+                    "top_day": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/TripTopDay"
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "top_expenses": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/AnalyticsRow"
+                        }
+                    },
+                    "budgets": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TripPlanned"
+                        },
+                        "description": "those the caller may see"
+                    },
+                    "settled": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "advance_cents",
+                    "budgets",
+                    "categories",
+                    "currency",
+                    "days",
+                    "end_date",
+                    "expense_count",
+                    "finished_from",
+                    "first",
+                    "from",
+                    "last",
+                    "on_spot_cents",
+                    "on_spot_per_day_cents",
+                    "people",
+                    "people_count",
+                    "per_day_cents",
+                    "per_person_day_cents",
+                    "settled",
+                    "start_date",
+                    "to",
+                    "top_day",
+                    "top_expenses",
+                    "total_cents"
+                ]
+            },
+            "TripTopDay": {
+                "type": "object",
+                "properties": {
+                    "date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "cents": {
+                        "type": "integer"
+                    },
+                    "advance_cents": {
+                        "type": "integer",
+                        "description": "the part of it paid in advance"
+                    }
+                },
+                "required": [
+                    "advance_cents",
+                    "cents",
+                    "date"
+                ]
+            },
+            "TripView": {
+                "type": "object",
+                "properties": {
+                    "person_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "a member; null: everyone"
+                    },
+                    "person_name": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "mine": {
+                        "type": "boolean"
+                    },
+                    "budget": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/TripBudget"
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "advance": {
+                        "$ref": "#/components/schemas/TripAdvance"
+                    },
+                    "days": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TripDay"
+                        },
+                        "description": "the device takes the row of its own date"
+                    }
+                },
+                "required": [
+                    "advance",
+                    "budget",
+                    "days",
+                    "mine",
+                    "person_id",
+                    "person_name"
+                ]
+            },
+            "UnansweredPayment": {
+                "type": "object",
+                "properties": {
+                    "label": {
+                        "type": "string"
+                    },
+                    "group_id": {
+                        "type": "integer"
+                    },
+                    "group_name": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "group_id",
+                    "group_name",
+                    "label"
+                ]
+            },
             "UnclaimedMember": {
                 "type": "object",
                 "properties": {
@@ -14678,6 +17064,38 @@
                 ],
                 "type": "string",
                 "description": "* `day` - day\n* `month` - month"
+            },
+            "UpcomingPayments": {
+                "type": "object",
+                "properties": {
+                    "currency": {
+                        "type": "string"
+                    },
+                    "today": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "to": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "total_cents": {
+                        "type": "integer"
+                    },
+                    "rows": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PlannedPayment"
+                        }
+                    }
+                },
+                "required": [
+                    "currency",
+                    "rows",
+                    "to",
+                    "today",
+                    "total_cents"
+                ]
             },
             "VerifyEmailConfirm": {
                 "type": "object",

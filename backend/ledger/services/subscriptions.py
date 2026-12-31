@@ -60,22 +60,24 @@ def active_rules(group_ids: Collection[int], today: datetime.date) -> list[Recur
     return list(
         RecurringRule.objects.filter(group_id__in=list(group_ids), paused=False)
         .filter(Q(end_date__isnull=True) | Q(end_date__gte=today))
-        .select_related("group")
+        .select_related("group", "category")
         .order_by("id")
     )
 
 
-def yearly_shares(rule: RecurringRule, member_ids: Collection[int]) -> dict[int, int]:
+def yearly_shares(
+    rule: RecurringRule, member_ids: Collection[int], named: Collection[int] = ()
+) -> dict[int, int]:
     """Per member, the rule's yearly amount split once; sums to `amount × occurrences`."""
     n = OCCURRENCES[rule.frequency]
     # The occurrence split first: a broken rule fails with the code it fails with when due.
     once = split_for_preset(
-        rule.split_type, rule.amount_cents, member_ids, rule.payer_id, rule.split_params
+        rule.split_type, rule.amount_cents, member_ids, rule.payer_id, rule.split_params, named
     )
     if rule.split_type == SplitType.EXACT:
         return {member: cents * n for member, cents in once.items()}
     return split_for_preset(
-        rule.split_type, rule.amount_cents * n, member_ids, rule.payer_id, rule.split_params
+        rule.split_type, rule.amount_cents * n, member_ids, rule.payer_id, rule.split_params, named
     )
 
 
@@ -97,6 +99,7 @@ def _commitments(
     rules: list[RecurringRule],
     followed: list[tracked.Tracked],
     members: dict[int, list[tuple[int, int | None]]],
+    ended: set[int],
 ) -> list[_Commitment]:
     out = [
         _Commitment(
@@ -105,7 +108,11 @@ def _commitments(
             rule.group_id,
             rule.description,
             rule.frequency,
-            yearly_shares(rule, [m for m, _ in members[rule.group_id]]),
+            # A rule that needs somebody without access is paused on its date (076); until then it
+            # is still what the group pays, so it may name them.
+            yearly_shares(
+                rule, [m for m, _ in members[rule.group_id] if m not in ended], sorted(ended)
+            ),
             {rule.payer_id: rule.amount_cents * OCCURRENCES[rule.frequency]},
         )
         for rule in rules
@@ -130,14 +137,17 @@ def subscriptions(scope: Scope, today: datetime.date) -> list[SubscriptionLine]:
     groups = {r.group_id: r.group for r in rules}
     groups |= {t.answer.group_id: t.answer.group for t in followed}
     members: dict[int, list[tuple[int, int | None]]] = {}
-    for group_id, member_id, profile_id in Member.objects.filter(group_id__in=groups).values_list(
-        "group_id", "id", "profile_id"
-    ):
+    ended: set[int] = set()
+    for group_id, member_id, profile_id, ended_at in Member.objects.filter(
+        group_id__in=groups
+    ).values_list("group_id", "id", "profile_id", "access_ended_at"):
+        if ended_at is not None:
+            ended.add(member_id)
         members.setdefault(group_id, []).append((member_id, profile_id))
 
     to_main: dict[int, Decimal] = {}
     lines = []
-    for item in _commitments(rules, followed, members):
+    for item in _commitments(rules, followed, members, ended):
         group, shares = groups[item.group_id], item.shares
         group_members = members[item.group_id]
         if not scope.home:

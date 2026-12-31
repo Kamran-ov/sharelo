@@ -8,6 +8,8 @@ export interface WhoHowGroup {
   is_solo?: boolean;
   my_member_id: number | null;
   members: { id: number; display_name: string }[];
+  /** 076: also those whose access ended, who may still have paid a late bill. */
+  everyone?: { id: number; display_name: string }[];
 }
 
 export interface WhoHow {
@@ -44,7 +46,7 @@ export const isChosen = (b: WhoHow, v: Chosen): boolean => v.mode === "none" && 
 /** What will be saved, in words. No cents: the server does the rounding. */
 export function whoHowSentence(v: Chosen, group: WhoHowGroup): string {
   const ids = group.members.map((m) => m.id);
-  const name = (id: number, me: string) => (id === group.my_member_id ? me : (group.members.find((m) => m.id === id)?.display_name ?? "?"));
+  const name = (id: number, me: string) => (id === group.my_member_id ? me : ((group.everyone ?? group.members).find((m) => m.id === id)?.display_name ?? "?"));
   const other = otherOf(v.payerId, ids);
   const how = () => {
     if (v.mode === "exact") return "exact amounts";
