@@ -213,6 +213,51 @@ test("a group of one has one budget, only mine", async () => {
   expect(form.getByLabelText("Budget")).toBeInTheDocument();
 });
 
+test("the settings form puts a message at its field, also the server's about one budget", async () => {
+  const calls = open("phone", api(trip(), { "POST /groups/1/trip/budgets/": () => ({ status: 409, json: { code: "budget_exists", detail: "x", data: { person: "me" } } }) }));
+  fireEvent.click(await screen.findByRole("button", { name: "Edit trip" }));
+  const form = within(await screen.findByTestId("trip-form"));
+  fireEvent.change(form.getByLabelText("Budget for everyone"), { target: { value: "lots" } });
+  fireEvent.click(form.getByRole("button", { name: "Save" }));
+  expect(within(form.getByTestId("trip-field-group")).getByRole("alert")).toHaveTextContent("Enter an amount like 800");
+  expect(calls.filter((c) => c.method !== "GET")).toEqual([]);
+  fireEvent.change(form.getByLabelText("Budget for everyone"), { target: { value: "1000" } });
+  fireEvent.change(form.getByLabelText("Budget for me"), { target: { value: "400" } });
+  fireEvent.click(form.getByRole("button", { name: "Save" }));
+  expect(await within(form.getByTestId("trip-field-mine")).findByRole("alert")).toHaveTextContent("Somebody has just set this budget.");
+  expect(form.getAllByRole("alert")).toHaveLength(1);
+});
+
+test("alone in a group with a budget for everyone (091): it is shown, and can be changed", async () => {
+  const alone = makeGroup({ is_main: false, kind: "trip", trip_start: "2026-12-10" }, ["Ann"]);
+  const calls = open(
+    "phone",
+    api(trip(), { "GET /groups/1/analytics/": () => ({ json: { currency: "EUR", total_cents: 0, rows: [] } }), "PATCH /groups/1/trip/budgets/5/": () => ({ json: trip() }) }),
+    alone,
+  );
+  expect(await screen.findByTestId("trip-headline")).toHaveTextContent("You can still spend 30.00 EUR today");
+  fireEvent.click(screen.getByRole("button", { name: "Edit trip" }));
+  const form = within(await screen.findByTestId("trip-form"));
+  fireEvent.change(form.getByLabelText("Budget for everyone"), { target: { value: "900" } });
+  fireEvent.click(form.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(screen.queryByTestId("trip-form")).toBeNull());
+  expect(calls.filter((c) => c.method !== "GET").map((c) => [c.method, c.body])).toEqual([["PATCH", { amount_cents: 90000 }]]);
+});
+
+test("alone with a budget of mine that I share (091): saving the dates keeps it shared", async () => {
+  const alone = makeGroup({ is_main: false, kind: "trip", trip_start: "2026-12-10" }, ["Ann"]);
+  const own = mine({ budget: { id: 6, amount_cents: 25050, visible_to_others: true } });
+  const calls = open("phone", api(trip({ views: [own] }), { "GET /groups/1/analytics/": () => ({ json: { currency: "EUR", total_cents: 0, rows: [] } }), "PATCH /groups/1/trip/": () => ({ json: trip() }) }), alone);
+  fireEvent.click(await screen.findByRole("button", { name: "Edit trip" }));
+  const form = within(await screen.findByTestId("trip-form"));
+  expect(form.queryByLabelText("Budget for everyone")).toBeNull();
+  expect(form.getByRole("checkbox")).toBeChecked();
+  fireEvent.change(form.getByLabelText("Last day"), { target: { value: "2026-12-20" } });
+  fireEvent.click(form.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(screen.queryByTestId("trip-form")).toBeNull());
+  expect(calls.filter((c) => c.method !== "GET").map((c) => c.path)).toEqual(["/groups/1/trip/"]);
+});
+
 test("the settings of a trip have the dates, those of another group do not", async () => {
   open("phone", api(trip()), TRIP, "settings");
   const settings = await screen.findByTestId("trip-settings");

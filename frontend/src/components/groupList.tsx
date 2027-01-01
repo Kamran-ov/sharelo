@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 
 import { ApiError, type GroupDetail, type GroupKind } from "../api";
 import { useMe } from "../auth";
-import { KIND_LABEL, kindTag, type ListRow } from "../lib/groupList";
+import { KIND_LABEL, KINDS, kindTag, type ListRow } from "../lib/groupList";
 import { useGroupKind, useGroupRows, useHideGroup } from "../pages/useGroupList";
 import Icon from "./Icon";
 import { ErrorText, INPUT } from "./ui";
@@ -58,8 +58,6 @@ export function SectionToggle({ id, label, count, open, onToggle, className = ""
 export function SectionHeading({ children }: { children: ReactNode }) {
   return <h2 className="px-1 pt-2 text-sm font-semibold text-muted">{children}</h2>;
 }
-
-const KINDS = Object.keys(KIND_LABEL) as GroupKind[];
 
 /** Group type (shared by everyone in the group) and Hide (my view only), in group settings. */
 export function GroupTypeCard({ group }: { group: GroupDetail }) {

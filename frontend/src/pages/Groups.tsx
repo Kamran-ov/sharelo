@@ -1,18 +1,21 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
-import { api, ApiError, type GroupDetail, type GroupListRow } from "../api";
+import { api, ApiError, type GroupDetail, type GroupKind, type GroupListRow } from "../api";
 import { meKey, useMe } from "../auth";
-import { activeFilterCount, canCompareTrips, hasFilters, NO_FILTERS, openKey, organise, yearOptions, type Sort } from "../lib/groupList";
+import { activeFilterCount, canCompareTrips, hasFilters, KIND_LABEL, KINDS, NO_FILTERS, openKey, organise, yearOptions, type Sort } from "../lib/groupList";
 import { signOut } from "../lib/push";
+import { createTrip, EMPTY_DRAFT, fieldOf } from "../lib/trip";
 import { useAskBeforeSignOut, WaitingSummary } from "../components/Waiting";
 import { GroupTags, SectionHeading, SectionToggle } from "../components/groupList";
 import Logo from "../components/Logo";
+import TripFields from "../components/TripFields";
 import { Button, Card, ErrorText, INPUT, LoadFailure, SEG_TRACK, segItem } from "../components/ui";
 import { useHoldLayout } from "../desktop/useIsDesktop";
 import GroupFilterSheet from "./GroupFilterSheet";
 import GuestSignOutSheet from "./GuestSignOutSheet";
+import { errorText, useTripDraft } from "./useTrip";
 import { useGroupFilters, useGroupRows, useHideGroup, useSort, useStoredOpen } from "./useGroupList";
 import { inDemo } from "../lib/demo";
 import { leaveDemo } from "../components/Demo";
@@ -38,28 +41,55 @@ export function useNewGroupForm({
   const [name, setName] = useState("");
   const [currency, setCurrency] = useState("EUR");
   const [asMain, setAsMain] = useState(!hasMainGroup);
+  // Null until chosen by hand (091): then the server decides, and an ordinary group's request is what it always was.
+  const [chosen, setChosen] = useState<GroupKind | null>(null);
+  const type: GroupKind = chosen ?? (asMain ? "home" : "other");
+  // Kept beside the type: another type hides the trip's values, and Trip brings them back.
+  const trip = useTripDraft(() => EMPTY_DRAFT, { everyone: kind === "shared", sharing: kind === "shared" });
+  const [typeError, setTypeError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const create = useMutation({
-    mutationFn: () =>
-      api<GroupDetail>("POST", "/groups/", hasMainGroup ? { name, currency } : { name, currency, as_main: asMain }),
+    mutationFn: (details: ReturnType<typeof createTrip>) =>
+      api<GroupDetail>("POST", "/groups/", {
+        name,
+        currency,
+        ...(hasMainGroup ? {} : { as_main: asMain }),
+        ...(chosen ? { kind: chosen } : {}),
+        ...(details ? { trip: details } : {}),
+      }),
     onSuccess: async (group) => {
       await Promise.all([qc.invalidateQueries({ queryKey: ["groups"] }), qc.invalidateQueries({ queryKey: meKey })]);
       onClose();
       onCreated?.(group, kind);
     },
+    onError: (e) => {
+      const field = e instanceof ApiError ? fieldOf(e.code, e.data) : null;
+      if (field === "kind") setTypeError(errorText(e));
+      else if (field) trip.setErrors({ [field]: errorText(e) });
+      else setError(errorText(e));
+    },
   });
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    create.mutate();
+    setError(null);
+    setTypeError(null);
+    if (type !== "trip") return create.mutate(undefined);
+    const values = trip.check();
+    if (values) create.mutate(createTrip(values));
   };
-  const error = create.error instanceof ApiError ? create.error.detail || create.error.code : null;
-  return { hasMainGroup, kind, setKind, name, setName, currency, setCurrency, asMain, setAsMain, create, submit, error };
+  const setType = (next: GroupKind) => {
+    setChosen(next);
+    setTypeError(null);
+  };
+  return { hasMainGroup, kind, setKind, name, setName, currency, setCurrency, asMain, setAsMain, type, setType, typeError, trip, create, submit, error };
 }
 
 export type NewGroupFormState = ReturnType<typeof useNewGroupForm>;
 
 /** Every field of the form, without its frame and buttons. */
 export function NewGroupFields({ form }: { form: NewGroupFormState }) {
-  const { kind, setKind, name, setName, currency, setCurrency, asMain, setAsMain, hasMainGroup, error } = form;
+  const { kind, setKind, name, setName, currency, setCurrency, asMain, setAsMain, hasMainGroup, type, setType, typeError, trip, error } = form;
+  const typeErrorId = useId();
   return (
     <>
       <div className={SEG_TRACK} role="group" aria-label="Who is it for">
@@ -72,7 +102,7 @@ export function NewGroupFields({ form }: { form: NewGroupFormState }) {
       {kind === "solo" && <p className="text-sm text-muted">Only your own spending: no splits, no balances. Add a person later to share it.</p>}
       <label className="block">
         <span className="text-sm text-muted">Name</span>
-        <input className={`${INPUT} mt-1.5`} value={name} onChange={(e) => setName(e.target.value)} required />
+        <input className={`${INPUT} mt-1.5`} value={name} onChange={(e) => setName(e.target.value)} maxLength={200} required />
       </label>
       <label className="block">
         <span className="text-sm text-muted">Currency</span>
@@ -82,6 +112,30 @@ export function NewGroupFields({ form }: { form: NewGroupFormState }) {
           ))}
         </select>
       </label>
+      <div>
+        <label className="block">
+          <span className="text-sm text-muted">Group type</span>
+          <select
+            className={`${INPUT} mt-1.5`}
+            value={type}
+            onChange={(e) => setType(e.target.value as GroupKind)}
+            aria-invalid={typeError ? true : undefined}
+            aria-describedby={typeError ? typeErrorId : undefined}
+          >
+            {KINDS.map((k) => (
+              <option key={k} value={k}>
+                {KIND_LABEL[k]}
+              </option>
+            ))}
+          </select>
+        </label>
+        {typeError && (
+          <ErrorText id={typeErrorId} className="mt-1">
+            {typeError}
+          </ErrorText>
+        )}
+      </div>
+      {type === "trip" && <TripFields form={trip} currency={currency} />}
       <label className="flex min-h-11 items-center gap-3">
         <input type="checkbox" className="size-5" checked={asMain} disabled={hasMainGroup} onChange={(e) => setAsMain(e.target.checked)} />
         <span>Make this my main group</span>
@@ -110,7 +164,7 @@ export function NewGroupSheet({
         role="dialog"
         aria-label="New group"
         onSubmit={form.submit}
-        className="w-full max-w-[480px] space-y-4 rounded-t-sheet bg-ground px-5 pb-7 pt-5 text-ink"
+        className="max-h-[calc(100dvh-24px)] w-full max-w-[480px] space-y-4 overflow-y-auto rounded-t-sheet bg-ground px-5 pb-7 pt-5 text-ink"
       >
         <h2 className="font-heading text-lg font-semibold">New group</h2>
         <NewGroupFields form={form} />

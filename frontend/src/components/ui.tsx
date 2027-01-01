@@ -162,9 +162,9 @@ export function Field({ label, hint, className, ...rest }: { label: ReactNode; h
 /** Classes for inputs/selects/textareas that are not wrapped in Field. */
 export const INPUT = "min-h-11 w-full min-w-0 rounded-md border border-line bg-card px-3 text-md text-ink";
 
-export function ErrorText({ children, className }: { children: ReactNode; className?: string }) {
+export function ErrorText({ children, className, id }: { children: ReactNode; className?: string; id?: string }) {
   return (
-    <p role="alert" className={cx("break-words text-sm text-danger", className)}>
+    <p id={id} role="alert" className={cx("break-words text-sm text-danger", className)}>
       {children}
     </p>
   );
