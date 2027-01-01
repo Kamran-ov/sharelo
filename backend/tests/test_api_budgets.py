@@ -1,6 +1,9 @@
 """Ticket 029: budgets API — CRUD on the main group, status by month, access."""
 
+import datetime
+
 import pytest
+import time_machine
 from rest_framework.test import APIClient
 
 from ledger.api import views
@@ -68,7 +71,9 @@ def test_budgets_crud_round_trip(w, today):
     nov = ann.get(url(w, "status/"), {"month": "2026-11"}).json()
     assert {r["category_id"]: r["limit_cents"] for r in nov["rows"]}[w.groceries.id] == 40000
 
-    assert ann.delete(url(w, f"{bid}/")).status_code == 204
+    # A deletion counts from the month of `deleted_at`, which is the real clock and not `today`.
+    with time_machine.travel(datetime.datetime(2026, 12, 2, 12, tzinfo=datetime.UTC), tick=False):
+        assert ann.delete(url(w, f"{bid}/")).status_code == 204
     assert [r["category"] for r in ann.get(url(w)).json()] == [w.food.id]
 
 
