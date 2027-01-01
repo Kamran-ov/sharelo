@@ -1,7 +1,7 @@
 ---
 id: 091
 title: Trip dates and budget when creating a group
-status: in-review
+status: done
 risk: normal
 depends_on: [090]
 pr: 150
