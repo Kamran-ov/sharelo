@@ -54,7 +54,7 @@ export default function OwnNames() {
       <form className="space-y-3" onSubmit={add}>
         <Field label="Name or account number" value={text} maxLength={100} required onChange={(e) => setText(e.target.value)} data-testid="own-name-input" />
         <p className="text-xs text-muted">
-          Write it exactly as the bank does, for example “To KAMRAN H”; add each form separately. For an account number in its own column, give that column the Hint role in the bank format.
+          Write it exactly as the bank does, for example “To MARCO H”; add each form separately. For an account number in its own column, give that column the Hint role in the bank format.
         </p>
         <Button type="submit" disabled={busy || !text.trim()}>
           Add

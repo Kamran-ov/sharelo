@@ -44,7 +44,7 @@ not just Wise.
 5. Error messages name the real problem when it is one (identical lines), otherwise no error.
 
 ## Acceptance
-- Fixture (anonymised) with the four cases above plus a truly identical duplicate line: Save works;
+- Fixture (invented data) with the four cases above plus a truly identical duplicate line: Save works;
   review shows 4 merged rows + 1 problem for the identical line (pytest + vitest).
 - Merged amounts: VND case = 14.39 EUR + 41,300 VND converted at that day's rate (+ fees), original
   480,000 VND (pytest, KEY: fails if only the first part is kept).

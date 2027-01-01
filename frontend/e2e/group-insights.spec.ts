@@ -94,55 +94,55 @@ test("test_guest_sees_group_insights_without_home", async ({ page, browser }) =>
   await expect(card(guest, "By day")).toBeVisible();
 });
 
-test("test_cami_joins_home_by_link_and_says_yes_to_main_group", async ({ page, browser }) => {
+test("test_nora_joins_home_by_link_and_says_yes_to_main_group", async ({ page, browser }) => {
   await loginAsFixtureUser(page);
-  await apiCall(page, "POST", `/groups/${HOME}/members/`, { display_name: "Cami" });
+  await apiCall(page, "POST", `/groups/${HOME}/members/`, { display_name: "Nora" });
   const home = (await apiCall(page, "GET", `/groups/${HOME}/`)) as { share_token: string };
-  const cami = await freshPage(browser);
-  await cami.goto(`/join/${home.share_token}`);
-  await cami.getByRole("button", { name: "Cami", exact: true }).click();
-  await expect(cami).toHaveURL(/\/g\/\d+\/expenses$/);
-  await cami.getByRole("region", { name: "Guest" }).getByRole("button", { name: "Create account" }).click();
-  const sheet = cami.getByRole("dialog", { name: "Create account" });
+  const nora = await freshPage(browser);
+  await nora.goto(`/join/${home.share_token}`);
+  await nora.getByRole("button", { name: "Nora", exact: true }).click();
+  await expect(nora).toHaveURL(/\/g\/\d+\/expenses$/);
+  await nora.getByRole("region", { name: "Guest" }).getByRole("button", { name: "Create account" }).click();
+  const sheet = nora.getByRole("dialog", { name: "Create account" });
   clearMail();
-  await askForSignUpMail(sheet, "Cami", "cami@example.com");
-  await finishSignUp(cami, "cami@example.com", "password1234cami");
+  await askForSignUpMail(sheet, "Nora", "nora@example.com");
+  await finishSignUp(nora, "nora@example.com", "password1234nora");
 
-  const prompt = cami.getByRole("region", { name: "Main group" });
+  const prompt = nora.getByRole("region", { name: "Main group" });
   await expect(prompt).toContainText("Make Home your main group (Home)?");
-  await expectNoHorizontalScroll(cami);
-  await snap(cami, "join-prompt");
+  await expectNoHorizontalScroll(nora);
+  await snap(nora, "join-prompt");
   await prompt.getByRole("button", { name: "Yes" }).click();
   await expect(prompt).toHaveCount(0);
-  const me = (await apiCall(cami, "GET", "/me")) as { profile: { main_group_id: number } };
+  const me = (await apiCall(nora, "GET", "/me")) as { profile: { main_group_id: number } };
   expect(me.profile.main_group_id).toBe(HOME);
 
-  await cami.goto(`/g/${HOME}/insights?view=month&period=2026-11`);
-  await cami.getByRole("group", { name: "Insights scope" }).getByRole("button", { name: "Home" }).click();
-  await expect(cami.getByTestId("hero-total")).toHaveText("1,672.80");
+  await nora.goto(`/g/${HOME}/insights?view=month&period=2026-11`);
+  await nora.getByRole("group", { name: "Insights scope" }).getByRole("button", { name: "Home" }).click();
+  await expect(nora.getByTestId("hero-total")).toHaveText("1,672.80");
 });
 
 test("test_not_now_hides_the_prompt_on_this_device", async ({ page, browser }) => {
   await loginAsFixtureUser(page);
-  await apiCall(page, "POST", `/groups/${HOME}/members/`, { display_name: "Cami" });
+  await apiCall(page, "POST", `/groups/${HOME}/members/`, { display_name: "Nora" });
   const home = (await apiCall(page, "GET", `/groups/${HOME}/`)) as { share_token: string };
-  const cami = await freshPage(browser);
-  await cami.goto(`/join/${home.share_token}`);
-  await cami.getByRole("button", { name: "Cami", exact: true }).click();
-  await cami.getByRole("region", { name: "Guest" }).getByRole("button", { name: "Create account" }).click();
-  const sheet = cami.getByRole("dialog", { name: "Create account" });
+  const nora = await freshPage(browser);
+  await nora.goto(`/join/${home.share_token}`);
+  await nora.getByRole("button", { name: "Nora", exact: true }).click();
+  await nora.getByRole("region", { name: "Guest" }).getByRole("button", { name: "Create account" }).click();
+  const sheet = nora.getByRole("dialog", { name: "Create account" });
   clearMail();
-  await askForSignUpMail(sheet, "Cami", "cami@example.com");
-  await finishSignUp(cami, "cami@example.com", "password1234cami");
-  const prompt = cami.getByRole("region", { name: "Main group" });
+  await askForSignUpMail(sheet, "Nora", "nora@example.com");
+  await finishSignUp(nora, "nora@example.com", "password1234nora");
+  const prompt = nora.getByRole("region", { name: "Main group" });
   await prompt.getByRole("button", { name: "Not now" }).click();
   await expect(prompt).toHaveCount(0);
-  await cami.reload();
-  await expect(cami.getByRole("navigation", { name: "Group" })).toBeVisible();
-  await expect(cami.getByRole("region", { name: "Main group" })).toHaveCount(0);
+  await nora.reload();
+  await expect(nora.getByRole("navigation", { name: "Group" })).toBeVisible();
+  await expect(nora.getByRole("region", { name: "Main group" })).toHaveCount(0);
   // Insights then point at the setting instead of an empty Home.
-  await cami.getByRole("navigation", { name: "Group" }).getByRole("link", { name: "Insights" }).click();
-  await expect(cami.getByTestId("needs-main")).toContainText("Choose your main group to see Home Insights");
+  await nora.getByRole("navigation", { name: "Group" }).getByRole("link", { name: "Insights" }).click();
+  await expect(nora.getByTestId("needs-main")).toContainText("Choose your main group to see Home Insights");
 });
 
 test("test_changing_main_group_in_account_moves_home", async ({ page }) => {

@@ -1,6 +1,6 @@
 """Ticket 061: one payment paid from several balances (same bank row id on several lines).
 
-Fixture `wise_split_payments.csv` (anonymised, Wise's real header): four card payments each
+Fixture `wise_split_payments.csv` (invented data, Wise's header): four card payments each
 written as two lines (one per balance), two ordinary lines, and line 12 repeating line 9.
 """
 
