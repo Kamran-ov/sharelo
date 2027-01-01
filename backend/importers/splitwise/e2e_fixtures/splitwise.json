@@ -554,7 +554,7 @@
      "balance": [
       {
        "currency_code": "EUR",
-       "amount": "-4.99"
+       "amount": "-6.20"
       },
       {
        "currency_code": "BGN",
@@ -569,7 +569,7 @@
      "balance": [
       {
        "currency_code": "EUR",
-       "amount": "4.99"
+       "amount": "6.20"
       },
       {
        "currency_code": "BGN",
@@ -584,7 +584,7 @@
      "description": "Market Sofia",
      "details": null,
      "payment": false,
-     "cost": "12.00",
+     "cost": "13.50",
      "currency_code": "BGN",
      "date": "2026-03-10T10:00:00Z",
      "deleted_at": null,
@@ -600,8 +600,8 @@
         "last_name": "Bianchi"
        },
        "user_id": 9002,
-       "paid_share": "12.00",
-       "owed_share": "6.00"
+       "paid_share": "13.50",
+       "owed_share": "6.75"
       },
       {
        "user": {
@@ -611,7 +611,7 @@
        },
        "user_id": 9001,
        "paid_share": "0.00",
-       "owed_share": "6.00"
+       "owed_share": "6.75"
       }
      ]
     },
@@ -620,7 +620,7 @@
      "description": "Bus Plovdiv",
      "details": null,
      "payment": false,
-     "cost": "7.52",
+     "cost": "10.76",
      "currency_code": "BGN",
      "date": "2026-03-11T10:00:00Z",
      "deleted_at": null,
@@ -636,8 +636,8 @@
         "last_name": "Bianchi"
        },
        "user_id": 9002,
-       "paid_share": "7.52",
-       "owed_share": "3.76"
+       "paid_share": "10.76",
+       "owed_share": "5.38"
       },
       {
        "user": {
@@ -647,16 +647,16 @@
        },
        "user_id": 9001,
        "paid_share": "0.00",
-       "owed_share": "3.76"
+       "owed_share": "5.38"
       }
      ]
     },
     {
      "id": 74003,
-     "description": "Converted 9.76 BGN to 4.99 EUR",
+     "description": "Converted 12.13 BGN to 6.20 EUR",
      "details": null,
      "payment": false,
-     "cost": "4.99",
+     "cost": "6.20",
      "currency_code": "EUR",
      "date": "2026-03-12T10:00:00Z",
      "deleted_at": null,
@@ -672,7 +672,7 @@
         "last_name": "Bianchi"
        },
        "user_id": 9002,
-       "paid_share": "4.99",
+       "paid_share": "6.20",
        "owed_share": "0.00"
       },
       {
@@ -683,7 +683,7 @@
        },
        "user_id": 9001,
        "paid_share": "0.00",
-       "owed_share": "4.99"
+       "owed_share": "6.20"
       }
      ],
      "creation_method": "conversion"

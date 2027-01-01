@@ -59,17 +59,17 @@ def fresh(profile: Profile) -> Profile:
 
 
 class World:
-    """Kamran and Cami share Home H; both are in trip T (linked into H); Kamran alone is in T2."""
+    """Kamran and Nora share Home H; both are in trip T (linked into H); Kamran alone is in T2."""
 
     def __init__(self):
-        self.kamran, self.cami = make_profile("Kamran"), make_profile("Cami")
+        self.kamran, self.nora = make_profile("Kamran"), make_profile("Nora")
         self.h = groups.create_group(self.kamran, "Home", "EUR", as_main=True)
-        groups.join_group_by_token(self.h.share_token, "Cami", self.cami, as_main=True)
+        groups.join_group_by_token(self.h.share_token, "Nora", self.nora, as_main=True)
         self.t = groups.create_group(self.kamran, "Trip", "EUR")
-        groups.join_group_by_token(self.t.share_token, "Cami", self.cami)
+        groups.join_group_by_token(self.t.share_token, "Nora", self.nora)
         self.t2 = groups.create_group(self.kamran, "Trip 2", "EUR")
         self.kamran = fresh(self.kamran)
-        self.cami = fresh(self.cami)
+        self.nora = fresh(self.nora)
 
 
 @pytest.fixture
@@ -78,8 +78,8 @@ def w():
 
 
 def test_changing_main_group_moves_only_the_viewers_links(w):
-    cami_before = (fresh(w.cami).main_group_id, links_of(w.cami))
-    assert cami_before[1], "Cami has a link to compare"
+    nora_before = (fresh(w.nora).main_group_id, links_of(w.nora))
+    assert nora_before[1], "Nora has a link to compare"
 
     groups.set_main_group(w.kamran, w.t2)
 
@@ -87,7 +87,7 @@ def test_changing_main_group_moves_only_the_viewers_links(w):
     kamran_links = GroupLink.objects.filter(profile=w.kamran)
     assert {link.main_group_id for link in kamran_links} == {w.t2.id}
     assert {link.sub_group_id for link in kamran_links} == {w.t.id, w.h.id}
-    assert (fresh(w.cami).main_group_id, links_of(w.cami)) == cami_before
+    assert (fresh(w.nora).main_group_id, links_of(w.nora)) == nora_before
 
 
 def test_first_main_group_links_every_other_group_of_the_profile(w):
@@ -147,11 +147,11 @@ def _assert_lock_before_link_write(queries) -> None:
 
 
 def test_every_link_path_locks_the_profile_row(w):
-    oslo = groups.create_group(w.cami, "Oslo", "EUR")
-    pisa = groups.create_group(w.cami, "Pisa", "EUR")
-    lima = groups.create_group(w.cami, "Lima", "EUR")
-    nice = groups.create_group(w.cami, "Nice", "EUR")
-    seat = groups.add_placeholder_member(pisa, "Kam", member(pisa, w.cami))
+    oslo = groups.create_group(w.nora, "Oslo", "EUR")
+    pisa = groups.create_group(w.nora, "Pisa", "EUR")
+    lima = groups.create_group(w.nora, "Lima", "EUR")
+    nice = groups.create_group(w.nora, "Nice", "EUR")
+    seat = groups.add_placeholder_member(pisa, "Kam", member(pisa, w.nora))
     guest = groups.join_group_by_token(lima.share_token, "Kam guest")
 
     paths = {
@@ -162,7 +162,7 @@ def test_every_link_path_locks_the_profile_row(w):
         "claim_member": lambda: groups.claim_member(pisa.share_token, seat.id, [], w.kamran),
         "adopt_guest_members": lambda: groups.adopt_guest_members(w.kamran, [guest.id]),
         "add_profile_member": lambda: groups.add_profile_member(
-            nice, w.kamran, member(nice, w.cami)
+            nice, w.kamran, member(nice, w.nora)
         ),
         "set_main_group": lambda: groups.set_main_group(w.kamran, w.t2),
     }
@@ -179,7 +179,7 @@ def test_every_link_path_locks_the_profile_row(w):
 @pytest.mark.django_db(transaction=True, serialized_rollback=True)
 def test_join_committed_after_a_main_group_change_links_to_the_new_main():
     w = World()
-    other = groups.create_group(w.cami, "Other", "EUR")
+    other = groups.create_group(w.nora, "Other", "EUR")
     stale = fresh(w.kamran)  # loaded before the change: main group H
     a_locked, release = threading.Event(), threading.Event()
     errors: list[str] = []
@@ -263,8 +263,8 @@ def test_making_the_current_main_group_main_writes_nothing(w):
 
 
 def test_home_analytics_follow_the_new_main_group(w):
-    kh, ch = member(w.h, w.kamran), member(w.h, w.cami)
-    kt, ct = member(w.t, w.kamran), member(w.t, w.cami)
+    kh, ch = member(w.h, w.kamran), member(w.h, w.nora)
+    kt, ct = member(w.t, w.kamran), member(w.t, w.nora)
     kt2 = member(w.t2, w.kamran)
     spend(w.h, kh, 1000, [kh.id, ch.id])  # Kamran 500
     spend(w.t, kt, 3000, [kt.id, ct.id])  # Kamran 1500
@@ -282,7 +282,7 @@ def test_home_analytics_follow_the_new_main_group(w):
         + analytics.spending_total(w.t, *WIDE, member=kt)
     )
     assert res.json()["total_cents"] == expected == 700 + 500 + 1500
-    # Cami's Home is unchanged: H's own part, her half of T, and no longer anything of Kamran's T.
+    # Nora's Home is unchanged: H's own part, her half of T, and no longer anything of Kamran's T.
     assert (
         sum(home.home_spending_by_member(w.h, *WIDE, viewer=viewer_of(w.h)).values()) == 1000 + 1500
     )

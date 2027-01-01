@@ -39,9 +39,9 @@ test("test_scope_switch_maps_the_person_by_profile_or_drops_them", () => {
 });
 
 test("test_difference_wording_is_neutral_and_follows_the_sign_of_a_minus_b", () => {
-  expect(differenceText("Kami", "Cami", 12000)).toBe("Kami 120.00 more than Cami");
-  expect(differenceText("Kami", "Cami", -12000)).toBe("Cami 120.00 more than Kami");
-  expect(differenceText("Kami", "Cami", 0)).toBe("The same for both");
+  expect(differenceText("Ann", "Bea", 12000)).toBe("Ann 120.00 more than Bea");
+  expect(differenceText("Ann", "Bea", -12000)).toBe("Bea 120.00 more than Ann");
+  expect(differenceText("Ann", "Bea", 0)).toBe("The same for both");
 });
 
 test("test_color_follows_the_slot_not_the_position", () => {

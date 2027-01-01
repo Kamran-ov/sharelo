@@ -15,7 +15,7 @@ to the right person automatically; any row still unclear is decided in the previ
 tap. Closes issue #49.
 
 ## Real format (from Kamran's export, anonymised fixture
-`backend/tests/fixtures/splitwise_csv/real_anonymised.csv`, committed with this ticket)
+`backend/tests/fixtures/splitwise_csv/full_export.csv`, committed with this ticket)
 - Header `Date,Description,Category,Cost,Currency,<person>,<person>`, then an EMPTY line, then
   rows; an empty line before the last row.
 - Last row: `<export date>,Total balance, , ,<currency>,<net>,<net>` — Category and Cost are a
@@ -27,7 +27,7 @@ tap. Closes issue #49.
   `Gas/fuel`, `Bus/train`, `Sports`, `Liquor`, `Household supplies`) or
   `<Parent> - Other` (`Food and drink - Other`, `Life - Other`, `Entertainment - Other`).
 - Zero-net rows: all person cells `0.00` with a non-zero Cost — a personal expense, payer not
-  in the file (3 such rows in the fixture: `Sam- flight a-b`, `Alex- bachata`, `Alex- coffee`).
+  in the file (3 such rows in the fixture: `Sam- flight x-y`, `Alex- pottery`, `Alex- coffee`).
 
 ## Scope
 - Parser accepts the format above exactly (blank lines, the space-only cells on the Total
@@ -61,7 +61,7 @@ tap. Closes issue #49.
 - Guessing the payer from anything other than the prefix (amounts, dates, history).
 
 ## Acceptance
-- Import of `real_anonymised.csv` with prefixes `Sam`/`Alex`: 66 expenses + 1 payment + 3
+- Import of `full_export.csv` with prefixes `Sam`/`Alex`: 66 expenses + 1 payment + 3
   personal (2 for Alex, 1 for Sam), descriptions without the prefix; balances after import
   equal the Total balance row (0.00 / 0.00) (KEY test: treating zero-net rows as 50/50 must
   fail the balance check — pair test).

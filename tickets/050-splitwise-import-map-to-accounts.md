@@ -9,7 +9,7 @@ pr: 73
 
 ## Goal
 Importing 29 Splitwise groups is quick: a Splitwise person who already has a Sharelo account
-(e.g. Kamran's wife) is added to each imported group with her own account, so she never has to
+(e.g. a partner) is added to each imported group with their own account, so they never have to
 claim a name 29 times; and once a Splitwise person is matched, every next group in the same
 session is pre-matched.
 
@@ -30,8 +30,8 @@ session is pre-matched.
   follows 006/008 rules (link created for them as for a normal join).
 
 ## Acceptance
-- Wife already in Home; importing a second group maps her Splitwise id to her account → she is
-  a member with her profile, no placeholder, the group shows in her list (KEY: a placeholder is
+- A partner is already in Home; importing a second group maps their Splitwise id to their account → they are
+  a member with their profile, no placeholder, the group shows in their list (KEY: a placeholder is
   created instead when the option is removed — pair).
 - Third group pre-selects both people from the remembered map.
 - Choosing a profile not sharing any group → 400 and nothing written.

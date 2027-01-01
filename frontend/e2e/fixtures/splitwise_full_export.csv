@@ -1,0 +1,75 @@
+Date,Description,Category,Cost,Currency,Sam,Alex
+
+2026-02-03,Sam- flight x-y,Plane,41.30,EUR,0.00,0.00
+2026-02-04,Dinner,Dining out,31.74,EUR,-15.87,15.87
+2026-02-05,Soap,Household supplies,4.80,EUR,-2.40,2.40
+2026-02-06,Market,Groceries,9.34,EUR,-4.67,4.67
+2026-02-08,Market,Groceries,4.77,EUR,-2.38,2.38
+2026-02-09,Market,Groceries,9.58,EUR,-4.79,4.79
+2026-02-09,Climbing,Sports,27.00,EUR,-13.50,13.50
+2026-02-10,Swimming,Sports,19.00,EUR,9.50,-9.50
+2026-02-10,Market,Groceries,5.74,EUR,-2.87,2.87
+2026-02-10,Breakfast,Dining out,8.28,EUR,4.14,-4.14
+2026-02-12,Wine,Liquor,11.99,EUR,-5.99,5.99
+2026-02-12,Market,Groceries,14.99,EUR,-7.49,7.49
+2026-02-13,Cider,Liquor,12.48,EUR,-6.24,6.24
+2026-02-14,Market,Groceries,10.36,EUR,-5.18,5.18
+2026-02-15,Coffee,Food and drink - Other,10.97,EUR,5.49,-5.49
+2026-02-15,Bread,Groceries,3.78,EUR,-1.89,1.89
+2026-02-16,Market,Groceries,35.25,EUR,17.62,-17.62
+2026-02-17,Cider,Liquor,6.61,EUR,-3.31,3.31
+2026-02-17,Petrol,Gas/fuel,36.63,EUR,-18.32,18.32
+2026-02-18,Market,Groceries,16.99,EUR,-8.49,8.49
+2026-02-18,Market,Groceries,14.83,EUR,-7.42,7.42
+2026-02-22,Tram,Bus/train,2.20,EUR,-1.10,1.10
+2026-02-23,Lunch,Dining out,18.81,EUR,-9.41,9.41
+2026-02-24,Alex- pottery,Entertainment - Other,18.00,EUR,0.00,0.00
+2026-02-24,Lunch,Dining out,16.71,EUR,-8.36,8.36
+2026-02-25,Dinner,Dining out,42.68,EUR,-21.34,21.34
+2026-02-26,market,Groceries,12.14,EUR,-6.07,6.07
+2026-02-27,Coffee,Food and drink - Other,8.36,EUR,-4.18,4.18
+2026-02-27,Dinner,Dining out,48.04,EUR,-24.02,24.02
+2026-03-01,Eggs,Groceries,4.27,EUR,2.14,-2.14
+2026-03-02,Market,Groceries,12.97,EUR,6.49,-6.49
+2026-03-02,Market,Groceries,38.31,EUR,-19.15,19.15
+2026-03-05,Swimming,Sports,19.00,EUR,-9.50,9.50
+2026-03-07,Coffee,Food and drink - Other,10.52,EUR,-5.26,5.26
+2026-03-07,Lunch,Dining out,30.94,EUR,-15.47,15.47
+2026-03-07,Lunch,Dining out,13.51,EUR,6.76,-6.76
+2026-03-07,Cider,Liquor,6.07,EUR,-3.04,3.04
+2026-03-08,Dinner,Dining out,17.45,EUR,8.72,-8.72
+2026-03-09,Market,Groceries,26.64,EUR,13.32,-13.32
+2026-03-10,Market,Groceries,11.16,EUR,5.58,-5.58
+2026-03-11,Swimming,Sports,19.00,EUR,-9.50,9.50
+2026-03-11,Cash,Life - Other,47.05,EUR,-23.53,23.53
+2026-03-11,Lunch,Dining out,19.31,EUR,-9.65,9.65
+2026-03-11,Coffee,Food and drink - Other,3.85,EUR,-1.93,1.93
+2026-03-11,Breakfast,Dining out,10.23,EUR,-5.12,5.12
+2026-03-14,Breakfast,Dining out,11.59,EUR,-5.79,5.79
+2026-03-16,Coffee,Food and drink - Other,6.64,EUR,-3.32,3.32
+2026-03-16,Alex- coffee,Dining out,5.40,EUR,0.00,0.00
+2026-03-17,Breakfast,Dining out,4.22,EUR,2.11,-2.11
+2026-03-18,Cash,Life - Other,95.43,EUR,-47.72,47.72
+2026-03-19,Cash,Life - Other,101.73,EUR,-50.87,50.87
+2026-03-19,Coffee,Food and drink - Other,10.31,EUR,-5.16,5.16
+2026-03-20,Market,Groceries,36.76,EUR,-18.38,18.38
+2026-03-21,Market,Groceries,15.83,EUR,-7.91,7.91
+2026-03-22,Market,Groceries,28.25,EUR,-14.12,14.12
+2026-03-24,Fruit,Groceries,3.34,EUR,-1.67,1.67
+2026-03-25,Ice cream,Dining out,5.80,EUR,-2.90,2.90
+2026-03-26,Coffee,Food and drink - Other,5.07,EUR,-2.53,2.53
+2026-03-27,Van hire,Car,64.00,EUR,-32.00,32.00
+2026-03-27,Market,Groceries,29.20,EUR,-14.60,14.60
+2026-03-27,Cash,Life - Other,89.33,EUR,44.66,-44.66
+2026-03-28,Coach k-m,Bus/train,31.50,EUR,-15.75,15.75
+2026-03-29,Market,Groceries,3.54,EUR,-1.77,1.77
+2026-03-29,Dinner,Dining out,36.09,EUR,-18.04,18.04
+2026-03-30,Dinner,Dining out,23.92,EUR,-11.96,11.96
+2026-03-30,Breakfast,Dining out,7.62,EUR,-3.81,3.81
+2026-04-01,Market,Groceries,18.52,EUR,-9.26,9.26
+2026-04-01,Breakfast,Dining out,11.65,EUR,-5.82,5.82
+2026-04-01,Wine,Liquor,16.23,EUR,-8.11,8.11
+2026-04-21,Sam paid Alex,Payment,442.40,EUR,442.40,-442.40
+
+2026-05-31,Total balance, , ,EUR,0.00,0.00
+

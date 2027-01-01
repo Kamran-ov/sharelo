@@ -35,7 +35,7 @@ Phone and desktop, for a single group and for Home.
    - **Biggest differences**: top 5 categories where the two people differ most, in money.
    - Switch **All spending | Personal only | Shared only**.
    - With more than two members: show everyone, plus a picker to compare any two.
-   - Neutral wording: "Kami 120.00 more than Cami", never good/bad colours or judgement words.
+   - Neutral wording: "Ann 120.00 more than Bea", never good/bad colours or judgement words.
 3. **Click through**: any number opens the Expenses list filtered to the same person, period, category and
    Shared/Personal choice, and that list's total equals the number clicked. Add to the Expenses filters what
    is missing for this ("Share of <person>", "Shared | Personal") on phone and desktop.

@@ -20,7 +20,7 @@ from tests.bank_formats_kit import WISE_SPLIT, make_format, read, upload
 pytestmark = pytest.mark.django_db
 
 FIXTURE = "wise_split_payments.csv"
-VND_REF = "CARD_TRANSACTION-3781165441"
+VND_REF = "CARD_TRANSACTION-9000000011"
 D5, D6, D9, D12 = (datetime.date(2026, 11, d) for d in (5, 6, 9, 12))
 
 
@@ -92,11 +92,11 @@ def test_lines_sharing_an_id_with_different_amounts_form_one_payment():
     assert len({r.payment_key for r in parts}) == 4
     vnd = [r for r in parts if r.payment_key == f"bkref:9:{VND_REF}"]
     assert [(r.payment_part, r.payment_parts, r.currency, r.amount_cents) for r in vnd] == [
-        (1, 2, "VND", 2_257_100),
-        (2, 2, "EUR", 2071),  # 20.58 + the 0.13 fee
+        (1, 2, "VND", 4_130_000),
+        (2, 2, "EUR", 1439),  # 14.30 + the 0.09 fee
     ]
-    assert vnd[1].external_id == f"bkpart:9:EUR:2071:{VND_REF}"
-    assert (vnd[1].shop_amount_cents, vnd[1].shop_currency) == (63_742_900, "VND")
+    assert vnd[1].external_id == f"bkpart:9:EUR:1439:{VND_REF}"
+    assert (vnd[1].shop_amount_cents, vnd[1].shop_currency) == (43_870_000, "VND")
 
 
 def test_part_ids_do_not_depend_on_line_order():
@@ -106,15 +106,15 @@ def test_part_ids_do_not_depend_on_line_order():
         forward
         == backward
         == {
-            f"bkpart:9:VND:2257100:{VND_REF}",
-            f"bkpart:9:EUR:2071:{VND_REF}",
+            f"bkpart:9:VND:4130000:{VND_REF}",
+            f"bkpart:9:EUR:1439:{VND_REF}",
         }
     )
 
 
 def test_a_reference_on_one_line_keeps_its_frozen_id():
     (row,) = parse(lines_of(10)).rows
-    assert row.external_id == "bkref:9:CARD_TRANSACTION-1000000001"
+    assert row.external_id == "bkref:9:CARD_TRANSACTION-9000000001"
     assert row.payment_key == row.external_id
     assert row.payment_part is None
 
@@ -127,20 +127,20 @@ def test_identical_line_is_skipped_not_refused():
 
 def test_same_id_same_amount_different_columns_is_refused_naming_the_cause():
     text = read(FIXTURE).decode().splitlines()
-    changed = text[8].replace("Sofia Market,12.00", "Sofia Market,11.00")  # line 9's shop amount
+    changed = text[8].replace("Sofia Market,6.85", "Sofia Market,5.85")  # line 9's shop amount
     data = ("\n".join([text[0], text[8], changed]) + "\n").encode()
     with pytest.raises(LedgerError) as exc:
         parse(data)
     assert exc.value.code == "reference_not_unique"
     assert exc.value.message == (
-        "reference 'CARD_TRANSACTION-3232715661' on lines 2, 3 "
+        "reference 'CARD_TRANSACTION-9000000014' on lines 2, 3 "
         "(same amount and currency, other columns differ)"
     )
 
 
 def test_same_id_on_different_dates_is_still_refused():
     text = read(FIXTURE).decode().splitlines()
-    later = text[2].replace("2026-11-05 19:42:10", "2026-11-07 19:42:10")
+    later = text[2].replace("2026-11-05 20:15:30", "2026-11-07 20:15:30")
     with pytest.raises(LedgerError) as exc:
         parse(("\n".join([text[0], text[1], later]) + "\n").encode())
     assert exc.value.code == "reference_not_unique"
@@ -192,17 +192,17 @@ def test_shop_roles_are_one_column_one_role_and_stored_only_when_mapped():
 
 
 def test_merged_amount_counts_every_part_converted_at_its_rate(world, me, fmt, held_rates):
-    """KEY (ticket Acceptance): 20.71 EUR + 22,571 VND at that day's rate, original 660,000 VND.
-    Fails if only the first part (75) or only the EUR part (2071) is kept, or if the shop total
-    alone is converted (2200)."""
+    """KEY (ticket Acceptance): 14.39 EUR + 41,300 VND at that day's rate, original 480,000 VND.
+    Fails if only the first part (138) or only the EUR part (1439) is kept, or if the shop total
+    alone is converted (1600)."""
     stage(world, me, fmt)
     lead = lead_of(world, me, VND_REF)
     done = review.resolve_row(lead, me, "personal")
     expense = done.expense
-    assert expense.amount_cents == 2071 + rates.convert(2_257_100, D5, "VND", "EUR")
-    assert expense.amount_cents == 2146
-    assert (expense.original_amount_cents, expense.original_currency) == (66_000_000, "VND")
-    assert rates.convert_with_rate(66_000_000, expense.rate_used) == 2146
+    assert expense.amount_cents == 1439 + rates.convert(4_130_000, D5, "VND", "EUR")
+    assert expense.amount_cents == 1577
+    assert (expense.original_amount_cents, expense.original_currency) == (48_000_000, "VND")
+    assert rates.convert_with_rate(48_000_000, expense.rate_used) == 1577
     assert expense.external_id == f"bkref:{fmt.pk}:{VND_REF}"
     assert Expense.objects.filter(group=world.home).count() == 1
     parts = PendingBankRow.objects.filter(payment_key=lead.payment_key)
@@ -211,51 +211,51 @@ def test_merged_amount_counts_every_part_converted_at_its_rate(world, me, fmt, h
 
 def test_bgn_and_thb_payments_merge_to_the_expected_totals(world, me, fmt, held_rates):
     stage(world, me, fmt)
-    bgn = review.resolve_row(lead_of(world, me, "3232715661"), me, "personal").expense
-    assert bgn.amount_cents == 409 + 617 == 1026  # 8.00 BGN at the fixed 1.95583, + 6.17 EUR
-    assert (bgn.original_amount_cents, bgn.original_currency) == (2000, "BGN")
-    thb = review.resolve_row(lead_of(world, me, "3499209450"), me, "personal").expense
-    assert thb.amount_cents == rates.convert(1_024_103, D9, "THB", "EUR") + 165 == 28447 + 165
-    assert (thb.original_amount_cents, thb.original_currency) == (1_030_116, "THB")
+    bgn = review.resolve_row(lead_of(world, me, "9000000014"), me, "personal").expense
+    assert bgn.amount_cents == 256 + 354 == 610  # 5.00 BGN at the fixed 1.95583, + 3.54 EUR
+    assert (bgn.original_amount_cents, bgn.original_currency) == (1185, "BGN")
+    thb = review.resolve_row(lead_of(world, me, "9000000013"), me, "personal").expense
+    assert thb.amount_cents == rates.convert(420_065, D9, "THB", "EUR") + 217 == 11668 + 217
+    assert (thb.original_amount_cents, thb.original_currency) == (428_010, "THB")
 
 
 def test_merged_original_is_the_largest_part_without_shop_columns(world, me, held_rates):
     bare = {k: v for k, v in WISE_SPLIT.items() if not k.startswith("shop_")}
     fmt = formats.create_format(world.a, "No shop", read(FIXTURE), bare)
     stage(world, me, fmt)
-    # THB 10,241.03 (≈ 284.47 EUR) is larger than 1.65 EUR: the original is THB, the EUR part
+    # THB 4,200.65 (≈ 116.68 EUR) is larger than 2.17 EUR: the original is THB, the EUR part
     # expressed in THB at the day's rate.
-    thb = review.resolve_row(lead_of(world, me, "3499209450"), me, "personal").expense
+    thb = review.resolve_row(lead_of(world, me, "9000000013"), me, "personal").expense
     assert thb.original_currency == "THB"
-    assert thb.original_amount_cents == 1_024_103 + rates.convert(165, D9, "EUR", "THB")
-    assert thb.amount_cents == 28447 + 165
+    assert thb.original_amount_cents == 420_065 + rates.convert(217, D9, "EUR", "THB")
+    assert thb.amount_cents == 11668 + 217
 
 
 def test_merged_without_foreign_original_when_the_largest_part_is_in_group_currency(
     world, me, fmt, held_rates
 ):
     stage(world, me, fmt)
-    # 30,672 VND ≈ 1.02 EUR is larger than 0.23 EUR, but the shop columns say VND: the shop
-    # total 37,440 VND is the original. Without shop columns, the group-currency case:
+    # 24,500 VND ≈ 0.82 EUR is larger than 0.37 EUR, but the shop columns say VND: the shop
+    # total 35,000 VND is the original. Without shop columns, the group-currency case:
     bare = {k: v for k, v in WISE_SPLIT.items() if not k.startswith("shop_")}
     lines = read(FIXTURE).decode().splitlines()
-    small_vnd = lines[3].replace(",30672.00,VND,Banh", ",300.00,VND,Banh")
+    small_vnd = lines[3].replace(",24500.00,VND,Banh", ",300.00,VND,Banh")
     data = ("\n".join([lines[0], small_vnd, lines[4]]) + "\n").encode()
     fmt2 = formats.create_format(world.a, "Bare", data, bare)
     stage(world, me, fmt2, data, name="small.csv")
     row = next(
         r
         for r in pending(world, me)
-        if r.payment_key == f"bkref:{fmt2.pk}:CARD_TRANSACTION-3746132058" and r.payment_part == 1
+        if r.payment_key == f"bkref:{fmt2.pk}:CARD_TRANSACTION-9000000012" and r.payment_part == 1
     )
     expense = review.resolve_row(row, me, "personal").expense
-    assert expense.amount_cents == 23 + rates.convert(30_000, D6, "VND", "EUR") == 24
-    assert (expense.original_amount_cents, expense.original_currency) == (24, "EUR")
+    assert expense.amount_cents == 37 + rates.convert(30_000, D6, "VND", "EUR") == 38
+    assert (expense.original_amount_cents, expense.original_currency) == (38, "EUR")
     assert expense.rate_used == 1
 
 
 def test_reproducing_rate_falls_back_when_no_rate_reproduces_the_amount():
-    assert rates.reproducing_rate(2146, 66_000_000) == Decimal("0.00003252")
+    assert rates.reproducing_rate(1577, 48_000_000) == Decimal("0.00003285")
     # 10^10 minor units: grid rates 1e-8 apart move the result by 100 cents; 12_345 is between.
     assert rates.reproducing_rate(12_345, 10_000_000_000) is None
     assert rates.reproducing_rate(10_000, 10_000_000_000) == Decimal("0.00000100")
@@ -292,9 +292,9 @@ def test_review_lists_four_merged_rows_and_counts_each_once(world, me, fmt, held
             {
                 "id": vnd["id"],
                 "part": 1,
-                "amount_cents": 2_257_100,
+                "amount_cents": 4_130_000,
                 "currency": "VND",
-                "shop_amount_cents": 2_257_100,
+                "shop_amount_cents": 4_130_000,
                 "shop_currency": "VND",
             },
             {
@@ -302,14 +302,14 @@ def test_review_lists_four_merged_rows_and_counts_each_once(world, me, fmt, held
                     payment_key=f"bkref:{fmt.pk}:{VND_REF}", payment_part=2
                 ).id,
                 "part": 2,
-                "amount_cents": 2071,
+                "amount_cents": 1439,
                 "currency": "EUR",
-                "shop_amount_cents": 63_742_900,
+                "shop_amount_cents": 43_870_000,
                 "shop_currency": "VND",
             },
         ],
-        "amount_cents": 2146,
-        "original_amount_cents": 66_000_000,
+        "amount_cents": 1577,
+        "original_amount_cents": 48_000_000,
         "original_currency": "VND",
     }
 
@@ -356,11 +356,11 @@ def test_split_then_decide_makes_one_expense_per_part(world, me, fmt, held_rates
         if p.payment_key == lead.payment_key:
             made.append(review.resolve_row(p, me, "personal").expense)
     assert sorted((e.original_amount_cents, e.original_currency) for e in made) == [
-        (2071, "EUR"),
-        (2_257_100, "VND"),
+        (1439, "EUR"),
+        (4_130_000, "VND"),
     ]
     assert sorted(e.external_id for e in made) == sorted(
-        [f"bkpart:{fmt.pk}:VND:2257100:{VND_REF}", f"bkpart:{fmt.pk}:EUR:2071:{VND_REF}"]
+        [f"bkpart:{fmt.pk}:VND:4130000:{VND_REF}", f"bkpart:{fmt.pk}:EUR:1439:{VND_REF}"]
     )
 
 
@@ -370,7 +370,7 @@ def test_merge_back_after_split(world, me, fmt, held_rates):
     review.split_payment(lead, me)
     review.merge_payment(lead, me)
     expense = review.resolve_row(lead_of(world, me, VND_REF), me, "personal").expense
-    assert expense.amount_cents == 2146
+    assert expense.amount_cents == 1577
 
 
 def test_split_refused_once_a_part_is_decided(world, me, fmt, held_rates, api_a):
@@ -411,7 +411,7 @@ def test_part_decision_teaches_the_shop_its_clean_description(world, me, held_ra
         world,
         me,
         fmt,
-        lines_of(10).replace(b"Bar Roma", b"Pho Corner").replace(b"1000000001", b"1000000099"),
+        lines_of(10).replace(b"Bar Roma", b"Pho Corner").replace(b"9000000001", b"9000000099"),
         name="b.csv",
     )
     ordinary = later.batch.bank_rows.get()
@@ -469,13 +469,13 @@ def test_redecide_after_undo_revives_the_merged_expense(world, me, fmt, held_rat
     again = review.resolve_row(lead_of(world, me, VND_REF), me, "personal").expense
     assert again.pk == first.pk
     assert again.deleted_at is None
-    assert again.amount_cents == 2146
+    assert again.amount_cents == 1577
 
 
 def test_merged_resolve_refuses_when_its_key_is_held_by_another_expense(world, me, fmt, held_rates):
     stage(world, me, fmt)
     lead = lead_of(world, me, VND_REF)
-    ordinary = next(r for r in pending(world, me) if r.payment_key.endswith("1000000001"))
+    ordinary = next(r for r in pending(world, me) if r.payment_key.endswith("9000000001"))
     other = review.resolve_row(ordinary, me, "personal").expense
     Expense.objects.filter(pk=other.pk).update(external_id=lead.payment_key)
     with pytest.raises(LedgerError) as exc:
@@ -489,9 +489,9 @@ def test_merged_resolve_refuses_when_its_key_is_held_by_another_expense(world, m
 
 def test_bulk_and_chosen_resolve_a_merged_group_as_one_expense(world, me, fmt, held_rates):
     stage(world, me, fmt)
-    vnd, bgn = lead_of(world, me, VND_REF), lead_of(world, me, "3232715661")
+    vnd, bgn = lead_of(world, me, VND_REF), lead_of(world, me, "9000000014")
     result = review.resolve_chosen(world.home, me, [review.Chosen(row=vnd.id, decision="personal")])
-    assert [d.expense.amount_cents for d in result.created] == [2146]
+    assert [d.expense.amount_cents for d in result.created] == [1577]
     from importers.banks import shop_rules
 
     shop_rules.save_rule(
@@ -504,7 +504,7 @@ def test_bulk_and_chosen_resolve_a_merged_group_as_one_expense(world, me, fmt, h
     )
     bulk = review.resolve_many(world.home, me, None)
     assert [d.row.id for d in bulk.created] == [bgn.id]
-    assert bulk.created[0].expense.amount_cents == 1026
+    assert bulk.created[0].expense.amount_cents == 610
     # Parts 2..N were never offered on their own, so nothing refused them.
     assert all(r.code != "payment_merged" for r in bulk.refused)
 
@@ -515,17 +515,17 @@ def test_link_merged_group_links_every_part(world, me, fmt, held_rates, api_a):
     typed = create_expense(
         world.home,
         description="Pho",
-        amount_cents=2146,
+        amount_cents=1577,
         currency="EUR",
         date=D5,
         category=world.groceries,
-        payers={me.id: 2146},
-        splits={me.id: 2146},
+        payers={me.id: 1577},
+        splits={me.id: 1577},
         split_type="personal",
         source=Source.MANUAL,
-        original_amount_cents=66_000_000,
+        original_amount_cents=48_000_000,
         original_currency="VND",
-        rate_used=Decimal("0.00003252"),
+        rate_used=Decimal("0.00003285"),
     )
     stage(world, me, fmt)
     lead = lead_of(world, me, VND_REF)
@@ -549,18 +549,18 @@ def test_two_unmerged_parts_cannot_link_to_one_expense(world, me, held_rates):
     typed = create_expense(
         world.home,
         description="Snack",
-        amount_cents=23,
+        amount_cents=37,
         currency="EUR",
         date=D6,
         category=world.groceries,
-        payers={me.id: 23},
-        splits={me.id: 23},
+        payers={me.id: 37},
+        splits={me.id: 37},
         split_type="personal",
         source=Source.MANUAL,
     )
     stage(world, me, fmt)
-    part1, part2 = (r for r in pending(world, me) if r.payment_key.endswith("3746132058"))
-    review.link_row(part2, me, typed.id)  # the 0.23 EUR part matches the typed expense
+    part1, part2 = (r for r in pending(world, me) if r.payment_key.endswith("9000000012"))
+    review.link_row(part2, me, typed.id)  # the 0.37 EUR part matches the typed expense
     with pytest.raises(LedgerError) as exc:
         review.link_row(part1, me, typed.id)
     assert exc.value.code == "expense_already_linked"
@@ -595,7 +595,7 @@ def test_other_part_in_a_later_file_is_staged_not_counted_duplicate(world, me, f
     vnd = stage(world, me, fmt, lines_of(2), name="vnd.csv", from_date=datetime.date(2026, 11, 1))
     assert (vnd.created, vnd.duplicate, vnd.joined_earlier) == (1, 0, 1)
     row = vnd.batch.bank_rows.get()
-    assert row.external_id == f"bkpart:{fmt.pk}:VND:2257100:{VND_REF}"
+    assert row.external_id == f"bkpart:{fmt.pk}:VND:4130000:{VND_REF}"
     assert row.payment_key == f"bkref:{fmt.pk}:{VND_REF}"  # kept: a third file finds it
     assert row.payment_part is None
     assert BankUpload.objects.get(batch=vnd.batch).joined_earlier == 1

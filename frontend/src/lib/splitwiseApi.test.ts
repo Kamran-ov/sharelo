@@ -211,8 +211,8 @@ describe("explainLines", () => {
     date: "2026-03-12",
     description: "Converted",
     currency_code: "EUR",
-    cost_cents: 499,
-    own_cents: -499,
+    cost_cents: 620,
+    own_cents: -620,
     x_cents: null,
     why: "conversion",
     held_by: null,
@@ -232,28 +232,28 @@ describe("explainLines", () => {
     name: "Ann",
     currency: "BGN",
     splitwise_cents: 0,
-    ours_cents: -499,
+    ours_cents: -620,
     ours_currency: "EUR",
     status: "not_compared",
     explain,
   });
-  const k3 = { shown_diff_cents: -499, in_currency_cents: 976, rates_cents: 0, unexplained_cents: 976, rows: [conversion] };
+  const k3 = { shown_diff_cents: -620, in_currency_cents: 1213, rates_cents: 0, unexplained_cents: 1213, rows: [conversion] };
 
   it("lists conversions with their own currency after the unexplained part, then the rates line", () => {
     expect(explainLines(line(k3)).map((l) => l.text)).toEqual([
-      "In BGN: Splitwise +9.76 more than the BGN expenses imported",
-      "Not in any BGN expense: +9.76 BGN",
+      "In BGN: Splitwise +12.13 more than the BGN expenses imported",
+      "Not in any BGN expense: +12.13 BGN",
       "Splitwise currency conversions on this group:",
-      "Converted: −4.99 EUR, 12 Mar · amount in BGN not given by Splitwise",
+      "Converted: −6.20 EUR, 12 Mar · amount in BGN not given by Splitwise",
       "Rates and rounding: 0.00 EUR",
     ]);
   });
 
   it("lists rows not imported with their amount in the line's currency and names only my group", () => {
-    const explain = { ...k3, unexplained_cents: 676, rows: [conversion, heldElsewhere] };
+    const explain = { ...k3, unexplained_cents: 913, rows: [conversion, heldElsewhere] };
     const texts = explainLines(line(explain)).map((l) => l.text);
     expect(texts).toContain("Taxi Varna: +3.00 BGN, 13 Mar · not imported: held by Rome");
-    expect(texts).toContain("Not in any BGN expense: +6.76 BGN");
+    expect(texts).toContain("Not in any BGN expense: +9.13 BGN");
     const someoneElses = { ...explain, rows: [{ ...heldElsewhere, held_by: null }] };
     expect(explainLines(line(someoneElses)).map((l) => l.text)).toContain(
       "Taxi Varna: +3.00 BGN, 13 Mar · not imported: held by another Sharelo group",
@@ -274,6 +274,6 @@ describe("explainLines", () => {
   });
 
   it("gives both preview numbers their currency", () => {
-    expect(balanceNumbers(line(k3))).toBe("Splitwise 0.00 BGN · after import −4.99 EUR");
+    expect(balanceNumbers(line(k3))).toBe("Splitwise 0.00 BGN · after import −6.20 EUR");
   });
 });

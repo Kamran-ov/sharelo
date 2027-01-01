@@ -223,9 +223,9 @@ def test_import_conflict_is_409(world, api_a, monkeypatch):
     assert (res.status_code, res.json()["code"]) == (409, "import_conflict")
 
 
-def real_csv() -> bytes:
-    """The real export (045) with Sam -> Ann and Alex -> Bea, the World's Home members."""
-    text = (FIXTURES / "real_anonymised.csv").read_text()
+def full_csv() -> bytes:
+    """A full export with invented rows (045) with Sam -> Ann and Alex -> Bea, the World's Home members."""
+    text = (FIXTURES / "full_export.csv").read_text()
     return text.replace("Sam", "Ann").replace("Alex", "Bea").encode()
 
 
@@ -235,7 +235,7 @@ MARKERS = json.dumps(
 
 
 def test_preview_lists_personal_rows_and_counts(world, api_a):
-    res = post(api_a, world.home, "preview", real_csv(), people_of(world), personal="{}")
+    res = post(api_a, world.home, "preview", full_csv(), people_of(world), personal="{}")
     body = res.json()
     assert res.status_code == 200, body
     assert body["refusal_code"] == "personal_rows_unresolved" and body["can_import"] is False
@@ -250,10 +250,10 @@ def test_preview_lists_personal_rows_and_counts(world, api_a):
     }
     assert body["personal_rows"][0] == {
         "line": 3,
-        "date": "2026-06-17",
-        "description": "Ann- flight a-b",
-        "stored_description": "Ann- flight a-b",
-        "amount_cents": 2948,
+        "date": "2026-02-03",
+        "description": "Ann- flight x-y",
+        "stored_description": "Ann- flight x-y",
+        "amount_cents": 4130,
         "currency": "EUR",
         "category": "Plane",
         "assigned_to": None,
@@ -270,7 +270,7 @@ def test_preview_lists_personal_rows_and_counts(world, api_a):
     )
 
     res = post(
-        api_a, world.home, "preview", real_csv(), people_of(world), personal="{}", markers=MARKERS
+        api_a, world.home, "preview", full_csv(), people_of(world), personal="{}", markers=MARKERS
     )
     body = res.json()
     assert body["can_import"] is True, body["refusal"]
@@ -278,17 +278,17 @@ def test_preview_lists_personal_rows_and_counts(world, api_a):
     assert [
         (p["assigned_to"], p["how"], p["stored_description"]) for p in body["personal_rows"]
     ] == [
-        ("Ann", "marker", "flight a-b"),
-        ("Bea", "marker", "bachata"),
+        ("Ann", "marker", "flight x-y"),
+        ("Bea", "marker", "pottery"),
         ("Bea", "marker", "coffee"),
     ]
-    assert body["rows"][0]["payers"] == [{"name": "Ann", "cents": 2948}]
+    assert body["rows"][0]["payers"] == [{"name": "Ann", "cents": 4130}]
     assert body["rows"][0]["flags"] == ["personal"]
 
 
 def test_import_reports_created_personal(world, api_a):
     res = post(
-        api_a, world.home, "import", real_csv(), people_of(world), personal="{}", markers=MARKERS
+        api_a, world.home, "import", full_csv(), people_of(world), personal="{}", markers=MARKERS
     )
     assert res.status_code == 201, res.content
     body = res.json()
@@ -304,9 +304,9 @@ def test_import_reports_created_personal(world, api_a):
 def test_personal_and_markers_must_be_json_objects(world, api_a):
     for field in ("personal", "markers"):
         for bad in ("[1]", "nope", '"skip"'):
-            res = post(api_a, world.home, "preview", real_csv(), people_of(world), **{field: bad})
+            res = post(api_a, world.home, "preview", full_csv(), people_of(world), **{field: bad})
             assert res.status_code == 400, (field, bad)
             assert res.json()["code"] == "invalid_request"
-    res = post(api_a, world.home, "import", real_csv(), people_of(world), personal='{"50": 3}')
+    res = post(api_a, world.home, "import", full_csv(), people_of(world), personal='{"50": 3}')
     assert (res.status_code, res.json()["code"]) == (400, "invalid_request")
     assert not Expense.objects.filter(group=world.home, description__contains="coffee").exists()

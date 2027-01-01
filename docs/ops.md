@@ -247,7 +247,7 @@ Home/Insights figures of that day.
 Commands (server: `sudo $COMPOSE run --rm backend python manage.py …`):
 
 - `fetch_rates` — the ECB's latest day; `fetch_rates --since 2015-01-01` the whole ECB history.
-- `fetch_rates --currency VND --since 2026-04-03 --until 2026-05-12` — fill that currency's
+- `fetch_rates --currency VND --since 2026-04-01 --until 2026-05-10` — fill that currency's
   missing days (ECB currencies from the ECB, others from the provider); prints
   `"<n> days fetched, <m> still missing"`. At most 400 provider days per run: run it again for
   the rest.
@@ -752,22 +752,22 @@ is rewritten. Nothing below writes to the real household group.
 ## Production checks after deploying ticket 045 (expected values)
 
 Splitwise CSV: the rows someone paid for themselves (every person 0.00). Numbers below are from
-`backend/tests/fixtures/splitwise_csv/real_anonymised.csv`; on Kamran's real export they are the
-same if only the names were changed. Use a **test group** in EUR.
+`backend/tests/fixtures/splitwise_csv/full_export.csv`, whose
+rows are invented. Use a **test group** in EUR.
 
 1. Upload, match both people, leave *Advanced: description markers* off, Preview: "66 new
    expenses, 1 new payment"; the section "3 expenses someone paid for themselves" lists
-   `Sam- flight a-b` 29.48, `Alex- bachata` 10.00, `Alex- coffee` 7.00; "3 still to decide";
+   `Sam- flight x-y` 41.30, `Alex- pottery` 18.00, `Alex- coffee` 5.40; "3 still to decide";
    Import disabled. No row shows "category not found" (`Food and drink - Other`, `Life - Other`
    and `Entertainment - Other` now map to that parent's Other).
 2. Back to Advanced, turn markers on, `Sam-` and `Alex-` at the start: "Markers matched 3 of 3
    personal rows". Preview: each of the three shows "By marker", Sam 1 and Alex 2; balances
    Sam 0.00 / Alex 0.00 ✓ Equal; Import enabled.
 3. Import: "Imported 66 expenses, 1 payment and 3 personal expenses; 0 skipped". Balances page:
-   nobody owes anything. Expenses: `flight a-b`, `bachata`, `coffee` without the marker, each
+   nobody owes anything. Expenses: `flight x-y`, `pottery`, `coffee` without the marker, each
    personal.
-4. Insights, by member, 2026-06-17 to 2026-11-28 (if this is the main group): Sam 682.46,
-   Alex 670.01, total 1,352.47 EUR.
+4. Insights, by member, 2026-02-03 to 2026-05-31 (if this is the main group): Sam 736.75,
+   Alex 718.87, total 1,455.62 EUR.
 5. Upload the same file again: "0 new rows: nothing new in this file", 70 already imported, no
    personal rows asked for.
 
@@ -815,7 +815,7 @@ Kamran, with the real Splitwise key, on the server, after `deploy.log` shows the
 
 1. The migration only labelled rows: `sudo $COMPOSE run --rm backend python manage.py shell -c "from ledger.models import ExchangeRate as E; print(E.objects.exclude(source='ecb').count(), E.objects.count())"`
    → first number **0**, second the total you had before (94477 or more).
-2. `sudo $COMPOSE run --rm backend python manage.py fetch_rates --currency VND --since 2026-04-03 --until 2026-05-12`
+2. `sudo $COMPOSE run --rm backend python manage.py fetch_rates --currency VND --since 2026-04-01 --until 2026-05-10`
    → `40 days fetched, 0 still missing`. Run it again → `0 days fetched, 0 still missing`.
 3. In a EUR group, add an expense in BGN dated 15 Jan 2026: the sheet shows
    `1 BGN = 0.51129188 EUR`; `/api/groups/<id>/rate/?currency=BGN&date=2026-01-15` shows
@@ -837,29 +837,29 @@ Kamran, with the real Splitwise key, on the server, after `deploy.log` shows the
 ### Splitwise Home group: why the BGN line differs
 
 1. Import from Splitwise → the real Home group (EUR) → Preview (a dry run; nothing is written).
-   The BGN line shows **"Splitwise 0.00 BGN · after import −4.99 EUR"** and, under it, "Why it
-   differs" with `in_currency_cents = +9.76 BGN` and **"Rates and rounding 0.00 EUR"**.
-2. Expected, from plan 051 §3(a): **`unexplained_cents = +9.76 BGN`** ("Not in any BGN expense:
-   +9.76 BGN": no BGN-coded row carries it) AND **at least one listed conversion row**
+   The BGN line shows **"Splitwise 0.00 BGN · after import −6.20 EUR"** and, under it, "Why it
+   differs" with `in_currency_cents = +12.13 BGN` and **"Rates and rounding 0.00 EUR"**.
+2. Expected, from plan 051 §3(a): **`unexplained_cents = +12.13 BGN`** ("Not in any BGN expense:
+   +12.13 BGN": no BGN-coded row carries it) AND **at least one listed conversion row**
    (EUR-coded, `x_cents` null: "amount in BGN not given by Splitwise"). This deliberately
    replaces the round-1 "expect 0": with one `currency_code` per API row, 0 unexplained is
-   possible only if a BGN-coded row the target does not hold carries the 9.76, which §3(a)
+   possible only if a BGN-coded row the target does not hold carries the 12.13, which §3(a)
    rules out for the real group.
 3. Failure = no conversion row listed (the marker `creation_method == "conversion"` is wrong, or
-   the conversion is not in the expense list) or `unexplained` ≠ 9.76 BGN: record in
+   the conversion is not in the expense list) or `unexplained` ≠ 12.13 BGN: record in
    `docs/REVIEW-LOG.md` each listed row's raw `id`, `currency_code`, `cost`, `creation_method`,
    and the member's `paid_share`/`owed_share`, plus the raw `members[].balance` entries, and open
    a ticket. Only `importers/splitwise/mapper.py:is_conversion` changes if the marker differs.
 
-### Cami: main group from the join prompt (parts 1–2)
+### The partner: main group from the join prompt (parts 1–2)
 
 1. Before deploying, note Kamran's links:
    `select count(*), array_agg(distinct main_group_id) from ledger_grouplink where profile_id = <kamran>;`
-2. After deploy Cami opens Home and sees "Make Home your main group (Home)?" → **Yes**.
-3. Expected: Cami's Insights → Home for the current month shows the **same total as Kamran's**
-   (shared Home, same "our shares"); `GET /api/me` for Cami has `main_group_id` = Home's id.
+2. After deploy the partner opens Home and sees "Make Home your main group (Home)?" → **Yes**.
+3. Expected: the partner's Insights → Home for the current month shows the **same total as Kamran's**
+   (shared Home, same "our shares"); `GET /api/me` for the partner has `main_group_id` = Home's id.
 4. Expected: Kamran's query from step 1 returns the **same count and `{<Home id>}`** as before —
-   Cami's Yes moved nothing of his.
+   The partner's Yes moved nothing of Kamran's.
 
 ## Production checks after deploying ticket 056 (expected values)
 
@@ -868,7 +868,7 @@ changes a group's type in Settings.
 
 1. Every main group is `home`, and nothing else is:
    `sudo $COMPOSE run --rm backend python manage.py shell -c "from accounts.models import Profile; from ledger.models import Group; mains = set(Profile.objects.exclude(main_group=None).values_list('main_group_id', flat=True)); homes = set(Group.objects.filter(kind='home').values_list('pk', flat=True)); print(len(mains), len(homes), mains == homes)"`
-   Expected: the two counts are equal (Kamran and Cami share Home, so most likely `1 1 True`) and
+   Expected: the two counts are equal (Kamran and the partner share Home, so most likely `1 1 True`) and
    the last value is **`True`**.
 2. Every other group has the kind its live expense span gives (≤ 60 days inclusive → `trip`, else
    `other`, no expense → `other`):
@@ -895,8 +895,8 @@ Run once right after the deploy that applies migration `ledger 0018_household_ca
    Expected: **`50 50`**.
 3. As Kamran, `GET /api/categories/`: 7 level-1 nodes and 43 level-2 nodes, every one
    `own: false, archived: false, hidden: false, foreign: false`.
-4. Kamran: Settings → Categories → Add a category "Pets", then Add sub-category "Vet". Cami
-   opens Settings → Categories: she sees **Pets › Vet** marked "yours". If it was only a test,
+4. Kamran: Settings → Categories → Add a category "Pets", then Add sub-category "Vet". The partner
+   opens Settings → Categories and sees **Pets › Vet** marked "yours". If it was only a test,
    Kamran archives it (Archive), and it moves under "Archived and hidden".
 5. `/g/<main>/splitwise-import` opens `/import?source=splitwise-csv&group=<main>` with Home
    chosen; `/import/splitwise` opens `/import?source=splitwise-api`.
@@ -965,16 +965,16 @@ row, id or expense is rewritten.
    (before: refused with `reference_not_unique` on lines 422, 423 …). The preview counts the
    identical lines (expected 0 for the real export) and the payment groups (expected ≥ 4).
 2. Import the export into the trip group. The four ids of the ticket appear as four "Paid from 2
-   balances" rows. The VND …3781165441 row shows **660,000.00 VND**, and in a EUR group its
+   balances" rows. The VND …9000000011 row shows **480,000.00 VND**, and in a EUR group its
    amount in cents equals
    ```sh
-   sudo $COMPOSE exec web python manage.py shell -c "import datetime; from ledger.services import rates; print(2071 + rates.convert(2257100, datetime.date.fromisoformat('<date of line 422>'), 'VND', 'EUR'))"
+   sudo $COMPOSE exec web python manage.py shell -c "import datetime; from ledger.services import rates; print(1439 + rates.convert(4130000, datetime.date.fromisoformat('<date of line 422>'), 'VND', 'EUR'))"
    ```
-   (the stored VND rate of that date; at 30,000 VND/EUR that is 2,146). THB …3499209450 shows
-   **10,301.16 THB**, BGN …3232715661 **20.00 BGN** = **10.26 EUR** (409 + 617 cents). After
+   (the stored VND rate of that date; at 30,000 VND/EUR that is 1,577). THB …9000000013 shows
+   **4,280.10 THB**, BGN …9000000014 **11.85 BGN** = **6.10 EUR** (256 + 354 cents). After
    Import, each expense's `amount_cents` equals the number shown:
    ```sh
-   sudo $COMPOSE exec db psql -U sharelo -d sharelo -c "SELECT external_id, amount_cents, original_amount_cents, original_currency FROM ledger_expense WHERE source = 'bank' AND external_id LIKE 'bkref:%CARD_TRANSACTION-3781165441'"
+   sudo $COMPOSE exec db psql -U sharelo -d sharelo -c "SELECT external_id, amount_cents, original_amount_cents, original_currency FROM ledger_expense WHERE source = 'bank' AND external_id LIKE 'bkref:%CARD_TRANSACTION-9000000011'"
    ```
 3. Re-upload the same file (with an earlier "Import from"): `0 new`, every row "already
    imported".

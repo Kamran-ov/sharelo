@@ -33,14 +33,14 @@ test("test_merged_payments_show_as_one_row_and_split_makes_two_expenses", async 
   await expect(page.getByTestId("payment-merged")).toHaveCount(4);
 
   const pho = card(page, "Pho Corner");
-  await expect(pho.getByTestId("row-amount")).toHaveText("660,000.00 VND= 21.46 EUR");
+  await expect(pho.getByTestId("row-amount")).toHaveText("480,000.00 VND= 15.77 EUR");
   await expect(pho.getByTestId("payment-merged")).toContainText("Paid from 2 balances");
   await expectNoHorizontalScroll(page);
   await both(page, "collapsed");
 
   await pho.getByTestId("payment-toggle").click();
-  await expect(pho.getByTestId("payment-parts")).toContainText("22,571.00 VND");
-  await expect(pho.getByTestId("payment-parts")).toContainText("20.71 EUR");
+  await expect(pho.getByTestId("payment-parts")).toContainText("41,300.00 VND");
+  await expect(pho.getByTestId("payment-parts")).toContainText("14.39 EUR");
   await pho.scrollIntoViewIfNeeded();
   await expectNoHorizontalScroll(page);
   await both(page, "expanded");
@@ -62,8 +62,8 @@ test("test_merged_payments_show_as_one_row_and_split_makes_two_expenses", async 
     results: { description: string; amount_cents: number; original_amount_cents: number; original_currency: string }[];
   };
   expect(made.results.map((e) => [e.description, e.original_amount_cents, e.original_currency]).sort()).toEqual([
-    ["Pho Corner (part 1/2)", 2257100, "VND"],
-    ["Pho Corner (part 2/2)", 2071, "EUR"],
+    ["Pho Corner (part 1/2)", 4130000, "VND"],
+    ["Pho Corner (part 2/2)", 1439, "EUR"],
   ]);
 });
 
@@ -77,5 +77,5 @@ test("test_merged_payment_imports_as_one_expense", async ({ page }) => {
   const made = (await apiCall(page, "GET", `/groups/${HOME}/expenses/?q=Pho`)) as {
     results: { amount_cents: number; original_amount_cents: number; original_currency: string }[];
   };
-  expect(made.results.map((e) => [e.amount_cents, e.original_amount_cents, e.original_currency])).toEqual([[2146, 66000000, "VND"]]);
+  expect(made.results.map((e) => [e.amount_cents, e.original_amount_cents, e.original_currency])).toEqual([[1577, 48000000, "VND"]]);
 });

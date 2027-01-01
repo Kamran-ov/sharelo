@@ -30,11 +30,11 @@ test("test_desktop_merged_payments_are_one_row_and_split_imports_two", async ({ 
   await expect(tableRows(page)).toHaveCount(6);
   await expect(page.getByTestId("last-upload")).toHaveText("Last upload: 1 identical line skipped");
   const pho = rowOf(page, "Pho Corner");
-  await expect(pho.getByTestId("row-amount")).toHaveText("660,000.00 VND= 21.46 EUR");
+  await expect(pho.getByTestId("row-amount")).toHaveText("480,000.00 VND= 15.77 EUR");
   await page.getByTestId("last-upload").scrollIntoViewIfNeeded();
   await both(page, "collapsed");
   await pho.getByTestId("payment-toggle").click();
-  await expect(pho.getByTestId("payment-parts")).toContainText("20.71 EUR");
+  await expect(pho.getByTestId("payment-parts")).toContainText("14.39 EUR");
   await page.getByTestId("import-summary").scrollIntoViewIfNeeded();
   await both(page, "expanded");
 
@@ -49,7 +49,7 @@ test("test_desktop_merged_payments_are_one_row_and_split_imports_two", async ({ 
   await expect(page.getByTestId("import-result")).toContainText("2 added");
   const made = (await apiCall(page, "GET", `/groups/${HOME}/expenses/?q=Pho`)) as { results: { description: string; original_amount_cents: number }[] };
   expect(made.results.map((e) => [e.description, e.original_amount_cents]).sort()).toEqual([
-    ["Pho Corner (part 1/2)", 2257100],
-    ["Pho Corner (part 2/2)", 2071],
+    ["Pho Corner (part 1/2)", 4130000],
+    ["Pho Corner (part 2/2)", 1439],
   ]);
 });

@@ -575,24 +575,24 @@ def test_preview_lists_the_rows_behind_a_foreign_balance_difference(world):
     pre = conv_preview(world.a, conversion_group())
     b = line(pre, "BGN", "Ann")
     assert (b["splitwise_cents"], b["currency"]) == (0, "BGN")
-    assert (b["ours_cents"], b["ours_currency"]) == (-499, "EUR")
+    assert (b["ours_cents"], b["ours_currency"]) == (-620, "EUR")
     e = b["explain"]
-    assert e["shown_diff_cents"] == -499
-    assert e["in_currency_cents"] == 976
+    assert e["shown_diff_cents"] == -620
+    assert e["in_currency_cents"] == 1213
     assert e["rows"] == [
         {
             "sw_id": 9103,
             "date": datetime.date(2026, 3, 12),
-            "description": "Converted 9.76 BGN to 4.99 EUR",
+            "description": "Converted 12.13 BGN to 6.20 EUR",
             "currency_code": "EUR",
-            "cost_cents": 499,
-            "own_cents": -499,
+            "cost_cents": 620,
+            "own_cents": -620,
             "x_cents": None,
             "why": "conversion",
             "held_by": None,
         }
     ]
-    assert e["unexplained_cents"] == 976
+    assert e["unexplained_cents"] == 1213
     assert e["rates_cents"] == 0
     assert_identities(b, x_rate("BGN", datetime.date(2026, 3, 11)))
     # The group-currency line is compared as before and carries no explanation.
@@ -630,7 +630,7 @@ def test_preview_lists_conversions_already_held_by_the_target(world):
     assert [r.sw_id for r in pre.to_create] == [9105]  # the conversion row is held, not pending
     e = line(pre, "BGN", "Ann")["explain"]
     assert [(r["sw_id"], r["why"], r["x_cents"]) for r in e["rows"]] == [(9103, "conversion", None)]
-    assert (e["in_currency_cents"], e["unexplained_cents"], e["rates_cents"]) == (976, 976, 0)
+    assert (e["in_currency_cents"], e["unexplained_cents"], e["rates_cents"]) == (1213, 1213, 0)
 
 
 def test_preview_listed_rows_cover_part_and_the_rest_is_unexplained(world):
@@ -667,15 +667,15 @@ def test_preview_listed_rows_cover_part_and_the_rest_is_unexplained(world):
         (9104, "held_elsewhere", 300),
     ]
     assert e["rows"][1]["held_by"] == {"group_id": world.rome.pk, "name": "Rome"}
-    assert e["in_currency_cents"] == 976
-    assert e["unexplained_cents"] == 676
+    assert e["in_currency_cents"] == 1213
+    assert e["unexplained_cents"] == 913
     assert e["rates_cents"] == 0
     assert_identities(bl, x_rate("BGN", datetime.date(2026, 3, 13)))
 
 
 def test_preview_lists_nothing_when_a_foreign_balance_agrees_in_its_own_currency(world):
     # Splitwise's BGN balance equals the BGN rows; the conversion row exists but explains nothing.
-    group_data = conversion_group(bgn_balances=("-9.76", "9.76"))
+    group_data = conversion_group(bgn_balances=("-12.13", "12.13"))
     pre = conv_preview(world.a, group_data)
     for name in ("Ann", "Bea Bianchi"):
         b = line(pre, "BGN", name)
@@ -691,8 +691,8 @@ def test_preview_puts_the_difference_on_unexplained_when_no_row_is_listed(world)
     b = line(pre, "BGN", "Ann")
     e = b["explain"]
     assert e["rows"] == []
-    assert (e["shown_diff_cents"], e["in_currency_cents"]) == (-499, 976)
-    assert e["unexplained_cents"] == 976
+    assert (e["shown_diff_cents"], e["in_currency_cents"]) == (-620, 1213)
+    assert e["unexplained_cents"] == 1213
     assert e["rates_cents"] == 0
     assert_identities(b, x_rate("BGN", datetime.date(2026, 3, 11)))
 
@@ -715,8 +715,8 @@ def test_deleted_and_zero_cost_rows_are_never_listed(world):
     )
     deleted_conversion = sw_expense(
         9108,
-        "4.99",
-        [sw_user(BEA, "4.99", "0.00"), sw_user(ALICE, "0", "4.99")],
+        "6.20",
+        [sw_user(BEA, "6.20", "0.00"), sw_user(ALICE, "0", "6.20")],
         date="2026-03-16T10:00:00Z",
         creation_method="conversion",
         deleted_at="2026-03-17T10:00:00Z",
@@ -725,7 +725,7 @@ def test_deleted_and_zero_cost_rows_are_never_listed(world):
     b = line(pre, "BGN", "Ann")
     e = b["explain"]
     assert [r["sw_id"] for r in e["rows"]] == [9103]
-    assert (e["in_currency_cents"], e["unexplained_cents"], e["rates_cents"]) == (976, 976, 0)
+    assert (e["in_currency_cents"], e["unexplained_cents"], e["rates_cents"]) == (1213, 1213, 0)
     assert_identities(b, x_rate("BGN", datetime.date(2026, 3, 11)))
 
 
@@ -793,8 +793,8 @@ def test_e2e_fixture_conversion_group_explains_its_bgn_line(world, settings):
     e = line(pre, "BGN", "Ann")["explain"]
     assert [(r["sw_id"], r["why"]) for r in e["rows"]] == [(74003, "conversion")]
     assert (e["shown_diff_cents"], e["in_currency_cents"], e["unexplained_cents"]) == (
-        -499,
-        976,
-        976,
+        -620,
+        1213,
+        1213,
     )
     assert e["rates_cents"] == 0

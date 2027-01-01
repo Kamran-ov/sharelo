@@ -389,13 +389,13 @@ test("merged payment is one table row, collapsed and expanded; Split calls the r
   const t = await table();
   expect(dataRows(t)).toHaveLength(1);
   const row = dataRows(t)[0];
-  expect(within(row).getByTestId("row-amount")).toHaveTextContent("660,000.00 VND= 21.46 EUR");
+  expect(within(row).getByTestId("row-amount")).toHaveTextContent("480,000.00 VND= 15.77 EUR");
   expect(within(row).getByTestId("payment-merged")).toHaveTextContent("Paid from 2 balances");
   expect(within(row).queryByTestId("payment-parts")).toBeNull();
   fireEvent.click(within(row).getByTestId("payment-toggle"));
-  expect(within(row).getByTestId("payment-parts")).toHaveTextContent("Part 1 22,571.00 VNDPart 2 20.71 EUR");
+  expect(within(row).getByTestId("payment-parts")).toHaveTextContent("Part 1 41,300.00 VNDPart 2 14.39 EUR");
   // The summary counts the payment once, as what the shop got.
-  expect(screen.getByTestId("import-summary")).toHaveTextContent("1 rows · 660,000.00 VND total");
+  expect(screen.getByTestId("import-summary")).toHaveTextContent("1 rows · 480,000.00 VND total");
   fireEvent.click(within(row).getByRole("button", { name: "Split into 2 rows" }));
   await waitFor(() => expect(calls.some((c) => c.path === "/groups/1/bank-rows/7/split")).toBe(true));
 });

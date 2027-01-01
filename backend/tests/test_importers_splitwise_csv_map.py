@@ -193,7 +193,7 @@ def test_start_marker_assigns_and_strips_case_insensitively():
     assert match_marker("  alex-  Coffee ", SAM_ALEX) == match_marker("ALEX- Coffee", SAM_ALEX)
     m = match_marker("  alex-  Coffee ", SAM_ALEX)
     assert (m.name, m.description, m.ambiguous) == ("Alex", "Coffee", ())
-    assert match_marker("Sam- flight a-b", SAM_ALEX).description == "flight a-b"
+    assert match_marker("Sam- flight x-y", SAM_ALEX).description == "flight x-y"
     # Casefolding changes length here; the cut is still made on the original text.
     m = match_marker("STRASSE- Bier", {"Kim": Marker("straße-", "start")})
     assert (m.name, m.description) == ("Kim", "Bier")

@@ -155,10 +155,10 @@ def conversion_group(
     *, bgn_balances: tuple[str, str] = ("0.00", "0.00"), conversion: bool = True, extra=()
 ) -> tuple[dict, list[dict]]:
     """051 K3: a EUR Home with BGN expenses and a Splitwise currency conversion, built only from
-    rows the API can return (one `currency_code` each). Alice owes 9.76 BGN over two BGN rows
-    (−4.99 EUR converted row by row); the conversion is a EUR row moving 4.99 EUR of debt onto
+    rows the API can return (one `currency_code` each). Alice owes 12.13 BGN over two BGN rows
+    (−6.20 EUR converted row by row); the conversion is a EUR row moving 6.20 EUR of debt onto
     her, so Splitwise keeps BGN 0.00 while its BGN leg appears in no row."""
-    eur = ("-4.99", "4.99") if conversion else ("0.00", "0.00")
+    eur = ("-6.20", "6.20") if conversion else ("0.00", "0.00")
     group = {
         "id": CONVERSION_ID,
         "name": "Home",
@@ -186,16 +186,16 @@ def conversion_group(
     expenses = [
         sw_expense(
             9101,
-            "12.00",
-            [sw_user(BEA, "12.00", "6.00"), sw_user(ALICE, "0", "6.00")],
+            "13.50",
+            [sw_user(BEA, "13.50", "6.75"), sw_user(ALICE, "0", "6.75")],
             currency_code="BGN",
             date="2026-03-10T10:00:00Z",
             description="Market Sofia",
         ),
         sw_expense(
             9102,
-            "7.52",
-            [sw_user(BEA, "7.52", "3.76"), sw_user(ALICE, "0", "3.76")],
+            "10.76",
+            [sw_user(BEA, "10.76", "5.38"), sw_user(ALICE, "0", "5.38")],
             currency_code="BGN",
             date="2026-03-11T10:00:00Z",
             description="Bus Plovdiv",
@@ -205,10 +205,10 @@ def conversion_group(
         expenses.append(
             sw_expense(
                 9103,
-                "4.99",
-                [sw_user(BEA, "4.99", "0.00"), sw_user(ALICE, "0", "4.99")],
+                "6.20",
+                [sw_user(BEA, "6.20", "0.00"), sw_user(ALICE, "0", "6.20")],
                 date="2026-03-12T10:00:00Z",
-                description="Converted 9.76 BGN to 4.99 EUR",
+                description="Converted 12.13 BGN to 6.20 EUR",
                 creation_method="conversion",
             )
         )

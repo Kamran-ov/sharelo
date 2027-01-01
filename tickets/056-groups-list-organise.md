@@ -44,7 +44,7 @@ ticket says so).
   KEY: fails if the 60-day rule is changed to < 60).
 - Settled section collapsed by default with the right count; a settled group gets an expense →
   moves to Active (pytest for `settled`, e2e for the UI).
-- Hide is per person: Cami hiding a group does not hide it for Kamran (pytest).
+- Hide is per person: the partner hiding a group does not hide it for Kamran (pytest).
 - Filters: type + year + status combine correctly (vitest).
 - Screenshots light/dark, phone 390×844 and desktop 1440×900: list with sections, filter sheet /
   filter row, collapsed and expanded Settled, Hidden section.

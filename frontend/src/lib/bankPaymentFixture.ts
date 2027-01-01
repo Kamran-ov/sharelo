@@ -1,16 +1,16 @@
 // Ticket 061 test data shared by the phone and desktop review tests: the Wise fixture's VND
-// payment (22,571 VND + 20.71 EUR → one 21.46 EUR expense, original 660,000 VND).
+// payment (41,300 VND + 14.39 EUR → one 15.77 EUR expense, original 480,000 VND).
 export const MERGED_PAYMENT = {
-  key: "bkref:9:CARD_TRANSACTION-3781165441",
+  key: "bkref:9:CARD_TRANSACTION-9000000011",
   merged: true,
   part: 1,
   of: 2,
   parts: [
-    { id: 7, part: 1, amount_cents: 2257100, currency: "VND", shop_amount_cents: 2257100, shop_currency: "VND" },
-    { id: 8, part: 2, amount_cents: 2071, currency: "EUR", shop_amount_cents: 63742900, shop_currency: "VND" },
+    { id: 7, part: 1, amount_cents: 4130000, currency: "VND", shop_amount_cents: 4130000, shop_currency: "VND" },
+    { id: 8, part: 2, amount_cents: 1439, currency: "EUR", shop_amount_cents: 43870000, shop_currency: "VND" },
   ],
-  amount_cents: 2146 as number | null,
-  original_amount_cents: 66000000 as number | null,
+  amount_cents: 1577 as number | null,
+  original_amount_cents: 48000000 as number | null,
   original_currency: "VND" as string | null,
 };
 
@@ -28,7 +28,7 @@ export function mergedRow(over: Record<string, unknown> = {}) {
   return {
     id: 7,
     date: "2026-11-05",
-    amount_cents: 2257100,
+    amount_cents: 4130000,
     currency: "VND",
     description: "",
     merchant: "Pho Corner",

@@ -13,8 +13,8 @@ test.beforeEach(() => resetFixture("--with-bank-formats"));
 const SHOTS = path.resolve(process.cwd(), "../docs/screenshots/053");
 const shoot = (page: Page, name: string) => page.screenshot({ path: path.join(SHOTS, `${name}.png`) });
 
-const REAL = readFileSync(path.resolve(process.cwd(), "e2e/fixtures", "splitwise_real.csv"), "utf8").replace(/Sam/g, "Alice");
-const REAL_FILE = { name: "real.csv", mimeType: "text/csv", buffer: Buffer.from(REAL) };
+const FULL = readFileSync(path.resolve(process.cwd(), "e2e/fixtures", "splitwise_full_export.csv"), "utf8").replace(/Sam/g, "Alice");
+const FULL_FILE = { name: "full.csv", mimeType: "text/csv", buffer: Buffer.from(FULL) };
 
 const table = (page: Page, name: string) => page.getByRole("table", { name });
 const dataRows = (page: Page, name: string) => table(page, name).locator("tbody tr[data-row]");
@@ -139,7 +139,7 @@ test("test_expenses_bulk_delete_with_confirm", async ({ page }) => {
 test("test_splitwise_csv_preview_table_status_filter_and_equal_eur_balances", async ({ page }) => {
   await loginAsFixtureUser(page);
   await page.goto(`/g/${HOME}/splitwise-import`);
-  await page.getByTestId("splitwise-file").setInputFiles(REAL_FILE);
+  await page.getByTestId("splitwise-file").setInputFiles(FULL_FILE);
   await expect(page.getByTestId("splitwise-summary")).toContainText("70 rows");
   await page.getByRole("button", { name: "Match people" }).click();
   await page.getByLabel("Match Alex").selectOption("new");
