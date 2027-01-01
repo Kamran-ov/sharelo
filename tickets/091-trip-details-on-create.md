@@ -4,7 +4,7 @@ title: Trip dates and budget when creating a group
 status: in-review
 risk: normal
 depends_on: [090]
-pr:
+pr: 150
 ---
 
 ## Goal
