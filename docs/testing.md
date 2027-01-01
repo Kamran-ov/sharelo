@@ -23,6 +23,24 @@ guard from CI to the process: the REPORT of every ticket that touches `frontend/
 frontend reads must contain the local `make e2e` summary line (CLAUDE.md Definition of Done,
 `tickets/README.md`).
 
+On a laptop with Docker put `USE_DOCKER=1` before `make`. `docker compose up -d db backend frontend` starts the development servers (always with
+`-d`). After a change of `frontend/package.json` run `docker compose build frontend`. PostgreSQL is 17 in compose and CI and 16 in cloud
+sessions; both work. To run `pytest` without `make`, set `DATABASE_URL` and `SECRET_KEY`.
+
+Without Docker, `make build-frontend` builds the web app into `backend/frontend_dist`; Django then serves it at the site root.
+
+## On your phone, through a tunnel
+
+With the app of README "Run it on your laptop" running: `cloudflared tunnel --url http://localhost:8000` prints an https address. Then change `.env`:
+
+| Mode | `.env` | Open |
+|---|---|---|
+| laptop | `HTTPS=0`, `ALLOWED_HOSTS=localhost,127.0.0.1` | `http://localhost:8000` |
+| tunnel | `HTTPS=1`, `ALLOWED_HOSTS=<host>.trycloudflare.com`, `CSRF_TRUSTED_ORIGINS=https://<host>.trycloudflare.com` | the address the tunnel prints |
+
+and run `docker compose -f compose.prod.yml up -d` again. With `HTTPS=1` the app sends http to https, so `localhost:8000` stops working until
+you change back. Without `BREVO_API_KEY` every email is printed to `docker compose -f compose.prod.yml logs backend`.
+
 ## What each layer covers
 
 - **pytest (`backend/tests/`)** — services (money, splits, balances, rates, analytics), every

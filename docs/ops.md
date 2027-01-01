@@ -169,7 +169,7 @@ Ticket 085, `docs/adr/040-demo-in-its-own-schema.md`. Whoever is not signed in g
 
 Three steps: dry run, import, check. The API key is passed for each command only and is never
 written to `.env`. Start each line with a space so bash does not keep it in its history
-(Ubuntu's default `HISTCONTROL=ignoreboth`). README "Import from Splitwise" explains `--group`,
+(Ubuntu's default `HISTCONTROL=ignoreboth`). [import.md](import.md#splitwise-on-the-command-line) explains `--group`,
 `--into` and `--map`; use the same values in all three commands.
 
 **1. Dry run** (writes nothing). Read its report and note the counts it prints:
@@ -264,6 +264,17 @@ Find and delete a wrong typed rate (the next provider fetch, or a typed rate, ca
 sudo $COMPOSE run --rm backend python manage.py shell -c "from ledger.models import ExchangeRate as E; print(list(E.objects.filter(source='manual').values_list('currency','date','rate_to_eur')))"
 sudo $COMPOSE run --rm backend python manage.py shell -c "from ledger.models import ExchangeRate as E; print(E.objects.filter(source='manual', currency='VND', date='2026-04-10').delete())"
 ```
+
+## Daily job by hand
+
+`cron` runs it at 06:00 (Rome time). It fetches exchange rates and creates every recurring expense that is due, also for missed days.
+Running it twice creates nothing twice:
+
+```sh
+sudo $COMPOSE exec backend python manage.py run_daily
+```
+
+It prints what it did and fails only when a rule failed. A failed download of rates is logged and does not stop the rest.
 
 ## Backups
 

@@ -224,7 +224,7 @@ def test_import_conflict_is_409(world, api_a, monkeypatch):
 
 
 def full_csv() -> bytes:
-    """A full export with invented rows (045) with Sam -> Ann and Alex -> Bea, the World's Home members."""
+    """The full export (045) with Sam -> Ann and Alex -> Bea, the World's Home members."""
     text = (FIXTURES / "full_export.csv").read_text()
     return text.replace("Sam", "Ann").replace("Alex", "Bea").encode()
 
