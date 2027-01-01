@@ -66,10 +66,30 @@ class IdMapField(serializers.DictField):
 # ---- input ----
 
 
+class TripDatesSerializer(serializers.Serializer):
+    start_date = BoundedDate(required=False, allow_null=True)
+    end_date = BoundedDate(required=False, allow_null=True)
+
+
+class TripBudgetWriteSerializer(serializers.Serializer):
+    amount_cents = StrictInt()
+    person = serializers.ChoiceField(choices=["group", "me"], default="group")
+    visible_to_others = StrictBooleanField(required=False)
+
+
+class TripCreateSerializer(TripDatesSerializer):
+    """A trip's details in the request that creates the group (091)."""
+
+    budgets = TripBudgetWriteSerializer(many=True, required=False)
+
+
 class GroupCreateSerializer(serializers.Serializer):
     name = serializers.CharField(max_length=200)
     currency = serializers.RegexField(r"^[A-Z]{3}$")
     as_main = serializers.BooleanField(required=False)
+    # Absent: Home for the main group, else Other. An unknown one is `invalid_kind`, as in PATCH.
+    kind = serializers.CharField(max_length=20, required=False)
+    trip = TripCreateSerializer(required=False)
 
 
 class LinkSerializer(serializers.Serializer):
@@ -1153,17 +1173,6 @@ class BudgetOutSerializer(BudgetPersonSerializer):
 
 
 # ---- trips (081) ----
-
-
-class TripDatesSerializer(serializers.Serializer):
-    start_date = BoundedDate(required=False, allow_null=True)
-    end_date = BoundedDate(required=False, allow_null=True)
-
-
-class TripBudgetWriteSerializer(serializers.Serializer):
-    amount_cents = StrictInt()
-    person = serializers.ChoiceField(choices=["group", "me"], default="group")
-    visible_to_others = StrictBooleanField(required=False)
 
 
 class TripBudgetUpdateSerializer(serializers.Serializer):

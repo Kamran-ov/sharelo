@@ -63,6 +63,7 @@ from ledger.services import (
     subscriptions,
     summary,
     tracked,
+    trips,
     year_review,
 )
 from ledger.services.analytics import KINDS, MEASURES, Lens
@@ -171,8 +172,13 @@ class GroupListView(CsrfProtectedAPIView):
         data = sz.GroupCreateSerializer(data=request.data)
         data.is_valid(raise_exception=True)
         as_main = data.validated_data.get("as_main", profile.main_group_id is None)
-        group = groups.create_group(
-            profile, data.validated_data["name"], data.validated_data["currency"], as_main
+        group = trips.create_group_with_trip(
+            profile,
+            data.validated_data["name"],
+            data.validated_data["currency"],
+            as_main=as_main,
+            kind=data.validated_data.get("kind"),
+            trip=data.validated_data.get("trip"),
         )
         profile.refresh_from_db()
         me = Member.objects.get(group=group, profile=profile)

@@ -10752,6 +10752,13 @@
                     },
                     "as_main": {
                         "type": "boolean"
+                    },
+                    "kind": {
+                        "type": "string",
+                        "maxLength": 20
+                    },
+                    "trip": {
+                        "$ref": "#/components/schemas/TripCreate"
                     }
                 },
                 "required": [
@@ -16611,6 +16618,28 @@
                     "per_person_day_cents",
                     "total_cents"
                 ]
+            },
+            "TripCreate": {
+                "type": "object",
+                "description": "A trip's details in the request that creates the group (091).",
+                "properties": {
+                    "start_date": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "end_date": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "budgets": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TripBudgetWrite"
+                        }
+                    }
+                }
             },
             "TripDay": {
                 "type": "object",
