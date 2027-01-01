@@ -15,3 +15,10 @@ Status: accepted (ticket 081).
 - **The owner is an account, not a member.** A guest's name can be freed and taken by somebody else, who would then read the budget. So guests see the whole group's budget and cannot have one.
   For the same reason a group of one has a personal budget only: whoever joins later does not see it.
 - **A missing rate only costs the second line** (the amount in the local currency), never the card.
+
+## Addendum (ticket 091): a budget for everyone before anybody joined
+
+- A new group always has one person, and the create page offers a budget for everyone. `POST groups/` therefore accepts it: the person typed it into a field with that name, so the reason above
+  (somebody would see what was set for oneself) does not apply. **The settings still refuse a new one in a group of one.**
+- While such a budget exists, a group of one has the views "Everyone" and "Me", and its settings show the field, so that it can be changed or removed.
+- Group, type, dates and budgets are one transaction, `trips.create_group_with_trip`. Trip values with another type are refused, not dropped.
