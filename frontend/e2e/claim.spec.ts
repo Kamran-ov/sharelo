@@ -62,7 +62,7 @@ test("test_add_person_and_split_before_they_join", async ({ page }, testInfo) =>
   await expect(rows.filter({ hasText: "Janet" })).toContainText("owes 10.00");
   await expect(rows.filter({ hasText: "Nora" })).toContainText("owes 10.00");
   await expect(rows.filter({ hasText: "Alice" })).toContainText("is owed 20.00");
-  expect(Object.keys(flat.ids).sort()).toEqual(["Alice", "Nora", "Janet"]);
+  expect(Object.keys(flat.ids).sort()).toEqual(["Alice", "Janet", "Nora"]);
   await shot(page, testInfo, "017");
 });
 
