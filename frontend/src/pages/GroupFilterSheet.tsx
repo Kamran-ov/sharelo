@@ -1,9 +1,8 @@
 import type { GroupKind } from "../api";
 import Sheet from "../components/Sheet";
 import { Button, Chip, INPUT } from "../components/ui";
-import { KIND_LABEL, NO_FILTERS, type GroupFilters, type Status } from "../lib/groupList";
+import { KIND_LABEL, KINDS, NO_FILTERS, type GroupFilters, type Status } from "../lib/groupList";
 
-const KINDS = Object.keys(KIND_LABEL) as GroupKind[];
 const STATUS: [Status, string][] = [
   ["open", "Open balance"],
   ["settled", "Settled"],

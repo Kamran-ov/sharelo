@@ -155,30 +155,96 @@ export const ERRORS: Record<string, string> = {
   budget_exists: "Somebody has just set this budget. Close the form and look again.",
   not_a_trip: "This group is not a trip any more.",
 };
+// What the server takes: `sharelo/params.py`. Said here, its refusal could not name the field.
+const MAX_CENTS = 2 ** 31 - 1;
+export const AMOUNT_TOO_HIGH = `The highest amount is ${formatMoney(MAX_CENTS)}.`;
+export const YEAR_HINT = "Enter a year between 1900 and 2999.";
 
-/** What has to be sent, against what is stored now; or why it cannot be. */
-export function changes(trip: Trip, draft: TripDraft, groupId: number): Request[] | string {
+export type TripField = "start" | "end" | "group" | "mine";
+/** The message under each field (091). */
+export type FieldErrors = Partial<Record<TripField, string>>;
+
+/** A draft that can be saved: dates or null, whole cents or null. */
+export interface TripValues {
+  start: string | null;
+  end: string | null;
+  group: number | null;
+  mine: number | null;
+  visible: boolean;
+}
+
+const yearFits = (date: string) => Number(date.split("-")[0]) >= 1900 && Number(date.split("-")[0]) <= 2999;
+
+/** What the form offers besides the dates and my own budget: a budget for everyone, and showing mine to others. */
+export interface Offer {
+  everyone: boolean;
+  sharing: boolean;
+}
+
+/** The one check of the form, for the settings and for creating a group. `values` is null while there is an error.
+ *  What was typed in a field that is not offered any more is left out. */
+export function checkDraft(draft: TripDraft, offer: Offer): { errors: FieldErrors; values: TripValues | null } {
+  const errors: FieldErrors = {};
+  if (draft.start && !yearFits(draft.start)) errors.start = YEAR_HINT;
+  if (draft.end && !yearFits(draft.end)) errors.end = YEAR_HINT;
+  else if (draft.end && !draft.start) errors.start = ERRORS.trip_needs_start;
+  else if (draft.end && !errors.start && draft.end < draft.start) errors.end = ERRORS.invalid_range;
+  const amount = (field: "group" | "mine"): number | null => {
+    const text = draft[field].trim();
+    if (text === "") return null;
+    const cents = parseAmountForSubmit(text);
+    if (cents === null || cents <= 0) errors[field] = AMOUNT_HINT;
+    else if (cents > MAX_CENTS) errors[field] = AMOUNT_TOO_HIGH;
+    return cents;
+  };
+  const values = { start: draft.start || null, end: draft.end || null, group: offer.everyone ? amount("group") : null, mine: amount("mine"), visible: offer.sharing && draft.visible };
+  return { errors, values: Object.keys(errors).length > 0 ? null : values };
+}
+
+/** The field a refusal of the server is about; null: it has none and stands at the bottom of the form. */
+export function fieldOf(code: string, data?: Record<string, unknown>): TripField | "kind" | null {
+  if (code === "trip_needs_start") return "start";
+  if (code === "invalid_range") return "end";
+  if (code === "invalid_kind") return "kind";
+  // The refusals of a budget say which one.
+  return data?.person === "me" ? "mine" : data?.person === "group" ? "group" : null;
+}
+
+/** In the settings. Somebody alone in the group has what they set on creating it (091), to change or remove; no more, the server refuses it. */
+export function offerOf(group: Pick<GroupDetail, "is_solo">, trip: Trip): Offer {
+  const everyone = !group.is_solo || budgetOf(trip, false) !== null;
+  return { everyone, sharing: everyone || budgetOf(trip, true)?.visible_to_others === true };
+}
+
+/** What has to be sent, against what is stored now. */
+export function changes(trip: Trip, v: TripValues, groupId: number): Request[] {
   const base = tripPath(groupId);
   const out: Request[] = [];
-  if (draft.end && !draft.start) return ERRORS.trip_needs_start;
-  if (draft.end && draft.end < draft.start) return ERRORS.invalid_range;
-  const dates = { start_date: draft.start || null, end_date: draft.end || null };
-  if (dates.start_date !== trip.start_date || dates.end_date !== trip.end_date) out.push({ method: "PATCH", path: base, body: dates });
+  if (v.start !== trip.start_date || v.end !== trip.end_date) out.push({ method: "PATCH", path: base, body: { start_date: v.start, end_date: v.end } });
   for (const mine of [false, true]) {
     const stored = budgetOf(trip, mine);
-    const text = (mine ? draft.mine : draft.group).trim();
-    if (text === "") {
+    const cents = mine ? v.mine : v.group;
+    if (cents === null) {
       if (stored) out.push({ method: "DELETE", path: `${base}budgets/${stored.id}/` });
       continue;
     }
-    const cents = parseAmountForSubmit(text);
-    if (cents === null || cents <= 0) return AMOUNT_HINT;
-    const shown = mine ? { visible_to_others: draft.visible } : {};
+    const shown = mine ? { visible_to_others: v.visible } : {};
     if (!stored) out.push({ method: "POST", path: `${base}budgets/`, body: { amount_cents: cents, person: mine ? "me" : "group", ...shown } });
-    else if (stored.amount_cents !== cents || (mine && stored.visible_to_others !== draft.visible))
+    else if (stored.amount_cents !== cents || (mine && stored.visible_to_others !== v.visible))
       out.push({ method: "PATCH", path: `${base}budgets/${stored.id}/`, body: { amount_cents: cents, ...shown } });
   }
   return out;
+}
+
+export const EMPTY_DRAFT: TripDraft = { start: "", end: "", group: "", mine: "", visible: false };
+
+/** `trip` in the request that creates the group; undefined when nothing was filled in. */
+export function createTrip(v: TripValues): Schemas["TripCreate"] | undefined {
+  const budgets: Schemas["TripBudgetWrite"][] = [];
+  if (v.group !== null) budgets.push({ amount_cents: v.group, person: "group" });
+  if (v.mine !== null) budgets.push({ amount_cents: v.mine, person: "me", visible_to_others: v.visible });
+  const out = { ...(v.start ? { start_date: v.start } : {}), ...(v.end ? { end_date: v.end } : {}), ...(budgets.length > 0 ? { budgets } : {}) };
+  return Object.keys(out).length > 0 ? out : undefined;
 }
 
 /** Whether an expense of this group can be counted per day or in advance. */

@@ -1,7 +1,7 @@
 // Ticket 081: the words of the trip card, and whose "today" it is. Runs in a fork: it changes TZ.
 import { localToday } from "./dates";
 import { centsToInput } from "./money";
-import { AMOUNT_HINT, changes, datesText, dayOf, draftOf, ERRORS, facts, firstView, headline, planText, subLines, viewLabel, type TripDay } from "./trip";
+import { AMOUNT_HINT, AMOUNT_TOO_HIGH, changes, checkDraft, createTrip, datesText, dayOf, draftOf, EMPTY_DRAFT, ERRORS, facts, fieldOf, firstView, headline, offerOf, planText, subLines, viewLabel, YEAR_HINT, type TripDay } from "./trip";
 import { day, mine, noBudget, nothingSet, trip, view } from "./trip.fixture";
 
 test("test_the_date_of_the_phone_decides", () => {
@@ -83,11 +83,17 @@ test("the dates in the settings", () => {
 // ---- the form ----
 
 const draft = (t = trip(), over = {}) => ({ ...draftOf(t, centsToInput), ...over }); // money-input: as the form fills it
-const send = (over: object, t = trip()) => changes(t, draft(t, over), 7);
+const ALL = { everyone: true, sharing: true };
+const errors = (over: object, offer = ALL) => checkDraft({ ...EMPTY_DRAFT, ...over }, offer).errors;
+const send = (over: object, t = trip()) => {
+  const found = checkDraft(draft(t, over), ALL);
+  expect(found.errors).toEqual({});
+  return changes(t, found.values!, 7);
+};
 
 test("saving what is there sends nothing", () => {
   expect(send({})).toEqual([]);
-  expect(changes(nothingSet(), draft(nothingSet()), 7)).toEqual([]);
+  expect(send({}, nothingSet())).toEqual([]);
 });
 
 test("each change is one request", () => {
@@ -100,8 +106,60 @@ test("each change is one request", () => {
   expect(send({ group: "10" }, own)).toEqual([{ method: "POST", path: "/groups/7/trip/budgets/", body: { amount_cents: 1000, person: "group" } }]);
 });
 
-test("what cannot be saved says why, and nothing is sent", () => {
-  expect(send({ start: "" })).toBe(ERRORS.trip_needs_start);
-  expect(send({ end: "2026-12-09" })).toBe(ERRORS.invalid_range);
-  for (const text of ["0", "12.345", "lots"]) expect(send({ group: text, end: "" })).toBe(AMOUNT_HINT);
+test("what cannot be saved says why, under the field it is about", () => {
+  expect(errors({ end: "2026-12-19" })).toEqual({ start: ERRORS.trip_needs_start });
+  expect(errors({ start: "2026-12-10", end: "2026-12-09" })).toEqual({ end: ERRORS.invalid_range });
+  for (const group of ["0", "12.345", "lots"]) expect(errors({ group })).toEqual({ group: AMOUNT_HINT });
+  // What the server would refuse without naming a field.
+  expect(errors({ group: "21474836.47", mine: "21474836.48" })).toEqual({ mine: AMOUNT_TOO_HIGH });
+  expect(errors({ start: "20266-12-10" })).toEqual({ start: YEAR_HINT });
+  expect(errors({ start: "2026-12-10", end: "0206-12-10" })).toEqual({ end: YEAR_HINT });
+  // All at once, and then nothing can be sent.
+  const all = checkDraft({ start: "2026-12-10", end: "2026-12-09", group: "x", mine: "y", visible: false }, ALL);
+  expect(Object.keys(all.errors).sort()).toEqual(["end", "group", "mine"]);
+  expect(all.values).toBeNull();
+  // Good values, and one day only.
+  expect(errors({ start: "2026-12-10", end: "2026-12-10", group: "1", mine: ".50" })).toEqual({});
+});
+
+test("a field that is not offered is neither checked nor sent", () => {
+  const typed = { ...EMPTY_DRAFT, group: "lots", mine: "5", visible: true };
+  expect(checkDraft(typed, { everyone: false, sharing: false })).toEqual({ errors: {}, values: { start: null, end: null, group: null, mine: 500, visible: false } });
+});
+
+test("the details of a new group hold only what was filled in", () => {
+  const made = (over: object) => createTrip(checkDraft({ ...EMPTY_DRAFT, ...over }, ALL).values!);
+  expect(made({})).toBeUndefined();
+  expect(made({ visible: true })).toBeUndefined();
+  expect(made({ start: "2026-12-10" })).toEqual({ start_date: "2026-12-10" });
+  expect(made({ start: "2026-12-10", end: "2026-12-19", group: "1000", mine: "432,10" })).toEqual({
+    start_date: "2026-12-10",
+    end_date: "2026-12-19",
+    budgets: [
+      { amount_cents: 100000, person: "group" },
+      { amount_cents: 43210, person: "me", visible_to_others: false },
+    ],
+  });
+  expect(made({ mine: "5", visible: true })).toEqual({ budgets: [{ amount_cents: 500, person: "me", visible_to_others: true }] });
+});
+
+test("the field a refusal of the server belongs to", () => {
+  expect(fieldOf("trip_needs_start")).toBe("start");
+  expect(fieldOf("invalid_range")).toBe("end");
+  expect(fieldOf("invalid_kind")).toBe("kind");
+  for (const code of ["invalid_amount", "not_personal", "budget_exists"]) {
+    expect(fieldOf(code, { person: "me" })).toBe("mine");
+    expect(fieldOf(code, { person: "group" })).toBe("group");
+  }
+  for (const code of ["network", "limit_groups", "main_group_exists", "not_a_trip", "conflict", "invalid_request"]) expect(fieldOf(code)).toBeNull();
+});
+
+test("somebody alone can change what they set on creating the group, and no more", () => {
+  const alone = (...views: Parameters<typeof trip>[0][]) => offerOf({ is_solo: true }, trip(...views));
+  const own = (visible_to_others: boolean) => mine({ budget: { id: 6, amount_cents: 1, visible_to_others } });
+  expect(offerOf({ is_solo: false }, nothingSet())).toEqual(ALL);
+  expect(alone({ views: [view(), mine()] })).toEqual(ALL);
+  expect(alone({ views: [own(true)] })).toEqual({ everyone: false, sharing: true });
+  expect(alone({ views: [own(false)] })).toEqual({ everyone: false, sharing: false });
+  expect(alone({ views: [] })).toEqual({ everyone: false, sharing: false });
 });

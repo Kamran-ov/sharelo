@@ -1398,3 +1398,14 @@ CI writes a commit status `gate` on every pull request. GitHub refuses a merge w
 | A merge costs one job | Actions → the `develop` run after a merge | `detect` ran, at most `docs` too; the other jobs are skipped |
 
 `gate` stays pending although all jobs are green: the label or the head changed while they ran. Take `result-review` off and put it on again.
+
+## Production checks after deploying ticket 091 (expected values)
+
+No migration, and no stored row changes.
+
+| Check | Expected |
+|---|---|
+| New group, type left alone | "Other" (or "Home" while "Make this my main group" is ticked), no trip fields; the group is as before |
+| New group, type Trip, ten days from today, "Budget for everyone" 1000, "Budget for me" 432.10 | the card says "You can still spend 43.21 … today" for me and 100.00 for everyone, before anybody joined |
+| The same with the last day before the first | "The trip ends before it starts." under the last day, and no new group in the list |
+| Open that trip on your partner's phone after they joined | the 1,000.00, no sign of the 432.10 |

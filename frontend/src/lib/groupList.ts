@@ -23,7 +23,8 @@ export interface GroupFilters {
 export const NO_FILTERS: GroupFilters = { q: "", kind: null, year: null, status: null, personal: false };
 
 export const KIND_LABEL: Record<GroupKind, string> = { home: "Home", trip: "Trip", other: "Other" };
-const KINDS = Object.keys(KIND_LABEL) as GroupKind[];
+/** The types a group can have, in settings and when it is made. */
+export const KINDS = Object.keys(KIND_LABEL) as GroupKind[];
 
 /** The URL is the only state of the phone and overview filters (as 032's expense filters). */
 export function parseGroupFilters(p: URLSearchParams): GroupFilters {

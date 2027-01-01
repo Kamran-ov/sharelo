@@ -17,6 +17,7 @@ import datetime
 from collections import defaultdict
 from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field
+from typing import Any
 
 from django.db import IntegrityError, transaction
 from django.db.models import Max, Min, Q, QuerySet
@@ -96,14 +97,25 @@ def set_dates(group: Group, changes: dict[str, datetime.date | None]) -> Group:
     return group
 
 
-def _check_amount(amount_cents: int) -> None:
+def _which(personal: bool) -> dict[str, str]:
+    """Which of the two budgets a refusal is about: the form shows it at that field (091)."""
+    return {"person": "me" if personal else "group"}
+
+
+def _check_amount(amount_cents: int, personal: bool) -> None:
     if isinstance(amount_cents, bool) or not isinstance(amount_cents, int) or amount_cents <= 0:
-        raise LedgerError("invalid_amount", "a budget is a positive amount in cents")
+        raise LedgerError(
+            "invalid_amount", "a budget is a positive amount in cents", _which(personal)
+        )
 
 
 def _check_shared(personal: bool, visible_to_others: bool | None) -> None:
     if visible_to_others is not None and not personal:
-        raise LedgerError("not_personal", "a budget of the whole group is seen by everyone in it")
+        raise LedgerError(
+            "not_personal",
+            "a budget of the whole group is seen by everyone in it",
+            _which(personal),
+        )
 
 
 def create_budget(
@@ -113,12 +125,14 @@ def create_budget(
     *,
     personal: bool,
     visible_to_others: bool | None = None,
+    before_others_join: bool = False,
 ) -> TripBudget:
     require_trip(group)
-    _check_amount(amount_cents)
+    _check_amount(amount_cents, personal)
     _check_shared(personal, visible_to_others)
-    if not personal and groups.is_solo(group):
+    if not personal and not before_others_join and groups.is_solo(group):
         # Whoever joins later would see an amount that was set by one person for themselves.
+        # Not so while creating (091): there the field says that it is for everyone.
         raise LedgerError("solo_group", "you are alone in this group: the budget is yours")
     try:
         with transaction.atomic():
@@ -130,7 +144,39 @@ def create_budget(
                 created_by=profile,
             )
     except IntegrityError as exc:  # only the two unique constraints are left to fail
-        raise LedgerError("budget_exists", "this trip already has this budget") from exc
+        raise LedgerError(
+            "budget_exists", "this trip already has this budget", _which(personal)
+        ) from exc
+
+
+@transaction.atomic
+def create_group_with_trip(
+    profile: Profile,
+    name: str,
+    currency: str,
+    *,
+    as_main: bool,
+    kind: str | None,
+    trip: dict[str, Any] | None,
+) -> Group:
+    """`POST groups/`: the group, its type and a trip's details, all or nothing (091). `trip` has
+    `start_date`, `end_date` and `budgets`; the checks are the ones of the settings."""
+    group = groups.create_group(profile, name, currency, as_main)
+    if kind is not None:  # after: becoming the main group sets Home
+        groups.set_kind(group, kind)
+    if trip is not None:
+        require_trip(group)
+        set_dates(group, {k: v for k, v in trip.items() if k != "budgets"})
+        for budget in trip.get("budgets", ()):
+            create_budget(
+                group,
+                budget["amount_cents"],
+                profile,
+                personal=budget["person"] == "me",
+                visible_to_others=budget.get("visible_to_others"),
+                before_others_join=True,
+            )
+    return group
 
 
 def update_budget(
@@ -142,7 +188,7 @@ def update_budget(
     _check_shared(budget.owner_id is not None, visible_to_others)
     changed = {}
     if amount_cents is not None:
-        _check_amount(amount_cents)
+        _check_amount(amount_cents, budget.owner_id is not None)
         changed["amount_cents"] = amount_cents
     if visible_to_others is not None:
         changed["visible_to_others"] = visible_to_others
@@ -366,7 +412,7 @@ def views_for(group: Group, me: Member) -> list[View]:
     budgets = {b.owner_id: b for b in visible(group, me.profile)}
     members = list(Member.objects.filter(group=group).order_by("id"))
     mine = View(me.id, me.display_name, True, budgets.get(me.profile_id) if me.profile_id else None)
-    if len(members) == 1:
+    if len(members) == 1 and None not in budgets:
         return [mine]
     shared = [
         View(m.id, m.display_name, False, budgets[m.profile_id])

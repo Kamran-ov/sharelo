@@ -3096,6 +3096,8 @@ export interface components {
             name: string;
             currency: string;
             as_main?: boolean;
+            kind?: string;
+            trip?: components["schemas"]["TripCreate"];
         };
         GroupDetail: {
             id: number;
@@ -4885,6 +4887,14 @@ export interface components {
         TripConverted: {
             total_cents: number;
             per_person_day_cents: number | null;
+        };
+        /** @description A trip's details in the request that creates the group (091). */
+        TripCreate: {
+            /** Format: date */
+            start_date?: string | null;
+            /** Format: date */
+            end_date?: string | null;
+            budgets?: components["schemas"]["TripBudgetWrite"][];
         };
         TripDay: {
             /** Format: date */
