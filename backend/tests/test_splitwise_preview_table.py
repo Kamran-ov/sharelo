@@ -5,7 +5,7 @@ from collections import Counter
 import pytest
 
 from ledger.models import Expense, Group, Member
-from tests.test_api_splitwise_csv import MARKERS, people_of, post, real_csv
+from tests.test_api_splitwise_csv import MARKERS, full_csv, people_of, post
 from tests.test_api_splitwise_import import call, casa_new, sw, usd_rate  # noqa: F401
 
 pytestmark = pytest.mark.django_db
@@ -13,7 +13,7 @@ pytestmark = pytest.mark.django_db
 
 def csv_preview(world, api_a) -> dict:
     res = post(
-        api_a, world.home, "preview", real_csv(), people_of(world), personal="{}", markers=MARKERS
+        api_a, world.home, "preview", full_csv(), people_of(world), personal="{}", markers=MARKERS
     )
     body = res.json()
     assert res.status_code == 200 and body["can_import"] is True, body
@@ -84,7 +84,7 @@ def test_table_shares_equal_what_the_import_writes(world, api_a, sw, usd_rate): 
 def test_csv_table_shares_equal_what_the_import_writes(world, api_a):
     table = csv_preview(world, api_a)["table"]
     res = post(
-        api_a, world.home, "import", real_csv(), people_of(world), personal="{}", markers=MARKERS
+        api_a, world.home, "import", full_csv(), people_of(world), personal="{}", markers=MARKERS
     )
     assert res.status_code == 201, res.content
     names = dict(Member.objects.filter(group=world.home).values_list("id", "display_name"))
