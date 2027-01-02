@@ -61,6 +61,7 @@ export function privacy(a: About): Section[] {
         "Your account: email address, name, a scrambled form of your password that cannot be turned back, whether you sign in with Google, your settings, when you signed up and last signed in, and where you are signed in now.",
         "Your groups: their names, the names in them, expenses, who paid and who owes what, payments between people, notes, categories, recurring payments, budgets and trips.",
         "Shopping lists of your groups: products, amounts, notes, when something was added and bought, and the section of the shop a product belongs to. The app does not store who added or ticked something.",
+        "What you have at home, if your group uses the pantry: products, amounts, the place, the dates you enter, when a product came in, was opened, confirmed and used up. Also what your group said about a product: whether it is food, where you keep it and whether you always want it. Not who entered it.",
         "Receipts you add. The place a photo was taken at and other hidden details are removed. A PDF is kept as it is.",
         "Bank rows you import: date, amount, description and the other columns of the line. Only you see them until you turn them into an expense. The way you told Sharelo to read your bank's files, your shop rules, the shops it learned, and your own names and account numbers if you entered them.",
         "Payment details, if you enter them: your PayPal, Revolut or Wise name and your IBAN. Only somebody who owes you money in a group sees them.",

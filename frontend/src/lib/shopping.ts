@@ -4,7 +4,9 @@
  */
 import type { components } from "../api/types";
 
-export type ShoppingItem = components["schemas"]["ShoppingItem"];
+type ServerItem = components["schemas"]["ShoppingItem"];
+/** `food` and `place` (094) are missing in a list that the app of 093 saved, and in a row that is only predicted. */
+export type ShoppingItem = Omit<ServerItem, "food" | "place"> & Partial<Pick<ServerItem, "food" | "place">>;
 export type ShoppingListData = components["schemas"]["ShoppingList"];
 export type Suggestion = components["schemas"]["ShoppingSuggestion"];
 export type Section = components["schemas"]["ShopSectionEnum"];

@@ -8,7 +8,7 @@ import { useNeedsInternet } from "./Offline";
 import { ErrorText } from "./ui";
 
 /** Ticket 093: one switch for everybody in the group. */
-export const PANTRY_TEXT = "A shopping list for everybody in this group.";
+export const PANTRY_TEXT = "A shopping list and what you have at home, for everybody in this group.";
 
 export function PantryCheckbox({ on, disabled, onChange }: { on: boolean; disabled?: boolean; onChange: (on: boolean) => void }) {
   return (
@@ -36,7 +36,7 @@ export function PantryCard({ group }: { group: GroupDetail }) {
   return (
     <div className="space-y-2 rounded-card border border-line bg-card p-4" data-testid="pantry-card">
       <PantryCheckbox on={group.pantry_on} disabled={!me?.profile || save.isPending || offline !== null} onChange={(on) => save.mutate(on)} />
-      <p className="text-sm text-muted">{me?.profile ? "Switching it off hides the list for everybody and deletes nothing." : "Sign in with an account to change this."}</p>
+      <p className="text-sm text-muted">{me?.profile ? "Switching it off hides both for everybody and deletes nothing." : "Sign in with an account to change this."}</p>
       {save.isError && <ErrorText>{errorText(save.error)}</ErrorText>}
     </div>
   );

@@ -8,6 +8,7 @@ import InstallHint from "./components/InstallHint";
 import { ConnectionWatch, LastKnown, OfflineBar, OnlineOnly } from "./components/Offline";
 import { PayQuestions } from "./components/PayQuestion";
 import { UploadNotices } from "./components/Receipts";
+import PantryPage from "./components/Pantry";
 import ShoppingPage from "./components/ShoppingList";
 import DesktopGroupFrame from "./desktop/DesktopGroupFrame";
 import DesktopShell from "./desktop/DesktopShell";
@@ -115,6 +116,7 @@ export default function App() {
               <Route index element={<Navigate to="expenses" replace />} />
               <Route path="expenses" element={desktop ? <DesktopExpenses /> : <Expenses />} />
               <Route path="shopping" element={<ShoppingPage />} />
+              <Route path="pantry" element={<PantryPage />} />
               <Route path="bank-import" element={demo ? <NoImportInDemo /> : <OnlineOnly what="Importing">{desktop ? <DesktopBankImport /> : <BankImport />}</OnlineOnly>} />
               <Route path="balances" element={desktop ? <DesktopBalances /> : <Balances />} />
               <Route path="insights" element={<WithInsightsNote>{desktop ? <DesktopInsights /> : <Insights />}</WithInsightsNote>} />

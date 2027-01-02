@@ -41,6 +41,7 @@ function api(extra: ApiRoutes = {}): ApiRoutes {
     "GET /groups/1/": () => ({ json: GROUP }),
     "GET /categories/": () => ({ json: tree }),
     "GET /groups/1/shopping/": () => ({ json: { revision, items } }),
+    "GET /groups/1/pantry/": () => ({ json: { revision, items: [], products: [], typical: [] } }),
     "GET /groups/1/shopping/suggestions/": () => ({ json: [{ name: "Oat milk", section: "dairy" }, { name: "Milk", section: "dairy" }] }),
     "POST /groups/1/shopping/changes/": ({ body }) => {
       const results = (body!.changes as (Change & { id: string })[]).map((c) => {

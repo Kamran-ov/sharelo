@@ -150,7 +150,7 @@ export function groupSections(solo: boolean, pantry = false): [string, string, I
     ["insights", "Insights", "chart"],
     ["bank-import", "Import", "upload"],
   ];
-  if (pantry) all.splice(1, 0, ["shopping", "Shopping", "cart"]);
+  if (pantry) all.splice(1, 0, ["shopping", "Shopping", "cart"], ["pantry", "Pantry", "jar"]);
   return all.filter(([path]) => !solo || path !== "balances");
 }
 
