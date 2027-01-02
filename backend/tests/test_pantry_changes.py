@@ -86,15 +86,20 @@ def test_used_up_on_both_phones_at_the_same_moment_lists_it_once(always):
 
 
 @pytest.mark.parametrize("always", [True, False], ids=["always have", "the offer"])
-def test_used_up_on_a_late_second_phone_does_not_list_what_was_bought_again(home, ann, bea, always):
+@pytest.mark.parametrize("into", [True, False], ids=["into the pantry", "left out"])
+def test_used_up_on_a_late_second_phone_does_not_list_what_was_bought_again(
+    home, ann, bea, always, into
+):
+    """ "Left out": no other pack is there that could hide a second listing."""
     pack(home.home, "p")
     if always:
         mark(home.home, "Milk", always_have=True)
     ann(used_up("p", item="a"), *([] if always else [relist("p", item="a")]))
     assert listed() == ["Milk"]
-    ann(change("tick", "a"), finish("a", put=[arrival("q", "a")]))
+    ann(change("tick", "a"), finish("a", put=[arrival("q", "a")] if into else []))
     bea(used_up("p", item="b"), *([] if always else [relist("p", item="b")]))
-    assert (listed(), pack_state("q")) == (["Milk"], "there")
+    assert listed() == ["Milk"]
+    assert PantryItem.objects.count() == into
 
 
 def test_used_up_two_packs_list_the_product_once(home, ann, bea):
