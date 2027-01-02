@@ -913,6 +913,28 @@ Changes: `add` {item, name, amount_milli?, unit?, note?}, `edit` {items, name, â
   `client_id_used`. A refused change does not stop the others.
 - For the whole request: 400 for a wrong shape, 409 `other_member` when `member` is not the session's member, 429 `limit_shopping` (`LIMIT_SHOPPING_PER_DAY` changes per group and day).
 
+### Pantry (ticket 094, ADR 042)
+
+`GET groups/{id}/pantry/` â†’ `{revision, items[], products[], typical[]}`. `items`: one per pack that is there (`little` = little left, only without an amount; `best_before` only when somebody typed it; `touched_on` null = nobody has changed or confirmed it).
+`products`: those somebody marked (`food` true, false or null = nobody said; `always_have`). `typical`: typical days per section and place, for an estimate made by the app. Rows of the shopping list and suggestions have `food` and `place` (the usual one).
+
+Changes go through `POST groups/{id}/shopping/changes/` as well; the answer's `pantry` is the pantry after them, or null when none of them can have touched it.
+
+| Change | |
+|---|---|
+| `finish` {items, on?, put?} | `put`: `[{item, items, name, amount_milli?, unit?, place?, best_before?}]`, the lines that go into the pantry. An entry arrives only for rows this change has just finished, and only if the product is food |
+| `put` {item, name, amount_milli?, unit?, place?, best_before?, on?} | a pack typed by hand |
+| `used_up` {items, item, on?} | `item` is the id of the list's row, should an "always have" product go back on the list |
+| `relist` {items, item} | puts a used-up product on the shopping list, once per pack |
+| `back`, `pantry_remove`, `seen` {items} | undo of `used_up` and `pantry_remove`; typed by mistake; "still there" |
+| `left` {items, amount_milli?, unit?, little?, on?} | what is left |
+| `opened` {items, opened_on, on?} | `opened_on` null = not opened |
+| `pantry_edit` {items, name, amount_milli?, unit?, little?, place?, best_before?, on?} | `gone` when no pack is there any more |
+| `product` {name, food?, always_have?} | a mark for the group; `food: false` also takes its packs out |
+
+- `on` is the day on the phone; more than 60 days ago or later than tomorrow, the server takes its own. `place` is sent only when somebody chose it: it is remembered for the product.
+- Refused besides the codes above: `invalid_place`, `not_food` (marked by the group), `pantry_full` (500 packs, only for `put`).
+
 ## Paying and reminding (ticket 083, ADR 038)
 
 | Route | |

@@ -1435,3 +1435,16 @@ Two migrations: `ledger 0027` adds one column, `pantry 0001` three empty tables.
 | `500 g flour`, then `1 kg flour` | one line, 1.5 kg |
 | One phone in flight mode: tick 3, add 1, close the app, open it, flight mode off | the other phone shows exactly these 4; `pantry_shoppingchange` has grown by 4 |
 | Finish shopping → "Finish and add the expense" | the add form with Groceries; no expense before Save |
+
+## Production checks after deploying ticket 094 (expected values)
+
+One migration, `pantry 0002`: a new empty table, and `pantry_productsection` is renamed to `pantry_product`. **Before a rollback** open the app online once on each phone: a "Finish shopping" that still waits there would lose its pantry part (ADR 042, "Known limits").
+
+| Check | Expected |
+|---|---|
+| Balances and number of expenses before and after the deploy | the same |
+| `sudo $COMPOSE exec db psql -U sharelo -d sharelo -tc "SELECT (SELECT count(*) FROM pantry_pantryitem), (SELECT count(*) FROM pantry_product), (SELECT count(*) FROM pantry_shoppingitem)"` right after | 0, then the number that `pantry_productsection` had before, then the same number of list rows as before |
+| Tick 3 products on the list, one of them washing powder, and finish | 2 packs under "At home" on both phones within 10 seconds |
+| Both phones in flight mode: finish the same basket on each, flight mode off | every product once |
+| Milk: tick "Always have it", then "Used up" | one "Milk" on the list, on both phones |
+| A pack without a date | the line says "Estimate: about …", never "Best before" |

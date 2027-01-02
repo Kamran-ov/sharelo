@@ -129,7 +129,7 @@ export async function shoppingShots(page: Page, layout: Layout) {
 /** Nothing of 093 in a group without the switch, and its server is never asked for a list. */
 export async function checkWithoutSwitch(page: Page, layout: Layout) {
   const asked: string[] = [];
-  page.on("request", (r) => void (r.url().includes("/shopping/") && asked.push(r.url())));
+  page.on("request", (r) => void (/\/(shopping|pantry)\//.test(r.url()) && asked.push(r.url())));
   for (const tab of ["expenses", "balances", "insights", "recurring"]) {
     await page.goto(`/g/${HOME}/${tab}`);
     await page.waitForLoadState("networkidle");

@@ -228,6 +228,7 @@ both layouts (deep links keep working); the desktop dashboard never navigates to
   Dates and budgets are edited in a `SidePanel`.
 - **Pay and Remind (083):** `components/{Pay,Remind}.tsx` stand in a `SidePanel` opened from the row's actions, the same content as the phone's sheets. The question "Did you pay …?" of an earlier visit (`PayQuestions`) is a card over any page, not modal. The QR code uses `--qr-dark` on `--qr-light` in both colour schemes.
 - **Shopping list (093):** `components/ShoppingList.tsx` is one component for both layouts. On the desktop the basket stands beside the open lines; a line's form and Finish are a `SidePanel`.
+- **Pantry (094):** `components/Pantry.tsx` is one component for both layouts, with Fridge, Freezer and Cupboard side by side on the desktop. The sidebar has "Pantry" under "Shopping"; on the phone both are one tab with a switch on top (`ListSwitch`).
 - **Finished trip (082):** `components/TripFinished.tsx` takes the trip card's place. The summary (`DesktopTripSummary`, `/g/:id/trip`) is one band and two columns of the year in review's cards; Share is a `SidePanel`.
   Compare trips (`DesktopTripCompare`, `/trips`) is a `DataTable` whose rows come sorted, so that a trip without a rate stays last.
 - Panel rows are read-only; "Open in Expenses" opens the panel's exact filter on the Expenses page.

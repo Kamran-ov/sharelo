@@ -59,7 +59,7 @@ async function csrf(page: Page): Promise<string> {
 }
 
 /** Authenticated API call as the logged-in browser user (cookies and CSRF as the app does). */
-export async function apiCall(page: Page, method: "GET" | "POST" | "PUT", path: string, data?: unknown) {
+export async function apiCall(page: Page, method: "GET" | "POST" | "PUT" | "PATCH", path: string, data?: unknown) {
   const res = await page.request.fetch(`/api${path}`, {
     method,
     data,

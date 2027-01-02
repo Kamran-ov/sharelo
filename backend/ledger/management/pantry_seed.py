@@ -15,7 +15,7 @@ from pantry.services.names import name_key
 AT_HOME = [
     ("Yogurt", 500_000, "g", "fridge", 1, -2, None, None),
     ("Spinach", 250_000, "g", "fridge", None, -6, None, None),
-    ("Butter", 250_000, "g", "fridge", 30, -3, -1, -1),
+    ("Butter", 250_000, "g", "fridge", 30, -3, 0, 0),
     ("Parmesan", None, "", "fridge", 40, -25, None, None),
     ("Frozen peas", 750_000, "g", "freezer", None, -20, None, None),
     ("Pasta", 500_000, "g", "cupboard", None, -10, None, None),
