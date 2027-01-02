@@ -24,10 +24,10 @@ from pantry.services.state import Change, State
 MAX_CHANGES = 50  # in one request
 
 KINDS = {**shopping.KINDS, **pantry.KINDS}
-# Made by the server only (095, `receipt_reading.confirm`): no device may send one.
-HANDLERS = {**KINDS, "receipt": pantry.receipt}
+# Made by the server only (095 `receipt_reading.confirm`, 096 `meals.cook`): no device may send one.
+HANDLERS = {**KINDS, "receipt": pantry.receipt, "cooked": pantry.cooked}
 # After one of these the answer has the pantry too. It can be long, so not after every tick.
-TOUCH_THE_PANTRY = {*pantry.KINDS, "untick", "section", "receipt"}
+TOUCH_THE_PANTRY = {*pantry.KINDS, "untick", "section", "receipt", "cooked"}
 
 _ROW = ["name", "name_key", "amount_milli", "unit", "note"]
 _ROW += ["ticked_at", "finished_at", "arrived_in", "deleted_at"]

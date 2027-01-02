@@ -11,7 +11,7 @@ from ledger.errors import LedgerError
 
 # Of the text in frontend/src/lib/aiConsent.ts. Raise both when it says something new: everybody is
 # asked again.
-VERSION = 1
+VERSION = 2  # 096: meals, and the food rules of a group
 
 
 def may_use(profile: Profile | None) -> bool:

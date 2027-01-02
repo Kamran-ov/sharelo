@@ -692,7 +692,11 @@ def purge_order() -> tuple:
         TripBudget,
     )
     from pantry.models import (
+        FoodRule,
+        Meal,
+        MealRound,
         PantryItem,
+        PlannedMeal,
         Product,
         ReceiptReading,
         ReceiptWord,
@@ -705,6 +709,10 @@ def purge_order() -> tuple:
         ReceiptWord,
         ShoppingItem,
         PantryItem,
+        PlannedMeal,  # before Meal, and Meal before its round (096)
+        Meal,
+        MealRound,
+        FoodRule,
         Product,
         ShoppingChange,
         PendingBankRow,

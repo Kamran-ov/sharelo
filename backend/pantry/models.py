@@ -216,6 +216,95 @@ class ReceiptWord(models.Model):
         ]
 
 
+class RuleKind(models.TextChoices):
+    BASIC = "basic"
+    NEVER = "never"
+    DIET = "diet"
+    DISLIKE = "dislike"
+
+
+class FoodRule(models.Model):
+    """What a group always has, never uses or does not like (096, ADR 044). One word per row, so
+    that two people who change the rules at once do not undo each other. No person is stored: it
+    would tie a detail about somebody's health to a name."""
+
+    group = models.ForeignKey("ledger.Group", on_delete=models.PROTECT, related_name="+")
+    kind = models.CharField(max_length=7, choices=RuleKind.choices)
+    name = models.CharField(max_length=100)
+    name_key = models.CharField(max_length=400)
+    off = models.BooleanField(default=False)  # taken away, also one that the code starts with
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["group", "kind", "name_key"], name="uniq_food_rule"),
+        ]
+
+
+class MealRound(models.Model):
+    """One question "What can we cook?" (096). Written before the call, so that it is asked at most
+    twice and by one phone at a time."""
+
+    group = models.ForeignKey("ledger.Group", on_delete=models.PROTECT, related_name="+")
+    uid = models.UUIDField()  # made on the device
+    people = models.IntegerField()
+    meal = models.CharField(max_length=9)
+    minutes = models.IntegerField(null=True, blank=True)  # null: as long as it takes
+    buy = models.IntegerField()  # how many things may be missing
+    language = models.CharField(max_length=3)
+    tries = models.IntegerField(default=0)  # answers that could be used, at most 2
+    started_at = models.DateTimeField(null=True, blank=True)  # null: nobody is asking
+    answered_at = models.DateTimeField(null=True, blank=True)
+    short = models.BooleanField(default=False)  # fewer than two ideas fit
+    left_out = models.JSONField(default=dict)  # how many ideas were dropped, and why
+    rejected = models.JSONField(default=list)  # [{title, why}], for the second question
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["group", "uid"], name="uniq_meal_round"),
+            models.CheckConstraint(
+                condition=Q(tries__gte=0, tries__lte=2), name="mealround_at_most_two_tries"
+            ),
+        ]
+
+
+class Meal(models.Model):
+    """One idea that was shown: only the recipe. What is at home or missing changes with the pantry,
+    so it is worked out at each read (`services.meals`) and never stored."""
+
+    group = models.ForeignKey("ledger.Group", on_delete=models.PROTECT, related_name="+")
+    uid = models.UUIDField(unique=True)
+    round = models.ForeignKey(MealRound, on_delete=models.PROTECT, related_name="+")
+    position = models.IntegerField(default=0)
+    nearest = models.BooleanField(default=False)  # did not fit, but needs the fewest things
+    title = models.CharField(max_length=100)
+    minutes = models.IntegerField()
+    people = models.IntegerField()
+    # [{word, key, name, amount_milli, unit}]: Claude's word, and our product when it named one.
+    ingredients = models.JSONField()
+    steps = models.JSONField()
+    favourite_at = models.DateTimeField(null=True, blank=True)
+    not_this_at = models.DateTimeField(null=True, blank=True)
+    # Part of the id of "We cooked this" (`services.meals.cook`): both phones know it.
+    times_cooked = models.IntegerField(default=0)
+    last_cooked_on = models.DateField(null=True, blank=True)
+
+
+class PlannedMeal(models.Model):
+    """A meal on a day. Until it is cooked, and while the day is not over, its products are kept."""
+
+    group = models.ForeignKey("ledger.Group", on_delete=models.PROTECT, related_name="+")
+    uid = models.UUIDField()  # made on the device
+    meal = models.ForeignKey(Meal, on_delete=models.PROTECT, related_name="+")
+    day = models.DateField()
+    cooked_at = models.DateTimeField(null=True, blank=True)
+    deleted_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["group", "uid"], name="uniq_planned_meal"),
+        ]
+
+
 class ShoppingChange(models.Model):
     """Which changes of a device were carried out, for the list and the pantry: a request can
     arrive twice (ADR 030). The id is given under the group's lock, so the last one of a group is

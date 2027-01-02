@@ -94,6 +94,11 @@ STATUS = {
     "ai_answer_unusable": 502,
     "reading_running": 409,
     "pantry_off": 409,
+    # Meals (096).
+    "pantry_empty": 409,
+    "round_running": 409,
+    "too_many_rules": 409,
+    "other_number": 409,
     # The demo (085).
     "demo_blocked": 403,
     "demo_closed": 404,
