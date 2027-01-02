@@ -4,7 +4,7 @@ title: Read a receipt photo into the pantry (Claude API)
 status: in-review
 risk: risky
 depends_on: [094]
-pr:
+pr: 157
 ---
 
 ## Goal
