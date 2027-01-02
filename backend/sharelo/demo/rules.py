@@ -9,6 +9,7 @@ from ledger.models import Group
 
 _INVITE = "Not in the demo: inviting people needs an account."
 _RECEIPTS = "Not in the demo: receipts need an account."
+_READING = "Not in the demo: reading receipts needs an account."
 _IMPORT = "Not in the demo: importing needs an account."
 _PUSH = "Not in the demo: notifications need an account."
 _REMIND = "Not in the demo: reminders go only to real people."
@@ -39,6 +40,10 @@ REFUSED: dict[str, dict[str, str]] = {
     "join/<str:token>/claim": {"POST": _INVITE},
     _G + "share-link": {"POST": _INVITE},
     _G + "expenses/<int:eid>/receipts/": {"POST": _RECEIPTS},
+    _G + "expenses/<int:eid>/receipts/<uuid:public_id>/read": {"POST": _READING},
+    _G + "pantry/readings/": {"POST": _READING},
+    _G + "pantry/readings/<uuid:uid>/confirm": {"POST": _READING},
+    "ai/consent": {"POST": _READING, "DELETE": _READING},
     _G + "members/<int:mid>/remind": {"POST": _REMIND},
     _G + "bank-imports/": {"POST": _IMPORT},
     _G + "splitwise-csv/preview": {"POST": _IMPORT},

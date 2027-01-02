@@ -11,6 +11,7 @@ import Dialog from "../desktop/ui/Dialog";
 import Icon from "../components/Icon";
 import OwnNames from "../components/OwnNames";
 import PaymentDetails from "../components/PaymentDetails";
+import { AiConsent } from "../components/ReadReceipt";
 import Sheet from "../components/Sheet";
 import { Button, Card, ErrorText, Field, LoadingBlock, QueryState } from "../components/ui";
 import { mainGroupSentence } from "../lib/mainPrompt";
@@ -83,6 +84,12 @@ export default function Account() {
         <h2 className="font-heading text-lg font-semibold">My own names and accounts</h2>
         <OwnNames />
       </Card>
+      {me.ai && (
+        <Card className="space-y-2 p-4" id="reading-receipts">
+          <h2 className="font-heading text-lg font-semibold">Reading receipts</h2>
+          <AiConsent />
+        </Card>
+      )}
       <Card className="space-y-2 p-4">
         <h2 className="font-heading text-lg font-semibold">Your data</h2>
         <p className="text-sm text-muted">A ZIP file with your groups, and the expenses, payments, recurring rules and budgets that involve you (JSON), and the receipts of those expenses.</p>

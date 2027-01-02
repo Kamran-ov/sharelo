@@ -1,12 +1,13 @@
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { api, type GroupDetail } from "../api";
+import { api, type GroupDetail, type Schemas } from "../api";
 import { useMe } from "../auth";
 import { useOnline } from "../lib/connection";
 import { localToday } from "../lib/dates";
 import { newId } from "../lib/newId";
 import { applyAll, half, isFood, knowledge, markOf, packUids, toPackLines, type About, type AnyChange, type Arrival, type PackLine, type PantryData, type Place, type Recorded } from "../lib/pantry";
+import type { ConfirmBody } from "../lib/receiptReading";
 import { amountText, applyChanges, nameKey, toLines, uids, type Amount, type Change, type Line, type Section, type ShoppingItem, type ShoppingListData, type Suggestion } from "../lib/shopping";
 import { dropChanges, keepsChanges, listPath, mineOf, onList, pantryPath, record, retryChange, useShoppingQueue, type WaitingChange } from "../lib/shoppingQueue";
 import { useToday } from "../components/useToday";
@@ -273,3 +274,28 @@ export function usePantry(group: GroupDetail) {
   };
 }
 export type PantryPage = ReturnType<typeof usePantry>;
+
+/** Both lists for checking a receipt (095). Not through the queue: it was read online, and is added at once or not at all. */
+export function useReceiptLists(group: GroupDetail) {
+  const qc = useQueryClient();
+  const { list, pantry, both, shared } = useLists(group, "pantry");
+  const ticked = useMemo(() => toLines(both.items).filter((l) => l.ticked), [both]);
+  const atHome = useMemo(() => toPackLines(both.pantry?.items ?? []), [both]);
+  const today = useToday();
+  return {
+    ...shared,
+    list,
+    pantry,
+    ticked,
+    atHome,
+    today,
+    confirm: async (uid: string, body: ConfirmBody): Promise<boolean> => {
+      const done = await api<Schemas["ConfirmedReading"]>("POST", `/groups/${group.id}/pantry/readings/${uid}/confirm`, body);
+      qc.setQueryData<ShoppingListData>(shoppingKey(group.id), (now) => newest(now, done.list));
+      qc.setQueryData<PantryData>(pantryKey(group.id), (now) => newest(now, done.pantry));
+      void qc.invalidateQueries({ queryKey: suggestionsKey(group.id) });
+      return done.already;
+    },
+  };
+}
+export type ReceiptLists = ReturnType<typeof useReceiptLists>;

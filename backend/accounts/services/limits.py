@@ -4,6 +4,9 @@ is per group: its rows say nothing about who made them.
 
 They protect the disk of one small server, not money: a few requests at the same moment can each
 see "one below" and go over together. No lock, or a person's own expenses would wait for each other.
+
+Not here: the limits for Claude (095, `ai/spending.py`). Those protect money, are exact, and count
+for everybody, also for an account that `exempt` lets through.
 """
 
 import datetime

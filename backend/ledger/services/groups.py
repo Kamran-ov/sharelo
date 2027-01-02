@@ -691,9 +691,18 @@ def purge_order() -> tuple:
         SubscriptionAnswer,
         TripBudget,
     )
-    from pantry.models import PantryItem, Product, ShoppingChange, ShoppingItem
+    from pantry.models import (
+        PantryItem,
+        Product,
+        ReceiptReading,
+        ReceiptWord,
+        ShoppingChange,
+        ShoppingItem,
+    )
 
     return (
+        ReceiptReading,
+        ReceiptWord,
         ShoppingItem,
         PantryItem,
         Product,

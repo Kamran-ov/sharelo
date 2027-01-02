@@ -6,9 +6,11 @@ from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
 from accounts.services import clean_up, email_limits
+from ai import spending
 from ledger.services import notifications, receipts
 from ledger.services.rates import ensure_rates, fetch_ecb_rates, used_secondary_currencies
 from ledger.services.recurring import generate_due, record_job_run
+from pantry.services import receipt_reading
 from sharelo.healthchecks import ping
 
 logger = logging.getLogger(__name__)
@@ -61,7 +63,7 @@ class Command(BaseCommand):
         notifications.notify_rules_paused(result.paused)
         cleaned = self._clean_up_accounts()
         # After the clean-up: receipts of a group that just went are erased today.
-        erased = self._erase_receipts()
+        erased = ", ".join(t for t in (self._erase_receipts(), self._forget_readings()) if t)
         # Recorded before the failure check: the job did run, some rules just failed.
         record_job_run("run_daily", timezone.now())
         self.stdout.write(
@@ -104,6 +106,17 @@ class Command(BaseCommand):
         if count is None:
             return "receipts not erased today: a backup is running"
         return f"receipts erased: {count}" if count else ""
+
+    def _forget_readings(self) -> str:
+        """095: what was read from receipts 30 days ago, and the record of very old calls."""
+        try:
+            emptied = receipt_reading.empty_old(timezone.now())
+            spending.forget_old(timezone.now())
+        except Exception:
+            logger.exception("emptying read receipts failed")
+            self.stderr.write("emptying read receipts failed")
+            return "emptying read receipts failed"
+        return f"read receipts emptied: {emptied}" if emptied else ""
 
     def _refresh_secondary(self, today: datetime.date) -> list[str]:
         """049: currencies the ECB does not publish, for the last week; a failure is noted and

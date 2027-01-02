@@ -27,6 +27,17 @@
     {% for day, count in sign_ups %}{{ day|date:"Y-m-d" }}: {{ count }}{% if not forloop.last %}, {% endif %}{% empty %}nobody{% endfor %}
   </p>
 
+  <h2>Reading receipts with Claude</h2>
+  {% if ai.on %}
+  <p>
+    AI this month (UTC): {{ ai.cost }} of ${{ ai.limit }}, {{ ai.calls }} call{{ ai.calls|pluralize }}{% if ai.running %}, {{ ai.running }} running{% endif %}.
+    Prices checked {{ ai.prices_checked|date:"Y-m-d" }}.
+    {% if ai.failed %}Last failure: {{ ai.failed.created_at|date:"Y-m-d H:i" }}, {{ ai.failed.outcome }}.{% endif %}
+  </p>
+  {% else %}
+  <p>AI is off: ANTHROPIC_API_KEY is empty.</p>
+  {% endif %}
+
   <h2>All accounts, most storage first</h2>
   <form method="get" action="/admin/accounts/">
     <input type="search" name="q" value="{{ q }}" aria-label="Part of an address" placeholder="Part of an address">
@@ -38,7 +49,7 @@
     <tr>
       <th>Account</th><th>Created</th><th>Last sign-in</th><th>State</th>
       <th class="number">Receipts</th><th class="number">Groups created</th><th class="number">Largest group</th>
-      <th class="number">Expenses today</th><th class="number">Rows imported today</th><th>Change</th>
+      <th class="number">Expenses today</th><th class="number">Rows imported today</th>{% if ai.on %}<th class="number">AI this month</th>{% endif %}<th>Change</th>
     </tr>
     {% for a in page.rows %}
     <tr>
@@ -53,12 +64,16 @@
       <td class="number" data-label="largest group">{{ a.largest_group }}</td>
       <td class="number" data-label="expenses today">{{ a.expenses_today }}</td>
       <td class="number" data-label="rows imported today">{{ a.rows_today }}</td>
+      {% if ai.on %}<td class="number" data-label="AI this month">{% if a.ai_calls %}{{ a.ai_calls }}, {{ a.ai_cost }}{% elif a.ai_allowed %}on{% else %}off{% endif %}</td>{% endif %}
       <td>
         {% if not a.user.is_superuser %}
         <form method="post" action="/admin/accounts/{% if a.user.is_active %}block{% else %}unblock{% endif %}">{% csrf_token %}<input type="hidden" name="account" value="{{ a.pk }}"><button>{% if a.user.is_active %}Block{% else %}Unblock{% endif %}</button></form>
         {% if a.no_limits != "before_084" %}
-        <form method="post" action="/admin/accounts/{% if a.no_limits %}limit{% else %}free{% endif %}">{% csrf_token %}<input type="hidden" name="account" value="{{ a.pk }}"><button>{% if a.no_limits %}Set limits{% else %}No limits{% endif %}</button></form>
+        <form method="post" action="/admin/accounts/{% if a.no_limits %}limit{% else %}free{% endif %}">{% csrf_token %}<input type="hidden" name="account" value="{{ a.pk }}"><button>{% if a.no_limits %}Set limits{% else %}No limits{% if ai.on %}, except for AI{% endif %}{% endif %}</button></form>
         {% endif %}
+        {% endif %}
+        {% if ai.on %}
+        <form method="post" action="/admin/accounts/{% if a.ai_allowed %}ai-off{% else %}ai-on{% endif %}">{% csrf_token %}<input type="hidden" name="account" value="{{ a.pk }}"><button>{% if a.ai_allowed %}Switch AI off{% else %}Switch AI on{% endif %}</button></form>
         {% endif %}
       </td>
     </tr>

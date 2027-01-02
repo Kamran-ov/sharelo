@@ -19,6 +19,7 @@ from ledger.services import (
     recurring,
     trips,
 )
+from pantry.models import ReceiptReading
 from tests.bank_formats_kit import make_format, stage
 from tests.conftest import World
 from tests.receipts_kit import photo
@@ -142,6 +143,10 @@ ROUTES = [
     # Shopping list and pantry (093, 094): everybody in the group. Each kind of change:
     # test_shopping_access.py, test_pantry_access.py.
     ("groups/{g}/pantry/", "GET", None, 200, 200),
+    # 095: {y} is a reading of Rome. Rome has no pantry here, which only a member is told.
+    ("groups/{g}/expenses/{e}/receipts/{x}/read", "POST", None, 409, 409),
+    ("groups/{g}/pantry/readings/", "POST", lambda w: {}, 409, 409),
+    ("groups/{g}/pantry/readings/{y}/confirm", "POST", lambda w: {"put": []}, 200, 200),
     ("groups/{g}/shopping/", "GET", None, 200, 200),
     ("groups/{g}/shopping/suggestions/", "GET", None, 200, 200),
     ("groups/{g}/shopping/changes/", "POST", lambda w: {}, 400, 400),
@@ -210,6 +215,7 @@ def make_rome_ids(world) -> dict:
     dismissed = SubscriptionAnswer.objects.create(
         **{**paid, "merchant_key": "gym"}, status="dismissed"
     )
+    reading = ReceiptReading.objects.create(group=rome, uid=uuid.uuid4(), sha256="0" * 64)
     groups.set_kind(rome, "trip")
     trip_budget = trips.create_budget(rome, 50000, world.a, personal=False)
     return {
@@ -222,6 +228,7 @@ def make_rome_ids(world) -> dict:
         "g": rome.id,
         "e": expense.id,
         "x": str(receipt.public_id),
+        "y": str(reading.uid),
         "k": "0b8f8a52-3f0e-4a57-9d0e-6f3a2f6f1c11",
         "r": rule.id,
         "s": settlement.id,
@@ -303,6 +310,7 @@ def test_route_table_covers_every_group_url():
             .replace("<int:group_id>", "{g}")
             .replace("<int:eid>", "{e}")
             .replace("<uuid:public_id>", "{x}")
+            .replace("<uuid:uid>", "{y}")
             .replace("<uuid:client_id>", "{k}")
             .replace("<int:rid>", "{r}")
             .replace("<int:mid>", "{p}")
@@ -364,6 +372,9 @@ NON_GROUP_ROUTES = [
     ("notifications", "GET", 401, 401, 200),
     ("notifications", "PATCH", 401, 401, 200),
     ("push/subscriptions", "POST", 401, 401, 400),
+    # 095: agreeing that receipts are read by Claude.
+    ("ai/consent", "POST", 401, 401, 400),
+    ("ai/consent", "DELETE", 401, 401, 204),
     ("push/subscriptions", "DELETE", 401, 401, 400),
     ("groups/", "GET", 200, 200, 200),
     ("groups/", "POST", 401, 401, 400),

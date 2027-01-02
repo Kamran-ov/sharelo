@@ -46,6 +46,7 @@ def _labels() -> dict[int, str]:
 
 
 def _profile_part(profile: Profile) -> dict:
+    from ai import consent
     from importers.banks.own_names import list_names
 
     return {
@@ -68,6 +69,8 @@ def _profile_part(profile: Profile) -> dict:
         "bank_formats": _bank_formats(profile),
         # 064: my own names and account numbers, as I typed them.
         "own_account_names": [n.text for n in list_names(profile)],
+        # 095: since when I agree that receipts are read by Claude; null = I do not.
+        "reading_receipts_agreed_at": consent.since(profile),
     }
 
 
@@ -246,7 +249,7 @@ def _trip(group: Group, profile: Profile) -> dict:
 def _group_part(
     group: Group, me: Member, profile: Profile, labels: dict[int, str], files: dict[str, Path]
 ) -> dict:
-    from pantry.services import pantry, shopping
+    from pantry.services import pantry, receipt_reading, shopping
     from pantry.services.state import products_of
 
     members = list(Member.objects.filter(group=group).order_by("id").values("id", "display_name"))
@@ -268,6 +271,7 @@ def _group_part(
         # 093: everybody's; no table says who added or ticked a row.
         "shopping_list": shopping.export(group, products),
         "pantry": pantry.export(group, products),  # 094
+        "receipt_names": receipt_reading.export(group),  # 095: names somebody corrected
     }
 
 

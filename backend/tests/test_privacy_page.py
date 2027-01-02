@@ -43,6 +43,8 @@ TABLES = {
     "accounts.Profile": "Your account: email address, name",
     "accounts.PushSubscription": "Devices that get notifications",
     "admin.LogEntry": NOBODY,  # what a superuser did in /admin/
+    "ai.AiCall": "when your account had one read and what it cost",
+    "ai.AiConsent": "When you agreed that receipts are read, and when you took it back",
     "auth.Group": NOBODY,
     "auth.Permission": NOBODY,
     "auth.User": "a scrambled form of your password that cannot be turned back",
@@ -77,6 +79,8 @@ TABLES = {
     "ledger.TripBudget": "budgets and trips",
     "pantry.PantryItem": "What you have at home",
     "pantry.Product": "whether it is food, where you keep it and whether you always want it",
+    "pantry.ReceiptReading": "What was read from a receipt",
+    "pantry.ReceiptWord": "the names your group corrected",
     "pantry.ShoppingChange": "The app does not store who added or ticked something",
     "pantry.ShoppingItem": "Shopping lists of your groups",
     "sessions.Session": "where you are signed in now",
@@ -85,6 +89,7 @@ TABLES = {
 # Every address in the program's source → the words that name who is there, or why nothing goes.
 ADDRESSES = {
     "accounts.google.com": "the sign-in page loads Google's button",
+    "api.anthropic.com": "Anthropic gets the photo of a receipt",
     "api.brevo.com": "Brevo sends the mails",
     "cdn.jsdelivr.net": "currency-api (at jsDelivr or Cloudflare Pages)",
     "{date}.currency-api.pages.dev": "currency-api (at jsDelivr or Cloudflare Pages)",
@@ -147,6 +152,16 @@ def test_the_words_about_the_demo_are_what_it_does():
         assert words in WORDS
 
 
+def test_the_words_about_claude_are_what_the_code_does():
+    """095. The consent and the page say the same about what Anthropic keeps."""
+    from ai import consent
+
+    shown = (ROOT / "frontend/src/lib/aiConsent.ts").read_text()
+    assert f"AI_CONSENT_VERSION = {consent.VERSION};" in shown
+    for words in ("within 30 days", "does not train its models"):
+        assert words in shown and words in WORDS
+
+
 def test_the_page_names_the_operator_and_claims_nothing_else():
     """090, KEY 2: who runs a server may be a company, and nobody has checked the texts."""
     claims = (
@@ -195,6 +210,8 @@ def test_about_says_what_the_settings_say(full, settings, django_assert_num_quer
         "email_enabled": False,
         "push_enabled": False,
         "google_enabled": False,
+        "ai_enabled": False,
+        "ai_lines_days": 30,
         "demo_enabled": True,
         "limits": {
             "groups": settings.LIMIT_GROUPS,

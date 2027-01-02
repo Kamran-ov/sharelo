@@ -74,6 +74,10 @@ class MeDemoSerializer(serializers.Serializer):
     ends_at = serializers.DateTimeField()
 
 
+class MeAiSerializer(serializers.Serializer):
+    agreed = serializers.BooleanField(help_text="to the text of today; else show it first")
+
+
 class MeSerializer(serializers.Serializer):
     authenticated = serializers.BooleanField()
     profile = MeProfileSerializer(allow_null=True)
@@ -84,6 +88,9 @@ class MeSerializer(serializers.Serializer):
     can_register = serializers.BooleanField()
     email_enabled = serializers.BooleanField()
     push_public_key = serializers.CharField(allow_null=True)
+    ai = MeAiSerializer(
+        allow_null=True, help_text="reading receipts (095); null = not for this person"
+    )
     time_zone = serializers.CharField(help_text="IANA zone timestamps' dates are shown in (044)")
     version = VersionSerializer()
     demo = MeDemoSerializer(required=False, allow_null=True, help_text="Only in a demo (085)")

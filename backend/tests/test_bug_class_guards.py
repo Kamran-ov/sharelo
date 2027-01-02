@@ -249,6 +249,32 @@ ALLOWED_DATETIME_RANGES = {
         "accounts/services/limits.py",
         "today = ShoppingChange.objects.filter(group=group, created_at__gte=day_start())",
     ): "093: the start of today as a datetime",
+    # 095: datetimes vs datetimes; the month's start is tested in test_ai_spending.
+    (
+        "ai/spending.py",
+        "return AiCall.objects.filter(created_at__gte=month_start(now))",
+    ): "095: the start of a month in UTC as a datetime",
+    (
+        "ai/spending.py",
+        "lost = AiCall.objects.filter(state=CallState.RUNNING, created_at__lte=now - RUNNING_ENDS)",
+    ): "095: a window of 120 s",
+    (
+        "ai/spending.py",
+        "mine = AiCall.objects.filter(profile=profile, retry=False, created_at__gte=day_start())",
+    ): "095: the start of today as a datetime",
+    (
+        "ai/spending.py",
+        "return AiCall.objects.filter(created_at__lt=now - KEEP).delete()[0]",
+    ): "095: a window of 400 days",
+    (
+        "ai/spending.py",
+        'running=Count("id", filter=Q(state=CallState.RUNNING, '
+        "created_at__gt=now - RUNNING_ENDS)),",
+    ): "095: a window of 120 s",
+    (
+        "pantry/services/receipt_reading.py",
+        "old = ReceiptReading.objects.filter(read_at__lte=now - KEEP_LINES, lines__isnull=False)",
+    ): "095: a window of 30 days",
     (
         "accounts/services/operator_overview.py",
         'new = Profile.objects.filter(created_at__gte=since).annotate(day=TruncDate("created_at"))',

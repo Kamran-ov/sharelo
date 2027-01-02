@@ -33,6 +33,7 @@ from accounts.services.access import (
     require_can_register,
     sign_up_open,
 )
+from ai import consent
 from ledger.errors import LedgerError
 from ledger.services import groups
 from sharelo.demo import demos
@@ -70,6 +71,7 @@ def me_body(request, guest_refused: list[dict] | None = None) -> dict:
         "push_public_key": (
             settings.VAPID_PUBLIC_KEY if settings.PUSH_ENABLED and demo is None else None
         ),
+        "ai": consent.state(profile) if demo is None else None,
         # The zone every timestamp's date is shown in (044 class 18): the server's, never the
         # phone's — the zone "today", expense dates and rates are decided in.
         "time_zone": settings.TIME_ZONE,

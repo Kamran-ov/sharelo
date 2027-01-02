@@ -29,7 +29,8 @@ INDEXED = {"/", "/privacy", "/terms"}
 MAX_BODY_BYTES = 5 * 1024 * 1024
 # 070: a file of 10,485,760 bytes (receipts.MAX_FILE_BYTES) and 65,536 for its multipart wrapping.
 MAX_RECEIPT_BODY_BYTES = 10_551_296
-RECEIPT_UPLOAD = re.compile(r"/api/groups/[0-9]+/expenses/[0-9]+/receipts/")
+# 095: a photo to read has the same limit.
+RECEIPT_UPLOAD = re.compile(r"/api/groups/[0-9]+/(?:expenses/[0-9]+/receipts|pantry/readings)/")
 
 
 class HeadersMiddleware:

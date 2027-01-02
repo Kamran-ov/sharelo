@@ -9,6 +9,7 @@ import { answeredStillThere, asksStillThere, mayAskStillThere, switchStillThere 
 import { usePantry, type PantryPage as Page } from "../pages/useShopping";
 import { LastKnown } from "./Offline";
 import { AddProduct, fieldsOf, HomeFields, ListSwitch, NotTaken, ProductFields, Status, toTyped, type Fields } from "./ProductParts";
+import { ReadNewReceipt } from "./ReadReceipt";
 import Toast from "./Toast";
 import { Button, Card, ErrorText, List, LoadFailure, LoadingBlock } from "./ui";
 import { Frame } from "./Waiting";
@@ -46,6 +47,7 @@ function Pantry({ group }: { group: GroupDetail }) {
         there={{ names: (s.lines ?? []).map((l) => l.name), text: "at home" }}
         onAdd={({ name, amount_milli, unit, place, best_before }) => s.put({ name, amount_milli, unit, place, best_before })}
       />
+      <ReadNewReceipt group={group} desktop={desktop} />
       <Status s={s} />
       <NotTaken s={s} />
       <LastKnown reads={[`/groups/${group.id}/pantry/`]} groupId={group.id} expenses={false} />

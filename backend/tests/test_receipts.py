@@ -412,6 +412,9 @@ def restores(source: Source) -> list[str]:
 # why not, before it is added here.
 THE_WAY_BACK = [
     "ledger/services/expenses.py: expense.deleted_at = None",
+    # 095: a row of the list that is on a receipt was bought after all.
+    "pantry/services/pantry.py: "
+    "todo.set_row(row, ticked_at=ticked, finished_at=todo.now, deleted_at=None)",
     # 094: packs at home, which have no receipts.
     "pantry/services/pantry.py: "
     "todo.set_pack(pack, used_up_at=None, deleted_at=None, listed=False)",

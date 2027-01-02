@@ -24,8 +24,10 @@ from pantry.services.state import Change, State
 MAX_CHANGES = 50  # in one request
 
 KINDS = {**shopping.KINDS, **pantry.KINDS}
+# Made by the server only (095, `receipt_reading.confirm`): no device may send one.
+HANDLERS = {**KINDS, "receipt": pantry.receipt}
 # After one of these the answer has the pantry too. It can be long, so not after every tick.
-TOUCH_THE_PANTRY = {*pantry.KINDS, "untick", "section"}
+TOUCH_THE_PANTRY = {*pantry.KINDS, "untick", "section", "receipt"}
 
 _ROW = ["name", "name_key", "amount_milli", "unit", "note"]
 _ROW += ["ticked_at", "finished_at", "arrived_in", "deleted_at"]
@@ -39,6 +41,7 @@ class Result:
     uid: uuid.UUID
     result: str  # done, gone, refused
     code: str | None = None
+    repeated: bool = False  # carried out before, by another request
 
 
 @dataclass(frozen=True)
@@ -93,10 +96,12 @@ def carry_out(group: Group, changes: Sequence[Change], acting: Profile | None) -
     results, carried_out = [], []
     for change in changes:
         if change.uid in known:
-            results.append(Result(change.uid, "gone" if known[change.uid] else "done"))
+            results.append(
+                Result(change.uid, "gone" if known[change.uid] else "done", repeated=True)
+            )
             continue
         try:
-            done = KINDS[change.kind](todo, change)
+            done = HANDLERS[change.kind](todo, change)
         except LedgerError as exc:
             # Not written down: the same change may be possible later (a full list).
             results.append(Result(change.uid, "refused", exc.code))

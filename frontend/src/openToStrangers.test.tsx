@@ -221,7 +221,7 @@ const FULL: About = {
   behind_cloudflare: true,
   email_enabled: true,
   push_enabled: true,
-  demo_enabled: true, google_enabled: true,
+  demo_enabled: true, google_enabled: true, ai_enabled: true, ai_lines_days: 30,
   limits: { groups: 100, group_members: 50, expenses_per_day: 300, import_rows: 10000, receipt_mb: 500 },
 };
 const EMPTY: About = {
@@ -236,6 +236,7 @@ const EMPTY: About = {
   email_enabled: false,
   push_enabled: false,
   google_enabled: false,
+  ai_enabled: false,
 };
 
 async function openPage(page: "privacy" | "terms", about: About) {
@@ -260,6 +261,10 @@ test("privacy page with everything set", async () => {
     "Backups: 14 days on the server, and 90 days in a second place.",
     "backups still hold the old data for up to 90 days",
     "A deleted receipt: 30 days",
+    "Anthropic gets the photo of a receipt",
+    "deletes it within 30 days",
+    "Anthropic (reading receipts)",
+    "What was read from a receipt: 30 days.",
   ])
     expect(text).toContain(part);
 });
@@ -268,7 +273,7 @@ test("privacy page with nothing set and every service off", async () => {
   const text = await openPage("privacy", EMPTY);
   for (const part of ["The operator of this server has not entered a name yet", "has not entered a contact yet", "has not entered yet where the server stands", "Backups: 14 days on the server. They do not leave it.", "for up to 14 days"])
     expect(text).toContain(part);
-  for (const absent of ["Cloudflare carries", "Brevo", "Mozilla", "Google's button", "null", "undefined"]) expect(text).not.toContain(absent);
+  for (const absent of ["Cloudflare carries", "Brevo", "Mozilla", "Google's button", "Anthropic", "Claude", "null", "undefined"]) expect(text).not.toContain(absent);
 });
 
 test("terms name the limits of this server", async () => {
@@ -300,6 +305,7 @@ const OPTIONS: Partial<Record<keyof About, [unknown, unknown]>> = {
   email_enabled: [true, false],
   push_enabled: [true, false],
   google_enabled: [true, false],
+  ai_enabled: [true, false],
   demo_enabled: [true, false],
 };
 
@@ -334,7 +340,7 @@ test("the page draws every line that is written, and nothing else", () => {
 
 test("no combination of settings leaves an empty place on either page", () => {
   const all = everyCombination();
-  expect(all).toHaveLength(2048);
+  expect(all).toHaveLength(4096);
   const wrong = new Set<string>();
   for (const about of all)
     for (const page of ["privacy", "terms"] as const) {

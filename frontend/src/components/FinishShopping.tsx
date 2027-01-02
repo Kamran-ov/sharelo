@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import type { GroupDetail } from "../api";
+import { useIsDesktop } from "../desktop/useIsDesktop";
 import { groceryCategory, useCategories } from "../lib/categories";
 import { newId } from "../lib/newId";
 import { PLACES, type Arrival, type Place } from "../lib/pantry";
@@ -9,6 +10,7 @@ import { amountText, nameKey, uids, type Line } from "../lib/shopping";
 import type { Shopping } from "../pages/useShopping";
 import Icon from "./Icon";
 import { fieldsOf, HomeFields, ProductFields, toTyped, type Fields } from "./ProductParts";
+import { ReadNewReceipt } from "./ReadReceipt";
 import { Button, ErrorText, List } from "./ui";
 import { Frame } from "./Waiting";
 
@@ -29,6 +31,7 @@ interface Row {
 
 export default function FinishShopping({ group, s, done: now, left, onClose }: { group: GroupDetail; s: Shopping; done: Line[]; left: number; onClose: () => void }) {
   const navigate = useNavigate();
+  const desktop = useIsDesktop();
   const tree = useCategories(group.id);
   const [busy, setBusy] = useState(false);
   // What the sheet says is what it finishes, also when the other person ticks something meanwhile.
@@ -69,6 +72,7 @@ export default function FinishShopping({ group, s, done: now, left, onClose }: {
         <p className="break-words" data-testid="finish-text">
           {products(done.length)} done.{left > 0 && ` ${products(left)} ${left === 1 ? "stays" : "stay"} on the list.`}
         </p>
+        <ReadNewReceipt group={group} desktop={desktop} done={done} onAdded={onClose} />
         {food.length > 0 && (
           <section aria-label="Into the pantry" className="space-y-1.5">
             <h3 className="px-1 text-sm font-semibold text-muted">Into the pantry</h3>

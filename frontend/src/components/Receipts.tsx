@@ -1,12 +1,14 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
-import { ApiError, type ExpenseRow } from "../api";
+import { ApiError, type ExpenseRow, type GroupDetail } from "../api";
 import { ACCEPT, fileSize, MAX_PER_EXPENSE, prepareReceipt, type Prepared } from "../lib/receiptImage";
 import { discardUpload, receiptUrl, removeReceipt, retryUpload, sendReceipts, useReceipts, useUploads, type ChosenFile, type Receipt, type Upload, type WithReceipts } from "../lib/receiptUploads";
 import { newId } from "../lib/newId";
 import ConfirmFirst, { useMustConfirm } from "./ConfirmFirst";
 import Icon from "./Icon";
+import { useNeedsInternet } from "./Offline";
+import ReadReceipt, { useReading } from "./ReadReceipt";
 import ReceiptViewer, { type ViewerPhoto } from "./ReceiptViewer";
 import { Button, ErrorText } from "./ui";
 import { inDemo } from "../lib/demo";
@@ -64,7 +66,8 @@ function usePasteAndDrop(on: boolean, onFiles: (files: File[]) => void) {
   }, [on]);
 }
 
-function PickButton({ label, icon, disabled, capture, onFiles }: { label: string; icon: "camera" | "paperclip"; disabled: boolean; capture?: boolean; onFiles: (f: File[]) => void }) {
+/** `photos`: one picture, and no PDF. */
+export function PickButton({ label, icon, disabled, capture, photos, onFiles }: { label: string; icon: "camera" | "paperclip"; disabled: boolean; capture?: boolean; photos?: boolean; onFiles: (f: File[]) => void }) {
   const input = useRef<HTMLInputElement>(null);
   return (
     <>
@@ -73,8 +76,8 @@ function PickButton({ label, icon, disabled, capture, onFiles }: { label: string
         type="file"
         aria-label={label}
         className="hidden"
-        accept={capture ? "image/*" : ACCEPT}
-        {...(capture ? { capture: "environment" as const } : { multiple: true })}
+        accept={capture || photos ? "image/*" : ACCEPT}
+        {...(capture ? { capture: "environment" as const } : { multiple: !photos })}
         onChange={(e) => {
           const files = [...(e.target.files ?? [])];
           e.target.value = "";
@@ -220,8 +223,12 @@ export function NewReceipts({ form, desktop = false }: { form: FormFiles; deskto
 
 // ---- a stored expense ----
 
-export function StoredReceipts({ groupId, row, desktop = false }: { groupId: number; row: ExpenseRow; desktop?: boolean }) {
+/** `group`: for "Add to pantry" (095). */
+export function StoredReceipts({ groupId, row, desktop = false, group }: { groupId: number; row: ExpenseRow; desktop?: boolean; group?: GroupDetail }) {
   const refresh = useReceiptRefresh();
+  const canRead = useReading(group) !== null;
+  const offline = useNeedsInternet();
+  const [reading, setReading] = useState<string | null>(null);
   const receipts = useReceipts(row);
   const uploads = useUploads().filter((u) => u.expenseId === row.id);
   const [open, setOpen] = useState<string | null>(null);
@@ -279,6 +286,16 @@ export function StoredReceipts({ groupId, row, desktop = false }: { groupId: num
             </li>
           ))}
         </Tiles>
+        {canRead && photos.length > 0 && (
+          <div className="flex flex-wrap gap-2">
+            {photos.map((r) => (
+              <Button key={r.id} className="text-sm" disabled={offline !== null} onClick={() => setReading(r.id)}>
+                <Icon name="jar" size={18} />
+                {photos.length === 1 ? "Add to pantry" : `Add ${label(r)} to pantry`}
+              </Button>
+            ))}
+          </div>
+        )}
         {asking && (
           <div role="alertdialog" aria-label="Confirm remove" className="space-y-2 rounded-card border border-danger bg-danger-soft p-3 text-sm">
             <p>Remove {label(asking)}?</p>
@@ -294,6 +311,7 @@ export function StoredReceipts({ groupId, row, desktop = false }: { groupId: num
         )}
       </Field>
       {open !== null && <ReceiptViewer photos={photos.map((r): ViewerPhoto => ({ src: url(r), label: label(r), download: url(r, "?download=1") }))} start={Math.max(0, photos.findIndex((r) => r.id === open))} onClose={() => setOpen(null)} />}
+      {reading !== null && group && <ReadReceipt group={group} source={{ expenseId: row.id, receiptId: reading }} onClose={() => setReading(null)} />}
     </>
   );
 }

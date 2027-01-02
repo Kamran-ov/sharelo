@@ -119,7 +119,7 @@ export default function ExpensePanel({
           multiple payers — edit not supported yet
         </p>
         <div className="mt-6">
-          <StoredReceipts groupId={group.id} row={editing} desktop />
+          <StoredReceipts groupId={group.id} group={group} row={editing} desktop />
         </div>
         {after}
         {deleteDialog}
@@ -304,7 +304,7 @@ export default function ExpensePanel({
         <div className="col-span-2 empty:hidden">
           <PerDayField form={form} />
         </div>
-        <div className="col-span-2">{editing ? <StoredReceipts groupId={group.id} row={editing} desktop /> : <NewReceipts form={form.receipts} desktop />}</div>
+        <div className="col-span-2">{editing ? <StoredReceipts groupId={group.id} group={group} row={editing} desktop /> : <NewReceipts form={form.receipts} desktop />}</div>
       </form>
       {after}
       {deleteDialog}

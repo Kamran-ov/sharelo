@@ -16,6 +16,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from accounts.models import Profile
 from accounts.services import block, operator_overview
+from ai import spending
 from ledger.errors import LedgerError
 from ledger.services import backup_watch, receipts
 
@@ -73,6 +74,7 @@ def operator_accounts(request: HttpRequest) -> HttpResponse:
         "sign_ups": operator_overview.sign_ups(),
         "sign_up": operator_overview.sign_up_state(),
         "server": operator_overview.server(),
+        "ai": spending.overview(timezone.now()),
     }
     return render(request, "ledger/operator_accounts.html", context)
 
@@ -82,6 +84,8 @@ CHANGES: dict[str, Callable[[Profile], None]] = {
     "unblock": block.unblock,
     "free": lambda p: operator_overview.set_no_limits(p, True),
     "limit": lambda p: operator_overview.set_no_limits(p, False),
+    "ai-on": lambda p: operator_overview.set_ai(p, True),
+    "ai-off": lambda p: operator_overview.set_ai(p, False),
 }
 SWITCHES = {"close-sign-up": True, "open-sign-up": False}
 
