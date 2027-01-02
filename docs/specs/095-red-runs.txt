@@ -369,3 +369,46 @@ ERROR tests/test_receipt_confirm.py::test_a_receipt_comes_home_once - KeyErro...
 ERROR tests/test_receipt_confirm.py::test_a_receipt_comes_home_once_also_when_its_lines_are_gone
 ERROR tests/test_receipt_confirm.py::test_a_receipt_comes_home_once_what_the_other_phone_finished
 11 failed, 16 deselected, 4 errors in 8.14s
+
+==================== After the first CI run: the tests of 1cf6a14 made stricter, over the old ai/client.py (`import anthropic` at the top)
+The debug log of the package is now really on in KEY 4, and two tests are new.
+
+$ pytest tests/test_ai_key_hidden.py tests/test_ai_off.py      (red; long lines are cut)
+
+E       AssertionError: assert 'sk-ant-api03-Zqxsecret' not in 'Request opt.../readings/\n'
+E         
+E         'sk-ant-api03-Zqxsecret' is contained here:
+E            out with sk-ant-api03-Zqxsecret
+E           Claude: call 5 failed: timeout, request None
+E           Gateway Timeout: /api/groups/7/pantry/readings/
+2027-01-02 10:48:06,582 ERROR ai.client: Claude: call 5 failed: timeout, request None
+ERROR    ai.client:client.py:175 Claude: call 5 failed: timeout, request None
+E       AssertionError: assert 'sk-ant-api03-Zqxsecret' not in 'Request opt.../readings/\n'
+E         
+E         'sk-ant-api03-Zqxsecret' is contained here:
+E           e holding sk-ant-api03-Zqxsecret
+E           Claude: call 6 failed: connection, request None
+E           Request options: {'method': 'post', 'url': '/v1/messages', 'headers': {}, 'files': None, 'idempotency_key': 'stainless-python-retry-2fea3771-c98a-4462-aae6-3b5af1ae43f5', 'span_name': 'anthropic.messages.create', 'span_route': '/v1/messages', 'span
+E         
+E         ...Full output truncated (30 lines hidden), use '-vv' to show
+2027-01-02 10:48:06,969 ERROR ai.client: Claude: call 6 failed: connection, request None
+2027-01-02 10:48:07,144 ERROR ai.client: Claude: call 7 failed: connection, request None
+ERROR    ai.client:client.py:175 Claude: call 6 failed: connection, request None
+ERROR    ai.client:client.py:175 Claude: call 7 failed: connection, request None
+E           AssertionError: assert 'Request options' not in 'Request opt...e_id: None\n'
+E             
+E             'Request options' is contained here:
+E               Request options: {'method': 'post', 'url': '/v1/messages', 'headers': {}, 'files': None, 'idempotency_key': 'stainless-python-retry-a517a3a2-dd94-420e-9765-0595103dd701', 'span_name': 'anthropic.messages.create', 'span_route': '/v1/messages', '
+E             
+E             ...Full output truncated (7 lines hidden), use '-vv' to show
+E       AssertionError: assert (1, 'loaded\n') == (0, '')
+E         
+E         At index 0 diff: 1 != 0
+E         Use -v to get more diff
+FAILED tests/test_ai_key_hidden.py::test_the_key_is_in_no_answer_log_or_row[time-out]
+FAILED tests/test_ai_key_hidden.py::test_the_key_is_in_no_answer_log_or_row[a bug]
+FAILED tests/test_ai_key_hidden.py::test_a_debug_switch_of_the_machine_writes_no_request
+FAILED tests/test_ai_off.py::test_the_package_is_loaded_only_when_it_is_used
+4 failed, 8 passed in 11.20s
+
+$ the same with today's ai/client.py      (green): see 095-test-listing.txt

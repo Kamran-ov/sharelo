@@ -4,9 +4,11 @@ import io
 import logging
 
 import pytest
+from anthropic._utils import _logs
 from django.apps import apps
 from django.db import connection
 
+from pantry.services.receipt_reading import INSTRUCTION
 from sharelo.logs import RedactingFormatter
 from tests import ai_kit
 from tests.ai_kit import KEY, ready, refusal, send_photo
@@ -40,6 +42,10 @@ def logged(monkeypatch):
     plain, redacting = logging.StreamHandler(raw), logging.StreamHandler(shown)
     redacting.setFormatter(RedactingFormatter())
     monkeypatch.setenv("ANTHROPIC_LOG", "debug")
+    # What the package does while it is loaded, and that is after our settings.
+    _logs.setup_logging()
+    theirs = [logging.getLogger("anthropic"), logging.getLogger("httpx2")]
+    assert {x.level for x in theirs} == {logging.DEBUG}
     root = logging.getLogger()
     level = root.level
     root.setLevel(logging.DEBUG)
@@ -47,6 +53,8 @@ def logged(monkeypatch):
         handler.setLevel(logging.DEBUG)
         root.addHandler(handler)
     yield raw, shown
+    for logger in theirs:
+        logger.setLevel(logging.WARNING)
     root.setLevel(level)
     for handler in (plain, redacting):
         root.removeHandler(handler)
@@ -86,3 +94,13 @@ def test_the_key_is_hidden_wherever_it_is_written(settings):
     assert "not-in-the-usual-form" not in redact("key not-in-the-usual-form")
     # Also one that is not ours any more.
     assert ai_kit.KEY not in redact(f"old {ai_kit.KEY}.")
+
+
+def test_a_debug_switch_of_the_machine_writes_no_request(world, claude, logged):
+    """Or the photo and the product names would be in the log."""
+    ready(world.a)
+    assert send_photo(world.login(world.a), world.home).status_code == 200
+    raw, _ = logged
+    assert len(claude.requests) == 1
+    for private in ("Request options", "image/jpeg", INSTRUCTION[:40], "api.anthropic.com"):
+        assert private not in raw.getvalue()

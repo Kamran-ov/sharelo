@@ -1,6 +1,11 @@
 """095 KEY 1 and 2: who can use Claude at all."""
 
+import os
+import subprocess
+import sys
+
 import pytest
+from django.conf import settings as django_settings
 from rest_framework.test import APIClient
 
 from tests import ai_kit
@@ -74,3 +79,21 @@ def test_the_operator_has_no_exception(world, there, claude):
     world.a.user.save()
     agree(world.a)
     assert both(world.login(world.a), world, there) == [(403, "ai_off")] * 2
+
+
+def test_the_package_is_loaded_only_when_it_is_used():
+    """It takes over a second. Backups and the demo job start many commands, also without a key."""
+    code = (
+        "import sys, django; django.setup(); import sharelo.urls; "
+        "assert 'ai.client' in sys.modules; "
+        "sys.exit('loaded' if 'anthropic' in sys.modules else 0)"
+    )
+    ran = subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=django_settings.BASE_DIR,
+        env={**os.environ, "DJANGO_SETTINGS_MODULE": "sharelo.settings_test"},
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert (ran.returncode, ran.stderr) == (0, "")

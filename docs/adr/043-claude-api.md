@@ -55,3 +55,4 @@ Two more exceptions to "soft delete only" (CLAUDE.md §2):
 - *Counting tokens first with the API:* sends the photo twice, and the count is an estimate.
 - *Confirming through the queue of the device (ADR 041):* it would need a prediction on the device for something that was read online a minute ago.
 - *Asking for the group's language:* the product names show it, and they are sent anyway.
+- **Never import `anthropic` at the top of a file.** `client._sdk` loads it when it is needed, and sets the levels of its loggers again afterwards: loading it with `ANTHROPIC_LOG=debug` turns them up, whatever `LOGGING` says.

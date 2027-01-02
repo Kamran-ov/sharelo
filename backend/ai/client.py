@@ -3,16 +3,20 @@ given and returns JSON, or raises a `LedgerError` that a person can read.
 
 The key must not get out. So no exception of the SDK leaves this file, and nothing of its text is
 logged: Claude repeats in an error what it was sent.
+
+`anthropic` is loaded by `_sdk` and not above: it takes over a second, and every `manage.py`
+command loads this file with the addresses of the app, also where no key is set.
 """
+
+from __future__ import annotations
 
 import json
 import logging
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import anthropic
 from django.conf import settings
 
 from accounts.models import Profile
@@ -20,6 +24,9 @@ from ai import spending
 from ai.prices import Usage, highest
 from ledger.errors import LedgerError
 from sharelo.user_agent import user_agent
+
+if TYPE_CHECKING:
+    import anthropic
 
 log = logging.getLogger(__name__)
 
@@ -50,7 +57,18 @@ class Picture:
     data: str
 
 
+def _sdk():
+    """The package. With ANTHROPIC_LOG=debug it turns its own log up while it is loaded, after our
+    settings (`LOGGING`), and then writes whole requests: the photo, and after a failure the key."""
+    import anthropic
+
+    for name in ("anthropic", "httpx2", "httpcore2"):
+        logging.getLogger(name).setLevel(logging.WARNING)
+    return anthropic
+
+
 def _http() -> anthropic.DefaultHttpxClient:
+    anthropic = _sdk()
     if settings.E2E:
         from ai.e2e_fake import transport
 
@@ -86,6 +104,7 @@ def ask(
 
     Never inside a transaction (`spending.reserve` refuses). One retry, each try paid for on its
     own; the SDK's retries are off, because they would hide a call that may have cost money."""
+    anthropic = _sdk()
     body = {
         "model": model,
         "max_tokens": MAX_TOKENS,
@@ -130,6 +149,7 @@ class _Failed:
 
 
 def _send(claude: anthropic.Anthropic, body: dict, call) -> dict[str, Any] | _Failed:
+    anthropic = _sdk()
     try:
         message = claude.messages.create(**body)
     except anthropic.APITimeoutError:
