@@ -88,7 +88,7 @@ user-created formats, never as presets.
 - File with a missing column → clear error + "Edit format with this file" (e2e).
 - Edit format with a new sample shows new/missing columns (vitest).
 - Re-import of the same file → all rows flagged duplicate via Bank row id (pytest).
-- One role per column (vitest); formats are per profile — Cami does not see Kamran's (pytest).
+- One role per column (vitest); formats are per profile — the partner does not see Kamran's (pytest).
 - XLSX fixture imports through its format (pytest).
 - Screenshots light/dark, phone and desktop: Bank formats list, create (upload, direction mode,
   live preview), mismatch error, review with hints.

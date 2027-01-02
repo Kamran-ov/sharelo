@@ -177,7 +177,7 @@ def test_preview_counts_the_skipped_lines():
 
 # ---- with 061's payments paid from several balances ----
 
-REF = "3781165441"
+REF = "9000000011"
 
 
 def _split_format(world, *skip: str):

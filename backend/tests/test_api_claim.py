@@ -14,14 +14,14 @@ PASSWORD = "correct-horse-battery-9"
 
 @pytest.fixture
 def flat(world):
-    """Ann's Flat group with placeholders Janet and Cami and a 30.00 equal expense among 3."""
+    """Ann's Flat group with placeholders Janet and Nora and a 30.00 equal expense among 3."""
     ann = world.a
     flat = groups.create_group(ann, "Flat", "EUR")
     me = world.member(ann, flat)
     api = world.login(ann)
     janet = api.post(f"/api/groups/{flat.id}/members/", {"display_name": "Janet"}, format="json")
-    cami = api.post(f"/api/groups/{flat.id}/members/", {"display_name": "Cami"}, format="json")
-    assert (janet.status_code, cami.status_code) == (201, 201)
+    nora = api.post(f"/api/groups/{flat.id}/members/", {"display_name": "Nora"}, format="json")
+    assert (janet.status_code, nora.status_code) == (201, 201)
     body = {
         "description": "Groceries",
         "amount_cents": 3000,
@@ -31,7 +31,7 @@ def flat(world):
         "preset": "equal",
     }
     assert api.post(f"/api/groups/{flat.id}/expenses/", body, format="json").status_code == 201
-    return flat, Member.objects.get(pk=janet.json()["id"]), Member.objects.get(pk=cami.json()["id"])
+    return flat, Member.objects.get(pk=janet.json()["id"]), Member.objects.get(pk=nora.json()["id"])
 
 
 def claim(client, group, member_id):
@@ -74,20 +74,20 @@ def test_claiming_an_unclaimed_member_succeeds(flat):
 
 
 def test_unclaimed_members_listed_in_join_preview(flat):
-    group, janet, cami = flat
+    group, janet, nora = flat
     preview = APIClient().get(f"/api/join/{group.share_token}/").json()
     assert preview["unclaimed_members"] == [
         {"id": janet.id, "display_name": "Janet"},
-        {"id": cami.id, "display_name": "Cami"},
+        {"id": nora.id, "display_name": "Nora"},
     ]
-    assert preview["member_names"] == ["Ann", "Janet", "Cami"]
+    assert preview["member_names"] == ["Ann", "Janet", "Nora"]
 
 
 def test_claimed_member_disappears_from_join_preview(flat):
-    group, janet, cami = flat
+    group, janet, nora = flat
     claim(APIClient(), group, janet.id)
     preview = APIClient().get(f"/api/join/{group.share_token}/").json()
-    assert preview["unclaimed_members"] == [{"id": cami.id, "display_name": "Cami"}]
+    assert preview["unclaimed_members"] == [{"id": nora.id, "display_name": "Nora"}]
 
 
 def test_claim_member_of_other_group_is_404(world, flat):
@@ -128,10 +128,10 @@ def test_profile_claim_race_into_unique_constraint_is_400_not_500(world, flat, m
 
 
 def test_guest_session_cannot_claim_a_second_member_in_same_group(flat):
-    group, janet, cami = flat
+    group, janet, nora = flat
     a = APIClient()
     claim(a, group, janet.id)
-    res = claim(a, group, cami.id)
+    res = claim(a, group, nora.id)
     assert res.status_code == 400 and res.json()["code"] == "already_in_group"
     assert session_ids(a) == [janet.id]
 
@@ -185,15 +185,15 @@ def test_group_detail_member_status_joined_guest_unclaimed(world, flat):
     assert [(m["display_name"], m["status"], m["is_guest"]) for m in rows] == [
         ("Ann", "joined", False),
         ("Janet", "guest", True),
-        ("Cami", "unclaimed", True),
+        ("Nora", "unclaimed", True),
     ]
 
 
 def test_balances_list_both_placeholders_before_they_join(world, flat):
-    group, janet, cami = flat
+    group, janet, nora = flat
     ann = world.member(world.a, group)
     nets = world.login(world.a).get(f"/api/groups/{group.id}/balances/").json()["nets"]
-    assert nets == {str(ann.id): 2000, str(janet.id): -1000, str(cami.id): -1000}
+    assert nets == {str(ann.id): 2000, str(janet.id): -1000, str(nora.id): -1000}
 
 
 def _register(client, email="janet@example.com", name="Janet"):

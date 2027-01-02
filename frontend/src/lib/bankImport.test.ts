@@ -68,26 +68,26 @@ test("lastUploadNotice names the identical line and the joined part, else nothin
 test("paymentLabel: merged reads the balances, a part alone reads n/N", () => {
   expect(paymentLabel(MERGED_PAYMENT)).toBe("Paid from 2 balances");
   expect(paymentLabel({ ...MERGED_PAYMENT, merged: false, part: 2, parts: [] })).toBe("part 2/2");
-  expect(partLine(MERGED_PAYMENT.parts[1])).toBe("20.71 EUR");
+  expect(partLine(MERGED_PAYMENT.parts[1])).toBe("14.39 EUR");
 });
 
 test("paymentAmount shows the shop total and the expense amount; without a rate the parts", () => {
-  const row = { amount_cents: 2257100, currency: "VND", payment: MERGED_PAYMENT };
-  expect(paymentAmount(row, "EUR")).toEqual({ main: "660,000.00 VND", converted: "21.46 EUR" });
+  const row = { amount_cents: 4130000, currency: "VND", payment: MERGED_PAYMENT };
+  expect(paymentAmount(row, "EUR")).toEqual({ main: "480,000.00 VND", converted: "15.77 EUR" });
   const noRate = { ...MERGED_PAYMENT, amount_cents: null, original_amount_cents: null, original_currency: null };
-  expect(paymentAmount({ ...row, payment: noRate }, "EUR")).toEqual({ main: "22,571.00 VND + 20.71 EUR", converted: null });
+  expect(paymentAmount({ ...row, payment: noRate }, "EUR")).toEqual({ main: "41,300.00 VND + 14.39 EUR", converted: null });
   const inGroup = { ...MERGED_PAYMENT, original_amount_cents: null, original_currency: null };
-  expect(paymentAmount({ ...row, payment: inGroup }, "EUR")).toEqual({ main: "21.46 EUR", converted: null });
+  expect(paymentAmount({ ...row, payment: inGroup }, "EUR")).toEqual({ main: "15.77 EUR", converted: null });
   expect(paymentAmount({ amount_cents: 1250, currency: "EUR", payment: null }, "EUR")).toEqual({ main: "12.50 EUR", converted: null });
 });
 
 test("sumByCurrency counts a merged payment once, as the shop got it", () => {
   const rows = [
-    { amount_cents: 2257100, currency: "VND", payment: MERGED_PAYMENT },
+    { amount_cents: 4130000, currency: "VND", payment: MERGED_PAYMENT },
     { amount_cents: 1250, currency: "EUR", payment: null },
   ];
   expect(sumByCurrency(rows)).toEqual([
-    { currency: "VND", cents: 66000000 },
+    { currency: "VND", cents: 48000000 },
     { currency: "EUR", cents: 1250 },
   ]);
 });

@@ -7,7 +7,7 @@ import { askForSignUpMail, finishSignUp } from "./signUp";
 
 test.beforeEach(() => resetFixture());
 
-/** Alice creates "Flat", adds Janet and Cami in Settings and a 30.00 equal expense among 3. */
+/** Alice creates "Flat", adds Janet and Nora in Settings and a 30.00 equal expense among 3. */
 async function flatWithPlaceholders(page: Page, screenshot?: () => Promise<void>) {
   await loginAsFixtureUser(page);
   await page.getByRole("button", { name: "New group" }).click();
@@ -15,7 +15,7 @@ async function flatWithPlaceholders(page: Page, screenshot?: () => Promise<void>
   await page.getByRole("button", { name: "Create group" }).click();
   await page.getByRole("link", { name: /Flat/ }).click();
   await page.getByRole("link", { name: "Settings" }).click();
-  for (const name of ["Janet", "Cami"]) {
+  for (const name of ["Janet", "Nora"]) {
     await page.getByLabel("Add person").fill(name);
     await page.getByRole("button", { name: "Add", exact: true }).click();
     await expect(page.getByText(`${name} · not joined yet`)).toBeVisible();
@@ -60,9 +60,9 @@ test("test_add_person_and_split_before_they_join", async ({ page }, testInfo) =>
   await page.getByRole("link", { name: "Balances" }).click();
   const rows = page.getByTestId("member-row");
   await expect(rows.filter({ hasText: "Janet" })).toContainText("owes 10.00");
-  await expect(rows.filter({ hasText: "Cami" })).toContainText("owes 10.00");
+  await expect(rows.filter({ hasText: "Nora" })).toContainText("owes 10.00");
   await expect(rows.filter({ hasText: "Alice" })).toContainText("is owed 20.00");
-  expect(Object.keys(flat.ids).sort()).toEqual(["Alice", "Cami", "Janet"]);
+  expect(Object.keys(flat.ids).sort()).toEqual(["Alice", "Janet", "Nora"]);
   await shot(page, testInfo, "017");
 });
 
@@ -71,7 +71,7 @@ test("test_fresh_browser_claims_janet_and_second_browser_no_longer_sees_her", as
   const b = await freshPage(browser);
   await b.goto(`/join/${flat.token}`);
   await expect(b.getByRole("button", { name: "Janet", exact: true })).toBeVisible();
-  await expect(b.getByRole("button", { name: "Cami", exact: true })).toBeVisible();
+  await expect(b.getByRole("button", { name: "Nora", exact: true })).toBeVisible();
   await shot(b, testInfo, "017", "-join-list");
   await b.getByRole("button", { name: "Janet", exact: true }).click();
   await expect(b).toHaveURL(new RegExp(`/g/${flat.id}/expenses$`));
@@ -82,7 +82,7 @@ test("test_fresh_browser_claims_janet_and_second_browser_no_longer_sees_her", as
 
   const c = await freshPage(browser);
   await c.goto(`/join/${flat.token}`);
-  await expect(c.getByRole("button", { name: "Cami", exact: true })).toBeVisible();
+  await expect(c.getByRole("button", { name: "Nora", exact: true })).toBeVisible();
   await expect(c.getByRole("button", { name: "Janet", exact: true })).toHaveCount(0);
   await shot(c, testInfo, "017", "-second-browser");
 });
@@ -118,19 +118,19 @@ test("test_guest_banner_then_register_keeps_member", async ({ page, browser }, t
 
 test("test_guest_logout_warns_and_frees_the_name", async ({ page, browser }, testInfo) => {
   const flat = await flatWithPlaceholders(page);
-  const cami = await freshPage(browser);
-  await claimAs(cami, flat.token, "Cami");
-  await cami.getByRole("region", { name: "Guest" }).getByRole("button", { name: "Sign out" }).click();
-  const dialog = cami.getByRole("dialog", { name: "Sign out" });
+  const nora = await freshPage(browser);
+  await claimAs(nora, flat.token, "Nora");
+  await nora.getByRole("region", { name: "Guest" }).getByRole("button", { name: "Sign out" }).click();
+  const dialog = nora.getByRole("dialog", { name: "Sign out" });
   await expect(dialog).toContainText("You will lose access on this device. Save the group link or create an account first.");
   await expect(dialog.getByRole("button", { name: "Copy link" })).toBeVisible();
-  await shot(cami, testInfo, "017", "-logout-warning");
+  await shot(nora, testInfo, "017", "-logout-warning");
   await dialog.getByRole("button", { name: "Sign out anyway" }).click();
-  await expect(cami).toHaveURL(/\/login$/);
+  await expect(nora).toHaveURL(/\/login$/);
 
   const next = await freshPage(browser);
   await next.goto(`/join/${flat.token}`);
-  await expect(next.getByRole("button", { name: "Cami", exact: true })).toBeVisible();
+  await expect(next.getByRole("button", { name: "Nora", exact: true })).toBeVisible();
   await shot(next, testInfo, "017", "-name-free-again");
 });
 

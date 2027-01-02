@@ -223,14 +223,14 @@ export function paymentLabel(p: PaymentLike): string {
   return p.merged ? `Paid from ${p.parts.length} balances` : `part ${p.part}/${p.of}`;
 }
 
-/** One balance's part: "22,571.00 VND". */
+/** One balance's part: "41,300.00 VND". */
 export function partLine(part: PaymentPartLike): string {
   return `${formatMoney(part.amount_cents)} ${part.currency}`;
 }
 
 /**
  * What a row's amount reads. A merged payment shows what the shop got (its original, e.g.
- * "660,000.00 VND") and the one expense's amount in the group currency beside it; with no rate
+ * "480,000.00 VND") and the one expense's amount in the group currency beside it; with no rate
  * held the parts are listed. Amounts come from the server: no money maths here.
  */
 export function paymentAmount(row: { amount_cents: number; currency: string; payment?: PaymentLike | null }, groupCurrency: string): { main: string; converted: string | null } {

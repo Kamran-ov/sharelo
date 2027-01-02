@@ -70,10 +70,10 @@ WISE = {
 # 061: Wise with the fee and the shop roles mapped, so lines sharing an id merge into one payment.
 WISE_SPLIT_SAMPLE = (
     WISE_HEADER + "\n"
-    "CARD_TRANSACTION-1,COMPLETED,OUT,2026-11-05 19:42:10,2026-11-05 19:42:11,0.00,VND,,,Alex,"
-    "22571.00,VND,Pho Corner,22571.00,VND,1.0,,,Alex,Eating out,\n"
-    "CARD_TRANSACTION-1,COMPLETED,OUT,2026-11-05 19:42:10,2026-11-05 19:42:11,0.13,EUR,,,Alex,"
-    "20.58,EUR,Pho Corner,637429.00,VND,30973.2,,,Alex,Eating out,\n"
+    "CARD_TRANSACTION-9000000011,COMPLETED,OUT,2026-11-05 20:15:30,2026-11-05 20:15:31,0.00,VND,,,"
+    "Alex,41300.00,VND,Pho Corner,41300.00,VND,1.0,,,Alex,Eating out,\n"
+    "CARD_TRANSACTION-9000000011,COMPLETED,OUT,2026-11-05 20:15:30,2026-11-05 20:15:31,0.09,EUR,,,"
+    "Alex,14.30,EUR,Pho Corner,438700.00,VND,30678.3,,,Alex,Eating out,\n"
 )
 WISE_SPLIT = {
     **WISE,

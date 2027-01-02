@@ -25,14 +25,14 @@ export async function finishSignUp(page: Page, email: string, password: string) 
   await expect(page).not.toHaveURL(/\/sign-up\//);
 }
 
-/** Alice's "Flat" with the unclaimed names Janet and Cami, and a 30.00 expense for all three. */
+/** Alice's "Flat" with the unclaimed names Janet and Nora, and a 30.00 expense for all three. */
 export async function flatWithNames(page: Page) {
   resetFixture();
   clearMail();
   await loginAsFixtureUser(page);
   const { id, share_token } = (await apiCall(page, "POST", "/groups/", { name: "Flat", currency: "EUR", as_main: false })) as { id: number; share_token: string };
   await apiCall(page, "POST", `/groups/${id}/members/`, { display_name: "Janet" });
-  await apiCall(page, "POST", `/groups/${id}/members/`, { display_name: "Cami" });
+  await apiCall(page, "POST", `/groups/${id}/members/`, { display_name: "Nora" });
   const { members } = (await apiCall(page, "GET", `/groups/${id}/`)) as { members: { id: number; display_name: string }[] };
   const ids = Object.fromEntries(members.map((m) => [m.display_name, m.id])) as Record<string, number>;
   await apiCall(page, "POST", `/groups/${id}/expenses/`, {

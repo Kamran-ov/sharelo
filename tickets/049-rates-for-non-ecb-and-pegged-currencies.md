@@ -9,9 +9,8 @@ pr: 71
 
 ## Goal
 Every expense in Kamran's 5-year Splitwise history converts to EUR, so the import never stops
-on `no_rate`. Data seen in his account (read-only check, 2026-12-05):
-EUR 3797 · BGN 2584 (2021-03-31 → 2026-02-05) · THB 298 · VND 248 (2026-04-03 → 2026-05-12) ·
-PHP 163 · PLN 61 · GBP 55. ECB history (`fetch_rates --since 2015-01-01`, 94,477 rows) covers all
+on `no_rate`. That history has EUR, BGN, THB, VND, PHP, PLN and GBP. ECB history
+(`fetch_rates --since 2015-01-01`, 94,477 rows) covers all
 except: BGN after 2025-12-31 (Bulgaria adopted the euro on 2026-01-01; the ECB stopped
 publishing BGN) and VND (never published by the ECB).
 

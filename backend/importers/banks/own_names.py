@@ -1,7 +1,7 @@
 """A person's own names and account numbers as their banks write them (064): rows about them are
 suggested as Skip, "Transfer between my own accounts".
 
-Equality of the whole text, never a part: "Kamran H" must not catch "Kamran Hotel".
+Equality of the whole text, never a part: "Marco H" must not catch "Marco Hotel".
 """
 
 import re

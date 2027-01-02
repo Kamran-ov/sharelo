@@ -14,8 +14,8 @@ who marked such rows with a name prefix in the description ("Alex- coffee") get 
 to the right person automatically; any row still unclear is decided in the preview with one
 tap. Closes issue #49.
 
-## Real format (from Kamran's export, anonymised fixture
-`backend/tests/fixtures/splitwise_csv/real_anonymised.csv`, committed with this ticket)
+## Real format (as Splitwise writes it; the fixture
+`backend/tests/fixtures/splitwise_csv/full_export.csv` has this format with invented rows)
 - Header `Date,Description,Category,Cost,Currency,<person>,<person>`, then an EMPTY line, then
   rows; an empty line before the last row.
 - Last row: `<export date>,Total balance, , ,<currency>,<net>,<net>` — Category and Cost are a
@@ -27,7 +27,7 @@ tap. Closes issue #49.
   `Gas/fuel`, `Bus/train`, `Sports`, `Liquor`, `Household supplies`) or
   `<Parent> - Other` (`Food and drink - Other`, `Life - Other`, `Entertainment - Other`).
 - Zero-net rows: all person cells `0.00` with a non-zero Cost — a personal expense, payer not
-  in the file (3 such rows in the fixture: `Sam- flight a-b`, `Alex- bachata`, `Alex- coffee`).
+  in the file (3 such rows in the fixture: `Sam- flight x-y`, `Alex- pottery`, `Alex- coffee`).
 
 ## Scope
 - Parser accepts the format above exactly (blank lines, the space-only cells on the Total
@@ -42,11 +42,11 @@ tap. Closes issue #49.
      not imported; balances are unaffected either way).
   2. **Optional rule — description marker (prefix or suffix)**: a separate "Advanced" step
      between Match people and Preview, OFF by default with EMPTY fields. When turned on, the
-     user enters per person a marker text and where it sits: **at the start** (e.g. `Kami-`,
-     `K:`) or **at the end** (e.g. `(K)`, `- kami`). Matching is case-insensitive and ignores
+     user enters per person a marker text and where it sits: **at the start** (e.g. `Sam-`,
+     `K:`) or **at the end** (e.g. `(K)`, `- sam`). Matching is case-insensitive and ignores
      surrounding spaces; a row matching one person's marker is assigned to that person and the
-     marker is removed from the stored description ("Kami- coffee" → "coffee",
-     "Coffee (K)" → "Coffee"). A row matching markers of two people stays unresolved. A live
+     marker is removed from the stored description ("Sam- coffee" → "coffee",
+     "Coffee (S)" → "Coffee"). A row matching markers of two people stays unresolved. A live
      counter shows "markers matched 3 of 3 personal rows". Nothing is pre-filled and nothing is
      assumed when the step is off; markers only apply to zero-net rows.
   3. Hint in the upload step: "Importing through the Splitwise API (see docs/ops.md) keeps who
@@ -61,7 +61,7 @@ tap. Closes issue #49.
 - Guessing the payer from anything other than the prefix (amounts, dates, history).
 
 ## Acceptance
-- Import of `real_anonymised.csv` with prefixes `Sam`/`Alex`: 66 expenses + 1 payment + 3
+- Import of `full_export.csv` with prefixes `Sam`/`Alex`: 66 expenses + 1 payment + 3
   personal (2 for Alex, 1 for Sam), descriptions without the prefix; balances after import
   equal the Total balance row (0.00 / 0.00) (KEY test: treating zero-net rows as 50/50 must
   fail the balance check — pair test).

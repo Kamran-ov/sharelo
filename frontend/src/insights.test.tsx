@@ -343,7 +343,7 @@ test("test_group_scope_hides_year_over_year_under_thirteen_months_and_links_to_c
   // 063: the folded "Who spent on what" list became a link to Compare people.
   const members = [
     { id: 1, display_name: "Kamran", profile_id: 1, color_slot: 1 },
-    { id: 2, display_name: "Cami", profile_id: 2, color_slot: 2 },
+    { id: 2, display_name: "Nora", profile_id: 2, color_slot: 2 },
   ];
   const calls = renderGroup("/g/5/insights", { members } as never, PROFILE);
   const card = await screen.findByRole("region", { name: "Who spent on what" });

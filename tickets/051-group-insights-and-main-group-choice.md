@@ -13,8 +13,8 @@ Insights stays the combined view. Each person picks their own main group in Sett
 someone who joins a group without having a main group is offered to make it theirs. No console
 work for the operator.
 
-Found in production (2026-12-05): Cami created her account through the Home share link and
-claimed her name, but Insights showed nothing for her — joining does not set a main group
+Found in production (2026-12-05): the partner created their account through the Home share link and
+claimed their name, but Insights showed nothing for them — joining does not set a main group
 (006), and Insights only shows the viewer's main group.
 
 ## Scope
@@ -42,15 +42,15 @@ claimed her name, but Insights showed nothing for her — joining does not set a
    - Insights without a main group shows "Choose your main group to see Home Insights" with a
      button to the setting, instead of an empty page.
 3. Splitwise import preview: for a non-group currency whose balance differs between Splitwise and
-   the import (seen: Home group, BGN 0.00 vs −4.99, EUR equal), list the rows that make up the
+   the import (seen: Home group, BGN 0.00 vs −6.20, EUR equal), list the rows that make up the
    difference (e.g. Splitwise currency-conversion entries) so the user can see why.
 
 ## Acceptance
 - Trip group: Insights shows that group's totals; numbers equal `groups/{id}/analytics`; the
   "By day" card appears for a 5-day trip and not for Home (KEY pair on the ≤ 60-day rule).
 - Switching scope to Home shows the Home numbers; a guest sees no Home option.
-- Cami case: a profile that joined Home by link with no main group sees the prompt; after Yes,
-  Home Insights work for her (e2e).
+- The partner case: a profile that joined Home by link with no main group sees the prompt; after Yes,
+  Home Insights work for them (e2e).
 - Changing main group moves only the viewer's links; another member's links unchanged (test).
 - BGN difference explained by listed rows in the preview (fixture with a conversion entry).
 - e2e screenshots (light/dark): trip group Insights with By day; scope switch; main group

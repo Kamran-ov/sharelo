@@ -14,7 +14,7 @@ from tests.bank_formats_kit import make_format, read, upload
 
 pytestmark = [pytest.mark.serial, pytest.mark.django_db(transaction=True, serialized_rollback=True)]
 
-VND_REF = "CARD_TRANSACTION-3781165441"
+VND_REF = "CARD_TRANSACTION-9000000011"
 
 
 def lines_of(*numbers: int) -> bytes:
@@ -56,7 +56,7 @@ def test_concurrent_uploads_of_two_parts_both_stage(world):
     assert "error" not in out, out.get("error")
     second = out["result"]
     assert (first.created, second.created, second.duplicate, second.joined_earlier) == (1, 1, 0, 1)
-    assert second.batch.bank_rows.get().external_id == f"bkpart:{fmt.pk}:VND:2257100:{VND_REF}"
+    assert second.batch.bank_rows.get().external_id == f"bkpart:{fmt.pk}:VND:4130000:{VND_REF}"
 
 
 def test_uploads_without_a_reference_column_take_no_lock(world):

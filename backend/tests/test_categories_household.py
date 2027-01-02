@@ -1,6 +1,6 @@
 """Household categories (058): who sees a category, who may file under it, names and styles.
 
-World: A and B share Home as their main group (one household, like Kamran and Cami); C is
+World: A and B share Home as their main group (one household); C is
 another household with its own main group; Gus is a guest in Rome.
 """
 

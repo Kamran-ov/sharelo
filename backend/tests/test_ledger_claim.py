@@ -100,12 +100,12 @@ def test_guest_join_marks_member_guest_claimed(flat):
 def test_equal_expense_with_two_placeholders_balances_all_three(flat):
     _, group, me = flat
     janet = groups.add_placeholder_member(group, "Janet", me)
-    cami = groups.add_placeholder_member(group, "Cami", me)
-    expense = spend(group, me, 1000, [me.id, janet.id, cami.id])
+    nora = groups.add_placeholder_member(group, "Nora", me)
+    expense = spend(group, me, 1000, [me.id, janet.id, nora.id])
     owed = dict(expense.splits.values_list("member_id", "owed_cents"))
-    assert owed == {me.id: 334, janet.id: 333, cami.id: 333}
+    assert owed == {me.id: 334, janet.id: 333, nora.id: 333}
     nets = net_balances(group)
-    assert nets == {me.id: 666, janet.id: -333, cami.id: -333}
+    assert nets == {me.id: 666, janet.id: -333, nora.id: -333}
     assert sum(nets.values()) == 0
 
 
@@ -157,12 +157,12 @@ def test_signed_in_claim_refused_when_profile_already_in_group(flat):
 def test_guest_session_cannot_claim_a_second_member_in_same_group(flat):
     _, group, me = flat
     janet = groups.add_placeholder_member(group, "Janet", me)
-    cami = groups.add_placeholder_member(group, "Cami", me)
+    nora = groups.add_placeholder_member(group, "Nora", me)
     groups.claim_member(group.share_token, janet.id, [])
     with pytest.raises(LedgerError) as exc:
-        groups.claim_member(group.share_token, cami.id, [janet.id])
+        groups.claim_member(group.share_token, nora.id, [janet.id])
     assert exc.value.code == "already_in_group"
-    assert Member.objects.get(pk=cami.id).claim_state == "unclaimed"
+    assert Member.objects.get(pk=nora.id).claim_state == "unclaimed"
 
 
 @pytest.mark.django_db

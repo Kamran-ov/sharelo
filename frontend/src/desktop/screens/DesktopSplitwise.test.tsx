@@ -252,11 +252,11 @@ const STATS = {
   ],
 };
 const EXPLAIN = {
-  shown_diff_cents: -499,
-  in_currency_cents: 976,
+  shown_diff_cents: -620,
+  in_currency_cents: 1213,
   rates_cents: 0,
   unexplained_cents: 0,
-  rows: [{ sw_id: 55, date: "2026-09-10", description: "Museum", currency_code: "USD", cost_cents: 1952, own_cents: 976, x_cents: 976, why: "deleted_here", held_by: null }],
+  rows: [{ sw_id: 55, date: "2026-09-10", description: "Museum", currency_code: "USD", cost_cents: 2426, own_cents: 1213, x_cents: 1213, why: "deleted_here", held_by: null }],
 };
 const API_PREVIEW = {
   splitwise_group_name: "Casa",
@@ -264,10 +264,10 @@ const API_PREVIEW = {
   counts: { expenses: 2, personal: 0, payments: 1, foreign: 1, deleted_skipped: 0, zero_cost_skipped: 0, existing: 0, unknown_categories: 0, adjusted: 0 },
   unknown_category_names: [],
   rows: [],
-  table: [t({ ref: "11" }), t({ ref: "12", description: "Museum NYC", converted: true, original_amount_cents: 1952, original_currency: "USD", amount_cents: 1800 })],
+  table: [t({ ref: "11" }), t({ ref: "12", description: "Museum NYC", converted: true, original_amount_cents: 2426, original_currency: "USD", amount_cents: 1800 })],
   balances: [
     { name: "Ann", currency: "EUR", splitwise_cents: -1250, ours_cents: -1250, ours_currency: "EUR", status: "ok", explain: null },
-    { name: "Ann", currency: "USD", splitwise_cents: 976, ours_cents: 0, ours_currency: "EUR", status: "not_compared", explain: EXPLAIN },
+    { name: "Ann", currency: "USD", splitwise_cents: 1213, ours_cents: 0, ours_currency: "EUR", status: "not_compared", explain: EXPLAIN },
   ],
   errors: [],
   other_route_present: false,
@@ -339,12 +339,12 @@ test("test_api_preview_shows_explain_rows_in_the_panel", async () => {
   const panel = screen.getByTestId("sw-balance-panel");
   const why = within(panel).getByTestId("sw-why-USD-Ann");
   expect(why).toHaveTextContent("Why it differs");
-  expect(why).toHaveTextContent("In USD: Splitwise +9.76 more than the USD expenses imported");
-  expect(why).toHaveTextContent("Museum: +9.76 USD, 10 Sep · not imported: deleted in this group");
+  expect(why).toHaveTextContent("In USD: Splitwise +12.13 more than the USD expenses imported");
+  expect(why).toHaveTextContent("Museum: +12.13 USD, 10 Sep · not imported: deleted in this group");
   expect(why).toHaveTextContent("Rates and rounding: 0.00 EUR");
   // A compared line has no explanation; the table holds the rows, not the panel.
   expect(within(panel).queryByTestId("sw-why-EUR-Ann")).toBeNull();
-  expect(within(panel).getAllByTestId("sw-balance-numbers")[1]).toHaveTextContent("Splitwise +9.76 USD · after import 0.00 EUR");
+  expect(within(panel).getAllByTestId("sw-balance-numbers")[1]).toHaveTextContent("Splitwise +12.13 USD · after import 0.00 EUR");
   expect(bodyRows()).toHaveLength(2);
   expect(within(previewTable()).getAllByRole("columnheader").map((h) => h.textContent?.replace(/[▲▼]/g, "").trim())).toContain("Converted (EUR)");
 });

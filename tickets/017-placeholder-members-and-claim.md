@@ -8,7 +8,7 @@ pr: 25
 ---
 
 ## Goal
-A group creator can add people by name only ("Janet", "Cami") and split bills with them before
+A group creator can add people by name only ("Janet", "Nora") and split bills with them before
 they ever open the app. Anyone who later opens the share link can claim one of those names (no
 account needed), and any guest can create an account at any time and keep the same member and
 history. Losing a browser session no longer means losing the group.
@@ -45,9 +45,9 @@ history. Losing a browser session no longer means losing the group.
 - Removing or merging members, invitations by email, per-member permissions.
 
 ## Acceptance
-- Creator adds Janet and Cami; an expense split equally among 3 works before either joins;
+- Creator adds Janet and Nora; an expense split equally among 3 works before either joins;
   balances show both.
-- Fresh browser opens the link, sees Janet and Cami, taps Janet → lands in the group as Janet
+- Fresh browser opens the link, sees Janet and Nora, taps Janet → lands in the group as Janet
   with the existing expense visible; a second fresh browser no longer sees Janet in the list
   (KEY test pair: claiming an already-claimed member → 400 `member_already_claimed`, nothing
   changes; claiming an unclaimed one succeeds).

@@ -15,7 +15,7 @@ test("parseRateInput refuses what the server would refuse", () => {
 });
 
 test("missingLabel names the currency, the day count and the span", () => {
-  expect(missingLabel({ currency: "VND", from: "2026-04-03", to: "2026-05-12", days: 12 })).toBe("VND · 12 days, 3 Apr 2026 – 12 May 2026");
+  expect(missingLabel({ currency: "VND", from: "2026-04-03", to: "2026-05-10", days: 12 })).toBe("VND · 12 days, 3 Apr 2026 – 10 May 2026");
   expect(missingLabel({ currency: "THB", from: "2026-04-03", to: "2026-04-03", days: 1 })).toBe("THB · 1 day, 3 Apr 2026");
 });
 

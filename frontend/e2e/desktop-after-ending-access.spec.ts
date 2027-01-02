@@ -32,7 +32,7 @@ test("test_desktop_after_undo_the_person_is_back_under_the_old_name_with_the_old
 
 test("test_desktop_leave_and_a_new_expense_is_for_those_who_are_left", async ({ page, browser }, testInfo) => {
   const flat = await flatWithBea(page, browser, DESKTOP);
-  await apiCall(page, "POST", `/groups/${flat.id}/members/`, { display_name: "Cami" });
+  await apiCall(page, "POST", `/groups/${flat.id}/members/`, { display_name: "Nora" });
   await flat.bea.goto(`/g/${flat.id}/settings?section=members`);
   await flat.bea.getByRole("button", { name: "Leave group" }).click();
   const question = flat.bea.getByRole("alertdialog", { name: "Leave Flat?" });
@@ -47,7 +47,7 @@ test("test_desktop_leave_and_a_new_expense_is_for_those_who_are_left", async ({ 
   await page.getByLabel(/^Amount/).last().fill("10");
   await page.getByLabel("Description").last().fill("Bread");
   // Two are left, so the choices for two people are back, and Bea is there only on purpose.
-  await expect(page.getByRole("button", { name: "All Cami" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "All Nora" })).toBeVisible();
   await expect(page.getByLabel("Who paid")).toContainText("Bea (access ended)");
   await page.getByRole("button", { name: "Split equally" }).click();
   await shot(page, testInfo, "076", "-form");

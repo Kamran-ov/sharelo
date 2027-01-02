@@ -48,7 +48,7 @@ test("merged payment is one card, collapsed then expanded, with the shop total",
   const cards = await screen.findAllByTestId("bank-row");
   expect(cards).toHaveLength(1);
   const card = cards[0];
-  expect(within(card).getByTestId("row-amount")).toHaveTextContent("660,000.00 VND= 21.46 EUR");
+  expect(within(card).getByTestId("row-amount")).toHaveTextContent("480,000.00 VND= 15.77 EUR");
   expect(within(card).getByTestId("payment-merged")).toHaveTextContent("Paid from 2 balances");
   expect(within(card).queryByTestId("payment-parts")).toBeNull();
   const toggle = within(card).getByTestId("payment-toggle");
@@ -56,8 +56,8 @@ test("merged payment is one card, collapsed then expanded, with the shop total",
   fireEvent.click(toggle);
   expect(toggle).toHaveAttribute("aria-expanded", "true");
   const parts = within(card).getByTestId("payment-parts");
-  expect(parts).toHaveTextContent("Part 122,571.00 VND");
-  expect(parts).toHaveTextContent("Part 220.71 EUR");
+  expect(parts).toHaveTextContent("Part 141,300.00 VND");
+  expect(parts).toHaveTextContent("Part 214.39 EUR");
 });
 
 test("Split calls the split route for the payment's row", async () => {
@@ -73,7 +73,7 @@ test("a part shown on its own reads part 1/2 and offers Merge back", async () =>
   const calls = renderPhone(reviewBody([mergedRow({ payment: alone })]), { "POST /groups/1/bank-rows/7/merge": () => ({ json: [] }) });
   const card = (await screen.findAllByTestId("bank-row"))[0];
   expect(within(card).getByTestId("payment-part")).toHaveTextContent("part 1/2");
-  expect(within(card).getByTestId("row-amount")).toHaveTextContent("22,571.00 VND");
+  expect(within(card).getByTestId("row-amount")).toHaveTextContent("41,300.00 VND");
   fireEvent.click(within(card).getByTestId("payment-merge"));
   await waitFor(() => expect(calls.some((c) => c.path === "/groups/1/bank-rows/7/merge")).toBe(true));
 });

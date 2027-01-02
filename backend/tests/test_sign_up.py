@@ -343,7 +343,7 @@ def test_a_name_whose_access_ended_does_not_come_along(flat, world):  # noqa: F8
 
 
 def test_where_the_person_lands(flat):  # noqa: F811
-    group, janet, cami = flat
+    group, janet, nora = flat
 
     def land(client, email):
         ask(client, email)
@@ -357,7 +357,7 @@ def test_where_the_person_lands(flat):  # noqa: F811
     claim(both, group, janet.id)
     assert land(both, "a3@example.com") == (group.id, None)
     # Holds a name, and no invitation.
-    assert land(guest_of(group, cami), "a4@example.com") == (group.id, None)
+    assert land(guest_of(group, nora), "a4@example.com") == (group.id, None)
 
 
 def test_a_name_taken_after_asking_leads_to_the_group_not_the_join_page(flat):  # noqa: F811

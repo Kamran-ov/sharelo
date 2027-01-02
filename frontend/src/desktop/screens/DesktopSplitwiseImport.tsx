@@ -215,7 +215,7 @@ function Markers({ s }: { s: S }) {
     <div className={SECTION} data-testid="splitwise-advanced">
       <h2 className="font-semibold">Advanced: description markers</h2>
       <p className="text-sm text-muted">
-        Splitwise's export does not say who paid an expense they kept for themselves. If you marked those in the description (like "Kami- coffee" or "Coffee (K)"),
+        Splitwise's export does not say who paid an expense they kept for themselves. If you marked those in the description (like "Sam- coffee" or "Coffee (S)"),
         type each person's marker and they are assigned automatically, the marker removed. Off by default.
       </p>
       <label className="flex items-center gap-3">

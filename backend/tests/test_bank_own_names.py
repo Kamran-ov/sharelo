@@ -22,25 +22,25 @@ def suggestion(world, text, *, profile=None, fmt=None, iban="", day=1):
     return review.suggest(row)
 
 
-def test_kamran_h_does_not_match_kamran_hotel(world):
-    own_names.add_name(world.a, "Kamran H")
-    hint = suggestion(world, "Kamran Hotel")
+def test_marco_h_does_not_match_marco_hotel(world):
+    own_names.add_name(world.a, "Marco H")
+    hint = suggestion(world, "Marco Hotel")
     assert (hint.decision, hint.skip_reason) == ("shared", "")
 
 
-@pytest.mark.parametrize("text", ["Kamran H", "KAMRAN H.", "kamran   h", "Kämran-H"])
-def test_kamran_h_matches_its_own_transfer(world, text):
-    own_names.add_name(world.a, "Kamran H")
+@pytest.mark.parametrize("text", ["Marco H", "MARCO H.", "marco   h", "Märco-H"])
+def test_marco_h_matches_its_own_transfer(world, text):
+    own_names.add_name(world.a, "Marco H")
     hint = suggestion(world, text)
     assert (hint.decision, hint.skip_reason) == ("skip", "own_account")
 
 
-def test_to_kamran_h_matches_only_when_added_that_way(world):
-    own_names.add_name(world.a, "Kamran H")
+def test_to_marco_h_matches_only_when_added_that_way(world):
+    own_names.add_name(world.a, "Marco H")
     fmt = make(world.a)
-    assert suggestion(world, "To Kamran H", fmt=fmt).skip_reason == ""
-    own_names.add_name(world.a, "to KAMRAN H")
-    assert suggestion(world, "To Kamran H", fmt=fmt, day=2).skip_reason == "own_account"
+    assert suggestion(world, "To Marco H", fmt=fmt).skip_reason == ""
+    own_names.add_name(world.a, "to MARCO H")
+    assert suggestion(world, "To Marco H", fmt=fmt, day=2).skip_reason == "own_account"
 
 
 @pytest.mark.parametrize("written", [IBAN, IBAN.replace(" ", ""), IBAN.lower()])
@@ -106,16 +106,16 @@ def test_a_known_shop_that_is_an_own_name_is_not_bulk_added(world):
 
 def test_own_names_apply_only_to_the_uploaders_rows(world, api_b):
     """A partner's payment to me is a real payment, and my names never reach their page."""
-    own_names.add_name(world.a, "Kamran H")
-    hint = suggestion(world, "Kamran H", profile=world.b)
+    own_names.add_name(world.a, "Marco H")
+    hint = suggestion(world, "Marco H", profile=world.b)
     assert (hint.decision, hint.skip_reason) == ("shared", "")
     (row,) = api_b.get(f"/api/groups/{world.home.id}/bank-rows/").json()["rows"]
     assert row["suggestion"]["skip_reason"] is None
 
 
 def test_the_same_name_applies_to_the_owners_own_row(world):
-    own_names.add_name(world.a, "Kamran H")
-    assert suggestion(world, "Kamran H", profile=world.a).skip_reason == "own_account"
+    own_names.add_name(world.a, "Marco H")
+    assert suggestion(world, "Marco H", profile=world.a).skip_reason == "own_account"
 
 
 def test_own_names_are_private(world, api_b):

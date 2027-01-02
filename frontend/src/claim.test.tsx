@@ -56,7 +56,7 @@ const flat = {
   is_main: false,
   link_active: null,
   share_token: "tok",
-  members: [member(10, "Ann", "joined"), member(11, "Janet", "guest"), member(12, "Cami", "unclaimed")],
+  members: [member(10, "Ann", "joined"), member(11, "Janet", "guest"), member(12, "Nora", "unclaimed")],
   my_member_id: 10,
 };
 
@@ -77,14 +77,14 @@ function renderAt(path: string, routes: JSX.Element) {
 const preview = (unclaimed: { id: number; display_name: string }[]) => ({
   group_name: "Flat",
   currency: "EUR",
-  member_names: ["Ann", "Janet", "Cami"],
+  member_names: ["Ann", "Janet", "Nora"],
   unclaimed_members: unclaimed,
 });
 
 test("test_join_lists_unclaimed_names_and_claims_on_tap", async () => {
   const calls = mockApi({
     "GET /me": { body: guestMe },
-    "GET /join/tok/": { body: preview([{ id: 11, display_name: "Janet" }, { id: 12, display_name: "Cami" }]) },
+    "GET /join/tok/": { body: preview([{ id: 11, display_name: "Janet" }, { id: 12, display_name: "Nora" }]) },
     "POST /join/tok/claim": { body: { group_id: 5, member_id: 11 } },
   });
   renderAt("/join/tok", <Route path="/join/:token" element={<Join />} />);
@@ -116,7 +116,7 @@ test("test_join_claim_conflict_shows_inline_error_and_refetches", async () => {
 test("test_join_claim_conflict_message_is_the_server_detail", async () => {
   mockApi({
     "GET /me": { body: guestMe },
-    "GET /join/tok/": { body: preview([{ id: 11, display_name: "Janet" }, { id: 12, display_name: "Cami" }]) },
+    "GET /join/tok/": { body: preview([{ id: 11, display_name: "Janet" }, { id: 12, display_name: "Nora" }]) },
     "POST /join/tok/claim": { status: 400, body: { code: "member_already_claimed", detail: "member 11 is taken" } },
   });
   renderAt("/join/tok", <Route path="/join/:token" element={<Join />} />);
@@ -138,7 +138,7 @@ test("test_settings_member_status_labels", async () => {
   );
   expect(await screen.findByTestId("member-10")).toHaveTextContent("Ann (you) · joined");
   expect(screen.getByTestId("member-11")).toHaveTextContent("Janet · guest");
-  expect(screen.getByTestId("member-12")).toHaveTextContent("Cami · not joined yet");
+  expect(screen.getByTestId("member-12")).toHaveTextContent("Nora · not joined yet");
 });
 
 test("test_settings_add_person_posts_name_and_shows_name_taken", async () => {

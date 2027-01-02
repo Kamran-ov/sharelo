@@ -234,8 +234,8 @@ export default function SplitwiseImport({ group: chosen }: { group?: GroupDetail
         <Card className="space-y-3" data-testid="splitwise-advanced">
           <h3 className="font-semibold">Advanced: description markers</h3>
           <p className="text-sm text-muted">
-            Splitwise's export does not say who paid an expense they kept for themselves. If you marked those in the description (like "Kami- coffee" or "Coffee
-            (K)"), type each person's marker and they are assigned automatically, the marker removed. Off by default.
+            Splitwise's export does not say who paid an expense they kept for themselves. If you marked those in the description (like "Sam- coffee" or "Coffee
+            (S)"), type each person's marker and they are assigned automatically, the marker removed. Off by default.
           </p>
           <label className="flex min-h-11 items-center gap-3">
             <input

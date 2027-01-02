@@ -1,10 +1,10 @@
 ---
 id: 092
 title: Open-source files — licence, README, security, no real bank data
-status: ready
+status: done
 risk: normal
 depends_on: [091]
-pr:
+pr: https://github.com/Kamran-ov/sharelo/pull/151
 ---
 
 ## Goal

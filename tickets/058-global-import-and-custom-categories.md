@@ -27,7 +27,7 @@ Splitwise's list. Phone and desktop.
    currency, kind (056), members, share link, budgets for that group, shop rules for that group).
 3. **Custom categories**
    - Category gets an owner scope: default (global, existing rows) or household (owner = the
-     main group, so Kamran and Cami share them). Migration keeps existing rows as defaults.
+     main group, so Kamran and the partner share them). Migration keeps existing rows as defaults.
      Decide in the plan if per-household is right; explain why.
    - Settings → Categories: tree of level 1 › level 2; add a level-1 or level-2 category, rename
      own categories, choose icon/colour from tokens, archive (hidden from pickers, kept on old
@@ -42,7 +42,7 @@ Splitwise's list. Phone and desktop.
   URL redirects (e2e both viewports).
 - Import of two groups in one run still works from the new page (e2e with the 046 fake).
 - Add "Pets › Vet" → it is offered in add-expense and bulk-set pickers; Insights shows it once
-  used (e2e). Cami sees it too; a user of another household does not (pytest, KEY).
+  used (e2e). The partner sees it too; a user of another household does not (pytest, KEY).
 - Archive hides it from pickers but old expenses keep it (pytest).
 - Merge moves N expenses and keeps budgets consistent (pytest).
 - Screenshots light/dark both viewports: Import page, Settings → Categories, merge dialog.

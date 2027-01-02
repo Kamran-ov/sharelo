@@ -744,18 +744,18 @@ One entry per review verdict, newest last. The Reviewer reads this first on ever
 - Worth remembering: `ledger_exchangerate` survives `e2e_reset`, so a spec that needs a typed rate passes or fails depending on which spec ran before it on that worker. Changing a journey to avoid that leaves the leak in place for the next rate-dependent spec. Fix the reset rather than the journey.
 - Ticket 050 (Author note at merge, per result-review items 2–3): `docs/specs/050.md` Plan changes item 6 records that `test_api_splitwise_import.py` was not touched (the view coverage is in `test_importers_splitwise_person_map.py`). Follow-up, not done here: `ledger_exchangerate` survives `e2e_reset` (`e2e_reset.py` only resets GBP/USD), so a spec that needs a typed rate (049's Hanoi VND) depends on spec order within a worker; reset rate rows written by e2e runs (e.g. delete `source=manual` rows) in their own ticket.
 
-- Ticket 051: plan review round 1, head bbcd18d. Verdict: REVISE (posted as COMMENT). (1) The Splitwise "why it differs" list is gated on a new in-currency comparison, but the user saw a converted number (BGN 0.00 vs −4.99). If conversion rows are already imported, the list is empty in production while the assumed-shape fixture passes. (2) Join/claim/add_profile_member can race a main-group change and leave a link to the old main. (3) Moving inactive links too is a silent widening of "active GroupLinks".
+- Ticket 051: plan review round 1, head bbcd18d. Verdict: REVISE (posted as COMMENT). (1) The Splitwise "why it differs" list is gated on a new in-currency comparison, but the user saw a converted number (BGN 0.00 vs −6.20). If conversion rows are already imported, the list is empty in production while the assumed-shape fixture passes. (2) Join/claim/add_profile_member can race a main-group change and leave a link to the old main. (3) Moving inactive links too is a silent widening of "active GroupLinks".
 - Worth remembering: when a ticket quotes a number from a screen, the plan must say which units and which code produced it before building a fix keyed on a different number. A fixture built from the assumed shape proves nothing about the screen.
-- Ticket 051: plan review round 2, head f9d683b. Verdict: REVISE (posted as COMMENT). Round-1 items 2–6 are closed: the profile-row lock covers every link path, Home reads filter on `profile__main_group`, and moving all links is recorded in ADR 016. Item 1 is open: listed Splitwise conversion rows carry their own currency (EUR), not X (BGN), so they cannot sum to `in_currency_cents`. `unexplained` is filled only when the list is empty, and K3's single row "+9.76 BGN / −4.99 EUR" has a shape the API cannot return (one `currency_code` per expense).
+- Ticket 051: plan review round 2, head f9d683b. Verdict: REVISE (posted as COMMENT). Round-1 items 2–6 are closed: the profile-row lock covers every link path, Home reads filter on `profile__main_group`, and moving all links is recorded in ADR 016. Item 1 is open: listed Splitwise conversion rows carry their own currency (EUR), not X (BGN), so they cannot sum to `in_currency_cents`. `unexplained` is filled only when the list is empty, and K3's single row "+12.13 BGN / −6.20 EUR" has a shape the API cannot return (one `currency_code` per expense).
 - Worth remembering: an "exact decomposition" whose identity holds by definition (shown = rates − ref(in_currency)) proves nothing about the listed rows. The rows themselves need a stated conversion into the line's unit and a residual that is always computed.
 - Ticket 051: plan review round 3, head 7516929. Verdict: ACCEPT PLAN (posted as COMMENT).
 - The Splitwise explanation now always carries a residual: `unexplained = in_currency − Σ x_cents`. Conversion rows in another currency are listed with `x_cents = null`. Both identities are asserted, and a partial-cover test pins the residual.
-- Worth remembering: when the source data cannot express an amount in the needed unit, the plan should say so and show the gap as its own line. A fixture with a shape the API cannot return only hides the gap. The production expectation moved from "0 unexplained" to "+9.76 BGN unexplained, with conversion rows named".
+- Worth remembering: when the source data cannot express an amount in the needed unit, the plan should say so and show the gap as its own line. A fixture with a shape the API cannot return only hides the gap. The production expectation moved from "0 unexplained" to "+12.13 BGN unexplained, with conversion rows named".
 - Ticket 051: result review, round 1, head 008fab1. Verdict: REVISE (posted as COMMENT). K1–K3 each have a real red, including the 60/61 boundary and residual mutations. Every named test is listed, make test is green and local e2e passed 132. Open: K4 (e2e) has no red. `by=day` over 60 days answers `total_cents: 0` for a group that has spending. The head that make test and e2e ran on is not stated, and a frontend file changed after the cited CI run.
 - Worth remembering: "rows are empty, so the total is 0" turns "not computed" into "nothing spent". When a report deliberately withholds rows, its total must be null or the real figure, never a derived zero.
 - Ticket 051: result review, round 2, head e58d154. Verdict: ACCEPT — merge (posted as COMMENT). K4 is red under two mutations, `total_cents` is the real span total (red-proven), and the suite and e2e ran on the final code head 400a268.
 - Worth remembering: when a review fix reverses a recorded plan change, update that plan-change entry too. Spec line 431 still said `total_cents = 0` after the code and api.md had moved on.
-- Ticket 051 (Author note at merge, per the result review): `docs/specs/051.md` plan change 4 and the REPORT now say by=day over 60 days answers `total_cents` = the span's real total with `rows: []` and `per_day_cents: null`. Production checks still open: Splitwise conversion marker Q1 (expected +9.76 BGN unexplained with a conversion row listed) and Cami's flow (`docs/ops.md`). Follow-up not done here: hide the group scope's compare chip when the previous period has no expenses (a trip compared with the month before it began).
+- Ticket 051 (Author note at merge, per the result review): `docs/specs/051.md` plan change 4 and the REPORT now say by=day over 60 days answers `total_cents` = the span's real total with `rows: []` and `per_day_cents: null`. Production checks still open: Splitwise conversion marker Q1 (expected +12.13 BGN unexplained with a conversion row listed) and the partner's flow (`docs/ops.md`). Follow-up not done here: hide the group scope's compare chip when the previous period has no expenses (a trip compared with the month before it began).
 
 - Ticket 052: plan review round 1, head 73a95ca. Verdict: REVISE (posted as COMMENT). Three gaps: (1) edit has no entry point in 052, so a desktop row tap would open the phone sheet or nothing; (2) the viewports of the `isolation`/`served` Playwright projects are not stated, so existing specs may render the desktop shell; (3) the same-body guard has to cover all six split types plus foreign currency, solo and PATCH. Q1–Q6 accepted.
 - Worth remembering: a "phone unchanged" promise is about viewports, not about which project is named "phone". Every e2e project that runs at ≥ the breakpoint silently switches layout, so the plan has to list each project's viewport.
@@ -839,7 +839,7 @@ One entry per review verdict, newest last. The Reviewer reads this first on ever
 - Worth remembering: a "read existing, then decide what to insert" rule added in front of ON CONFLICT needs a lock on the key. Otherwise the race brings back the silent drop the rule was added to prevent.
 - Ticket 061: plan review round 3, head 477cf0d. Verdict: ACCEPT PLAN (posted as COMMENT, after 2 REVISE). The cross-file and concurrent paths for a payment spread over several balances are closed: an identity table, a standalone `bkpart:` that keeps `payment_key`, a group-row lock before the identity read with a two-connection serial test, and a part label that is never learned (also on Undo relearn).
 - Worth remembering: a frozen id that drops a distinguishing field needs three checks: within a file, across files one after the other, and across files at the same time. Each one turned up its own silent "duplicate" drop.
-- Ticket 061: result review round 1, head 703cdd9. Verdict: ACCEPT — merge (posted as COMMENT). The KEY proof is red/restore/green: 75 vs 2146 with only the first part kept. The concurrency test is red with the group-row lock removed, because the part is counted `duplicate`. CI `backend`/`frontend` were still running when this was posted.
+- Ticket 061: result review round 1, head 703cdd9. Verdict: ACCEPT — merge (posted as COMMENT). The KEY proof is red/restore/green: the first part alone vs the sum of both. The concurrency test is red with the group-row lock removed, because the part is counted `duplicate`. CI `backend`/`frontend` were still running when this was posted.
 - Worth remembering: a lock added to serialise "read then insert" can also block unrelated FK inserts (FOR UPDATE takes the KEY SHARE conflict). Pair the lock test with a "this path must not wait" test, which here forced FOR NO KEY UPDATE.
 
 - Ticket 062: plan review round 1, head 7811bea. Verdict: REVISE (posted as COMMENT). (1) The header state is counted over all shown rows, but "Include all" skips flagged/money-in rows, so the header can never show checked. (2) The checkbox node ends up inside the sort button. (3) There are no tests for the active chip, rows beyond page 1, or the Skipped chip. (4) The phone now opens with an Import-all bar by default. Q1–Q3 accepted.
@@ -1656,6 +1656,30 @@ _Generated by [Claude Code](https://claude.ai/code)_
 REVIEW-LOG:
 - Ticket 091: result review, head d3f5fdb. Verdict: ACCEPT — merge (posted as COMMENT).
 - Worth remembering: a marker that means to freeze the date does so only if each test really runs under it. The 044 calendar matrix froze only tests that name `calendar_today`, so the new year broke tests on `develop` unseen. When a date guard appears in a report, ask for one red run that shows it applies.
+
+
+---
+_Generated by [Claude Code](https://claude.ai/code)_
+
+REVIEW-LOG:
+- Ticket 092: plan review round 1, head a33b68f. Verdict: ACCEPT PLAN (posted as COMMENT). Operator issue #152: switch on private vulnerability reporting before merge.
+- Worth remembering: when test data is replaced by invented data, "same format" is not enough. Each case the tests rely on (parts in two currencies, a fee, odd cents, both balance directions) has to be listed and shown to still be in the new file. Also, red output pasted into a REPORT can quote the old values the ticket removes.
+
+
+---
+_Generated by [Claude Code](https://claude.ai/code)_
+
+REVIEW-LOG:
+- Ticket 092: result review round 1, head 55a281d. Verdict: REVISE (posted as COMMENT). Blocker: #152 is still open, because private vulnerability reporting is off. Also: the 058/060 screenshots were not opened, and there is no evidence for Scope 7.
+- Worth remembering: an operator step that a public text depends on (SECURITY.md → a report form) blocks the merge until the switch is seen as on. "Its spec used invented files" does not prove that a picture is clean. Only opening the picture does.
+
+
+---
+_Generated by [Claude Code](https://claude.ai/code)_
+
+REVIEW-LOG:
+- Ticket 092: result review round 2, head 6741471. Verdict: ACCEPT — merge (posted as COMMENT). #152 closed, private vulnerability reporting checked as on.
+- Worth remembering: opening every picture, not trusting the spec, found two real names the spec route would have missed (partner as "invented" person, owner in a help-text example). Date-dependent e2e failures on `develop` (year 2026, 1st-of-month seed) still need their own issue.
 
 
 ---
