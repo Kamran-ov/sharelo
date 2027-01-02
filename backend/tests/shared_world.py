@@ -109,6 +109,12 @@ class Stage:
         opened, self._open = self._open, ExitStack()
         opened.close()
 
+    def leave_if_lost(self) -> None:
+        """After each test. Inside a transaction Django keeps a closed connection, and the next test
+        on this worker may be one without a database: nobody would put it right before that."""
+        if self._lost():
+            self.leave()
+
     def _lost(self) -> bool:
         """A test closed the connection: the transaction and the data in it are gone."""
         raw = connection.connection
