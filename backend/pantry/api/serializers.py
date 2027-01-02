@@ -160,6 +160,74 @@ class PantrySerializer(serializers.Serializer):
     typical = TypicalDaysSerializer(many=True)
 
 
+# ---- reading a receipt (095) ----
+
+
+class ReceiptPhotoSerializer(serializers.Serializer):
+    file = serializers.FileField(help_text="one photo, at most 10,485,760 bytes; not kept")
+
+
+class ReceiptLineSerializer(serializers.Serializer):
+    printed = serializers.CharField(help_text="the line as it stands on the receipt")
+    name = serializers.CharField()
+    amount_milli = serializers.IntegerField(allow_null=True)
+    unit = serializers.ChoiceField(choices=[*Unit.values, ""])
+    food = serializers.BooleanField(help_text="the group's word, else what Claude thinks")
+    sure = serializers.BooleanField(help_text="false: somebody should look at it")
+    section = serializers.ChoiceField(choices=Section.choices)
+    place = serializers.ChoiceField(choices=Place.choices)
+
+
+class ReceiptDiffersSerializer(serializers.Serializer):
+    receipt_cents = serializers.IntegerField()
+    expense_cents = serializers.IntegerField(help_text="as it was typed, in `currency`")
+    currency = serializers.CharField()
+    receipts = serializers.IntegerField(help_text="how many receipts the expense has")
+
+
+class ReceiptReadingSerializer(serializers.Serializer):
+    uid = serializers.UUIDField()
+    already = serializers.BooleanField(help_text="its products are in the pantry already")
+    lines = ReceiptLineSerializer(many=True, help_text="empty 30 days after it was read")
+    differs = ReceiptDiffersSerializer(
+        allow_null=True, help_text="the totals of the receipt and its expense are not the same"
+    )
+
+
+class ReceiptArrivalSerializer(ArrivalSerializer):
+    items = serializers.ListField(
+        child=serializers.UUIDField(),
+        required=False,
+        default=list,
+        max_length=1000,
+        help_text="the rows of the shopping list that this line is",
+    )
+    food = StrictBooleanField(required=False, help_text="said about the product; remembered")
+    line = StrictInt(
+        required=False, min_value=0, help_text="its number in the reading, to learn a correction"
+    )
+
+
+class ConfirmReadingSerializer(serializers.Serializer):
+    on = BoundedDate(required=False, help_text="the day on the phone; absent = the server's today")
+    put = serializers.ListField(
+        child=ReceiptArrivalSerializer(), max_length=shopping.MAX_ON_THE_LIST
+    )
+    finish = serializers.ListField(
+        child=serializers.UUIDField(),
+        required=False,
+        default=list,
+        max_length=1000,
+        help_text="rows of the list that are done and do not go home",
+    )
+
+
+class ConfirmedReadingSerializer(serializers.Serializer):
+    already = serializers.BooleanField(help_text="it was in the pantry before; nothing was added")
+    list = ShoppingListSerializer()
+    pantry = PantrySerializer()
+
+
 class ShoppingChangesResultSerializer(serializers.Serializer):
     results = ShoppingResultSerializer(many=True)
     list = ShoppingListSerializer()

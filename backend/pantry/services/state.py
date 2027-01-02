@@ -48,6 +48,7 @@ class Arrival:
     unit: str = ""
     place: str = ""  # empty = nobody chose one
     best_before: datetime.date | None = None
+    food: bool | None = None  # only from a receipt (095): what somebody said about it there
 
 
 @dataclass(frozen=True)

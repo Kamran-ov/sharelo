@@ -59,6 +59,7 @@ INSTALLED_APPS = [
     "ledger",
     "importers",
     "pantry",
+    "ai",
 ]
 
 MIDDLEWARE = [
@@ -260,6 +261,30 @@ TRUST_CF_HEADER = env_bool("TRUST_CF_HEADER", False)
 # healthchecks.io ping URL for run_daily; empty = no ping (docs/ops.md "Alerts").
 HC_DAILY_URL = os.environ.get("HC_DAILY_URL", "")
 
+# Claude (095, docs/ops.md "Reading receipts with Claude"). Optional by design: no key = no button
+# and no call. Under E2E the answers are recorded ones (ai/e2e_fake.py), whatever the key is.
+ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "").strip() or ("e2e" if E2E else "")
+AI_MODEL_RECEIPTS = os.environ.get("AI_MODEL_RECEIPTS", "").strip() or "claude-haiku-5-5"
+AI_MODEL_MEALS = os.environ.get("AI_MODEL_MEALS", "").strip() or "claude-sonnet-5-6"  # 096
+# For the whole server and a calendar month in UTC; and for one account and a day.
+AI_MONTHLY_LIMIT_USD = env_number("AI_MONTHLY_LIMIT_USD", 5)
+AI_CALLS_PER_DAY = env_number("AI_CALLS_PER_DAY", 20)
+
+
+def check_ai_models(key: str, models: dict[str, str]) -> None:
+    """The limit works only for a model whose price is known."""
+    from ai.prices import PRICES
+
+    for name, model in models.items():
+        if key and model not in PRICES:
+            raise RuntimeError(f"{name}={model!r} has no price in ai/prices.py")
+
+
+check_ai_models(
+    ANTHROPIC_API_KEY,
+    {"AI_MODEL_RECEIPTS": AI_MODEL_RECEIPTS, "AI_MODEL_MEALS": AI_MODEL_MEALS},
+)
+
 # Email (ticket 028). Optional by design: no key = no email service, messages go to the log.
 BREVO_API_KEY = os.environ.get("BREVO_API_KEY", "")
 EMAIL_FROM = os.environ.get("EMAIL_FROM", "")
@@ -299,6 +324,10 @@ LOGGING = {
         "django.request": {"level": "ERROR"},
         # runserver's own line per request (development only; gunicorn never writes to it).
         "django.server": {"handlers": ["console"], "level": "INFO", "propagate": False},
+        # 095: at DEBUG (ANTHROPIC_LOG) they write whole requests, photo and all.
+        "anthropic": {"level": "WARNING"},
+        "httpx2": {"level": "WARNING"},
+        "httpcore2": {"level": "WARNING"},
     },
 }
 # Web Push (ticket 033). Optional by design: none set = feature hidden. One set means all three

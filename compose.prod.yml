@@ -23,6 +23,12 @@ x-app-env: &app-env
   LIMIT_IMPORT_ROWS: ${LIMIT_IMPORT_ROWS:-}
   LIMIT_RECEIPT_MB: ${LIMIT_RECEIPT_MB:-}
   LIMIT_SHOPPING_PER_DAY: ${LIMIT_SHOPPING_PER_DAY:-}
+  # Reading receipts with Claude (ticket 095); empty key = off. The others: settings.py.
+  ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+  AI_MODEL_RECEIPTS: ${AI_MODEL_RECEIPTS:-}
+  AI_MODEL_MEALS: ${AI_MODEL_MEALS:-}
+  AI_MONTHLY_LIMIT_USD: ${AI_MONTHLY_LIMIT_USD:-}
+  AI_CALLS_PER_DAY: ${AI_CALLS_PER_DAY:-}
   # The demo without an account (ticket 085); empty = on, 50 at once, 10 per network.
   DEMO_OPEN: ${DEMO_OPEN:-}
   DEMO_MAX: ${DEMO_MAX:-}

@@ -72,6 +72,7 @@ sudo nano /opt/sharelo/.env
 - `OPERATOR_NAME`, `OPERATOR_CONTACT`, `HOSTING`: who runs the server, an address to write to, and where it stands. The privacy
   page shows them to everybody (`docs/ops.md` "Privacy page and terms"). For a company also `OPERATOR_ADDRESS` and `OPERATOR_REGISTER`.
 - `DEMO_OPEN=false` if strangers should not get a demo; without it the landing page offers one (`docs/ops.md` "Demo and landing page").
+- Leave `ANTHROPIC_API_KEY` empty: reading receipts with Claude costs money and comes later, if at all (`docs/ops.md` "Reading receipts with Claude").
 - Leave `BACKUP_REMOTE` empty for now (step 7).
 
 ## 5. First start

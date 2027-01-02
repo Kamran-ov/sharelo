@@ -179,6 +179,43 @@ class Product(models.Model):
         ]
 
 
+class ReceiptReading(models.Model):
+    """One photo of a receipt, read once by Claude for this group (095, ADR 043). The row is
+    written before the call and stays, so that the same photo is neither read nor added twice; its
+    content is emptied after 30 days (`receipt_reading.empty_old`)."""
+
+    group = models.ForeignKey("ledger.Group", on_delete=models.PROTECT, related_name="+")
+    # Also the id of the change that brings it home (`changes.carry_out`), which is why twice is
+    # once.
+    uid = models.UUIDField(unique=True)
+    sha256 = models.CharField(max_length=64)  # of the photo after `receipt_images.clean_photo`
+    started_at = models.DateTimeField(null=True, blank=True)  # null: nobody is reading it
+    read_at = models.DateTimeField(null=True, blank=True)
+    # [{printed, name, amount_milli, unit, food, sure}]; null: not read, or emptied.
+    lines = models.JSONField(null=True, blank=True)
+    total_cents = models.IntegerField(null=True, blank=True)
+    currency = models.CharField(max_length=3, blank=True, default="")
+    confirmed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["group", "sha256"], name="uniq_reading_photo"),
+        ]
+
+
+class ReceiptWord(models.Model):
+    """How this group calls what a receipt prints: a name somebody corrected (095)."""
+
+    group = models.ForeignKey("ledger.Group", on_delete=models.PROTECT, related_name="+")
+    printed_key = models.CharField(max_length=400)
+    name = models.CharField(max_length=100)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["group", "printed_key"], name="uniq_receipt_word"),
+        ]
+
+
 class ShoppingChange(models.Model):
     """Which changes of a device were carried out, for the list and the pantry: a request can
     arrive twice (ADR 030). The id is given under the group's lock, so the last one of a group is

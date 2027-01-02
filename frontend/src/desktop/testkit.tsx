@@ -21,7 +21,7 @@ export function mockApi(routes: Routes): Call[] {
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
       const path = url.replace(/^\/api/, "");
-      const call: Call = { method: init?.method ?? "GET", path, body: init?.body ? JSON.parse(init.body as string) : null };
+      const call: Call = { method: init?.method ?? "GET", path, body: typeof init?.body === "string" ? JSON.parse(init.body) : null };
       calls.push(call);
       const key = Object.keys(routes)
         .filter((k) => `${call.method} ${path}`.startsWith(k))

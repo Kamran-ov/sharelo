@@ -221,6 +221,9 @@ PERSON_FKS = {
     ("accounts.PushSubscription", "profile", "CASCADE"): "devices removed",
     ("accounts.PaymentDetails", "profile", "CASCADE"): "my payment details removed (083)",
     ("accounts.NotificationSent", "profile", "CASCADE"): "claims removed",
+    # 095: the month's sum must stay right, or a deleted account would give its money back.
+    ("ai.AiCall", "profile", "SET_NULL"): "the cost stays, made by nobody (095)",
+    ("ai.AiConsent", "profile", "CASCADE"): "my agreements removed (095)",
     ("importers.SplitwisePersonMap", "owner", "CASCADE"): "my remembered matches removed (050)",
     ("importers.SplitwisePersonMap", "profile", "CASCADE"): "a match pointing at me removed (050)",
     # 060: my bank formats are mine alone; their pks stay reserved by the sequence, so ids of

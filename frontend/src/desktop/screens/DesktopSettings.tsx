@@ -46,7 +46,7 @@ export function settingsSections(group: GroupDetail | null, me: Me | undefined, 
     return out;
   }
   if (profile && me) {
-    out.push({ key: "account", label: "Account", render: () => <AccountSection profile={profile} /> });
+    out.push({ key: "account", label: "Account", render: () => <AccountSection profile={profile} reads={me.ai != null} /> });
     out.push({ key: "payment-details", label: "Payment details", render: () => <PaymentDetailsSection profile={profile} /> });
     out.push({ key: "main-group", label: "Main group", render: () => <MainGroupSection profile={profile} /> });
     out.push({ key: "categories", label: "Categories", render: () => <CategoriesAppSection /> });

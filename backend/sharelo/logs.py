@@ -21,8 +21,9 @@ _PATTERNS = (
         ),
         r"\1\2" + HIDDEN,
     ),
+    (re.compile(r"\bsk-ant-[A-Za-z0-9_\-]+"), HIDDEN),
 )
-_SECRET_SETTINGS = ("SECRET_KEY", "BREVO_API_KEY", "VAPID_PRIVATE_KEY")
+_SECRET_SETTINGS = ("SECRET_KEY", "BREVO_API_KEY", "VAPID_PRIVATE_KEY", "ANTHROPIC_API_KEY")
 
 
 def redact(text: str) -> str:

@@ -435,6 +435,8 @@ NOT_AN_ID = {
     "expected_expenses",
     "our_paid",
     "has_receipt",
+    "line",  # 095: its number in the reading of one photo
+    "version",  # 095: of the text somebody agreed to
     "download",
 }
 # Fields whose foreign id has its own test, with the pair that works.

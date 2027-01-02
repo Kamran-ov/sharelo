@@ -70,7 +70,7 @@ export default function ExpenseSheet({ group, tree, defaults, editing, draft, dr
           multiple payers — edit not supported yet
         </p>
         <div className="mb-6">
-          <StoredReceipts groupId={group.id} row={editing} />
+          <StoredReceipts groupId={group.id} group={group} row={editing} />
         </div>
         <DeleteBlock confirm={confirmDelete} setConfirm={setConfirmDelete} onDelete={onDelete} disabled={blocked !== null} />
       </Sheet>
@@ -127,7 +127,7 @@ export default function ExpenseSheet({ group, tree, defaults, editing, draft, dr
           <input type="date" className={input} value={v.date} onChange={(e) => set({ date: e.target.value })} />
         </label>
 
-        {editing ? <StoredReceipts groupId={group.id} row={editing} /> : <NewReceipts form={form.receipts} />}
+        {editing ? <StoredReceipts groupId={group.id} group={group} row={editing} /> : <NewReceipts form={form.receipts} />}
 
         <details open={v.mode !== "none"} className="rounded-card border border-line bg-card px-4 py-1">
           <summary className="min-h-11 cursor-pointer font-medium leading-[2.75rem]">More</summary>

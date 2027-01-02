@@ -39,6 +39,9 @@ class Profile(models.Model):
     )
     # When the mail before a clean-up went out; set only when sending worked (084).
     clean_up_reminded_at = models.DateTimeField(null=True, blank=True)
+    # The operator lets this account use Claude, which costs the operator money (095). Nobody has
+    # it by default, the operator's own account included.
+    ai_allowed = models.BooleanField(default=False)
 
     class Meta:
         constraints = [

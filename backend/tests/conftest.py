@@ -169,6 +169,24 @@ def _no_rate_downloads(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_claude(monkeypatch):
+    """095: no test reaches Anthropic. One that wants an answer takes `claude`."""
+    from ai import client
+
+    def refuse():
+        raise AssertionError("a test tried to call Claude; use the fixture `claude`")
+
+    monkeypatch.setattr(client, "_http", refuse)
+
+
+@pytest.fixture
+def claude(monkeypatch, settings, _no_claude):
+    from tests.ai_kit import install
+
+    return install(monkeypatch, settings)
+
+
+@pytest.fixture(autouse=True)
 def _own_receipts_folder(tmp_path, monkeypatch):
     """070: every test has an empty folder of its own, also for the scripts it starts."""
     from django.conf import settings

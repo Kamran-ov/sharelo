@@ -107,6 +107,42 @@ def preview(data: bytes) -> bytes:
         return _jpeg(_shrunk(im, fitted(im.width, im.height, *PREVIEW)))
 
 
+# ---- for reading a photo with Claude (095) ----
+
+# Claude makes a picture smaller when a side is over 2,576 px, counted in steps of 28. A receipt of
+# 1000 x 5000 would become 515 wide and unreadable, so a long one goes out in parts.
+PART_LONGEST = 2_548
+PART_RATIO = (12, 5)  # a part is at most 2.4 times as long as it is wide
+MAX_PARTS = 5
+
+
+def parts(data: bytes) -> list[bytes]:
+    """A stored photo as JPEGs that Claude does not shrink, in order; neighbours share a tenth, so
+    that no line of text is only in two halves."""
+    with _decoding, Image.open(io.BytesIO(data), formats=("JPEG",)) as im:
+        long, short = max(im.size), min(im.size)
+        part = min(short * PART_RATIO[0] // PART_RATIO[1], PART_LONGEST)
+        if long * PART_RATIO[1] <= short * PART_RATIO[0]:
+            return [data]
+        step = max(1, part * 9 // 10)
+        count = -(-(long - part) // step) + 1
+        if count > MAX_PARTS:
+            raise LedgerError(
+                "receipt_too_long", "This receipt is too long for one photo. Take two photos."
+            )
+        picture = im.convert("RGB")
+    starts = [min(n * step, long - part) for n in range(count)]
+    tall = picture.height >= picture.width
+    return [
+        _jpeg(
+            picture.crop(
+                (0, at, picture.width, at + part) if tall else (at, 0, at + part, picture.height)
+            )
+        )
+        for at in starts
+    ]
+
+
 def _shrunk(im: Image.Image, size: tuple[int, int]) -> Image.Image:
     # A JPEG can be decoded at 1/2, 1/4 or 1/8 directly; the result is never below `size`.
     im.draft("RGB", size)

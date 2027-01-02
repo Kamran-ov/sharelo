@@ -935,6 +935,24 @@ Changes go through `POST groups/{id}/shopping/changes/` as well; the answer's `p
 - `on` is the day on the phone; more than 60 days ago or later than tomorrow, the server takes its own. `place` is sent only when somebody chose it: it is remembered for the product.
 - Refused besides the codes above: `invalid_place`, `not_food` (marked by the group), `pantry_full` (500 packs, only for `put`).
 
+### Reading a receipt (ticket 095, ADR 043)
+
+`/api/me` `ai`: null = not for this person (no key, not switched on by the operator, a guest, a demo), else `{agreed}`.
+
+| Route | |
+|---|---|
+| `POST ai/consent` `{version}`, `DELETE ai/consent` | 204. Agree to the text, take it back. 409 `ai_consent_needed` for an older version. Accounts only |
+| `POST groups/{id}/expenses/{eid}/receipts/{public_id}/read` | reads a stored photo |
+| `POST groups/{id}/pantry/readings/` | multipart `file`, one photo up to 10,485,760 bytes; it is read and not kept |
+| `POST groups/{id}/pantry/readings/{uid}/confirm` | `{on?, put: [{item, name, items?, amount_milli?, unit?, place?, best_before?, food?, line?}], finish?: [row ids]}` → `{already, list, pantry}`. For every member; costs nothing |
+
+- **A reading:** `{uid, already, lines: [{printed, name, amount_milli, unit, food, sure, section, place}], differs}`. The same photo (the same bytes after the server has cleaned it) is read once per group; then the stored result comes back. `lines` is empty 30 days later.
+- `already`: it was confirmed before, by anybody. Confirming it again adds nothing.
+- `differs`: `{receipt_cents, expense_cents, currency, receipts}` when the total is another one than the expense as it was typed, in the same currency; else null. Nothing is changed.
+- `put`: `items` are rows of the shopping list that this line is: they are finished, and the line comes home only when this request finished at least one of them. `line` is its number in the reading; a name that was corrected is used the next time. `food: true` also takes back a "not food". `finish`: rows that are done and do not go home.
+- **Refused:** 403 `ai_off`; 409 `ai_consent_needed`, `pantry_off`, `reading_running` (ask again in a few seconds); 429 `ai_month_limit`, `ai_day_limit`; 503 `ai_busy`; 504 `ai_timeout`; 502 `ai_failed`, `ai_answer_unusable`; 400 `only_photos`, `receipt_too_long`, and the codes of receipts for a file that is none. After each of them nothing has changed.
+- `confirm` refuses the whole with `pantry_full`, `invalid_name`, `invalid_amount`, `invalid_place`, `client_id_used`.
+
 ## Paying and reminding (ticket 083, ADR 038)
 
 | Route | |

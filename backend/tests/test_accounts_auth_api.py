@@ -106,6 +106,7 @@ def test_me_anonymous_shape():
         "can_register": True,
         "email_enabled": False,  # 028: no BREVO_API_KEY in tests
         "push_public_key": None,  # 033: no VAPID keys in tests
+        "ai": None,  # 095: no key, and nobody is switched on
         "time_zone": settings.TIME_ZONE,  # 044: dates of timestamps are shown in this zone
         "version": {"commit": None, "deployed_at": None},
         "demo": None,  # 085: only under /demo
@@ -126,6 +127,7 @@ def test_me_authenticated_shape():
         "can_register",
         "email_enabled",
         "push_public_key",
+        "ai",
         "time_zone",
         "version",
         "demo",

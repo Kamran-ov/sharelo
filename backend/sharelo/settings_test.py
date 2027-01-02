@@ -17,6 +17,7 @@ EXTERNAL_SERVICE_ENV = (
     "HC_BACKUP_URL",
     "HC_DEPLOY_URL",
     "GOOGLE_CLIENT_ID",
+    "ANTHROPIC_API_KEY",
 )
 for _name in EXTERNAL_SERVICE_ENV:
     os.environ.pop(_name, None)

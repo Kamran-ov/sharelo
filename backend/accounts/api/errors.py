@@ -83,6 +83,17 @@ STATUS = {
     "limit_receipts": 409,
     "email_not_confirmed": 403,
     "account_blocked": 403,
+    # Claude (095). `ai_busy` is Claude's answer or our own limit of calls at once.
+    "ai_off": 403,
+    "ai_consent_needed": 409,
+    "ai_month_limit": 429,
+    "ai_day_limit": 429,
+    "ai_busy": 503,
+    "ai_timeout": 504,
+    "ai_failed": 502,
+    "ai_answer_unusable": 502,
+    "reading_running": 409,
+    "pantry_off": 409,
     # The demo (085).
     "demo_blocked": 403,
     "demo_closed": 404,

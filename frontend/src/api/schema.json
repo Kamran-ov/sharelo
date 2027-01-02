@@ -378,6 +378,64 @@
                 }
             }
         },
+        "/api/ai/consent": {
+            "post": {
+                "operationId": "ai_consent_create",
+                "description": "Agreeing that receipts are read by Claude (095), and taking it back.",
+                "tags": [
+                    "ai"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AiConsent"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AiConsent"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AiConsent"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No response body"
+                    }
+                }
+            },
+            "delete": {
+                "operationId": "ai_consent_destroy",
+                "description": "Agreeing that receipts are read by Claude (095), and taking it back.",
+                "tags": [
+                    "ai"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No response body"
+                    }
+                }
+            }
+        },
         "/api/auth/email-change/confirm": {
             "post": {
                 "operationId": "auth_email_change_confirm_create",
@@ -3807,6 +3865,60 @@
                 }
             }
         },
+        "/api/groups/{group_id}/expenses/{eid}/receipts/{public_id}/read": {
+            "post": {
+                "operationId": "groups_expenses_receipts_read_create",
+                "description": "Reads a receipt photo of an expense with Claude (095). The same photo is read once.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "eid",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "public_id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ReceiptReading"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/groups/{group_id}/expenses/bulk/": {
             "post": {
                 "operationId": "groups_expenses_bulk_create",
@@ -4753,6 +4865,119 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/Pantry"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/groups/{group_id}/pantry/readings/": {
+            "post": {
+                "operationId": "groups_pantry_readings_create",
+                "description": "Reads a new photo of a receipt (095). The photo is not kept.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "requestBody": {
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ReceiptPhoto"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ReceiptReading"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/groups/{group_id}/pantry/readings/{uid}/confirm": {
+            "post": {
+                "operationId": "groups_pantry_readings_confirm_create",
+                "description": "Brings the checked lines home, once for the whole group (095).",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "uid",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ConfirmReading"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ConfirmReading"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ConfirmReading"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ConfirmedReading"
                                 }
                             }
                         },
@@ -8144,6 +8369,14 @@
                     "google_enabled": {
                         "type": "boolean"
                     },
+                    "ai_enabled": {
+                        "type": "boolean",
+                        "description": "receipts can be read by Claude (095)"
+                    },
+                    "ai_lines_days": {
+                        "type": "integer",
+                        "description": "until what was read is erased"
+                    },
                     "demo_enabled": {
                         "type": "boolean"
                     },
@@ -8152,6 +8385,8 @@
                     }
                 },
                 "required": [
+                    "ai_enabled",
+                    "ai_lines_days",
                     "backup_days",
                     "backup_remote_days",
                     "behind_cloudflare",
@@ -8166,6 +8401,20 @@
                     "operator_register",
                     "push_enabled",
                     "receipt_days"
+                ]
+            },
+            "AiConsent": {
+                "type": "object",
+                "properties": {
+                    "version": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": -2147483648,
+                        "description": "of the text that was shown"
+                    }
+                },
+                "required": [
+                    "version"
                 ]
             },
             "Analytics": {
@@ -10161,6 +10410,55 @@
                 "type": "string",
                 "description": "* `` - \n* `cat-1` - cat-1\n* `cat-2` - cat-2\n* `cat-3` - cat-3\n* `cat-4` - cat-4\n* `cat-5` - cat-5\n* `cat-6` - cat-6\n* `cat-7` - cat-7\n* `cat-8` - cat-8"
             },
+            "ConfirmReading": {
+                "type": "object",
+                "properties": {
+                    "on": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "the day on the phone; absent = the server's today"
+                    },
+                    "put": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ReceiptArrival"
+                        },
+                        "maxItems": 300
+                    },
+                    "finish": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "rows of the list that are done and do not go home",
+                        "maxItems": 1000
+                    }
+                },
+                "required": [
+                    "put"
+                ]
+            },
+            "ConfirmedReading": {
+                "type": "object",
+                "properties": {
+                    "already": {
+                        "type": "boolean",
+                        "description": "it was in the pantry before; nothing was added"
+                    },
+                    "list": {
+                        "$ref": "#/components/schemas/ShoppingList"
+                    },
+                    "pantry": {
+                        "$ref": "#/components/schemas/Pantry"
+                    }
+                },
+                "required": [
+                    "already",
+                    "list",
+                    "pantry"
+                ]
+            },
             "CoveringRule": {
                 "type": "object",
                 "properties": {
@@ -11826,6 +12124,15 @@
                         "type": "string",
                         "nullable": true
                     },
+                    "ai": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/MeAi"
+                            }
+                        ],
+                        "nullable": true,
+                        "description": "reading receipts (095); null = not for this person"
+                    },
                     "time_zone": {
                         "type": "string",
                         "description": "IANA zone timestamps' dates are shown in (044)"
@@ -11844,6 +12151,7 @@
                     }
                 },
                 "required": [
+                    "ai",
                     "authenticated",
                     "can_register",
                     "email_enabled",
@@ -11855,6 +12163,18 @@
                     "registration_open",
                     "time_zone",
                     "version"
+                ]
+            },
+            "MeAi": {
+                "type": "object",
+                "properties": {
+                    "agreed": {
+                        "type": "boolean",
+                        "description": "to the text of today; else show it first"
+                    }
+                },
+                "required": [
+                    "agreed"
                 ]
             },
             "MeDemo": {
@@ -13639,6 +13959,139 @@
                 "type": "string",
                 "description": "* `ecb` - ecb\n* `secondary` - secondary\n* `manual` - manual\n* `fixed` - fixed"
             },
+            "ReceiptArrival": {
+                "type": "object",
+                "properties": {
+                    "item": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "the id of the new pack"
+                    },
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "the rows of the shopping list that this line is",
+                        "maxItems": 1000
+                    },
+                    "name": {
+                        "type": "string",
+                        "maxLength": 1000
+                    },
+                    "amount_milli": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": -2147483648,
+                        "nullable": true,
+                        "description": "thousandths of `unit`; null = no amount"
+                    },
+                    "unit": {
+                        "type": "string",
+                        "maxLength": 20
+                    },
+                    "place": {
+                        "type": "string",
+                        "description": "only when somebody chose it; absent = the product's usual place",
+                        "maxLength": 20
+                    },
+                    "best_before": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "food": {
+                        "type": "boolean",
+                        "description": "said about the product; remembered"
+                    },
+                    "line": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": 0,
+                        "description": "its number in the reading, to learn a correction"
+                    }
+                },
+                "required": [
+                    "item",
+                    "name"
+                ]
+            },
+            "ReceiptDiffers": {
+                "type": "object",
+                "properties": {
+                    "receipt_cents": {
+                        "type": "integer"
+                    },
+                    "expense_cents": {
+                        "type": "integer",
+                        "description": "as it was typed, in `currency`"
+                    },
+                    "currency": {
+                        "type": "string"
+                    },
+                    "receipts": {
+                        "type": "integer",
+                        "description": "how many receipts the expense has"
+                    }
+                },
+                "required": [
+                    "currency",
+                    "expense_cents",
+                    "receipt_cents",
+                    "receipts"
+                ]
+            },
+            "ReceiptLine": {
+                "type": "object",
+                "properties": {
+                    "printed": {
+                        "type": "string",
+                        "description": "the line as it stands on the receipt"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "amount_milli": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "unit": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ShoppingItemUnitEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            }
+                        ]
+                    },
+                    "food": {
+                        "type": "boolean",
+                        "description": "the group's word, else what Claude thinks"
+                    },
+                    "sure": {
+                        "type": "boolean",
+                        "description": "false: somebody should look at it"
+                    },
+                    "section": {
+                        "$ref": "#/components/schemas/ShopSectionEnum"
+                    },
+                    "place": {
+                        "$ref": "#/components/schemas/PlaceEnum"
+                    }
+                },
+                "required": [
+                    "amount_milli",
+                    "food",
+                    "name",
+                    "place",
+                    "printed",
+                    "section",
+                    "sure",
+                    "unit"
+                ]
+            },
             "ReceiptOut": {
                 "type": "object",
                 "properties": {
@@ -13680,6 +14133,54 @@
                 ],
                 "type": "string",
                 "description": "* `photo` - Photo\n* `pdf` - Pdf"
+            },
+            "ReceiptPhoto": {
+                "type": "object",
+                "properties": {
+                    "file": {
+                        "type": "string",
+                        "format": "uri",
+                        "description": "one photo, at most 10,485,760 bytes; not kept"
+                    }
+                },
+                "required": [
+                    "file"
+                ]
+            },
+            "ReceiptReading": {
+                "type": "object",
+                "properties": {
+                    "uid": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "already": {
+                        "type": "boolean",
+                        "description": "its products are in the pantry already"
+                    },
+                    "lines": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ReceiptLine"
+                        },
+                        "description": "empty 30 days after it was read"
+                    },
+                    "differs": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ReceiptDiffers"
+                            }
+                        ],
+                        "nullable": true,
+                        "description": "the totals of the receipt and its expense are not the same"
+                    }
+                },
+                "required": [
+                    "already",
+                    "differs",
+                    "lines",
+                    "uid"
+                ]
             },
             "ReceiptStorage": {
                 "type": "object",

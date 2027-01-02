@@ -63,3 +63,7 @@ Server-rendered, superusers only, no JSON. It shows addresses, because the opera
 - *Counting per member or per group only:* resets by leaving, or by making another group.
 - *A counter table:* a second copy of what the rows already say.
 - *Closing sign-up by rewriting `.env` from the page:* needs a restart. The switch is a row, and `.env` keeps the last word.
+
+### Addendum (ticket 095): limits that count for everybody
+
+The limits for reading receipts are not in `limits.py` but in `ai/spending.py`, and `exempt` is not asked there. They protect the operator's money and the threads of the app, so they are exact under load, and no account is free from them: not `before_084`, not `operator`, not a superuser. The promise of `before_084` is about what an account may store.

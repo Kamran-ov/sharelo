@@ -7,6 +7,7 @@ import type { Me } from "../../api";
 import { LegalLinks } from "../../components/LegalLinks";
 import OwnNames from "../../components/OwnNames";
 import PaymentDetails from "../../components/PaymentDetails";
+import { AiConsent } from "../../components/ReadReceipt";
 import { Button } from "../../components/ui";
 import { ChangeEmailForm, ChangePasswordForm, DeleteAccountForm, MainGroupCard } from "../../pages/Account";
 import { SectionHead } from "./RuleSections";
@@ -23,7 +24,8 @@ function Resettable({ render }: { render: (done: () => void) => ReactNode }) {
   return <div key={round}>{render(() => setRound((r) => r + 1))}</div>;
 }
 
-export function AccountSection({ profile }: { profile: Profile }) {
+/** `reads`: this person can have receipts read (095). */
+export function AccountSection({ profile, reads = false }: { profile: Profile; reads?: boolean }) {
   return (
     <div className="space-y-4">
       <SectionHead title="Account" />
@@ -60,6 +62,12 @@ export function AccountSection({ profile }: { profile: Profile }) {
         <h3 className="font-heading text-md font-semibold">My own names and accounts</h3>
         <OwnNames />
       </div>
+      {reads && (
+        <div className={BOX} id="reading-receipts">
+          <h3 className="font-heading text-md font-semibold">Reading receipts</h3>
+          <AiConsent />
+        </div>
+      )}
       <LegalLinks />
     </div>
   );

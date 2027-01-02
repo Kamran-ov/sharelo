@@ -3,6 +3,7 @@
 import datetime
 import threading
 import urllib.error
+import uuid
 
 import pytest
 import time_machine
@@ -70,6 +71,8 @@ def _path(route: str, visitor: Visitor) -> str:
         ("<int:mid>", sam),
         ("<int:format_id>", 1),
         ("<str:token>", token),
+        ("<uuid:public_id>", uuid.uuid4()),
+        ("<uuid:uid>", uuid.uuid4()),
     ):
         route = route.replace(name, str(value))
     assert "<" not in route

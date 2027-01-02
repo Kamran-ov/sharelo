@@ -79,6 +79,30 @@ nothing. What guests do counts for the account that made the group (ADR 039).
 Accounts from before 084, accounts made with `create_account`, superusers, and accounts with **No limits** on the page have none. With 500 MB,
 about 40 full accounts fill 20 GB. The app stops taking receipts below 2 GB free, whatever the limits say.
 
+### Reading receipts with Claude
+
+Off until you enter a key. It costs money and sends photos to another company (ADR 043), so read this first.
+
+1. **Read Anthropic's [Commercial Terms](https://www.anthropic.com/legal/commercial-terms).** Whoever enters a key accepts them as the operator of this server. They say that the service is "not for consumer use", and that users must be told to check the answers (the app does).
+2. In the [Claude Console](https://platform.claude.com/): a workspace for Sharelo only, **a monthly spend limit for it** (the same amount as below; this is the second wall), and a key in it.
+3. In `.env`, then `sudo $COMPOSE up -d backend cron`:
+
+| `.env` | Default | |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | empty = off | never in a chat, a mail or a picture. A lost one: delete it in the Console and make another |
+| `AI_MONTHLY_LIMIT_USD` | 5 | whole dollars, for the whole server and a month in UTC |
+| `AI_CALLS_PER_DAY` | 20 | receipts per account and day |
+| `AI_MODEL_RECEIPTS` | `claude-haiku-5-5` | only a model that has a price in `backend/ai/prices.py`; any other stops the app from starting |
+| `AI_MODEL_MEALS` | `claude-sonnet-5-6` | for ticket 096 |
+
+4. `/admin/accounts/` › **Switch AI on** for each account that may use it. Nobody has it by default, you neither. These limits count for everybody, also for accounts with "No limits".
+
+The same page shows the month's cost and calls, and the last failure: `http_401` = the key is wrong, `http_400` = also Anthropic's own spend limit, `http_429` = too many requests, `timeout`, `never_ended` = the server was restarted meanwhile. A call with an unknown end counts with its highest possible cost, so the page can show a little more
+than the Console, never less.
+
+**When Anthropic changes its prices**, change `backend/ai/prices.py` with its date. Until then the limit is counted with the old ones.
+**To switch it off:** empty the key and restart. What was added to pantries stays.
+
 ### Accounts nobody uses
 
 `run_daily` deletes an account that was never confirmed, never used and not signed in to for 22 days: a mail on day 22, the account on day 30
@@ -1448,3 +1472,21 @@ One migration, `pantry 0002`: a new empty table, and `pantry_productsection` is 
 | Both phones in flight mode: finish the same basket on each, flight mode off | every product once |
 | Milk: tick "Always have it", then "Used up" | one "Milk" on the list, on both phones |
 | A pack without a date | the line says "Estimate: about …", never "Best before" |
+
+## Production checks after deploying ticket 095 (expected values)
+
+Three migrations: `accounts 0014`, `ai 0001`, `pantry 0003`. One new package, `anthropic`. Without a key nothing changes for anybody. Setting it up: "Reading receipts with Claude" above.
+
+| Check | Expected |
+|---|---|
+| Balances and number of expenses before and after the deploy | the same |
+| `sudo $COMPOSE exec db psql -U sharelo -d sharelo -tc "SELECT (SELECT count(*) FROM ai_aicall), (SELECT count(*) FROM pantry_receiptreading)"` without a key | 0, 0 |
+| `/privacy` and the pantry page without a key | no word of Anthropic, no button for a receipt |
+| `/admin/accounts/` after entering the key | "AI this month (UTC): $0.0000 of $5, 0 calls" |
+| Switch AI on for your own account only | you have "Choose a photo" (on a wide screen "Read a receipt") on "At home"; the other account has not |
+| Read one real receipt | the lines are those on the paper; **1 call**, and a cost above $0.0005 and below $0.02 |
+| Read a receipt with 40 lines or more | every line down to the last one before the total, not "could not be read"; **2 calls**, this one also below $0.02 |
+| The first photo again | the same lines, still 2 calls |
+| Press "Add" on both phones | the products are in the pantry once |
+| The next day, in the Console: cost of this workspace and day | the same as on the page to $0.0001. If not, empty the key and open an issue |
+| `sudo $COMPOSE logs backend \| grep -c sk-ant` | 0 |

@@ -136,6 +136,24 @@ export interface paths {
         patch: operations["account_payment_details_partial_update"];
         trace?: never;
     };
+    "/api/ai/consent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Agreeing that receipts are read by Claude (095), and taking it back. */
+        post: operations["ai_consent_create"];
+        /** @description Agreeing that receipts are read by Claude (095), and taking it back. */
+        delete: operations["ai_consent_destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/email-change/confirm": {
         parameters: {
             query?: never;
@@ -1117,6 +1135,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/groups/{group_id}/expenses/{eid}/receipts/{public_id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Reads a receipt photo of an expense with Claude (095). The same photo is read once. */
+        post: operations["groups_expenses_receipts_read_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/groups/{group_id}/expenses/bulk/": {
         parameters: {
             query?: never;
@@ -1413,6 +1448,40 @@ export interface paths {
         get: operations["groups_pantry_retrieve"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{group_id}/pantry/readings/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Reads a new photo of a receipt (095). The photo is not kept. */
+        post: operations["groups_pantry_readings_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{group_id}/pantry/readings/{uid}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Brings the checked lines home, once for the whole group (095). */
+        post: operations["groups_pantry_readings_confirm_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2349,8 +2418,16 @@ export interface components {
             email_enabled: boolean;
             push_enabled: boolean;
             google_enabled: boolean;
+            /** @description receipts can be read by Claude (095) */
+            ai_enabled: boolean;
+            /** @description until what was read is erased */
+            ai_lines_days: number;
             demo_enabled: boolean;
             limits: components["schemas"]["Limits"];
+        };
+        AiConsent: {
+            /** @description of the text that was shown */
+            version: number;
         };
         Analytics: {
             currency: string;
@@ -2920,6 +2997,22 @@ export interface components {
          * @enum {string}
          */
         ColorEnum: "cat-1" | "cat-2" | "cat-3" | "cat-4" | "cat-5" | "cat-6" | "cat-7" | "cat-8";
+        ConfirmReading: {
+            /**
+             * Format: date
+             * @description the day on the phone; absent = the server's today
+             */
+            on?: string;
+            put: components["schemas"]["ReceiptArrival"][];
+            /** @description rows of the list that are done and do not go home */
+            finish?: string[];
+        };
+        ConfirmedReading: {
+            /** @description it was in the pantry before; nothing was added */
+            already: boolean;
+            list: components["schemas"]["ShoppingList"];
+            pantry: components["schemas"]["Pantry"];
+        };
         CoveringRule: {
             id: number;
             description: string;
@@ -3463,11 +3556,17 @@ export interface components {
             can_register: boolean;
             email_enabled: boolean;
             push_public_key: string | null;
+            /** @description reading receipts (095); null = not for this person */
+            ai: components["schemas"]["MeAi"] | null;
             /** @description IANA zone timestamps' dates are shown in (044) */
             time_zone: string;
             version: components["schemas"]["Version"];
             /** @description Only in a demo (085) */
             demo?: components["schemas"]["MeDemo"] | null;
+        };
+        MeAi: {
+            /** @description to the text of today; else show it first */
+            agreed: boolean;
         };
         MeDemo: {
             /** Format: date-time */
@@ -4044,6 +4143,48 @@ export interface components {
          * @enum {string}
          */
         RateOutSourceEnum: "ecb" | "secondary" | "manual" | "fixed";
+        ReceiptArrival: {
+            /**
+             * Format: uuid
+             * @description the id of the new pack
+             */
+            item: string;
+            /** @description the rows of the shopping list that this line is */
+            items?: string[];
+            name: string;
+            /** @description thousandths of `unit`; null = no amount */
+            amount_milli?: number | null;
+            unit?: string;
+            /** @description only when somebody chose it; absent = the product's usual place */
+            place?: string;
+            /** Format: date */
+            best_before?: string | null;
+            /** @description said about the product; remembered */
+            food?: boolean;
+            /** @description its number in the reading, to learn a correction */
+            line?: number;
+        };
+        ReceiptDiffers: {
+            receipt_cents: number;
+            /** @description as it was typed, in `currency` */
+            expense_cents: number;
+            currency: string;
+            /** @description how many receipts the expense has */
+            receipts: number;
+        };
+        ReceiptLine: {
+            /** @description the line as it stands on the receipt */
+            printed: string;
+            name: string;
+            amount_milli: number | null;
+            unit: components["schemas"]["ShoppingItemUnitEnum"] | components["schemas"]["BlankEnum"];
+            /** @description the group's word, else what Claude thinks */
+            food: boolean;
+            /** @description false: somebody should look at it */
+            sure: boolean;
+            section: components["schemas"]["ShopSectionEnum"];
+            place: components["schemas"]["PlaceEnum"];
+        };
         ReceiptOut: {
             /** Format: uuid */
             id: string;
@@ -4058,6 +4199,23 @@ export interface components {
          * @enum {string}
          */
         ReceiptOutKindEnum: "photo" | "pdf";
+        ReceiptPhoto: {
+            /**
+             * Format: uri
+             * @description one photo, at most 10,485,760 bytes; not kept
+             */
+            file: string;
+        };
+        ReceiptReading: {
+            /** Format: uuid */
+            uid: string;
+            /** @description its products are in the pantry already */
+            already: boolean;
+            /** @description empty 30 days after it was read */
+            lines: components["schemas"]["ReceiptLine"][];
+            /** @description the totals of the receipt and its expense are not the same */
+            differs: components["schemas"]["ReceiptDiffers"] | null;
+        };
         ReceiptStorage: {
             files: number;
             bytes: number;
@@ -5684,6 +5842,48 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PaymentDetails"];
                 };
+            };
+        };
+    };
+    ai_consent_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AiConsent"];
+                "application/x-www-form-urlencoded": components["schemas"]["AiConsent"];
+                "multipart/form-data": components["schemas"]["AiConsent"];
+            };
+        };
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ai_consent_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -7321,6 +7521,29 @@ export interface operations {
             };
         };
     };
+    groups_expenses_receipts_read_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eid: number;
+                group_id: number;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceiptReading"];
+                };
+            };
+        };
+    };
     groups_expenses_bulk_create: {
         parameters: {
             query?: never;
@@ -7730,6 +7953,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Pantry"];
+                };
+            };
+        };
+    };
+    groups_pantry_readings_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["ReceiptPhoto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceiptReading"];
+                };
+            };
+        };
+    };
+    groups_pantry_readings_confirm_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+                uid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmReading"];
+                "application/x-www-form-urlencoded": components["schemas"]["ConfirmReading"];
+                "multipart/form-data": components["schemas"]["ConfirmReading"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfirmedReading"];
                 };
             };
         };

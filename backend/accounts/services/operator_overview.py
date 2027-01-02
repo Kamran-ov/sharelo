@@ -9,10 +9,12 @@ from django.conf import settings
 from django.db import connection
 from django.db.models import BigIntegerField, Count, OuterRef, Q, QuerySet, Subquery, Sum
 from django.db.models.functions import Coalesce, TruncDate
+from django.utils import timezone
 
 from accounts.models import NoLimits, OperatorSwitch, Profile
 from accounts.services import limits
 from accounts.services.access import sign_up_open
+from ai import spending
 from ledger.errors import LedgerError
 from ledger.models import Group, Receipt
 from ledger.services import receipts
@@ -74,8 +76,11 @@ def page(text: str, near: bool, number: int) -> Page:
     pages = max(1, -(-count // PAGE_SIZE))
     number = min(max(1, number), pages)
     start = (number - 1) * PAGE_SIZE
-    rows = found.order_by("-receipt_bytes", "pk")[start : start + PAGE_SIZE]
-    return Page(list(rows), count, number, pages)
+    rows = list(found.order_by("-receipt_bytes", "pk")[start : start + PAGE_SIZE])
+    ai = spending.per_account(timezone.now(), [p.pk for p in rows])
+    for profile in rows:
+        profile.ai_calls, profile.ai_cost = ai.get(profile.pk, (0, ""))
+    return Page(rows, count, number, pages)
 
 
 def totals() -> dict[str, int]:
@@ -131,6 +136,12 @@ def set_no_limits(profile: Profile, on: bool) -> None:
         raise LedgerError("always_free", "Accounts from before the limits never get any.")
     profile.no_limits = NoLimits.OPERATOR if on else NoLimits.NONE
     profile.save(update_fields=["no_limits"])
+
+
+def set_ai(profile: Profile, on: bool) -> None:
+    """Whether this account may use Claude (095). Also for the operator's own: off for everybody."""
+    profile.ai_allowed = on
+    profile.save(update_fields=["ai_allowed"])
 
 
 def missing_settings() -> list[str]:

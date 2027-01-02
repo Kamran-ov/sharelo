@@ -42,6 +42,7 @@ function outsideTheEu(a: About): string {
     ...only(a.behind_cloudflare, "Cloudflare"),
     ...only(google !== "", `Google (${google})`),
     ...only(a.push_enabled, "Mozilla, Apple or Microsoft (notifications, depending on your browser)"),
+    ...only(a.ai_enabled, "Anthropic (reading receipts)"),
     "Splitwise (when you import from there)",
   ]);
 }
@@ -62,6 +63,10 @@ export function privacy(a: About): Section[] {
         "Your groups: their names, the names in them, expenses, who paid and who owes what, payments between people, notes, categories, recurring payments, budgets and trips.",
         "Shopping lists of your groups: products, amounts, notes, when something was added and bought, and the section of the shop a product belongs to. The app does not store who added or ticked something.",
         "What you have at home, if your group uses the pantry: products, amounts, the place, the dates you enter, when a product came in, was opened, confirmed and used up. Also what your group said about a product: whether it is food, where you keep it and whether you always want it. Not who entered it.",
+        ...only(
+          a.ai_enabled,
+          "What was read from a receipt: its products and its total, a check number of the photo, and the names your group corrected. When you agreed that receipts are read, and when you took it back. For the costs: when your account had one read and what it cost, not what was on it.",
+        ),
         "Receipts you add. The place a photo was taken at and other hidden details are removed. A PDF is kept as it is.",
         "Bank rows you import: date, amount, description and the other columns of the line. Only you see them until you turn them into an expense. The way you told Sharelo to read your bank's files, your shop rules, the shops it learned, and your own names and account numbers if you entered them.",
         "Payment details, if you enter them: your PayPal, Revolut or Wise name and your IBAN. Only somebody who owes you money in a group sees them.",
@@ -78,6 +83,7 @@ export function privacy(a: About): Section[] {
         ...only(a.google_enabled, "To offer sign-in with Google, the sign-in page loads Google's button. Basis: the interest in an easy sign-in (Article 6(1)(f))."),
         ...only(a.demo_enabled, "To let people try Sharelo without an account. Basis: the interest in showing what it does (Article 6(1)(f))."),
         ...only(a.push_enabled, "To send notifications to your device. Basis: your consent (Article 6(1)(a)). You take it back by switching them off in Settings. What was sent before stays lawful."),
+        ...only(a.ai_enabled, "To read a receipt when you press the button. Basis: your consent (Article 6(1)(a)). You take it back under Account. What was sent before stays lawful."),
       ],
       text: [
         "An account needs an email address, a name and a way to sign in. Everything else is up to you: without it, only that function is missing. No computer makes decisions about you with legal or similarly serious consequences.",
@@ -102,6 +108,10 @@ export function privacy(a: About): Section[] {
           "Notifications go through the service of your browser: Google, Mozilla, Apple or Microsoft. They know the device. The text, which can hold names and amounts, is encrypted on the way and only your device can read it.",
         ),
         ...only(a.google_enabled, "Google: the sign-in page loads Google's button. If you use it, Google tells us your address and name, and knows that you signed in here."),
+        ...only(
+          a.ai_enabled,
+          "Anthropic gets the photo of a receipt, with everything printed on it, and the product names of the group, when somebody who agreed presses the button. Its service Claude reads the products. Anthropic does not train its models with it and deletes it within 30 days; what the law requires or what looks like misuse can be kept longer, for up to 2 years.",
+        ),
         "Splitwise, only when you import with a key: the server asks Splitwise with your key. The key is not stored.",
         "Exchange rates come from the European Central Bank and from the public list currency-api (at jsDelivr or Cloudflare Pages). The server asks for days and currencies, and nothing about you.",
         "A monitoring service may be told that a nightly job ran, with counts such as how many recurring expenses were made. No names, no amounts.",
@@ -148,6 +158,7 @@ export function privacy(a: About): Section[] {
         "Bank rows you imported: as long as the group they were imported into.",
         "Expenses, payments and groups: as long as the group exists. A group is deleted only together with the account of the person who is alone in it. A deleted expense is hidden, but stays in the database for just as long.",
         `A deleted receipt: ${days(a.receipt_days)}, then the file is erased.`,
+        ...only(a.ai_enabled, `What was read from a receipt: ${days(a.ai_lines_days)}. That the photo was read, and the corrected names, as long as the group. The record of costs: 400 days.`),
         "For limits on sign-in and mails: a scrambled form of the address and your network address, for up to about a day.",
         "An account that was never confirmed and never used is deleted after 30 days. A mail comes 8 days before.",
         `Backups: ${days(a.backup_days)} on the server${a.backup_remote_days === null ? ". They do not leave it" : `, and ${days(a.backup_remote_days)} in a second place`}. Whatever you delete is still in the backups for that long.`,

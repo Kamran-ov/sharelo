@@ -111,6 +111,47 @@ def _finish(todo: State, change: Change) -> bool:
     return True
 
 
+def receipt(todo: State, change: Change) -> bool:
+    """A receipt that somebody checked (095). `items` are rows of the list that are done with it.
+
+    A line with rows is a line of a finished shopping: what the other phone finished a moment ago
+    is at home already. A line without is like typing. Ticked or not does not matter here: the
+    tick may still wait on a phone, and the product is on the receipt."""
+    arriving = [(a, *_checked_arrival(todo, a)) for a in change.put]  # before anything is changed
+    if sum(is_there(p) for p in todo.packs.values()) + len(arriving) > MAX_PACKS:
+        raise LedgerError("pantry_full", f"a pantry has at most {MAX_PACKS} entries")
+    finished: dict[uuid.UUID, ShoppingItem] = {}
+    for row in todo.named(change):
+        if row.finished_at is None:
+            ticked = row.ticked_at or todo.now
+            todo.set_row(row, ticked_at=ticked, finished_at=todo.now, deleted_at=None)
+            finished[row.uid] = row
+    for arrival, name, key, amount in arriving:
+        # A row this server has never heard of still waits on the phone.
+        line = {uid for uid in arrival.items if uid in todo.rows}
+        rows = [finished.pop(uid) for uid in line if uid in finished]
+        if arrival.food is not None:
+            todo.remember(name, key, food=arrival.food)
+        said = todo.products.get(key)
+        # Only the group's own mark keeps it out: the person saw the line and ticked it.
+        if (line and not rows) or (said is not None and said.food is False):
+            continue
+        if arrival.item in todo.packs:
+            continue
+        pack = todo.add_pack(
+            arrival.item,
+            name=name,
+            name_key=key,
+            place=_place_for(todo, name, key, arrival.place),
+            best_before=arrival.best_before,
+            since=todo.day(change),
+            **(amount if amount["amount_milli"] is not None or not rows else _sum(rows)),
+        )
+        for row in rows:
+            todo.set_row(row, arrived_in=pack)
+    return True
+
+
 def take_back(todo: State, row: ShoppingItem) -> None:
     """Unticked after it was finished, so it was not bought and its pack is not there either. Not
     when another row came home in the same pack, or somebody has done anything with it since."""

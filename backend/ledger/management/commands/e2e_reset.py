@@ -11,6 +11,7 @@ from django.utils import timezone
 
 from accounts.models import NoLimits, Profile
 from ledger.management import (
+    ai_seed,
     export_seed,
     found_payments_seed,
     look_ahead_seed,
@@ -541,6 +542,16 @@ class Command(BaseCommand):
             help="reset Playwright worker N's database instead of DATABASE_URL's (034)",
         )
         parser.add_argument(
+            "--with-ai",
+            action="store_true",
+            help="the list of --with-shopping, and Alice may have receipts read (095)",
+        )
+        parser.add_argument(
+            "--with-ai-used-up",
+            action="store_true",
+            help="like --with-ai, and this month's money for it is spent",
+        )
+        parser.add_argument(
             "--with-pantry",
             action="store_true",
             help="the list of --with-shopping, and nine packs at home (094)",
@@ -689,6 +700,9 @@ class Command(BaseCommand):
                 seed_bank_formats()
             if options["with_split_payments"]:
                 seed_split_payments()
+            if options["with_ai"] or options["with_ai_used_up"]:
+                used = settings.AI_MONTHLY_LIMIT_USD if options["with_ai_used_up"] else 0
+                ai_seed.seed_ai(Group.objects.get(name="Home"), used)
             if options["with_pantry"]:
                 pantry_seed.seed_pantry(Group.objects.get(name="Home"))
             if options["with_shopping"]:

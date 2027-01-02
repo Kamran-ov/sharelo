@@ -8,6 +8,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from ledger.services import receipts
+from pantry.services import receipt_reading
 
 
 class LimitsSerializer(serializers.Serializer):
@@ -35,6 +36,8 @@ class AboutSerializer(serializers.Serializer):
     email_enabled = serializers.BooleanField()
     push_enabled = serializers.BooleanField()
     google_enabled = serializers.BooleanField()
+    ai_enabled = serializers.BooleanField(help_text="receipts can be read by Claude (095)")
+    ai_lines_days = serializers.IntegerField(help_text="until what was read is erased")
     demo_enabled = serializers.BooleanField()
     limits = LimitsSerializer()
 
@@ -61,6 +64,8 @@ class AboutView(APIView):
                 "email_enabled": settings.EMAIL_ENABLED,
                 "push_enabled": settings.PUSH_ENABLED,
                 "google_enabled": bool(settings.GOOGLE_CLIENT_ID),
+                "ai_enabled": bool(settings.ANTHROPIC_API_KEY),
+                "ai_lines_days": receipt_reading.KEEP_LINES.days,
                 "demo_enabled": settings.DEMO_OPEN,
                 "limits": {
                     "groups": settings.LIMIT_GROUPS,

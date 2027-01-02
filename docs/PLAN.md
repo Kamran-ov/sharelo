@@ -98,6 +98,13 @@ Every input becomes the same kind of expense record, so balances and analytics n
 - "Still there?" asks about at most five products nobody touched for long, at most once a week, and can be switched off.
 - Two phones, offline, access and deletion: as for the list.
 
+**Receipts into the pantry (Pantry & meals, part 3)**
+
+- A photo of the receipt fills the pantry: from an expense, in the pantry, or at the end of a shopping. Claude, a service of Anthropic, reads it; a person checks every line before anything is added.
+- Products already ticked are matched, and what came home a moment ago is not added twice. The same photo is read once. Corrected names are used the next time.
+- If the total differs from the expense, the app says so and changes nothing.
+- Off without a key on the server. The operator switches it on per account, with a limit in dollars per month. Each person agrees first to what is sent: the photo and the group's product names, nothing else.
+
 **Bank import (Revolut, Wise first)**
 
 - Upload the month's CSV; already-imported rows are skipped automatically.
@@ -165,6 +172,10 @@ Expenses are the source of truth: balances are always calculated from them, neve
 | Shopping item | Group, name, amount and unit, note, ticked, finished (one row per adding, no person) |
 | Pantry item | Group, name, amount and unit or "little left", place, best before, since, opened, used up (one row per pack, no person) |
 | Product | Group, name, section, food or not, place, always have: only what somebody in the group said |
+| Receipt reading | Group, check number of the photo, its lines and total for 30 days, when it was added |
+| Receipt word | Group, text on a receipt, the name the group gave it |
+| AI call | Account, purpose, model, cost, tokens, time; no content |
+| AI consent | Account, version of the text, agreed and taken back |
 | Recurring rule | Amount, payer, split, category, frequency, next date, paused |
 | Shop rule | Merchant text to category and split |
 | Receipt | Expense, photo or PDF, file name on the server, size, SHA-256 |
@@ -184,7 +195,7 @@ We can drop Splitwise after step 3; each step ends with passing tests before the
 5. **Bank import:** Revolut and Wise CSV, review list, shop rules.
 6. **Analytics:** chart design agreed first, then built.
 7. **Release:** hosting, domain, email service (Brevo free tier) for password reset and email verification, README, open-source licence, listing on alternative-app directories.
-8. **Pantry and meals**, in an app of its own (`pantry`): shopping list (093), pantry (094), meals.
+8. **Pantry and meals**, in an app of its own (`pantry`): shopping list (093), pantry (094), receipts (095), meals.
 
 **Stack:** Django + Django REST Framework (backend), Vite + TypeScript (frontend, installable PWA), PostgreSQL, Docker Compose; pytest and vitest. Built with the spec-driven development light track. Developed in WSL; tested on phone through a Cloudflare tunnel.
 

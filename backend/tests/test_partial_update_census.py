@@ -840,6 +840,7 @@ NOT_UPDATES: dict[str, str] = {
     "account/email": "sends mail; stores only a rate-limit row",
     "account/password": "replaces the password after checking the current one",
     "account/delete": "deletes the account; nothing is updated from the body",
+    "ai/consent": "agrees to one version of a text: a new row, nothing is changed",
     "push/subscriptions": "upserts a device by endpoint; every column comes from the body",
     "groups/": "creates a group",
     "categories/": "creates a household category (058)",
@@ -854,6 +855,10 @@ NOT_UPDATES: dict[str, str] = {
     "groups/{g}/trip/budgets/": "creates a trip budget",
     "groups/{g}/shopping/changes/": "a list of named changes, each with all its values; what "
     "each one writes: test_shopping_changes.py, test_pantry_changes.py",
+    "groups/{g}/expenses/{e}/receipts/{x}/read": "an action without a body: reads a photo once",
+    "groups/{g}/pantry/readings/": "reads a photo, which is not stored",
+    "groups/{g}/pantry/readings/{y}/confirm": "an action, done once: brings the checked lines "
+    "home; what each one writes: test_receipt_confirm.py",
     "groups/{g}/settlements/": "creates a settlement",
     "groups/{g}/move-to-home": "creates a twin settlement pair",
     "groups/{g}/share-link": "an action without a body: a new share token",
@@ -905,6 +910,7 @@ ID_LETTERS = (
     ("<str:token>", "{t}"),
     ("<int:eid>", "{e}"),
     ("<uuid:public_id>", "{x}"),
+    ("<uuid:uid>", "{y}"),
     ("<uuid:client_id>", "{k}"),
     ("<int:rid>", "{r}"),
     ("<int:aid>", "{a}"),
