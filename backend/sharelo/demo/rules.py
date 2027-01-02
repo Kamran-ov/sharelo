@@ -135,6 +135,7 @@ ALLOWED: dict[str, str] = {
     _G + "settlements/": "GET POST",
     _G + "settlements/<int:sid>/": "DELETE",
     _G + "shop-rules/": "GET POST",
+    _G + "pantry/": "GET",
     _G + "shopping/": "GET",
     _G + "shopping/changes/": "POST",
     _G + "shopping/suggestions/": "GET",

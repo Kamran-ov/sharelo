@@ -691,11 +691,12 @@ def purge_order() -> tuple:
         SubscriptionAnswer,
         TripBudget,
     )
-    from pantry.models import ProductSection, ShoppingChange, ShoppingItem
+    from pantry.models import PantryItem, Product, ShoppingChange, ShoppingItem
 
     return (
         ShoppingItem,
-        ProductSection,
+        PantryItem,
+        Product,
         ShoppingChange,
         PendingBankRow,
         ShopRule,

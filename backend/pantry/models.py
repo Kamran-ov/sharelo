@@ -32,6 +32,28 @@ class Section(models.TextChoices):
     OTHER = "other"
 
 
+class Place(models.TextChoices):
+    """Where a product is at home (094)."""
+
+    FRIDGE = "fridge"
+    FREEZER = "freezer"
+    CUPBOARD = "cupboard"
+
+
+def _amount_has_a_unit(name: str) -> models.CheckConstraint:
+    # `isnull=False` is spelled out: a comparison with NULL passes a CHECK.
+    return models.CheckConstraint(
+        condition=Q(amount_milli__isnull=True, unit="")
+        | Q(
+            amount_milli__isnull=False,
+            amount_milli__gt=0,
+            amount_milli__lte=AMOUNT_MAX,
+            unit__in=Unit.values,
+        ),
+        name=name,
+    )
+
+
 class LiveItemManager(models.Manager):
     def get_queryset(self):
         return super().get_queryset().filter(deleted_at__isnull=True)
@@ -53,6 +75,10 @@ class ShoppingItem(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     ticked_at = models.DateTimeField(null=True, blank=True)
     finished_at = models.DateTimeField(null=True, blank=True)
+    # The pack it came home in when the shopping was finished (094).
+    arrived_in = models.ForeignKey(
+        "PantryItem", on_delete=models.PROTECT, null=True, blank=True, related_name="+"
+    )
     deleted_at = models.DateTimeField(null=True, blank=True)
 
     objects = LiveItemManager()
@@ -61,17 +87,7 @@ class ShoppingItem(models.Model):
     class Meta:
         base_manager_name = "all_objects"
         constraints = [
-            # `isnull=False` is spelled out: a comparison with NULL passes a CHECK.
-            models.CheckConstraint(
-                condition=Q(amount_milli__isnull=True, unit="")
-                | Q(
-                    amount_milli__isnull=False,
-                    amount_milli__gt=0,
-                    amount_milli__lte=AMOUNT_MAX,
-                    unit__in=Unit.values,
-                ),
-                name="shoppingitem_amount_has_a_unit",
-            ),
+            _amount_has_a_unit("shoppingitem_amount_has_a_unit"),
             models.CheckConstraint(condition=~Q(name_key=""), name="shoppingitem_key_not_empty"),
             models.CheckConstraint(
                 condition=Q(finished_at__isnull=True) | Q(ticked_at__isnull=False),
@@ -92,12 +108,70 @@ class ShoppingItem(models.Model):
         ]
 
 
-class ProductSection(models.Model):
-    """Where this group wants a product, when it is not where the built-in words put it."""
+class PackAtHomeManager(models.Manager):
+    def get_queryset(self):
+        return super().get_queryset().filter(deleted_at__isnull=True, used_up_at__isnull=True)
+
+
+class PantryItem(models.Model):
+    """One pack at home (094, ADR 042). Packs are never summed, so that "opened" and a date say
+    which one they mean. `objects` are the packs that are still there."""
+
+    group = models.ForeignKey("ledger.Group", on_delete=models.PROTECT, related_name="+")
+    uid = models.UUIDField(unique=True)  # made on the device
+    name = models.CharField(max_length=100)
+    name_key = models.CharField(max_length=400)
+    amount_milli = models.IntegerField(null=True, blank=True)
+    unit = models.CharField(max_length=5, choices=Unit.choices, blank=True, default="")
+    # Without an amount, "have it" and "little left" are all there is to say.
+    little = models.BooleanField(default=False)
+    place = models.CharField(max_length=8, choices=Place.choices)
+    best_before = models.DateField(null=True, blank=True)  # only what somebody typed
+    since = models.DateField()
+    opened_on = models.DateField(null=True, blank=True)
+    # Null, exactly: nobody has changed or confirmed it since it came in.
+    touched_on = models.DateField(null=True, blank=True)
+    # It was put back on the shopping list once, so a late second phone does not do it again.
+    listed = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    used_up_at = models.DateTimeField(null=True, blank=True)
+    deleted_at = models.DateTimeField(null=True, blank=True)
+
+    objects = PackAtHomeManager()
+    all_objects = models.Manager()
+
+    class Meta:
+        base_manager_name = "all_objects"
+        constraints = [
+            _amount_has_a_unit("pantryitem_amount_has_a_unit"),
+            models.CheckConstraint(condition=~Q(name_key=""), name="pantryitem_key_not_empty"),
+            models.CheckConstraint(
+                condition=Q(little=False) | Q(amount_milli__isnull=True),
+                name="pantryitem_little_has_no_amount",
+            ),
+            models.CheckConstraint(
+                condition=Q(place__in=Place.values), name="pantryitem_known_place"
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["group", "id"],
+                condition=Q(deleted_at__isnull=True, used_up_at__isnull=True),
+                name="pantryitem_at_home",
+            ),
+        ]
+
+
+class Product(models.Model):
+    """What this group said about a product, where the built-in words are not right for it."""
 
     group = models.ForeignKey("ledger.Group", on_delete=models.PROTECT, related_name="+")
     name_key = models.CharField(max_length=400)
-    section = models.CharField(max_length=10, choices=Section.choices)
+    name = models.CharField(max_length=100, blank=True, default="")  # the newest spelling
+    section = models.CharField(max_length=10, choices=Section.choices, blank=True, default="")
+    food = models.BooleanField(null=True, blank=True)  # null: as its section
+    place = models.CharField(max_length=8, choices=Place.choices, blank=True, default="")
+    always_have = models.BooleanField(default=False)
 
     class Meta:
         constraints = [
@@ -106,8 +180,9 @@ class ProductSection(models.Model):
 
 
 class ShoppingChange(models.Model):
-    """Which changes of a device were carried out: a request can arrive twice (ADR 030). The id is
-    given under the group's lock, so the last one of a group is the revision of its list."""
+    """Which changes of a device were carried out, for the list and the pantry: a request can
+    arrive twice (ADR 030). The id is given under the group's lock, so the last one of a group is
+    the revision of both."""
 
     uid = models.UUIDField()
     group = models.ForeignKey("ledger.Group", on_delete=models.PROTECT, related_name="+")

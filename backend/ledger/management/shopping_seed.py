@@ -5,7 +5,8 @@ import uuid
 
 from ledger.models import Group
 from ledger.services import groups
-from pantry.services.shopping import Change, carry_out
+from pantry.services.changes import carry_out
+from pantry.services.state import Change
 
 TO_BUY = [
     ("Milk", 2_000_000, "ml", "oat"),

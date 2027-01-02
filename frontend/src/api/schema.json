@@ -4724,6 +4724,43 @@
                 }
             }
         },
+        "/api/groups/{group_id}/pantry/": {
+            "get": {
+                "operationId": "groups_pantry_retrieve",
+                "description": "What is at home (094). Read every 5 seconds while somebody looks at it.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Pantry"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/groups/{group_id}/pay/{mid}/": {
             "get": {
                 "operationId": "groups_pay_retrieve",
@@ -5705,7 +5742,7 @@
         "/api/groups/{group_id}/shopping/changes/": {
             "post": {
                 "operationId": "groups_shopping_changes_create",
-                "description": "Carries out the changes of one device, in order, each once.",
+                "description": "Carries out the changes of one device to the list and the pantry, in order, each once.",
                 "parameters": [
                     {
                         "in": "path",
@@ -8303,6 +8340,55 @@
                     "cents",
                     "key",
                     "label"
+                ]
+            },
+            "Arrival": {
+                "type": "object",
+                "properties": {
+                    "item": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "the id of the new pack"
+                    },
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "the rows of this line of the list",
+                        "maxItems": 1000
+                    },
+                    "name": {
+                        "type": "string",
+                        "maxLength": 1000
+                    },
+                    "amount_milli": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": -2147483648,
+                        "nullable": true,
+                        "description": "thousandths of `unit`; null = no amount"
+                    },
+                    "unit": {
+                        "type": "string",
+                        "maxLength": 20
+                    },
+                    "place": {
+                        "type": "string",
+                        "description": "only when somebody chose it; absent = the product's usual place",
+                        "maxLength": 20
+                    },
+                    "best_before": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "item",
+                    "items",
+                    "name"
                 ]
             },
             "Balances": {
@@ -12207,6 +12293,130 @@
                     "date"
                 ]
             },
+            "Pantry": {
+                "type": "object",
+                "properties": {
+                    "revision": {
+                        "type": "integer",
+                        "description": "the same number as the shopping list's"
+                    },
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PantryItem"
+                        }
+                    },
+                    "products": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PantryProduct"
+                        },
+                        "description": "those that somebody marked"
+                    },
+                    "typical": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TypicalDays"
+                        }
+                    }
+                },
+                "required": [
+                    "items",
+                    "products",
+                    "revision",
+                    "typical"
+                ]
+            },
+            "PantryItem": {
+                "type": "object",
+                "properties": {
+                    "uid": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "amount_milli": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "unit": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ShoppingItemUnitEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            }
+                        ]
+                    },
+                    "little": {
+                        "type": "boolean"
+                    },
+                    "place": {
+                        "$ref": "#/components/schemas/PlaceEnum"
+                    },
+                    "best_before": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true,
+                        "description": "only what somebody typed"
+                    },
+                    "since": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "opened_on": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "touched_on": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true,
+                        "description": "last changed or confirmed; null = not since it came in"
+                    },
+                    "section": {
+                        "$ref": "#/components/schemas/ShopSectionEnum"
+                    }
+                },
+                "required": [
+                    "amount_milli",
+                    "best_before",
+                    "little",
+                    "name",
+                    "opened_on",
+                    "place",
+                    "section",
+                    "since",
+                    "touched_on",
+                    "uid",
+                    "unit"
+                ]
+            },
+            "PantryProduct": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string"
+                    },
+                    "food": {
+                        "type": "boolean",
+                        "nullable": true,
+                        "description": "null = nobody said"
+                    },
+                    "always_have": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "always_have",
+                    "food",
+                    "name"
+                ]
+            },
             "PasswordChange": {
                 "type": "object",
                 "properties": {
@@ -13205,6 +13415,15 @@
                 ],
                 "type": "string",
                 "description": "* `none` - none\n* `before` - before\n* `running` - running\n* `open` - open\n* `after` - after"
+            },
+            "PlaceEnum": {
+                "enum": [
+                    "fridge",
+                    "freezer",
+                    "cupboard"
+                ],
+                "type": "string",
+                "description": "* `fridge` - Fridge\n* `freezer` - Freezer\n* `cupboard` - Cupboard"
             },
             "PlannedPayment": {
                 "type": "object",
@@ -14551,7 +14770,7 @@
                     "item": {
                         "type": "string",
                         "format": "uuid",
-                        "description": "add: the id of the new row"
+                        "description": "the id of the new row: add, put, and what used_up and relist may list"
                     },
                     "items": {
                         "type": "array",
@@ -14584,6 +14803,47 @@
                     "section": {
                         "type": "string",
                         "maxLength": 20
+                    },
+                    "on": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "the day on the phone; absent = the server's today"
+                    },
+                    "put": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Arrival"
+                        },
+                        "description": "finish: what goes into the pantry",
+                        "maxItems": 300
+                    },
+                    "little": {
+                        "type": "boolean",
+                        "description": "little left; only without an amount"
+                    },
+                    "place": {
+                        "type": "string",
+                        "description": "only when somebody chose it; absent = the product's usual place",
+                        "maxLength": 20
+                    },
+                    "best_before": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "opened_on": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true,
+                        "description": "opened: null = not opened"
+                    },
+                    "food": {
+                        "type": "boolean",
+                        "description": "product"
+                    },
+                    "always_have": {
+                        "type": "boolean",
+                        "description": "product"
                     }
                 },
                 "required": [
@@ -14624,10 +14884,20 @@
                     },
                     "list": {
                         "$ref": "#/components/schemas/ShoppingList"
+                    },
+                    "pantry": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/Pantry"
+                            }
+                        ],
+                        "nullable": true,
+                        "description": "null when none of the changes can have touched it"
                     }
                 },
                 "required": [
                     "list",
+                    "pantry",
                     "results"
                 ]
             },
@@ -14663,12 +14933,26 @@
                     },
                     "section": {
                         "$ref": "#/components/schemas/ShopSectionEnum"
+                    },
+                    "food": {
+                        "type": "boolean",
+                        "description": "goes into the pantry when it is bought"
+                    },
+                    "place": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/PlaceEnum"
+                            }
+                        ],
+                        "description": "its usual place at home\n\n* `fridge` - Fridge\n* `freezer` - Freezer\n* `cupboard` - Cupboard"
                     }
                 },
                 "required": [
                     "amount_milli",
+                    "food",
                     "name",
                     "note",
+                    "place",
                     "section",
                     "ticked",
                     "uid",
@@ -14732,10 +15016,18 @@
                     },
                     "section": {
                         "$ref": "#/components/schemas/ShopSectionEnum"
+                    },
+                    "food": {
+                        "type": "boolean"
+                    },
+                    "place": {
+                        "$ref": "#/components/schemas/PlaceEnum"
                     }
                 },
                 "required": [
+                    "food",
                     "name",
+                    "place",
                     "section"
                 ]
             },
@@ -17448,11 +17740,49 @@
                     "edit",
                     "remove",
                     "restore",
+                    "section",
                     "finish",
-                    "section"
+                    "put",
+                    "used_up",
+                    "relist",
+                    "back",
+                    "left",
+                    "opened",
+                    "seen",
+                    "pantry_edit",
+                    "pantry_remove",
+                    "product"
                 ],
                 "type": "string",
-                "description": "* `add` - add\n* `tick` - tick\n* `untick` - untick\n* `edit` - edit\n* `remove` - remove\n* `restore` - restore\n* `finish` - finish\n* `section` - section"
+                "description": "* `add` - add\n* `tick` - tick\n* `untick` - untick\n* `edit` - edit\n* `remove` - remove\n* `restore` - restore\n* `section` - section\n* `finish` - finish\n* `put` - put\n* `used_up` - used_up\n* `relist` - relist\n* `back` - back\n* `left` - left\n* `opened` - opened\n* `seen` - seen\n* `pantry_edit` - pantry_edit\n* `pantry_remove` - pantry_remove\n* `product` - product"
+            },
+            "TypicalDays": {
+                "type": "object",
+                "description": "Typical days from `since`, and after opening. For an estimate, never a statement.",
+                "properties": {
+                    "section": {
+                        "$ref": "#/components/schemas/ShopSectionEnum"
+                    },
+                    "fridge": {
+                        "type": "integer"
+                    },
+                    "freezer": {
+                        "type": "integer"
+                    },
+                    "cupboard": {
+                        "type": "integer"
+                    },
+                    "opened": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "cupboard",
+                    "freezer",
+                    "fridge",
+                    "opened",
+                    "section"
+                ]
             },
             "UnansweredPayment": {
                 "type": "object",

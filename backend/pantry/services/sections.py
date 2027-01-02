@@ -1,8 +1,8 @@
-"""Where a product stands in the shop: the group's own choice, else the built-in words."""
+"""Where a product belongs, in the shop and at home: the group's word, else the built-in words."""
 
 from functools import cache
 
-from pantry.models import Section
+from pantry.models import Place, Product, Section
 from pantry.services.names import name_key
 
 LONGEST_PHRASE = 4
@@ -103,5 +103,27 @@ def guess(key: str) -> Section:
     return Section.OTHER
 
 
-def section_of(key: str, own: dict[str, str]) -> str:
-    return own.get(key) or guess(key).value
+def section_of(key: str, said: Product | None) -> str:
+    return (said.section if said else "") or guess(key).value
+
+
+# 094. Nappies and cat food are more frequent there than baby food.
+NOT_FOOD = {Section.HOUSEHOLD, Section.CARE, Section.BABY}
+_PLACES = {
+    Section.PRODUCE: Place.FRIDGE,
+    Section.DAIRY: Place.FRIDGE,
+    Section.MEAT: Place.FRIDGE,
+    Section.FROZEN: Place.FREEZER,
+}
+
+
+def is_food(key: str, said: Product | None) -> bool:
+    """Only food goes into the pantry when a shopping is finished."""
+    if said is not None and said.food is not None:
+        return said.food
+    return section_of(key, said) not in NOT_FOOD
+
+
+def place_of(key: str, said: Product | None) -> str:
+    built_in = _PLACES.get(section_of(key, said), Place.CUPBOARD)
+    return (said.place if said else "") or built_in.value

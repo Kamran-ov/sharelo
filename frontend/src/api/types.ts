@@ -1402,6 +1402,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/groups/{group_id}/pantry/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description What is at home (094). Read every 5 seconds while somebody looks at it. */
+        get: operations["groups_pantry_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/groups/{group_id}/pay/{mid}/": {
         parameters: {
             query?: never;
@@ -1768,7 +1785,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Carries out the changes of one device, in order, each once. */
+        /** @description Carries out the changes of one device to the list and the pantry, in order, each once. */
         post: operations["groups_shopping_changes_create"];
         delete?: never;
         options?: never;
@@ -2387,6 +2404,23 @@ export interface components {
             frequency?: string;
             count?: number;
             merchant?: string;
+        };
+        Arrival: {
+            /**
+             * Format: uuid
+             * @description the id of the new pack
+             */
+            item: string;
+            /** @description the rows of this line of the list */
+            items: string[];
+            name: string;
+            /** @description thousandths of `unit`; null = no amount */
+            amount_milli?: number | null;
+            unit?: string;
+            /** @description only when somebody chose it; absent = the product's usual place */
+            place?: string;
+            /** Format: date */
+            best_before?: string | null;
         };
         Balances: {
             currency: string;
@@ -3574,6 +3608,44 @@ export interface components {
             /** Format: date */
             date: string;
         };
+        Pantry: {
+            /** @description the same number as the shopping list's */
+            revision: number;
+            items: components["schemas"]["PantryItem"][];
+            /** @description those that somebody marked */
+            products: components["schemas"]["PantryProduct"][];
+            typical: components["schemas"]["TypicalDays"][];
+        };
+        PantryItem: {
+            /** Format: uuid */
+            uid: string;
+            name: string;
+            amount_milli: number | null;
+            unit: components["schemas"]["ShoppingItemUnitEnum"] | components["schemas"]["BlankEnum"];
+            little: boolean;
+            place: components["schemas"]["PlaceEnum"];
+            /**
+             * Format: date
+             * @description only what somebody typed
+             */
+            best_before: string | null;
+            /** Format: date */
+            since: string;
+            /** Format: date */
+            opened_on: string | null;
+            /**
+             * Format: date
+             * @description last changed or confirmed; null = not since it came in
+             */
+            touched_on: string | null;
+            section: components["schemas"]["ShopSectionEnum"];
+        };
+        PantryProduct: {
+            name: string;
+            /** @description null = nobody said */
+            food: boolean | null;
+            always_have: boolean;
+        };
         PasswordChange: {
             current_password: string;
             new_password: string;
@@ -3885,6 +3957,13 @@ export interface components {
          * @enum {string}
          */
         PhaseEnum: "none" | "before" | "running" | "open" | "after";
+        /**
+         * @description * `fridge` - Fridge
+         *     * `freezer` - Freezer
+         *     * `cupboard` - Cupboard
+         * @enum {string}
+         */
+        PlaceEnum: "fridge" | "freezer" | "cupboard";
         PlannedPayment: {
             key: string;
             label: string;
@@ -4314,7 +4393,7 @@ export interface components {
             type: components["schemas"]["TypeEnum"];
             /**
              * Format: uuid
-             * @description add: the id of the new row
+             * @description the id of the new row: add, put, and what used_up and relist may list
              */
             item?: string;
             /** @description the rows that the person saw in the line */
@@ -4325,6 +4404,28 @@ export interface components {
             unit?: string;
             note?: string;
             section?: string;
+            /**
+             * Format: date
+             * @description the day on the phone; absent = the server's today
+             */
+            on?: string;
+            /** @description finish: what goes into the pantry */
+            put?: components["schemas"]["Arrival"][];
+            /** @description little left; only without an amount */
+            little?: boolean;
+            /** @description only when somebody chose it; absent = the product's usual place */
+            place?: string;
+            /** Format: date */
+            best_before?: string | null;
+            /**
+             * Format: date
+             * @description opened: null = not opened
+             */
+            opened_on?: string | null;
+            /** @description product */
+            food?: boolean;
+            /** @description product */
+            always_have?: boolean;
         };
         ShoppingChanges: {
             /** @description the member the device made the changes as */
@@ -4334,6 +4435,8 @@ export interface components {
         ShoppingChangesResult: {
             results: components["schemas"]["ShoppingResult"][];
             list: components["schemas"]["ShoppingList"];
+            /** @description null when none of the changes can have touched it */
+            pantry: components["schemas"]["Pantry"] | null;
         };
         ShoppingItem: {
             /** Format: uuid */
@@ -4344,6 +4447,16 @@ export interface components {
             note: string;
             ticked: boolean;
             section: components["schemas"]["ShopSectionEnum"];
+            /** @description goes into the pantry when it is bought */
+            food: boolean;
+            /**
+             * @description its usual place at home
+             *
+             *     * `fridge` - Fridge
+             *     * `freezer` - Freezer
+             *     * `cupboard` - Cupboard
+             */
+            place: components["schemas"]["PlaceEnum"];
         };
         /**
          * @description * `g` - g
@@ -4367,6 +4480,8 @@ export interface components {
         ShoppingSuggestion: {
             name: string;
             section: components["schemas"]["ShopSectionEnum"];
+            food: boolean;
+            place: components["schemas"]["PlaceEnum"];
         };
         SignUp: {
             email: string;
@@ -5199,11 +5314,29 @@ export interface components {
          *     * `edit` - edit
          *     * `remove` - remove
          *     * `restore` - restore
-         *     * `finish` - finish
          *     * `section` - section
+         *     * `finish` - finish
+         *     * `put` - put
+         *     * `used_up` - used_up
+         *     * `relist` - relist
+         *     * `back` - back
+         *     * `left` - left
+         *     * `opened` - opened
+         *     * `seen` - seen
+         *     * `pantry_edit` - pantry_edit
+         *     * `pantry_remove` - pantry_remove
+         *     * `product` - product
          * @enum {string}
          */
-        TypeEnum: "add" | "tick" | "untick" | "edit" | "remove" | "restore" | "finish" | "section";
+        TypeEnum: "add" | "tick" | "untick" | "edit" | "remove" | "restore" | "section" | "finish" | "put" | "used_up" | "relist" | "back" | "left" | "opened" | "seen" | "pantry_edit" | "pantry_remove" | "product";
+        /** @description Typical days from `since`, and after opening. For an estimate, never a statement. */
+        TypicalDays: {
+            section: components["schemas"]["ShopSectionEnum"];
+            fridge: number;
+            freezer: number;
+            cupboard: number;
+            opened: number;
+        };
         UnansweredPayment: {
             label: string;
             group_id: number;
@@ -7576,6 +7709,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SettlementOut"][];
+                };
+            };
+        };
+    };
+    groups_pantry_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Pantry"];
                 };
             };
         };

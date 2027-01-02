@@ -68,7 +68,8 @@ def test_purge_group_leaves_no_row_pointing_at_the_group():
 
     from importers.banks import shop_rules
     from ledger.services import budgets, merchants, recurring, trips
-    from pantry.services import shopping
+    from pantry.services.changes import carry_out
+    from pantry.services.state import Arrival, Change
     from tests.test_account_delete import FIXTURES
 
     diary, me = w.diary, DeleteWorld.m(w.diary, w.a)
@@ -96,11 +97,14 @@ def test_purge_group_leaves_no_row_pointing_at_the_group():
     budgets.create_budget(own_main, w.groceries, 10000, other)
     groups.set_kind(diary, "trip")
     trips.create_budget(diary, 10000, w.a, personal=True)
-    change = shopping.Change(uuid.uuid4(), "add", item=uuid.uuid4(), name="Milk")
-    section = shopping.Change(uuid.uuid4(), "section", name="Milk", section="frozen")
-    shopping.carry_out(diary, [change, section], w.a)
+    change = Change(uuid.uuid4(), "add", item=uuid.uuid4(), name="Milk")
+    section = Change(uuid.uuid4(), "section", name="Milk", section="frozen")
+    tick = Change(uuid.uuid4(), "tick", items=[change.item])
+    put = [Arrival(uuid.uuid4(), [change.item], "Milk")]
+    finish = Change(uuid.uuid4(), "finish", items=[change.item], put=put)
+    carry_out(diary, [change, section, tick, finish], w.a)
     member_ids = list(Member.objects.filter(group=diary).values_list("id", flat=True))
-    assert len(_referencing_rows(diary.id, member_ids)) >= 11
+    assert len(_referencing_rows(diary.id, member_ids)) >= 12
 
     groups.purge_group(diary)
     groups.purge_group(own_main)

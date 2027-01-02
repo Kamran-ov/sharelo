@@ -1,0 +1,210 @@
+[
+  {
+    "name": "a finished line comes home as it was corrected",
+    "rows": [{ "uid": "a", "name": "Milk", "amount_milli": 1000000, "unit": "ml", "ticked": true }, { "uid": "b", "name": "Bread" }],
+    "changes": [
+      { "type": "finish", "items": ["a"], "on": 0, "put": [{ "item": "p", "items": ["a"], "name": "Oat milk", "amount_milli": 2000000, "unit": "ml", "place": "cupboard", "best_before": 5 }] }
+    ],
+    "results": ["done"],
+    "list": [{ "uid": "b", "name": "Bread" }],
+    "pantry": [{ "uid": "p", "name": "Oat milk", "amount_milli": 2000000, "unit": "ml", "place": "cupboard", "best_before": 5, "since": 0, "section": "dairy" }]
+  },
+  {
+    "name": "a line that was left out does not come home",
+    "rows": [{ "uid": "a", "name": "Milk", "ticked": true }, { "uid": "b", "name": "Eggs", "ticked": true }],
+    "changes": [{ "type": "finish", "items": ["a", "b"], "on": 0, "put": [{ "item": "p", "items": ["b"], "name": "Eggs", "place": "fridge" }] }],
+    "results": ["done"],
+    "list": [],
+    "pantry": [{ "uid": "p", "name": "Eggs", "place": "fridge", "since": 0, "section": "dairy" }]
+  },
+  {
+    "name": "a second finish brings nothing",
+    "rows": [{ "uid": "a", "name": "Milk", "amount_milli": 1000000, "unit": "ml", "ticked": true }],
+    "changes": [
+      { "type": "finish", "items": ["a"], "on": 0, "put": [{ "item": "p", "items": ["a"], "name": "Milk", "amount_milli": 1000000, "unit": "ml", "place": "fridge" }] },
+      { "type": "finish", "items": ["a"], "on": 0, "put": [{ "item": "q", "items": ["a"], "name": "Milk", "amount_milli": 1000000, "unit": "ml", "place": "fridge" }] }
+    ],
+    "results": ["done", "done"],
+    "list": [],
+    "pantry": [{ "uid": "p", "name": "Milk", "amount_milli": 1000000, "unit": "ml", "place": "fridge", "since": 0, "section": "dairy" }]
+  },
+  {
+    "name": "a second finish with one more row brings only that one",
+    "rows": [
+      { "uid": "a", "name": "Milk", "amount_milli": 1000000, "unit": "ml", "ticked": true },
+      { "uid": "b", "name": "Milk", "amount_milli": 2000000, "unit": "ml", "ticked": true }
+    ],
+    "changes": [
+      { "type": "finish", "items": ["a"], "on": 0, "put": [{ "item": "p", "items": ["a"], "name": "Milk", "amount_milli": 1000000, "unit": "ml", "place": "fridge" }] },
+      { "type": "finish", "items": ["a", "b"], "on": 0, "put": [{ "item": "q", "items": ["a", "b"], "name": "Milk", "amount_milli": 3000000, "unit": "ml", "place": "fridge" }] }
+    ],
+    "results": ["done", "done"],
+    "list": [],
+    "pantry": [
+      { "uid": "p", "name": "Milk", "amount_milli": 1000000, "unit": "ml", "place": "fridge", "since": 0, "section": "dairy" },
+      { "uid": "q", "name": "Milk", "amount_milli": 2000000, "unit": "ml", "place": "fridge", "since": 0, "section": "dairy" }
+    ]
+  },
+  {
+    "name": "what is not in the basket does not come home",
+    "rows": [{ "uid": "a", "name": "Milk" }],
+    "changes": [{ "type": "finish", "items": ["a"], "on": 0, "put": [{ "item": "p", "items": ["a"], "name": "Milk", "place": "fridge" }] }],
+    "results": ["done"],
+    "list": [{ "uid": "a", "name": "Milk" }],
+    "pantry": []
+  },
+  {
+    "name": "a product marked as not food stays out",
+    "rows": [{ "uid": "a", "name": "Candles and tea", "ticked": true }],
+    "changes": [
+      { "type": "product", "name": "candles and TEA", "food": false },
+      { "type": "finish", "items": ["a"], "on": 0, "put": [{ "item": "p", "items": ["a"], "name": "Candles and tea", "place": "cupboard" }] }
+    ],
+    "results": ["done", "done"],
+    "list": [],
+    "pantry": [],
+    "products": [{ "name": "candles and TEA", "food": false, "always_have": false }]
+  },
+  {
+    "name": "marking a product as not food takes it out",
+    "packs": [{ "uid": "p", "name": "Soap flakes" }, { "uid": "q", "name": "Pasta" }],
+    "changes": [{ "type": "product", "name": "Soap flakes", "food": false }],
+    "results": ["done"],
+    "pantry": [{ "uid": "q", "name": "Pasta" }],
+    "products": [{ "name": "Soap flakes", "food": false, "always_have": false }]
+  },
+  {
+    "name": "typing a product, and one that is marked as not food",
+    "products_before": [{ "name": "Soap", "food": false }],
+    "changes": [
+      { "type": "put", "item": "p", "name": "Pasta", "amount_milli": 500000, "unit": "g", "place": "cupboard", "best_before": 90, "on": -1 },
+      { "type": "put", "item": "q", "name": "soap", "place": "cupboard", "on": 0 }
+    ],
+    "results": ["done", "refused"],
+    "pantry": [{ "uid": "p", "name": "Pasta", "amount_milli": 500000, "unit": "g", "place": "cupboard", "best_before": 90, "since": -1, "section": "dry" }],
+    "products": [{ "name": "Soap", "food": false, "always_have": false }]
+  },
+  {
+    "name": "used up, and its undo",
+    "packs": [{ "uid": "p", "name": "Milk" }, { "uid": "q", "name": "Eggs" }],
+    "changes": [
+      { "type": "used_up", "items": ["p", "q"], "item": "x", "on": 0 },
+      { "type": "back", "items": ["p"] }
+    ],
+    "results": ["done", "done"],
+    "list": [],
+    "pantry": [{ "uid": "p", "name": "Milk", "touched_on": 0 }]
+  },
+  {
+    "name": "the last pack of an always-have product goes on the list",
+    "packs": [{ "uid": "p", "name": "Milk" }, { "uid": "q", "name": "milk" }],
+    "products_before": [{ "name": "Milk", "always_have": true }],
+    "changes": [
+      { "type": "used_up", "items": ["p"], "item": "x", "on": 0 },
+      { "type": "used_up", "items": ["q"], "item": "y", "on": 0 }
+    ],
+    "results": ["done", "done"],
+    "list": [{ "uid": "y", "name": "milk" }],
+    "pantry": [],
+    "products": [{ "name": "Milk", "food": null, "always_have": true }]
+  },
+  {
+    "name": "an always-have product that is in the basket is not listed again",
+    "rows": [{ "uid": "a", "name": "Milk", "ticked": true }],
+    "packs": [{ "uid": "p", "name": "Milk" }],
+    "products_before": [{ "name": "Milk", "always_have": true }],
+    "changes": [{ "type": "used_up", "items": ["p"], "item": "x", "on": 0 }],
+    "results": ["done"],
+    "list": [{ "uid": "a", "name": "Milk", "ticked": true }],
+    "pantry": [],
+    "products": [{ "name": "Milk", "food": null, "always_have": true }]
+  },
+  {
+    "name": "a removed always-have product is not listed",
+    "packs": [{ "uid": "p", "name": "Milk" }],
+    "products_before": [{ "name": "Milk", "always_have": true }],
+    "changes": [{ "type": "pantry_remove", "items": ["p"] }],
+    "results": ["done"],
+    "list": [],
+    "pantry": [],
+    "products": [{ "name": "Milk", "food": null, "always_have": true }]
+  },
+  {
+    "name": "put on the list by hand, once per pack",
+    "packs": [{ "uid": "p", "name": "Milk", "amount_milli": 500000, "unit": "ml" }],
+    "changes": [
+      { "type": "used_up", "items": ["p"], "item": "x", "on": 0 },
+      { "type": "relist", "items": ["p"], "item": "y" },
+      { "type": "relist", "items": ["p"], "item": "z" }
+    ],
+    "results": ["done", "done", "done"],
+    "list": [{ "uid": "y", "name": "Milk" }],
+    "pantry": []
+  },
+  {
+    "name": "two people halve one pack",
+    "packs": [{ "uid": "p", "name": "Milk", "amount_milli": 2000000, "unit": "ml" }],
+    "changes": [
+      { "type": "left", "items": ["p"], "amount_milli": 1000000, "unit": "ml", "on": 0 },
+      { "type": "left", "items": ["p"], "amount_milli": 1000000, "unit": "ml", "on": 0 }
+    ],
+    "results": ["done", "done"],
+    "pantry": [{ "uid": "p", "name": "Milk", "amount_milli": 1000000, "unit": "ml", "touched_on": 0 }]
+  },
+  {
+    "name": "little left, of every row of the line",
+    "packs": [{ "uid": "p", "name": "Milk" }, { "uid": "q", "name": "Milk" }],
+    "changes": [{ "type": "left", "items": ["p", "q"], "little": true, "on": 0 }],
+    "results": ["done"],
+    "pantry": [{ "uid": "p", "name": "Milk", "little": true, "touched_on": 0 }, { "uid": "q", "name": "Milk", "little": true, "touched_on": 0 }]
+  },
+  {
+    "name": "opened: the first day counts, and null takes it back",
+    "packs": [{ "uid": "p", "name": "Milk", "opened_on": -2 }, { "uid": "q", "name": "Cream", "opened_on": -1 }],
+    "changes": [
+      { "type": "opened", "items": ["p"], "opened_on": 0, "on": 0 },
+      { "type": "opened", "items": ["q"], "opened_on": null, "on": 0 }
+    ],
+    "results": ["done", "done"],
+    "pantry": [{ "uid": "p", "name": "Milk", "opened_on": -2, "touched_on": 0 }, { "uid": "q", "name": "Cream", "touched_on": 0 }]
+  },
+  {
+    "name": "an edit puts the values in the first pack and removes the others",
+    "packs": [{ "uid": "p", "name": "Milk", "opened_on": -1 }, { "uid": "q", "name": "Milk" }],
+    "changes": [{ "type": "pantry_edit", "items": ["p", "q"], "name": "Oat milk", "amount_milli": 1000000, "unit": "ml", "place": "fridge", "best_before": 3, "on": 0 }],
+    "results": ["done"],
+    "pantry": [{ "uid": "p", "name": "Oat milk", "amount_milli": 1000000, "unit": "ml", "place": "fridge", "best_before": 3, "opened_on": -1, "touched_on": 0, "section": "dairy" }]
+  },
+  {
+    "name": "an edit of a pack that is used up is gone",
+    "packs": [{ "uid": "p", "name": "Milk" }],
+    "changes": [{ "type": "used_up", "items": ["p"], "item": "x", "on": 0 }, { "type": "pantry_edit", "items": ["p"], "name": "Cream", "on": 0 }],
+    "results": ["done", "gone"],
+    "pantry": []
+  },
+  {
+    "name": "still there",
+    "packs": [{ "uid": "p", "name": "Milk" }],
+    "changes": [{ "type": "seen", "items": ["p"], "on": -1 }],
+    "results": ["done"],
+    "pantry": [{ "uid": "p", "name": "Milk", "touched_on": -1 }]
+  },
+  {
+    "name": "unticked after it was finished, it is not at home either",
+    "rows": [{ "uid": "a", "name": "Milk", "ticked": true }],
+    "changes": [
+      { "type": "finish", "items": ["a"], "on": 0, "put": [{ "item": "p", "items": ["a"], "name": "Milk", "place": "fridge" }] },
+      { "type": "untick", "items": ["a"] }
+    ],
+    "results": ["done", "done"],
+    "list": [{ "uid": "a", "name": "Milk" }],
+    "pantry": []
+  },
+  {
+    "name": "a section is also for what is at home",
+    "packs": [{ "uid": "p", "name": "Tofu" }],
+    "changes": [{ "type": "section", "name": "TOFU", "section": "frozen" }],
+    "results": ["done"],
+    "pantry": [{ "uid": "p", "name": "Tofu", "section": "frozen" }]
+  }
+]
