@@ -1,7 +1,7 @@
 ---
 id: 093
 title: Shared shopping list
-status: in-review
+status: done
 risk: normal
 depends_on: [092]
 pr: 154

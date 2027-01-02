@@ -24,6 +24,7 @@ Status: accepted (ticket 093).
 
 ## Known limits
 
+- **After a rollback, signing out loses waiting changes.** An older app keeps them but does not know them, so its sign-out erases them without asking. Before a rollback, open the app online once on each phone.
 - A product that is new and added offline stands under Other until it is sent: the built-in words are only on the server.
 - Nothing is erased while the group exists; `LIMIT_SHOPPING_PER_DAY` (2,000 changes per group) protects the disk. It is the one limit that counts per group, because no row says who made it.
 - "egg" and "eggs" are two products.
