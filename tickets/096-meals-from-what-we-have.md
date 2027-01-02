@@ -1,7 +1,7 @@
 ---
 id: 096
 title: What can we cook? Meals from what is at home
-status: in-review
+status: done
 risk: risky
 depends_on: [095]
 pr: 158
