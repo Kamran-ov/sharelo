@@ -1157,6 +1157,7 @@ SCHEMA_PATHS = {
     "h": "{rule_id}",
     "f": "{format_id}",
     "c": "{cid}",
+    "y": "{uid}",
 }
 
 
