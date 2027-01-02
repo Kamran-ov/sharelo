@@ -4,7 +4,7 @@ title: Pantry — what we have at home
 status: in-review
 risk: normal
 depends_on: [093]
-pr:
+pr: 156
 ---
 
 ## Goal
