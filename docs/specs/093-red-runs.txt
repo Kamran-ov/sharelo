@@ -1,0 +1,97 @@
+Ticket 093: every KEY test red, each by one named change on the committed tests (1102783),
+then `git checkout` of the files and a clean `git status --short`. Green: 093-test-listing.txt.
+
+== KEY 1, change a: the queue keeps its rows in memory only (`stores()` and `record` use the fallback, not the device).
+make e2e-one T=arrive_once. Line 49 is the check after the app was closed and opened again.
+
+    Error: expect(locator).toHaveCount(expected) failed
+    Expected: 3
+    Received: 0
+      - Expect "toHaveCount" with timeout 5000ms
+      - waiting for getByTestId('shopping-done').getByRole('checkbox')
+        9 × locator resolved to 0 elements
+          - unexpected value "0"
+        at fourAreShown (/home/user/sharelo/frontend/e2e/shopping-offline.spec.ts:40:54)
+        at /home/user/sharelo/frontend/e2e/shopping-offline.spec.ts:49:9
+  1 failed
+
+== KEY 1, change b: the server looks up neither the row id nor the change id.
+make e2e-one T=arrive_once. The bread that somebody had put back was ticked again by the repeat.
+
+    - Expected  - 0
+    + Received  + 1
+    +   "Bread",
+        at /home/user/sharelo/frontend/e2e/shopping-offline.spec.ts:67:66
+  1 failed
+
+== KEY 2: the three views take the group without the membership check.
+pytest tests/test_shopping_access.py tests/test_api_access.py tests/test_api_former_members.py
+
+/home/user/sharelo/backend/tests/test_shopping_access.py:59: AssertionError:
+/home/user/sharelo/backend/tests/test_shopping_access.py:59: AssertionError:
+/home/user/sharelo/backend/tests/test_shopping_access.py:59: AssertionError:
+/home/user/sharelo/backend/tests/test_shopping_access.py:59: AssertionError:
+/home/user/sharelo/backend/tests/test_shopping_access.py:59: AssertionError:
+/home/user/sharelo/backend/tests/test_shopping_access.py:59: AssertionError:
+/home/user/sharelo/backend/tests/test_api_former_members.py:78: AssertionError: assert ('released guest', 200) == ('released guest', 404)
+/home/user/sharelo/backend/tests/test_api_former_members.py:78: AssertionError: assert ('released guest', 200) == ('released guest', 404)
+/home/user/sharelo/backend/tests/test_api_former_members.py:78: AssertionError: assert ('released guest', 400) == ('released guest', 404)
+FAILED tests/test_shopping_access.py::test_outsiders_and_former_members_reach_nothing[released guest]
+FAILED tests/test_shopping_access.py::test_outsiders_and_former_members_reach_nothing[deleted account]
+FAILED tests/test_shopping_access.py::test_outsiders_and_former_members_reach_nothing[ended guest]
+FAILED tests/test_shopping_access.py::test_outsiders_and_former_members_reach_nothing[ended account]
+FAILED tests/test_shopping_access.py::test_outsiders_and_former_members_reach_nothing[outsider]
+FAILED tests/test_shopping_access.py::test_outsiders_and_former_members_reach_nothing[nobody]
+FAILED tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[GET groups/{g}/shopping/]
+FAILED tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[GET groups/{g}/shopping/suggestions/]
+FAILED tests/test_api_access.py::test_every_group_route_is_404_for_outsider_and_open_to_guest_member[POST groups/{g}/shopping/changes/]
+FAILED tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/shopping/]
+FAILED tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[GET groups/{g}/shopping/suggestions/]
+FAILED tests/test_api_former_members.py::test_every_group_route_is_the_404_of_a_missing_group_for_every_former_member[POST groups/{g}/shopping/changes/]
+12 failed, 495 passed in 11.20s
+
+== KEY 3: no lookup in ShoppingChange. Red: tick, untick, remove, restore, finish, edit, section. Not red: add, which the unique row id guards too.
+(The day's limit also turns red: a repeat then counts.) pytest tests/test_shopping_changes.py
+
+/home/user/sharelo/backend/tests/test_shopping_changes.py:66: AssertionError: assert 'ticked' == 'open'
+/home/user/sharelo/backend/tests/test_shopping_changes.py:66: AssertionError: assert 'open' == 'ticked'
+/home/user/sharelo/backend/tests/test_shopping_changes.py:66: AssertionError: assert 'removed' == 'open'
+/home/user/sharelo/backend/tests/test_shopping_changes.py:66: AssertionError: assert 'open' == 'removed'
+/home/user/sharelo/backend/tests/test_shopping_changes.py:72: AssertionError: assert 'finished' == 'ticked'
+/home/user/sharelo/backend/tests/test_shopping_changes.py:81: AssertionError: assert 'Oat milk' == 'Soy milk'
+/home/user/sharelo/backend/tests/test_shopping_changes.py:89: AssertionError: assert 'frozen' == 'dairy'
+FAILED tests/test_shopping_changes.py::test_a_repeated_change_does_nothing[tick]
+FAILED tests/test_shopping_changes.py::test_a_repeated_change_does_nothing[untick]
+FAILED tests/test_shopping_changes.py::test_a_repeated_change_does_nothing[remove]
+FAILED tests/test_shopping_changes.py::test_a_repeated_change_does_nothing[restore]
+FAILED tests/test_shopping_changes.py::test_a_repeated_change_does_nothing[finish]
+FAILED tests/test_shopping_changes.py::test_a_repeated_edit_does_not_bring_the_old_text_back
+FAILED tests/test_shopping_changes.py::test_a_repeated_section_does_not_win_again
+FAILED tests/test_shopping_changes.py::test_the_days_limit_of_a_group - asser...
+8 failed, 97 passed in 5.55s
+
+== KEY 4: a tick goes to every row with the same key. pytest tests/test_shopping_changes.py -k 'tick_takes or cases'
+
+/home/user/sharelo/backend/tests/test_shopping_changes.py:160: AssertionError: assert [{'amount_mil...': True, ...}] == [{'amount_mil...: False, ...}]
+/home/user/sharelo/backend/tests/test_shopping_changes.py:132: AssertionError: assert [('Milk', 200..., 'ml', True)] == [('Milk', 200... 'ml', False)]
+FAILED tests/test_shopping_changes.py::test_the_cases_the_device_predicts[a tick takes only the rows that were seen]
+FAILED tests/test_shopping_changes.py::test_a_tick_takes_only_what_was_seen
+2 failed, 19 passed in 4.60s
+
+== KEY 4 on the device: vitest src/lib/shopping.test.ts
+
+ ❯ |threads| src/lib/shopping.test.ts (83 tests | 3 failed) 18ms
+   × the device predicts what the server does: a tick takes only the rows that were se… 5ms
+   × the device predicts what the server does: an edit takes the first live row when s… 1ms
+   × a tick takes only what was seen 1ms
+AssertionError: expected [ …(2) ] to deeply equal [ …(2) ]
+- Expected
++ Received
+AssertionError: expected [] to deeply equal [ { uid: 'b', name: 'Milk', …(5) } ]
+- Expected
++ Received
+AssertionError: expected [ [ 'Milk', '3 l', true ] ] to deeply equal [ [ 'Milk', '2 l', true ], …(1) ]
+- Expected
++ Received
+ Test Files  1 failed (1)
+      Tests  3 failed | 80 passed (83)

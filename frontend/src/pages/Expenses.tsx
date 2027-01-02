@@ -40,7 +40,7 @@ interface Pending {
   preview: number | null;
 }
 
-type SheetState = { kind: "add"; n: number; draft?: FormValues; draftFiles?: FormFile[]; copyOf?: ExpenseRow; error?: string | null } | { kind: "edit"; row: ExpenseRow } | null;
+type SheetState = { kind: "add"; n: number; draft?: Partial<FormValues>; draftFiles?: FormFile[]; copyOf?: ExpenseRow; error?: string | null } | { kind: "edit"; row: ExpenseRow } | null;
 
 export { shareText };
 
@@ -164,8 +164,8 @@ export default function Expenses() {
   const refreshReceipts = useReceiptRefresh();
   const { refresh } = actions;
 
-  const openAdd = (state: { draft?: FormValues; draftFiles?: FormFile[]; copyOf?: ExpenseRow; error?: string | null } = {}) => setSheet({ kind: "add", n: ++counter.current, ...state });
-  useAddRequest(() => openAdd());
+  const openAdd = (state: { draft?: Partial<FormValues>; draftFiles?: FormFile[]; copyOf?: ExpenseRow; error?: string | null } = {}) => setSheet({ kind: "add", n: ++counter.current, ...state });
+  useAddRequest((category) => openAdd(category === undefined ? {} : { draft: { category } }));
   // An add that failed while another form is open waits for it to close: neither text gets lost.
   const [refused, setRefused] = useState<{ draft: FormValues; draftFiles: FormFile[]; error: string }[]>([]);
   useEffect(() => {

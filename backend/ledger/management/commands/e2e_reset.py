@@ -16,6 +16,7 @@ from ledger.management import (
     look_ahead_seed,
     operator_seed,
     pay_seed,
+    shopping_seed,
     trip_seed,
     year_review_seed,
 )
@@ -539,6 +540,11 @@ class Command(BaseCommand):
             help="reset Playwright worker N's database instead of DATABASE_URL's (034)",
         )
         parser.add_argument(
+            "--with-shopping",
+            action="store_true",
+            help="also switch on Pantry & meals in Home, with six products to buy (093)",
+        )
+        parser.add_argument(
             "--with-payment-details",
             action="store_true",
             help="also payment details of Bea, a debt to her and one to Alice (083)",
@@ -677,6 +683,8 @@ class Command(BaseCommand):
                 seed_bank_formats()
             if options["with_split_payments"]:
                 seed_split_payments()
+            if options["with_shopping"]:
+                shopping_seed.seed_shopping(Group.objects.get(name="Home"))
             if options["with_payment_details"]:
                 pay_seed.seed_payment_details(Group.objects.get(name="Home"), PASSWORD)
             if options["with_operator"]:

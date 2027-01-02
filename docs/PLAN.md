@@ -82,6 +82,13 @@ Every input becomes the same kind of expense record, so balances and analytics n
 - When the trip is over, a summary says what it cost: per day, per person per day, by category and person, against the budget. It can be shared as an image or PDF without amounts and without other people's names.
 - Compare trips puts all my finished trips in one table. A finished trip where everybody has paid moves to Settled.
 
+**Shopping list (Pantry & meals, part 1)**
+
+- A switch per group, off at first. One list for everybody in the group, sorted by the sections of a shop.
+- `milk 2 l` is enough. The same product again raises the amount (500 g + 1 kg = 1.5 kg); things that cannot be added up stay two lines.
+- Two phones in the shop see each other's ticks within seconds. Without a connection everything works, and nothing typed or ticked is lost.
+- "Finish shopping" clears what was bought and can open a new expense with Groceries chosen. It never saves one by itself.
+
 **Bank import (Revolut, Wise first)**
 
 - Upload the month's CSV; already-imported rows are skipped automatically.
@@ -146,6 +153,7 @@ Expenses are the source of truth: balances are always calculated from them, neve
 | Category | Name, parent category (two levels) |
 | Category default | Default split per category, per group |
 | Trip budget | Group, owner (empty for the whole group), amount, shared or not |
+| Shopping item | Group, name, amount and unit, note, ticked, finished (one row per adding, no person) |
 | Recurring rule | Amount, payer, split, category, frequency, next date, paused |
 | Shop rule | Merchant text to category and split |
 | Receipt | Expense, photo or PDF, file name on the server, size, SHA-256 |
@@ -165,7 +173,7 @@ We can drop Splitwise after step 3; each step ends with passing tests before the
 5. **Bank import:** Revolut and Wise CSV, review list, shop rules.
 6. **Analytics:** chart design agreed first, then built.
 7. **Release:** hosting, domain, email service (Brevo free tier) for password reset and email verification, README, open-source licence, listing on alternative-app directories.
-8. **Later:** pantry and meals module.
+8. **Pantry and meals**, in an app of its own (`pantry`): shopping list (093), pantry, meals.
 
 **Stack:** Django + Django REST Framework (backend), Vite + TypeScript (frontend, installable PWA), PostgreSQL, Docker Compose; pytest and vitest. Built with the spec-driven development light track. Developed in WSL; tested on phone through a Cloudflare tunnel.
 

@@ -43,6 +43,9 @@ class Group(models.Model):
     # A trip's first and last day (081), set by hand; read only while `kind` is trip.
     trip_start = models.DateField(null=True, blank=True)
     trip_end = models.DateField(null=True, blank=True)
+    # Pantry & meals (093): shows the shopping list. Its tables are in the app `pantry`;
+    # switching off hides them and deletes nothing.
+    pantry_on = models.BooleanField(default=False)
     # Whose limit of groups it counts for, and whose limits its guests use (084, ADR 039). Null:
     # from before 084, or that account was deleted. Says nothing about rights in the group.
     created_by = models.ForeignKey(

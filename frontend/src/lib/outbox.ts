@@ -189,7 +189,7 @@ const DELETED_MEANWHILE = "This expense was deleted meanwhile.";
 const why = (e: unknown, files: number, otherwise: string) => ((e as Error | null)?.name === "QuotaExceededError" ? (files > 0 ? NO_ROOM : FULL) : otherwise);
 
 /** Runs a write a person is waiting for, and calls it off when the device takes too long. */
-async function inTime<T>(write: (signal: AbortSignal) => Promise<T>): Promise<T> {
+export async function inTime<T>(write: (signal: AbortSignal) => Promise<T>): Promise<T> {
   const stop = new AbortController();
   const timer = setTimeout(() => stop.abort(new Error("the device did not answer")), STORE_TIMEOUT_MS);
   try {

@@ -58,6 +58,7 @@ INSTALLED_APPS = [
     "accounts",
     "ledger",
     "importers",
+    "pantry",
 ]
 
 MIDDLEWARE = [
@@ -161,6 +162,9 @@ SPECTACULAR_SETTINGS = {
         # 066: rules are monthly or yearly, a found payment may also be weekly.
         "FrequencyEnum": "ledger.models.Frequency",
         "PaymentCadenceEnum": "ledger.models.PaymentCadence",
+        # 093: a product's place in the shop; the groups list has a `section` of its own (056).
+        "ShopSectionEnum": "pantry.models.Section",
+        "SectionEnum": ["main", "active", "settled", "hidden"],
     },
 }
 
@@ -226,6 +230,7 @@ LIMIT_GROUP_MEMBERS = env_number("LIMIT_GROUP_MEMBERS", 50)
 LIMIT_EXPENSES_PER_DAY = env_number("LIMIT_EXPENSES_PER_DAY", 300)
 LIMIT_IMPORT_ROWS = env_number("LIMIT_IMPORT_ROWS", 10_000)
 LIMIT_RECEIPT_MB = env_number("LIMIT_RECEIPT_MB", 500)
+LIMIT_SHOPPING_PER_DAY = env_number("LIMIT_SHOPPING_PER_DAY", 2_000)
 
 # The demo without an account (085, docs/ops.md "Demo"): on or off, how many at the same time, and
 # how many of these for one network.

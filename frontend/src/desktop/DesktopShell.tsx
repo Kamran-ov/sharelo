@@ -101,19 +101,19 @@ export default function DesktopShell() {
     setStoredWidth(w);
     if (commit) writeWidth(w);
   }, []);
-  const [adding, setAdding] = useState<{ groupId: number | null; copyOf?: ExpenseRow } | null>(null);
+  const [adding, setAdding] = useState<{ groupId: number | null; copyOf?: ExpenseRow; category?: number } | null>(null);
   const [help, setHelp] = useState(false);
   const [saved, setSaved] = useState<Saved | null>(null);
   const [kept, setKept] = useState<{ n: number; text: string } | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const opener = useRef<HTMLElement | null>(null);
 
-  const openAdd = (groupId: number | null = currentId, copyOf?: ExpenseRow) => {
+  const openAdd = (groupId: number | null = currentId, copyOf?: ExpenseRow, category?: number) => {
     if (adding) return;
     opener.current = document.activeElement as HTMLElement | null;
-    setAdding({ groupId, copyOf });
+    setAdding({ groupId, copyOf, category });
   };
-  useAddRequest(() => openAdd());
+  useAddRequest((category) => openAdd(currentId, undefined, category));
   const closeAdd = () => {
     setAdding(null);
     const back = opener.current;
@@ -174,6 +174,7 @@ export default function DesktopShell() {
         <AddExpensePanel
           groupId={adding.groupId}
           copyOf={adding.copyOf}
+          category={adding.category}
           notice={toast(true)}
           onClose={closeAdd}
           onSaved={(row, group, another) => {

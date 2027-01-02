@@ -30,6 +30,7 @@ function row(over: Partial<GroupListRow>): GroupListRow {
     link_active: true,
     is_solo: false,
     kind: "trip",
+    pantry_on: false,
     member_count: 2,
     my_net_cents: 0,
     last_activity: "2025-05-01",

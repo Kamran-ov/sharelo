@@ -18,13 +18,15 @@ export default function AddShortcut() {
 
 /** Runs `open` once for a page reached through the shortcut; the request is taken out of the history
  *  entry at once, so Back and reload do not open the form again. */
-export function useAddRequest(open: () => void) {
+export function useAddRequest(open: (category?: number) => void) {
   const location = useLocation();
   const navigate = useNavigate();
-  const asked = (location.state as { addExpense?: boolean } | null)?.addExpense === true;
+  // `category`: after a shopping trip (093).
+  const request = location.state as { addExpense?: boolean; category?: number } | null;
+  const asked = request?.addExpense === true;
   useEffect(() => {
     if (!asked) return;
     navigate({ pathname: location.pathname, search: location.search, hash: location.hash }, { replace: true, state: null });
-    open();
+    open(request?.category);
   }, [asked]);
 }

@@ -491,7 +491,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** @description 056: the group's type; the only group field edited after creation so far. */
+        /** @description 056: the group's type; 093: the switch for Pantry & meals. */
         patch: operations["groups_partial_update"];
         trace?: never;
     };
@@ -1740,6 +1740,57 @@ export interface paths {
          *     A missing group and a non-member get the same 404 so existence is not revealed.
          */
         patch: operations["groups_shop_rules_partial_update"];
+        trace?: never;
+    };
+    "/api/groups/{group_id}/shopping/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The open and the ticked rows. Read every 5 seconds while somebody looks at the list. */
+        get: operations["groups_shopping_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{group_id}/shopping/changes/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Carries out the changes of one device, in order, each once. */
+        post: operations["groups_shopping_changes_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{group_id}/shopping/suggestions/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description What the group bought before, for typing. */
+        get: operations["groups_shopping_suggestions_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/groups/{group_id}/splitwise-csv/import": {
@@ -3098,6 +3149,7 @@ export interface components {
             as_main?: boolean;
             kind?: string;
             trip?: components["schemas"]["TripCreate"];
+            pantry_on?: boolean;
         };
         GroupDetail: {
             id: number;
@@ -3115,6 +3167,8 @@ export interface components {
              *     * `other` - other
              */
             kind: components["schemas"]["GroupKindEnum"];
+            /** @description Pantry & meals is switched on (093) */
+            pantry_on: boolean;
             share_token: string | null;
             can_invite: boolean;
             members: components["schemas"]["GroupMember"][];
@@ -3152,6 +3206,8 @@ export interface components {
              *     * `other` - other
              */
             kind: components["schemas"]["GroupKindEnum"];
+            /** @description Pantry & meals is switched on (093) */
+            pantry_on: boolean;
             member_count: number;
             /** @description the session's member's net in the group currency: + is owed, - owes */
             my_net_cents: number;
@@ -3575,6 +3631,7 @@ export interface components {
         };
         PatchedGroupPatch: {
             kind?: string;
+            pantry_on?: boolean;
         };
         PatchedNotificationPrefs: {
             expenses?: boolean;
@@ -3763,9 +3820,15 @@ export interface components {
             diff_cents: number;
         };
         PeopleOverTime: {
-            unit: components["schemas"]["UnitEnum"];
+            unit: components["schemas"]["PeopleOverTimeUnitEnum"];
             rows: components["schemas"]["PeopleTimeRow"][];
         };
+        /**
+         * @description * `day` - day
+         *     * `month` - month
+         * @enum {string}
+         */
+        PeopleOverTimeUnitEnum: "day" | "month";
         PeoplePair: {
             a: number;
             b: number;
@@ -3978,6 +4041,13 @@ export interface components {
             expense: number | null;
             rule: number | null;
         };
+        /**
+         * @description * `done` - done
+         *     * `gone` - gone
+         *     * `refused` - refused
+         * @enum {string}
+         */
+        ResultEnum: "done" | "gone" | "refused";
         ReviewCounts: {
             to_review: number;
             suggested: number;
@@ -4214,6 +4284,89 @@ export interface components {
             params?: {
                 [key: string]: unknown;
             };
+        };
+        /**
+         * @description * `produce` - Produce
+         *     * `bakery` - Bakery
+         *     * `dairy` - Dairy
+         *     * `meat` - Meat
+         *     * `frozen` - Frozen
+         *     * `dry` - Dry
+         *     * `snacks` - Snacks
+         *     * `drinks` - Drinks
+         *     * `household` - Household
+         *     * `care` - Care
+         *     * `baby` - Baby
+         *     * `other` - Other
+         * @enum {string}
+         */
+        ShopSectionEnum: "produce" | "bakery" | "dairy" | "meat" | "frozen" | "dry" | "snacks" | "drinks" | "household" | "care" | "baby" | "other";
+        /**
+         * @description Only the shape is checked here (400 for the whole request). A value that cannot be stored
+         *     refuses its own change and lets the others through.
+         */
+        ShoppingChange: {
+            /**
+             * Format: uuid
+             * @description made on the device; the same id is carried out once
+             */
+            id: string;
+            type: components["schemas"]["TypeEnum"];
+            /**
+             * Format: uuid
+             * @description add: the id of the new row
+             */
+            item?: string;
+            /** @description the rows that the person saw in the line */
+            items?: string[];
+            name?: string;
+            /** @description thousandths of `unit`; null = no amount */
+            amount_milli?: number | null;
+            unit?: string;
+            note?: string;
+            section?: string;
+        };
+        ShoppingChanges: {
+            /** @description the member the device made the changes as */
+            member: number;
+            changes: components["schemas"]["ShoppingChange"][];
+        };
+        ShoppingChangesResult: {
+            results: components["schemas"]["ShoppingResult"][];
+            list: components["schemas"]["ShoppingList"];
+        };
+        ShoppingItem: {
+            /** Format: uuid */
+            uid: string;
+            name: string;
+            amount_milli: number | null;
+            unit: components["schemas"]["ShoppingItemUnitEnum"] | components["schemas"]["BlankEnum"];
+            note: string;
+            ticked: boolean;
+            section: components["schemas"]["ShopSectionEnum"];
+        };
+        /**
+         * @description * `g` - g
+         *     * `ml` - ml
+         *     * `piece` - piece
+         *     * `` -
+         * @enum {string}
+         */
+        ShoppingItemUnitEnum: "g" | "ml" | "piece";
+        ShoppingList: {
+            /** @description grows with every change; an answer with a smaller one is an older list */
+            revision: number;
+            items: components["schemas"]["ShoppingItem"][];
+        };
+        ShoppingResult: {
+            /** Format: uuid */
+            id: string;
+            result: components["schemas"]["ResultEnum"];
+            code: string | null;
+        };
+        ShoppingSuggestion: {
+            name: string;
+            section: components["schemas"]["ShopSectionEnum"];
         };
         SignUp: {
             email: string;
@@ -5039,6 +5192,18 @@ export interface components {
             /** @description the device takes the row of its own date */
             days: components["schemas"]["TripDay"][];
         };
+        /**
+         * @description * `add` - add
+         *     * `tick` - tick
+         *     * `untick` - untick
+         *     * `edit` - edit
+         *     * `remove` - remove
+         *     * `restore` - restore
+         *     * `finish` - finish
+         *     * `section` - section
+         * @enum {string}
+         */
+        TypeEnum: "add" | "tick" | "untick" | "edit" | "remove" | "restore" | "finish" | "section";
         UnansweredPayment: {
             label: string;
             group_id: number;
@@ -5048,12 +5213,6 @@ export interface components {
             id: number;
             display_name: string;
         };
-        /**
-         * @description * `day` - day
-         *     * `month` - month
-         * @enum {string}
-         */
-        UnitEnum: "day" | "month";
         UpcomingPayments: {
             currency: string;
             /** Format: date */
@@ -7891,6 +8050,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ShopRule"];
+                };
+            };
+        };
+    };
+    groups_shopping_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShoppingList"];
+                };
+            };
+        };
+    };
+    groups_shopping_changes_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShoppingChanges"];
+                "application/x-www-form-urlencoded": components["schemas"]["ShoppingChanges"];
+                "multipart/form-data": components["schemas"]["ShoppingChanges"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShoppingChangesResult"];
+                };
+            };
+        };
+    };
+    groups_shopping_suggestions_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShoppingSuggestion"][];
                 };
             };
         };

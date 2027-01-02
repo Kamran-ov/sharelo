@@ -410,7 +410,13 @@ def restores(source: Source) -> list[str]:
 
 # The one way back (docs/specs/070.md §5). A new one must bring the receipts back too, or say
 # why not, before it is added here.
-THE_WAY_BACK = ["ledger/services/expenses.py: expense.deleted_at = None"]
+THE_WAY_BACK = [
+    "ledger/services/expenses.py: expense.deleted_at = None",
+    # 093: rows of a shopping list, which have no receipts.
+    "pantry/services/shopping.py: "
+    "todo.set(row, ticked_at=row.ticked_at or todo.now, deleted_at=None)",
+    "pantry/services/shopping.py: todo.set(row, deleted_at=None)",
+]
 
 
 def test_an_expense_comes_back_in_one_place_only():

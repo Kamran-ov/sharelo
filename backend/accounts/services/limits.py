@@ -1,5 +1,6 @@
-"""What one account may add (084, ADR 039). Every number, every count and every message of the five
-limits is here; the values are in the settings (`LIMIT_*`).
+"""What one account may add (084, ADR 039). Every number, every count and every message of the
+limits is here; the values are in the settings (`LIMIT_*`). The one for the shopping list (093)
+is per group: its rows say nothing about who made them.
 
 They protect the disk of one small server, not money: a few requests at the same moment can each
 see "one below" and go over together. No lock, or a person's own expenses would wait for each other.
@@ -110,6 +111,23 @@ def check_expenses(who: Whom) -> None:
             "limit_expenses",
             f"{limit} expenses were added today, the most for one day. "
             "This one can be added tomorrow.",
+            limit,
+        )
+
+
+def check_shopping(who: Whom, group: Group, adding: int) -> None:
+    """`adding` without repeats. The device keeps what is refused and sends it again."""
+    from pantry.models import ShoppingChange
+
+    limit = settings.LIMIT_SHOPPING_PER_DAY
+    if who.free:
+        return
+    today = ShoppingChange.objects.filter(group=group, created_at__gte=day_start())
+    if today.count() + adding > limit:
+        raise _refuse(
+            "limit_shopping",
+            f"The list was changed {limit:,} times today, the most for one day. "
+            "This goes out tomorrow.",
             limit,
         )
 

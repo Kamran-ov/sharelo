@@ -246,6 +246,10 @@ ALLOWED_DATETIME_RANGES = {
         "return ImportBatch.objects.filter(started_at__gte=day_start())",
     ): "084: the start of today as a datetime",
     (
+        "accounts/services/limits.py",
+        "today = ShoppingChange.objects.filter(group=group, created_at__gte=day_start())",
+    ): "093: the start of today as a datetime",
+    (
         "accounts/services/operator_overview.py",
         'new = Profile.objects.filter(created_at__gte=since).annotate(day=TruncDate("created_at"))',
     ): "084: the start of a day as a datetime; TruncDate cuts in the server's zone",

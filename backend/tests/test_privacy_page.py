@@ -75,6 +75,9 @@ TABLES = {
     "ledger.Settlement": "payments between people",
     "ledger.SubscriptionAnswer": "recurring payments",
     "ledger.TripBudget": "budgets and trips",
+    "pantry.ProductSection": "the section of the shop a product belongs to",
+    "pantry.ShoppingChange": "The app does not store who added or ticked something",
+    "pantry.ShoppingItem": "Shopping lists of your groups",
     "sessions.Session": "where you are signed in now",
 }
 

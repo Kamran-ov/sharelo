@@ -21,6 +21,7 @@ from ledger.services import balances, categories, expenses, groups, recurring
 from tests.bank_formats_kit import make_format, read, stage
 from tests.conftest import World
 from tests.shared_world import shared
+from tests.shopping_kit import change
 
 pytestmark = pytest.mark.django_db
 
@@ -211,6 +212,13 @@ for _method, _field in (("GET", "?into"), ("POST", ".into")):
     )
 row("POST", f"{G}expenses/", ".category", lambda o, x: _expense(o, category=x.category))
 row("POST", f"{G}expenses/", ".payer_member", lambda o, x: _expense(o, payer_member=x.member))
+# 093. Row ids of a shopping list are made on the device: test_shopping_changes.py.
+row(
+    "POST",
+    f"{G}shopping/changes/",
+    ".member",
+    lambda o, x: {"member": x.member, "changes": [change("add", "a", name="Milk")]},
+)
 row(
     "POST",
     f"{G}expenses/",
@@ -414,6 +422,7 @@ for _method, _path, _field in [k for k in FIELDS if k[0] == "GET"]:
 NOT_AN_ID = {
     "payments",
     "amount_cents",
+    "amount_milli",
     "original_amount_cents",
     "min_amount",
     "max_amount",
@@ -514,7 +523,7 @@ def everything() -> dict[str, list]:
     skip = {"EmailRequest"}
     return {
         m.__name__: list(getattr(m, "all_objects", m._default_manager).order_by("pk").values())
-        for app in ("accounts", "ledger", "importers")
+        for app in ("accounts", "ledger", "importers", "pantry")
         for m in apps.get_app_config(app).get_models()
         if m.__name__ not in skip
     }

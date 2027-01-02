@@ -60,7 +60,7 @@ def fill_with_markers() -> set[str]:
     constraint protects keeps its value; the ones below must have taken the marker."""
     marked = set()
     for model in apps.get_models():
-        if model._meta.app_label not in ("ledger", "importers") and model is not Profile:
+        if model._meta.app_label not in ("ledger", "importers", "pantry") and model is not Profile:
             continue
         rows = getattr(model, "all_objects", model._default_manager)
         for field in model._meta.concrete_fields:

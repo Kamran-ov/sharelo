@@ -1459,7 +1459,7 @@
             },
             "patch": {
                 "operationId": "groups_partial_update",
-                "description": "056: the group's type; the only group field edited after creation so far.",
+                "description": "056: the group's type; 093: the switch for Pantry & meals.",
                 "parameters": [
                     {
                         "in": "path",
@@ -5661,6 +5661,140 @@
                 "responses": {
                     "204": {
                         "description": "No response body"
+                    }
+                }
+            }
+        },
+        "/api/groups/{group_id}/shopping/": {
+            "get": {
+                "operationId": "groups_shopping_retrieve",
+                "description": "The open and the ticked rows. Read every 5 seconds while somebody looks at the list.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ShoppingList"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/groups/{group_id}/shopping/changes/": {
+            "post": {
+                "operationId": "groups_shopping_changes_create",
+                "description": "Carries out the changes of one device, in order, each once.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ShoppingChanges"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ShoppingChanges"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ShoppingChanges"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ShoppingChangesResult"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/groups/{group_id}/shopping/suggestions/": {
+            "get": {
+                "operationId": "groups_shopping_suggestions_list",
+                "description": "What the group bought before, for typing.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/ShoppingSuggestion"
+                                    }
+                                }
+                            }
+                        },
+                        "description": ""
                     }
                 }
             }
@@ -10759,6 +10893,9 @@
                     },
                     "trip": {
                         "$ref": "#/components/schemas/TripCreate"
+                    },
+                    "pantry_on": {
+                        "type": "boolean"
                     }
                 },
                 "required": [
@@ -10796,6 +10933,10 @@
                             }
                         ],
                         "description": "what the group is for (056); editable\n\n* `home` - home\n* `trip` - trip\n* `other` - other"
+                    },
+                    "pantry_on": {
+                        "type": "boolean",
+                        "description": "Pantry & meals is switched on (093)"
                     },
                     "share_token": {
                         "type": "string",
@@ -10841,6 +10982,7 @@
                     "members",
                     "my_member_id",
                     "name",
+                    "pantry_on",
                     "paused_rules",
                     "receipt_storage",
                     "share_token",
@@ -10887,6 +11029,10 @@
                             }
                         ],
                         "description": "what the group is for (056); editable\n\n* `home` - home\n* `trip` - trip\n* `other` - other"
+                    },
+                    "pantry_on": {
+                        "type": "boolean",
+                        "description": "Pantry & meals is switched on (093)"
                     },
                     "member_count": {
                         "type": "integer"
@@ -10956,6 +11102,7 @@
                     "member_count",
                     "my_net_cents",
                     "name",
+                    "pantry_on",
                     "section",
                     "settled",
                     "years"
@@ -12247,6 +12394,9 @@
                     "kind": {
                         "type": "string",
                         "maxLength": 20
+                    },
+                    "pantry_on": {
+                        "type": "boolean"
                     }
                 }
             },
@@ -12864,7 +13014,7 @@
                 "type": "object",
                 "properties": {
                     "unit": {
-                        "$ref": "#/components/schemas/UnitEnum"
+                        "$ref": "#/components/schemas/PeopleOverTimeUnitEnum"
                     },
                     "rows": {
                         "type": "array",
@@ -12877,6 +13027,14 @@
                     "rows",
                     "unit"
                 ]
+            },
+            "PeopleOverTimeUnitEnum": {
+                "enum": [
+                    "day",
+                    "month"
+                ],
+                "type": "string",
+                "description": "* `day` - day\n* `month` - month"
             },
             "PeoplePair": {
                 "type": "object",
@@ -13488,6 +13646,15 @@
                     "row",
                     "rule"
                 ]
+            },
+            "ResultEnum": {
+                "enum": [
+                    "done",
+                    "gone",
+                    "refused"
+                ],
+                "type": "string",
+                "description": "* `done` - done\n* `gone` - gone\n* `refused` - refused"
             },
             "ReviewCounts": {
                 "type": "object",
@@ -14349,6 +14516,227 @@
                     "category",
                     "match_text",
                     "preset"
+                ]
+            },
+            "ShopSectionEnum": {
+                "enum": [
+                    "produce",
+                    "bakery",
+                    "dairy",
+                    "meat",
+                    "frozen",
+                    "dry",
+                    "snacks",
+                    "drinks",
+                    "household",
+                    "care",
+                    "baby",
+                    "other"
+                ],
+                "type": "string",
+                "description": "* `produce` - Produce\n* `bakery` - Bakery\n* `dairy` - Dairy\n* `meat` - Meat\n* `frozen` - Frozen\n* `dry` - Dry\n* `snacks` - Snacks\n* `drinks` - Drinks\n* `household` - Household\n* `care` - Care\n* `baby` - Baby\n* `other` - Other"
+            },
+            "ShoppingChange": {
+                "type": "object",
+                "description": "Only the shape is checked here (400 for the whole request). A value that cannot be stored\nrefuses its own change and lets the others through.",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "made on the device; the same id is carried out once"
+                    },
+                    "type": {
+                        "$ref": "#/components/schemas/TypeEnum"
+                    },
+                    "item": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "add: the id of the new row"
+                    },
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "the rows that the person saw in the line",
+                        "maxItems": 1000
+                    },
+                    "name": {
+                        "type": "string",
+                        "maxLength": 1000
+                    },
+                    "amount_milli": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": -2147483648,
+                        "nullable": true,
+                        "description": "thousandths of `unit`; null = no amount"
+                    },
+                    "unit": {
+                        "type": "string",
+                        "maxLength": 20
+                    },
+                    "note": {
+                        "type": "string",
+                        "maxLength": 1000
+                    },
+                    "section": {
+                        "type": "string",
+                        "maxLength": 20
+                    }
+                },
+                "required": [
+                    "id",
+                    "type"
+                ]
+            },
+            "ShoppingChanges": {
+                "type": "object",
+                "properties": {
+                    "member": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": -2147483648,
+                        "description": "the member the device made the changes as"
+                    },
+                    "changes": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ShoppingChange"
+                        },
+                        "maxItems": 50
+                    }
+                },
+                "required": [
+                    "changes",
+                    "member"
+                ]
+            },
+            "ShoppingChangesResult": {
+                "type": "object",
+                "properties": {
+                    "results": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ShoppingResult"
+                        }
+                    },
+                    "list": {
+                        "$ref": "#/components/schemas/ShoppingList"
+                    }
+                },
+                "required": [
+                    "list",
+                    "results"
+                ]
+            },
+            "ShoppingItem": {
+                "type": "object",
+                "properties": {
+                    "uid": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "amount_milli": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "unit": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ShoppingItemUnitEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            }
+                        ]
+                    },
+                    "note": {
+                        "type": "string"
+                    },
+                    "ticked": {
+                        "type": "boolean"
+                    },
+                    "section": {
+                        "$ref": "#/components/schemas/ShopSectionEnum"
+                    }
+                },
+                "required": [
+                    "amount_milli",
+                    "name",
+                    "note",
+                    "section",
+                    "ticked",
+                    "uid",
+                    "unit"
+                ]
+            },
+            "ShoppingItemUnitEnum": {
+                "enum": [
+                    "g",
+                    "ml",
+                    "piece"
+                ],
+                "type": "string",
+                "description": "* `g` - g\n* `ml` - ml\n* `piece` - piece\n* `` - "
+            },
+            "ShoppingList": {
+                "type": "object",
+                "properties": {
+                    "revision": {
+                        "type": "integer",
+                        "description": "grows with every change; an answer with a smaller one is an older list"
+                    },
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ShoppingItem"
+                        }
+                    }
+                },
+                "required": [
+                    "items",
+                    "revision"
+                ]
+            },
+            "ShoppingResult": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "result": {
+                        "$ref": "#/components/schemas/ResultEnum"
+                    },
+                    "code": {
+                        "type": "string",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "code",
+                    "id",
+                    "result"
+                ]
+            },
+            "ShoppingSuggestion": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string"
+                    },
+                    "section": {
+                        "$ref": "#/components/schemas/ShopSectionEnum"
+                    }
+                },
+                "required": [
+                    "name",
+                    "section"
                 ]
             },
             "SignUp": {
@@ -17052,6 +17440,20 @@
                     "person_name"
                 ]
             },
+            "TypeEnum": {
+                "enum": [
+                    "add",
+                    "tick",
+                    "untick",
+                    "edit",
+                    "remove",
+                    "restore",
+                    "finish",
+                    "section"
+                ],
+                "type": "string",
+                "description": "* `add` - add\n* `tick` - tick\n* `untick` - untick\n* `edit` - edit\n* `remove` - remove\n* `restore` - restore\n* `finish` - finish\n* `section` - section"
+            },
             "UnansweredPayment": {
                 "type": "object",
                 "properties": {
@@ -17085,14 +17487,6 @@
                     "display_name",
                     "id"
                 ]
-            },
-            "UnitEnum": {
-                "enum": [
-                    "day",
-                    "month"
-                ],
-                "type": "string",
-                "description": "* `day` - day\n* `month` - month"
             },
             "UpcomingPayments": {
                 "type": "object",

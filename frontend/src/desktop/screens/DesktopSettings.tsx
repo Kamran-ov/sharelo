@@ -6,6 +6,7 @@ import { api, ApiError, type GroupDetail, type Me, type RecurringStatus } from "
 import { useMe, useServerZone } from "../../auth";
 import CategoriesManager from "../../components/CategoriesManager";
 import { GroupTypeCard } from "../../components/groupList";
+import { PantryCard } from "../../components/PantrySwitch";
 import { TripSettingsCard } from "../../components/TripCard";
 import Icon from "../../components/Icon";
 import { ErrorText, LoadFailure, LoadingBlock } from "../../components/ui";
@@ -116,6 +117,7 @@ function GroupSection({ group }: { group: GroupDetail }) {
       <SectionHead title="Group" />
       <GroupTypeCard group={group} />
       <TripSettingsCard group={group} />
+      <PantryCard group={group} />
       <ReceiptStorage storage={group.receipt_storage} />
       {group.link_active !== null && (
         <div className="space-y-2 rounded-card border border-line bg-card p-4">

@@ -71,6 +71,7 @@ replace that link too. **Unblock** gives everything back except the devices for 
 | `LIMIT_EXPENSES_PER_DAY` | 300 | typed expenses since midnight, deleted ones too |
 | `LIMIT_IMPORT_ROWS` | 10000 | new rows of one import, and of all imports since midnight |
 | `LIMIT_RECEIPT_MB` | 500 | receipt files, deleted ones for 30 more days |
+| `LIMIT_SHOPPING_PER_DAY` | 2000 | changes to **one group's** shopping list since midnight; they wait on the phone and go out later |
 
 After a change: `sudo $COMPOSE up -d backend cron`. Anything but a whole number above 0 stops the app from starting. Lowering a limit deletes
 nothing. What guests do counts for the account that made the group (ADR 039).
@@ -1420,3 +1421,17 @@ No migration, and no stored row changes.
 | New group, type Trip, ten days from today, "Budget for everyone" 1000, "Budget for me" 432.10 | the card says "You can still spend 43.21 … today" for me and 100.00 for everyone, before anybody joined |
 | The same with the last day before the first | "The trip ends before it starts." under the last day, and no new group in the list |
 | Open that trip on your partner's phone after they joined | the 1,000.00, no sign of the 432.10 |
+
+## Production checks after deploying ticket 093 (expected values)
+
+Two migrations: `ledger 0027` adds one column, `pantry 0001` three empty tables.
+
+| Check | Expected |
+|---|---|
+| Balances and number of expenses before and after the deploy | the same |
+| `sudo $COMPOSE exec db psql -U sharelo -d sharelo -tc "SELECT (SELECT count(*) FROM pantry_shoppingitem), (SELECT count(*) FROM pantry_shoppingchange), (SELECT count(*) FROM ledger_group WHERE pantry_on)"` right after | 0, 0, 0 |
+| Any group on both phones | no "Shopping" tab; the only new thing is "Pantry & meals" in the group settings |
+| Switch it on in Home, add `milk 2 l` on one phone | the other phone shows "Milk 2 l" under Dairy & eggs within 10 seconds |
+| `500 g flour`, then `1 kg flour` | one line, 1.5 kg |
+| One phone in flight mode: tick 3, add 1, close the app, open it, flight mode off | the other phone shows exactly these 4; `pantry_shoppingchange` has grown by 4 |
+| Finish shopping → "Finish and add the expense" | the add form with Groceries; no expense before Save |

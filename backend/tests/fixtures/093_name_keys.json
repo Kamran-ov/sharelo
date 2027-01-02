@@ -1,0 +1,17 @@
+[
+  ["milk", "milk"],
+  ["  Oat   MILK ", "oat milk"],
+  ["Caffè", "caffe"],
+  ["Crème fraîche", "creme fraiche"],
+  ["Jalapeño", "jalapeno"],
+  ["Milk 3.5%", "milk 3.5%"],
+  ["7Up", "7up"],
+  ["eggs", "eggs"],
+  ["Süßkartoffel", "sußkartoffel"],
+  ["tea\u00a0bags", "tea bags"],
+  ["\u212bland", "aland"],
+  ["\ufb01sh", "fish"],
+  ["Молоко", "молоко"],
+  ["牛乳", "牛乳"],
+  ["\u0301", ""]
+]

@@ -14,7 +14,7 @@ export default function DesktopGroupFrame() {
   const { id } = useParams();
   const group = useGroup(id);
   useRememberGroup(group.data?.id);
-  useKeepGroup(group.data?.id);
+  useKeepGroup(group.data);
   const { data: me } = useMe();
   if (group.isPending) return <p className="p-6 text-muted">Loading…</p>;
   if (group.isError) {
