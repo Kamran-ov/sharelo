@@ -7,6 +7,7 @@ import { isOnline, noAnswer, onReturn, useOnline } from "../lib/connection";
 import { shortDay, localToday } from "../lib/dates";
 import { flush, forgetMisses, isMine, onNotice, snapshot, start, useOutbox } from "../lib/outbox";
 import { useAsOf } from "../lib/savedReads";
+import { flushShopping, retryShoppingNow, shoppingSnapshot, startShopping } from "../lib/shoppingQueue";
 import { sendReceipts } from "../lib/receiptUploads";
 import Icon from "./Icon";
 import { useReceiptRefresh } from "./Receipts";
@@ -67,10 +68,11 @@ export function stamp(ms: number): string {
 }
 
 /** Under figures: when they were true, and what is not in them. `groupId` null = Home, so rows of every group. */
-export function LastKnown({ reads, groupId, className = "" }: { reads: string[]; groupId: number | null; className?: string }) {
+export function LastKnown({ reads, groupId, className = "", expenses = true }: { reads: string[]; groupId: number | null; className?: string; /** false: not about expenses (093). */ expenses?: boolean }) {
   const at = useAsOf(reads);
   const { data: me } = useMe();
-  const waiting = useOutbox().rows.filter((r) => r.state !== "deleting" && isMine(r, me) && (groupId === null || r.groupId === groupId)).length;
+  const rows = useOutbox().rows.filter((r) => r.state !== "deleting" && isMine(r, me) && (groupId === null || r.groupId === groupId)).length;
+  const waiting = expenses ? rows : 0;
   if (at === null && waiting === 0) return null;
   return (
     <div className={`space-y-0.5 px-1 text-sm text-muted ${className}`}>
@@ -79,6 +81,9 @@ export function LastKnown({ reads, groupId, className = "" }: { reads: string[];
     </div>
   );
 }
+
+/** 093: changes to shopping lists go out the same way, in their own queue. */
+const shoppingWaits = () => shoppingSnapshot().rows.some((r) => r.state === "waiting");
 
 /** Watches the connection and sends what waits. Once, for the whole app. */
 export function ConnectionWatch() {
@@ -91,11 +96,16 @@ export function ConnectionWatch() {
     const look = () => {
       if (document.visibilityState === "hidden") return;
       if (!isOnline()) void probe();
-      else if (snapshot().rows.length > 0) void flush();
+      else {
+        if (snapshot().rows.length > 0) void flush();
+        if (shoppingWaits()) void flushShopping();
+      }
     };
     const comeBack = onReturn(() => {
       void qc.invalidateQueries();
       void flush();
+      retryShoppingNow();
+      if (shoppingWaits()) void flushShopping();
     });
     const stopNotices = onNotice((n) => {
       if (n.kind === "may-remain") return setNote(`The expense may already have been saved in ${n.groupName}. You can't check that any more; ask someone there.`);
@@ -112,14 +122,17 @@ export function ConnectionWatch() {
       void probe();
     };
     const back = () => {
-      if (document.visibilityState !== "hidden") forgetMisses();
+      if (document.visibilityState !== "hidden") {
+        forgetMisses();
+        retryShoppingNow();
+      }
       look();
     };
     window.addEventListener("offline", lost);
     window.addEventListener("online", found);
     document.addEventListener("visibilitychange", back);
     const timer = setInterval(look, LOOK_AGAIN_MS);
-    void start().then(look);
+    void Promise.all([start(), startShopping()]).then(look);
     return () => {
       comeBack();
       stopNotices();
@@ -146,6 +159,10 @@ export function ConnectionWatch() {
   const who = me?.profile?.id ?? me?.guest_memberships.join();
   useEffect(() => {
     if (who && snapshot().rows.length > 0) void flush();
+    if (who && shoppingWaits()) {
+      retryShoppingNow();
+      void flushShopping();
+    }
   }, [who]);
 
   const closeSent = useCallback(() => setSent(0), []);

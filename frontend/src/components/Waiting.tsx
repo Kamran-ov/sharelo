@@ -11,6 +11,7 @@ import { useOnline } from "../lib/connection";
 import { shortDay } from "../lib/dates";
 import type { FormValues } from "../lib/expenseBody";
 import { formatMoney, parseAmount } from "../lib/money";
+import { dropChanges, flushShopping, mineOf, retryShoppingNow, useShoppingQueue, type WaitingChange } from "../lib/shoppingQueue";
 import { dayIsFull, deleteRows, edit, flush, hold, isMine, mayBeThere, remove, useOutbox, written, type Waiting } from "../lib/outbox";
 import type { SheetSubmit } from "../pages/expenseForm";
 import ExpenseSheet from "../pages/ExpenseSheet";
@@ -103,8 +104,28 @@ export function WaitingBlock({ groupId, className = "" }: { groupId?: number; cl
         </section>
       )}
       {editor}
+      <LostShopping groupId={groupId} className={className} />
     </>
   );
+}
+
+const changes = (n: number) => (n === 1 ? "1 change" : `${n} changes`);
+
+/** Ticket 093: changes to the list of a group this person is not in any more. */
+function LostShopping({ groupId, className = "" }: { groupId?: number; className?: string }) {
+  const { data: me } = useMe();
+  const lost = new Map<number, WaitingChange[]>();
+  for (const r of mineOf(useShoppingQueue().rows, me)) if (r.state === "lost" && (groupId === undefined || r.groupId === groupId)) lost.set(r.groupId, [...(lost.get(r.groupId) ?? []), r]);
+  return [...lost.values()].map((rows) => (
+    <div key={rows[0].groupId} className={className}>
+      <Card className="space-y-2 border-danger" data-testid="lost-shopping">
+        <p className="break-words text-sm">
+          {rows[0].reason} {changes(rows.length)} to its shopping list {rows.length === 1 ? "was" : "were"} not sent.
+        </p>
+        <Button onClick={() => void dropChanges(rows.map((r) => r.id))}>Discard</Button>
+      </Card>
+    </div>
+  ));
 }
 
 const MAYBE = (groupName: string) => `It may already have been saved in ${groupName}. You can't check that any more; ask someone there.`;
@@ -267,14 +288,45 @@ export function WaitingSummary() {
           <WaitingBlock />
         </Frame>
       )}
+      {!open && <LostShopping />}
       <OthersRows />
     </>
+  );
+}
+
+/** 093: the same for changes to shopping lists, which hold no money and no reason to sign in again but the list itself. */
+function OthersShopping() {
+  const { data: me } = useMe();
+  const { rows } = useShoppingQueue();
+  const mine = new Set(mineOf(rows, me));
+  const theirs = rows.filter((r) => !mine.has(r));
+  const [sure, setSure] = useState(false);
+  if (!me || theirs.length === 0) return null; // load-state: rows of this device, not of a query
+  const one = theirs.length === 1;
+  return (
+    <Card variant="soft" className="space-y-2" role="region" aria-label="Shopping list changes on this device" data-testid="others-shopping">
+      <p className="break-words text-sm">
+        {changes(theirs.length)} to a shopping list {one ? "waits" : "wait"} on this device. Sign in with the account that made {one ? "it" : "them"} to send {one ? "it" : "them"}.
+      </p>
+      <Button variant="ghost" className="px-0 text-sm" onClick={() => (sure ? void dropChanges(theirs.map((r) => r.id)) : setSure(true))}>
+        {sure ? "Delete for good" : one ? "Delete it" : "Delete them"}
+      </Button>
+    </Card>
   );
 }
 
 /** Expenses of a session that ended by itself. Whoever looks at this page sees a number, never what they are; a guest has
  *  no account to come back with, so theirs are written out. */
 export function OthersRows() {
+  return (
+    <>
+      <OthersExpenses />
+      <OthersShopping />
+    </>
+  );
+}
+
+function OthersExpenses() {
   const { data: me } = useMe();
   const rows = useOutbox().rows.filter((r) => !isMine(r, me));
   const [sure, setSure] = useState(false);
@@ -319,16 +371,20 @@ export function useAskBeforeSignOut(signOut: () => void): { ask: () => void; que
   const online = useOnline();
   const [open, setOpen] = useState(false);
   const [sending, setSending] = useState(false);
-  const n = rows.length;
+  const shopping = useShoppingQueue().rows.length;
+  const expenses = rows.length;
+  const n = expenses + shopping;
+  const what = [expenses > 0 && (expenses === 1 ? "1 expense" : `${expenses} expenses`), shopping > 0 && `${changes(shopping)} to shopping lists`].filter(Boolean).join(" and ");
   const sendNow = async () => {
     setSending(true);
-    await flush(true).catch(() => undefined);
+    retryShoppingNow();
+    await Promise.all([flush(true), flushShopping()]).catch(() => undefined);
     setSending(false);
   };
   const question = open && (
     <Frame title="Sign out" onClose={() => setOpen(false)}>
       <div className="space-y-4">
-        <p className="break-words font-medium">{n === 0 ? "Everything here is sent." : `${n === 1 ? "1 expense is" : `${n} expenses are`} not sent yet. Signing out deletes ${n === 1 ? "it" : "them"}.`}</p>
+        <p className="break-words font-medium">{n === 0 ? "Everything here is sent." : `${what} ${n === 1 ? "is" : "are"} not sent yet. Signing out deletes ${n === 1 ? "it" : "them"}.`}</p>
         {!online && <ErrorText>Signing out and sending need internet.</ErrorText>}
         {n > 0 && (
           <Button variant="primary" className="w-full" disabled={!online || sending} onClick={() => void sendNow()}>

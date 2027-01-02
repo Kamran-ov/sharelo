@@ -1,4 +1,5 @@
 import type { Waiting } from "./outbox";
+import type { WaitingChange } from "./shoppingQueue";
 import { ownName } from "./demo";
 
 /**
@@ -11,6 +12,15 @@ export interface SavedRead {
   body: unknown;
   /** Milliseconds, the device's clock. */
   at: number;
+}
+
+/** Ticket 093: for an answer that carries a revision. One that left before the stored one came must not replace it. After
+ *  a minute it does: a database that was restored begins with smaller revisions. */
+const IN_FLIGHT_MS = 60_000;
+function isOlder(row: SavedRead, stored: SavedRead | undefined): boolean {
+  const revision = (r: SavedRead | undefined) => (r?.body as { revision?: number } | null | undefined)?.revision;
+  const [a, b] = [revision(row), revision(stored)];
+  return a !== undefined && b !== undefined && a < b && row.at - stored!.at < IN_FLIGHT_MS;
 }
 
 export type ChangeRow = (stored: Waiting) => Waiting | null | undefined;
@@ -33,6 +43,16 @@ export interface DeviceStore {
    * another tab did in between is never overwritten unseen. Resolves to the row afterwards, or null when there is none.
    */
   changeWaiting(id: string, change: ChangeRow, signal?: AbortSignal): Promise<Waiting | null>;
+  /**
+   * Ticket 093: changes to shopping lists lie in the store of the waiting expenses, told apart by `v`. A store of their
+   * own would need a new version of the database, and after a rollback the older app could not open it any more, so the
+   * expenses in it would be out of reach.
+   */
+  changes(): Promise<WaitingChange[]>;
+  /** All or none, each after everything stored before (`n`). `signal` as in `putWaiting`. */
+  putChanges(rows: WaitingChange[], signal?: AbortSignal): Promise<void>;
+  /** In one transaction: these are gone, those stay as given, and this is the saved list from now on. */
+  settleChanges(gone: string[], stay: WaitingChange[], read?: SavedRead, epoch?: number): Promise<void>;
   eraseReads(): Promise<void>;
   eraseAll(): Promise<void>;
 }
@@ -138,9 +158,13 @@ class IndexedDbStore implements DeviceStore {
     meta.onsuccess = () => {
       if (((meta.result as number | undefined) ?? 0) !== epoch) return;
       const reads = tx.objectStore("reads");
-      reads.put(row);
-      const all = reads.getAll();
-      all.onsuccess = () => surplus(all.result as SavedRead[], row.at).forEach((p) => reads.delete(p));
+      const stored = reads.get(row.path);
+      stored.onsuccess = () => {
+        if (isOlder(row, stored.result as SavedRead | undefined)) return;
+        reads.put(row);
+        const all = reads.getAll();
+        all.onsuccess = () => surplus(all.result as SavedRead[], row.at).forEach((p) => reads.delete(p));
+      };
     };
     await finished;
   }
@@ -176,6 +200,36 @@ class IndexedDbStore implements DeviceStore {
     });
     return after;
   }
+  async changes() {
+    return ((await this.waiting()) as (Waiting | WaitingChange)[]).filter((r) => r.v === 2);
+  }
+  putChanges(rows: WaitingChange[], signal?: AbortSignal) {
+    return this.write(signal, (waiting) => {
+      const req = waiting.getAll();
+      req.onsuccess = () => {
+        const last = lastN(req.result as (Waiting | WaitingChange)[]);
+        rows.forEach((r, i) => waiting.put({ ...r, n: last + 1 + i }));
+      };
+    });
+  }
+  async settleChanges(gone: string[], stay: WaitingChange[], read?: SavedRead, epoch = 0) {
+    const tx = await this.tx(["waiting", "reads", "meta"], "readwrite", { durability: "strict" });
+    const finished = done(tx);
+    const waiting = tx.objectStore("waiting");
+    // After a clean-up nothing of the time before it is written.
+    const meta = tx.objectStore("meta").get("epoch");
+    meta.onsuccess = () => {
+      if (read && ((meta.result as number | undefined) ?? 0) !== epoch) return;
+      gone.forEach((id) => waiting.delete(id));
+      stay.forEach((r) => waiting.put(r));
+      if (!read) return;
+      const stored = tx.objectStore("reads").get(read.path);
+      stored.onsuccess = () => {
+        if (!isOlder(read, stored.result as SavedRead | undefined)) tx.objectStore("reads").put(read);
+      };
+    };
+    await finished;
+  }
   private async erase(stores: ("reads" | "waiting")[]) {
     const tx = await this.tx([...stores, "meta"], "readwrite");
     const finished = done(tx);
@@ -194,7 +248,9 @@ class IndexedDbStore implements DeviceStore {
   }
 }
 
-/** For tests, and nothing else: the same rules without a browser database. */
+const lastN = (rows: (Waiting | WaitingChange)[]) => Math.max(0, ...rows.map((r) => (r.v === 2 ? r.n : 0)));
+
+/** The same rules without a browser database: for tests, and for shopping lists in a browser that stores nothing. */
 export class MemoryStore implements DeviceStore {
   private n = 0;
   private who: string | null = null;
@@ -203,12 +259,13 @@ export class MemoryStore implements DeviceStore {
   epoch = async () => this.n;
   read = async (path: string) => structuredClone(this.reads.get(path));
   saveRead = async (row: SavedRead, epoch: number) => {
-    if (epoch !== this.n) return;
+    if (epoch !== this.n || isOlder(row, this.reads.get(row.path))) return;
     this.reads.set(row.path, structuredClone(row));
     surplus([...this.reads.values()], row.at).forEach((p) => this.reads.delete(p));
   };
   owner = async () => this.who;
   setOwner = async (owner: string) => void (this.who = owner);
+  /** Everything, as the browser's store answers; the outbox reads only its own `v`. */
   waiting = async () => [...this.rows.values()].map((r) => ({ ...r }));
   putWaiting = async (row: Waiting, _signal?: AbortSignal) => void this.rows.set(row.id, { ...row });
   changeWaiting = async (id: string, change: ChangeRow, _signal?: AbortSignal) => {
@@ -219,6 +276,18 @@ export class MemoryStore implements DeviceStore {
     this.rows.delete(id);
     if (next) this.rows.set(next.id, { ...next });
     return next;
+  };
+  private all = () => this.rows as Map<string, Waiting | WaitingChange>;
+  changes = async () => [...this.all().values()].filter((r) => r.v === 2).map((r) => structuredClone(r));
+  putChanges = async (rows: WaitingChange[], _signal?: AbortSignal) => {
+    const last = lastN([...this.all().values()]);
+    rows.forEach((r, i) => this.all().set(r.id, structuredClone({ ...r, n: last + 1 + i })));
+  };
+  settleChanges = async (gone: string[], stay: WaitingChange[], read?: SavedRead, epoch = 0) => {
+    if (read && epoch !== this.n) return;
+    gone.forEach((id) => this.rows.delete(id));
+    stay.forEach((r) => this.all().set(r.id, structuredClone(r)));
+    if (read && !isOlder(read, this.reads.get(read.path))) this.reads.set(read.path, structuredClone(read));
   };
   eraseReads = async () => {
     this.reads.clear();

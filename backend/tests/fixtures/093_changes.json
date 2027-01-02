@@ -1,0 +1,199 @@
+[
+  {
+    "name": "adding puts a row at the end",
+    "rows": [{ "uid": "a", "name": "Bread" }],
+    "changes": [{ "type": "add", "item": "b", "name": "Milk", "amount_milli": 2000000, "unit": "ml", "note": "oat" }],
+    "results": ["done"],
+    "after": [
+      { "uid": "a", "name": "Bread" },
+      { "uid": "b", "name": "Milk", "amount_milli": 2000000, "unit": "ml", "note": "oat" }
+    ]
+  },
+  {
+    "name": "the same product again is a second row",
+    "rows": [{ "uid": "a", "name": "Flour", "amount_milli": 500000, "unit": "g" }],
+    "changes": [{ "type": "add", "item": "b", "name": "flour", "amount_milli": 1000000, "unit": "g" }],
+    "results": ["done"],
+    "after": [
+      { "uid": "a", "name": "Flour", "amount_milli": 500000, "unit": "g" },
+      { "uid": "b", "name": "flour", "amount_milli": 1000000, "unit": "g" }
+    ]
+  },
+  {
+    "name": "a tick takes only the rows that were seen",
+    "rows": [
+      { "uid": "a", "name": "Milk", "amount_milli": 2000000, "unit": "ml" },
+      { "uid": "b", "name": "Milk", "amount_milli": 1000000, "unit": "ml" }
+    ],
+    "changes": [{ "type": "tick", "items": ["a"] }],
+    "results": ["done"],
+    "after": [
+      { "uid": "a", "name": "Milk", "amount_milli": 2000000, "unit": "ml", "ticked": true },
+      { "uid": "b", "name": "Milk", "amount_milli": 1000000, "unit": "ml" }
+    ]
+  },
+  {
+    "name": "two ticks are one tick",
+    "rows": [{ "uid": "a", "name": "Milk", "ticked": true }],
+    "changes": [{ "type": "tick", "items": ["a"] }, { "type": "tick", "items": ["a"] }],
+    "results": ["done", "done"],
+    "after": [{ "uid": "a", "name": "Milk", "ticked": true }]
+  },
+  {
+    "name": "tick and untick",
+    "rows": [{ "uid": "a", "name": "Milk" }, { "uid": "b", "name": "Bread", "ticked": true }],
+    "changes": [{ "type": "tick", "items": ["a"] }, { "type": "untick", "items": ["a", "b"] }],
+    "results": ["done", "done"],
+    "after": [{ "uid": "a", "name": "Milk" }, { "uid": "b", "name": "Bread" }]
+  },
+  {
+    "name": "an edit puts the values in the first row and removes the others",
+    "rows": [
+      { "uid": "a", "name": "Flour", "amount_milli": 500000, "unit": "g", "note": "white" },
+      { "uid": "b", "name": "Flour", "amount_milli": 1000000, "unit": "g" }
+    ],
+    "changes": [{ "type": "edit", "items": ["b", "a"], "name": "Flour 00", "amount_milli": 2000000, "unit": "g" }],
+    "results": ["done"],
+    "after": [{ "uid": "a", "name": "Flour 00", "amount_milli": 2000000, "unit": "g" }]
+  },
+  {
+    "name": "two edits of one line: the last one counts, not the sum",
+    "rows": [
+      { "uid": "a", "name": "Milk", "amount_milli": 1000000, "unit": "ml" },
+      { "uid": "b", "name": "Milk", "amount_milli": 1000000, "unit": "ml" }
+    ],
+    "changes": [
+      { "type": "edit", "items": ["a", "b"], "name": "Milk", "amount_milli": 3000000, "unit": "ml" },
+      { "type": "edit", "items": ["a", "b"], "name": "Milk", "amount_milli": 4000000, "unit": "ml" }
+    ],
+    "results": ["done", "done"],
+    "after": [{ "uid": "a", "name": "Milk", "amount_milli": 4000000, "unit": "ml" }]
+  },
+  {
+    "name": "an edit takes the first live row when some are gone",
+    "rows": [
+      { "uid": "a", "name": "Milk", "amount_milli": 1000000, "unit": "ml" },
+      { "uid": "b", "name": "Milk", "amount_milli": 1000000, "unit": "ml" },
+      { "uid": "c", "name": "Milk", "amount_milli": 1000000, "unit": "ml" }
+    ],
+    "changes": [
+      { "type": "remove", "items": ["a"] },
+      { "type": "edit", "items": ["a", "b", "c"], "name": "Milk", "amount_milli": 5000000, "unit": "ml" }
+    ],
+    "results": ["done", "done"],
+    "after": [{ "uid": "b", "name": "Milk", "amount_milli": 5000000, "unit": "ml" }]
+  },
+  {
+    "name": "an edit leaves what is in the basket while a part is open",
+    "rows": [
+      { "uid": "a", "name": "Milk", "amount_milli": 1000000, "unit": "ml", "ticked": true },
+      { "uid": "b", "name": "Milk", "amount_milli": 1000000, "unit": "ml" }
+    ],
+    "changes": [{ "type": "edit", "items": ["a", "b"], "name": "Milk", "amount_milli": 3000000, "unit": "ml" }],
+    "results": ["done"],
+    "after": [
+      { "uid": "a", "name": "Milk", "amount_milli": 1000000, "unit": "ml", "ticked": true },
+      { "uid": "b", "name": "Milk", "amount_milli": 3000000, "unit": "ml" }
+    ]
+  },
+  {
+    "name": "an edit of a line that is in the basket keeps it there",
+    "rows": [{ "uid": "a", "name": "Milk", "ticked": true }],
+    "changes": [{ "type": "edit", "items": ["a"], "name": "Milk", "amount_milli": 1000000, "unit": "ml" }],
+    "results": ["done"],
+    "after": [{ "uid": "a", "name": "Milk", "amount_milli": 1000000, "unit": "ml", "ticked": true }]
+  },
+  {
+    "name": "an edit of a removed line is gone",
+    "rows": [{ "uid": "a", "name": "Milk" }],
+    "changes": [{ "type": "remove", "items": ["a"] }, { "type": "edit", "items": ["a"], "name": "Cream" }],
+    "results": ["done", "gone"],
+    "after": []
+  },
+  {
+    "name": "remove, and its undo",
+    "rows": [{ "uid": "a", "name": "Milk" }, { "uid": "b", "name": "Bread" }],
+    "changes": [{ "type": "remove", "items": ["a", "b"] }, { "type": "restore", "items": ["a"] }],
+    "results": ["done", "done"],
+    "after": [{ "uid": "a", "name": "Milk" }]
+  },
+  {
+    "name": "what is in the basket cannot be removed",
+    "rows": [{ "uid": "a", "name": "Milk", "ticked": true }],
+    "changes": [{ "type": "remove", "items": ["a"] }],
+    "results": ["done"],
+    "after": [{ "uid": "a", "name": "Milk", "ticked": true }]
+  },
+  {
+    "name": "a tick brings a removed row back, because it was bought",
+    "rows": [{ "uid": "a", "name": "Milk" }],
+    "changes": [{ "type": "remove", "items": ["a"] }, { "type": "tick", "items": ["a"] }],
+    "results": ["done", "done"],
+    "after": [{ "uid": "a", "name": "Milk", "ticked": true }]
+  },
+  {
+    "name": "finish takes the ticked rows that were named",
+    "rows": [
+      { "uid": "a", "name": "Milk", "ticked": true },
+      { "uid": "b", "name": "Bread" },
+      { "uid": "c", "name": "Eggs", "ticked": true }
+    ],
+    "changes": [{ "type": "finish", "items": ["a", "b"] }],
+    "results": ["done"],
+    "after": [{ "uid": "b", "name": "Bread" }, { "uid": "c", "name": "Eggs", "ticked": true }]
+  },
+  {
+    "name": "untick after finish puts it back on the list",
+    "rows": [{ "uid": "a", "name": "Milk", "ticked": true }],
+    "changes": [{ "type": "finish", "items": ["a"] }, { "type": "untick", "items": ["a"] }],
+    "results": ["done", "done"],
+    "after": [{ "uid": "a", "name": "Milk" }]
+  },
+  {
+    "name": "an edit after finish is gone",
+    "rows": [{ "uid": "a", "name": "Milk", "ticked": true }],
+    "changes": [{ "type": "finish", "items": ["a"] }, { "type": "edit", "items": ["a"], "name": "Cream" }],
+    "results": ["done", "gone"],
+    "after": []
+  },
+  {
+    "name": "rows nobody knows",
+    "rows": [{ "uid": "a", "name": "Milk" }],
+    "changes": [
+      { "type": "tick", "items": ["f"] },
+      { "type": "remove", "items": ["f"] },
+      { "type": "edit", "items": ["f"], "name": "Cream" }
+    ],
+    "results": ["done", "done", "gone"],
+    "after": [{ "uid": "a", "name": "Milk" }]
+  },
+  {
+    "name": "a section is for every row of the product",
+    "rows": [{ "uid": "a", "name": "Tofu" }, { "uid": "b", "name": "tofu", "ticked": true }, { "uid": "c", "name": "Milk" }],
+    "changes": [{ "type": "section", "name": "TOFU", "section": "frozen" }],
+    "results": ["done"],
+    "after": [
+      { "uid": "a", "name": "Tofu", "section": "frozen" },
+      { "uid": "b", "name": "tofu", "ticked": true, "section": "frozen" },
+      { "uid": "c", "name": "Milk" }
+    ]
+  },
+  {
+    "name": "three ticks and one added",
+    "rows": [{ "uid": "a", "name": "Milk" }, { "uid": "b", "name": "Bread" }, { "uid": "c", "name": "Eggs" }, { "uid": "d", "name": "Salt" }],
+    "changes": [
+      { "type": "tick", "items": ["a"] },
+      { "type": "tick", "items": ["b"] },
+      { "type": "add", "item": "e", "name": "Apples", "amount_milli": 6000, "unit": "piece" },
+      { "type": "tick", "items": ["c"] }
+    ],
+    "results": ["done", "done", "done", "done"],
+    "after": [
+      { "uid": "a", "name": "Milk", "ticked": true },
+      { "uid": "b", "name": "Bread", "ticked": true },
+      { "uid": "c", "name": "Eggs", "ticked": true },
+      { "uid": "d", "name": "Salt" },
+      { "uid": "e", "name": "Apples", "amount_milli": 6000, "unit": "piece" }
+    ]
+  }
+]

@@ -40,6 +40,7 @@ function Loaded({
   group,
   choice,
   copyOf,
+  category,
   notice,
   onClose,
   onSaved,
@@ -48,6 +49,7 @@ function Loaded({
   group: GroupDetail;
   choice?: React.ReactNode;
   copyOf?: ExpenseRow;
+  category?: number;
   notice?: React.ReactNode;
   onClose: () => void;
   onSaved: OnSaved;
@@ -90,7 +92,7 @@ function Loaded({
       group={group}
       tree={tree.data}
       defaults={defaults.data}
-      draft={reopen?.draft}
+      draft={reopen?.draft ?? (category === undefined ? undefined : { category })}
       draftFiles={reopen?.files}
       copyOf={copyOf}
       notice={notice}
@@ -133,6 +135,7 @@ function Loaded({
 export default function AddExpensePanel({
   groupId,
   copyOf,
+  category,
   notice,
   onClose,
   onSaved,
@@ -141,6 +144,8 @@ export default function AddExpensePanel({
   groupId: number | null;
   /** 069 "Add again". */
   copyOf?: ExpenseRow;
+  /** Chosen already, after a shopping trip (093). */
+  category?: number;
   /** The "Saved" notice while the panel is open. */
   notice?: React.ReactNode;
   onClose: () => void;
@@ -188,5 +193,5 @@ export default function AddExpensePanel({
       </SidePanel>
     );
   }
-  return <Loaded group={group.data} choice={choice} copyOf={copyOf} notice={notice} onClose={onClose} onSaved={onSaved} onWaits={onWaits} />;
+  return <Loaded group={group.data} choice={choice} copyOf={copyOf} category={category} notice={notice} onClose={onClose} onSaved={onSaved} onWaits={onWaits} />;
 }

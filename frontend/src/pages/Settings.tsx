@@ -9,6 +9,7 @@ import { GroupAccessSheet, LeaveGroup, useGroupAccess } from "../components/grou
 import { GroupTypeCard } from "../components/groupList";
 import { TripSettingsCard } from "../components/TripCard";
 import Icon from "../components/Icon";
+import { PantryCard } from "../components/PantrySwitch";
 import { ReceiptStorage } from "../components/Receipts";
 import { Button, Card, ErrorText, INPUT, LoadFailure } from "../components/ui";
 import { dateInZone } from "../lib/dates";
@@ -202,6 +203,7 @@ export default function Settings() {
       {status.isError && <LoadFailure label="the daily job status" error={status.error} retrying={status.isFetching} onRetry={() => void status.refetch()} />}
       <GroupTypeCard group={group} />
       <TripSettingsCard group={group} />
+      <PantryCard group={group} />
       <div className="px-1">
         <ReceiptStorage storage={group.receipt_storage} />
       </div>

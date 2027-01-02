@@ -139,6 +139,10 @@ ROUTES = [
     ("groups/{g}/trip/budgets/", "POST", lambda w: {"amount_cents": 1, "person": "me"}, 401, 201),
     ("groups/{g}/trip/budgets/{v}/", "PATCH", lambda w: {"amount_cents": 1}, 401, 200),
     ("groups/{g}/trip/budgets/{v}/", "DELETE", None, 401, 204),
+    # Shopping list (093): everybody in the group. Each kind of change: test_shopping_access.py.
+    ("groups/{g}/shopping/", "GET", None, 200, 200),
+    ("groups/{g}/shopping/suggestions/", "GET", None, 200, 200),
+    ("groups/{g}/shopping/changes/", "POST", lambda w: {}, 400, 400),
     # Splitwise CSV import (035) rewrites the group's balances: a profile member only.
     ("groups/{g}/splitwise-csv/preview", "POST", lambda w: {}, 401, 415),
     ("groups/{g}/splitwise-csv/import", "POST", lambda w: {}, 401, 415),

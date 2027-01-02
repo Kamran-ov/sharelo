@@ -137,6 +137,7 @@ def _group_summary(profile, group: Group, link_active: bool | None) -> dict:
         "link_active": link_active,
         "is_solo": _member_count(group) == 1,
         "kind": group.kind,
+        "pantry_on": group.pantry_on,
     }
 
 
@@ -179,6 +180,7 @@ class GroupListView(CsrfProtectedAPIView):
             as_main=as_main,
             kind=data.validated_data.get("kind"),
             trip=data.validated_data.get("trip"),
+            pantry_on=data.validated_data.get("pantry_on", False),
         )
         profile.refresh_from_db()
         me = Member.objects.get(group=group, profile=profile)
@@ -194,11 +196,18 @@ class GroupDetailView(GroupScopedView):
         return Response(_group_detail(request, self.group, self.me))
 
     def patch(self, request, group_id):
-        """056: the group's type; the only group field edited after creation so far."""
+        """056: the group's type; 093: the switch for Pantry & meals."""
         require_profile(request)
         data = sz.GroupPatchSerializer(data=request.data)
         data.is_valid(raise_exception=True)
-        groups.set_kind(self.group, data.validated_data["kind"])
+        changes = data.validated_data
+        if not changes:
+            raise LedgerError("invalid_request", "nothing to change")
+        with transaction.atomic():
+            if "kind" in changes:
+                groups.set_kind(self.group, changes["kind"])
+            if "pantry_on" in changes:
+                groups.switch_pantry(self.group, changes["pantry_on"])
         return Response(_group_detail(request, self.group, self.me))
 
 

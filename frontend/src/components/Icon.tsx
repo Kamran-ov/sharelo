@@ -43,6 +43,9 @@ const PATHS = {
   file: "M6 3h8l4 4v14H6zM14 3v4h4",
   download: "M4 17v2a1 1 0 001 1h14a1 1 0 001-1v-2M7 11l5 5 5-5M12 16V4",
   minus: "M5 12h14",
+  // ticket 093: shopping list
+  check: "M5 12.5l4.5 4.5L19 7.5",
+  more: "M5 12h.01M12 12h.01M19 12h.01",
 } as const;
 
 export type IconName = keyof typeof PATHS;

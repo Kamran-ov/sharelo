@@ -896,6 +896,23 @@ Only for groups of kind `trip`. Members and guests read; dates and budgets need 
 - **`budgets`:** those the caller may see (ADR 036); `left_cents` below 0 = over.
 - **`converted`** (compare): total and average in `currency` (the main group's, else EUR), each day at its own rate; null without a rate.
 
+## Shopping list (ticket 093, ADR 041)
+
+`PATCH groups/{id}/ {pantry_on}` is the switch (an account is needed, as for `kind`); `POST groups/` takes `pantry_on` too. `pantry_on` is in the groups list and the group detail.
+The switch only decides what the app shows: the routes work without it, so changes that waited on a phone are not lost. Guests may use all three.
+
+| Route | |
+|---|---|
+| `GET groups/{id}/shopping/` | `{revision, items[]}`: rows that are neither removed nor finished. `amount_milli` is thousandths of `unit` (`g`, `ml`, `piece`), or null with `""`. One row per adding: lines are summed by the app |
+| `GET groups/{id}/shopping/suggestions/` | at most 200 `{name, section}` that were ticked before, the most often first |
+| `POST groups/{id}/shopping/changes/` | `{member, changes: [1–50]}` → `{results: [{id, result, code}], list}`. Carried out in order, each `id` once |
+
+Changes: `add` {item, name, amount_milli?, unit?, note?}, `edit` {items, name, …}, `tick`, `untick`, `remove`, `restore`, `finish` {items}, `section` {name, section}. `item` and `items` are row ids made on the device.
+
+- `result`: `done`; `gone` (an edit whose rows were all removed or finished; an unknown or foreign row id counts as such); `refused` with `invalid_name` (1–100 characters), `invalid_note` (200), `invalid_amount`, `invalid_section`, `list_full` (300 rows),
+  `client_id_used`. A refused change does not stop the others.
+- For the whole request: 400 for a wrong shape, 409 `other_member` when `member` is not the session's member, 429 `limit_shopping` (`LIMIT_SHOPPING_PER_DAY` changes per group and day).
+
 ## Paying and reminding (ticket 083, ADR 038)
 
 | Route | |

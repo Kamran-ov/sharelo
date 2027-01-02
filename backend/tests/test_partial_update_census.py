@@ -735,7 +735,7 @@ BANK_FORMAT = Entry(
     echoed=("name",),
 )
 
-# 056: the group's type, the one group field edited after creation.
+# 056: the group's type; 093: the switch for Pantry & meals.
 GROUP = Entry(
     "groups/{g}/",
     "PATCH",
@@ -743,8 +743,11 @@ GROUP = Entry(
     lambda c, t: f"/api/groups/{c.w.rome.id}/",
     lambda c, t: model_to_dict(Group.objects.get(pk=c.w.rome.pk), exclude=["id"]),
     lambda client, c, t: client.get(f"/api/groups/{c.w.rome.id}/").json(),
-    [Row(("kind",), lambda c: {"kind": "trip"})],
-    echoed=("kind",),
+    [
+        Row(("kind",), lambda c: {"kind": "trip"}),
+        Row(("pantry_on",), lambda c: {"pantry_on": True}),
+    ],
+    echoed=("kind", "pantry_on"),
     exclude=(),
 )
 
@@ -849,6 +852,8 @@ NOT_UPDATES: dict[str, str] = {
     "groups/{g}/expenses/{e}/receipts/": "stores a new file; the same upload_id changes nothing",
     "groups/{g}/budgets/": "creates a budget",
     "groups/{g}/trip/budgets/": "creates a trip budget",
+    "groups/{g}/shopping/changes/": "a list of named changes, each with all its values; what "
+    "each one writes: test_shopping_changes.py",
     "groups/{g}/settlements/": "creates a settlement",
     "groups/{g}/move-to-home": "creates a twin settlement pair",
     "groups/{g}/share-link": "an action without a body: a new share token",

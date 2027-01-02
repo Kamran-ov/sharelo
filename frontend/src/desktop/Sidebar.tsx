@@ -142,7 +142,7 @@ function ResizeHandle({ width, max, onResize }: { width: number; max: number; on
 }
 
 /** A group's sections in the sidebar (052); a solo group (036) has nothing to settle. */
-export function groupSections(solo: boolean): [string, string, IconName][] {
+export function groupSections(solo: boolean, pantry = false): [string, string, IconName][] {
   const all: [string, string, IconName][] = [
     ["expenses", "Expenses", "list"],
     ["balances", "Balances", "scale"],
@@ -150,6 +150,7 @@ export function groupSections(solo: boolean): [string, string, IconName][] {
     ["insights", "Insights", "chart"],
     ["bank-import", "Import", "upload"],
   ];
+  if (pantry) all.splice(1, 0, ["shopping", "Shopping", "cart"]);
   return all.filter(([path]) => !solo || path !== "balances");
 }
 
@@ -254,7 +255,7 @@ export default function Sidebar({
         </Link>
         {isCurrent && current && (
           <ul className="mt-1 space-y-1" aria-label={`${g.name} sections`}>
-            {groupSections(current.is_solo).map(([path, label, icon]) => (
+            {groupSections(current.is_solo, current.pantry_on).map(([path, label, icon]) => (
               <li key={path}>
                 <NavLink to={`/g/${g.id}/${path}`} title={label} className={({ isActive }) => item(collapsed, isActive, true)}>
                   <Icon name={icon} size={18} />

@@ -93,6 +93,11 @@ export function pickableLeafNamed(tree: CategoryNode[], name: string): number | 
   return pickerTree(tree).flatMap((p) => p.children).find((k) => k.name === name)?.id;
 }
 
+/** 093: where a shopping trip is filed: the default Food and drink › Groceries, unless this household hides it. Names of
+ *  defaults change only by migration (058). */
+export const groceryCategory = (tree: CategoryNode[]): number | undefined =>
+  pickerTree(tree).find((p) => p.name === "Food and drink" && !p.own)?.children.find((k) => k.name === "Groceries" && !k.own)?.id;
+
 /** True when `id` is a level-2 category a picker offers. */
 export const isPickableLeaf = (tree: CategoryNode[], id: number | null | undefined): boolean =>
   id != null && pickerTree(tree).some((p) => p.children.some((k) => k.id === id));

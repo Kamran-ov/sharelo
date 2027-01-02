@@ -10,6 +10,7 @@ import { createTrip, EMPTY_DRAFT, fieldOf } from "../lib/trip";
 import { useAskBeforeSignOut, WaitingSummary } from "../components/Waiting";
 import { GroupTags, SectionHeading, SectionToggle } from "../components/groupList";
 import Logo from "../components/Logo";
+import { PantryCheckbox } from "../components/PantrySwitch";
 import TripFields from "../components/TripFields";
 import { Button, Card, ErrorText, INPUT, LoadFailure, SEG_TRACK, segItem } from "../components/ui";
 import { useHoldLayout } from "../desktop/useIsDesktop";
@@ -47,6 +48,7 @@ export function useNewGroupForm({
   // Kept beside the type: another type hides the trip's values, and Trip brings them back.
   const trip = useTripDraft(() => EMPTY_DRAFT, { everyone: kind === "shared", sharing: kind === "shared" });
   const [typeError, setTypeError] = useState<string | null>(null);
+  const [pantry, setPantry] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const create = useMutation({
     mutationFn: (details: ReturnType<typeof createTrip>) =>
@@ -56,6 +58,8 @@ export function useNewGroupForm({
         ...(hasMainGroup ? {} : { as_main: asMain }),
         ...(chosen ? { kind: chosen } : {}),
         ...(details ? { trip: details } : {}),
+        // 093: not offered for a trip, so a value chosen before the type was changed is not sent.
+        ...(pantry && type !== "trip" ? { pantry_on: true } : {}),
       }),
     onSuccess: async (group) => {
       await Promise.all([qc.invalidateQueries({ queryKey: ["groups"] }), qc.invalidateQueries({ queryKey: meKey })]);
@@ -81,14 +85,14 @@ export function useNewGroupForm({
     setChosen(next);
     setTypeError(null);
   };
-  return { hasMainGroup, kind, setKind, name, setName, currency, setCurrency, asMain, setAsMain, type, setType, typeError, trip, create, submit, error };
+  return { hasMainGroup, kind, setKind, name, setName, currency, setCurrency, asMain, setAsMain, type, setType, typeError, trip, create, pantry, setPantry, submit, error };
 }
 
 export type NewGroupFormState = ReturnType<typeof useNewGroupForm>;
 
 /** Every field of the form, without its frame and buttons. */
 export function NewGroupFields({ form }: { form: NewGroupFormState }) {
-  const { kind, setKind, name, setName, currency, setCurrency, asMain, setAsMain, hasMainGroup, type, setType, typeError, trip, error } = form;
+  const { kind, setKind, name, setName, currency, setCurrency, asMain, setAsMain, hasMainGroup, type, setType, typeError, trip, error, pantry, setPantry } = form;
   const typeErrorId = useId();
   return (
     <>
@@ -135,7 +139,7 @@ export function NewGroupFields({ form }: { form: NewGroupFormState }) {
           </ErrorText>
         )}
       </div>
-      {type === "trip" && <TripFields form={trip} currency={currency} />}
+      {type === "trip" ? <TripFields form={trip} currency={currency} /> : <PantryCheckbox on={pantry} onChange={setPantry} />}
       <label className="flex min-h-11 items-center gap-3">
         <input type="checkbox" className="size-5" checked={asMain} disabled={hasMainGroup} onChange={(e) => setAsMain(e.target.checked)} />
         <span>Make this my main group</span>

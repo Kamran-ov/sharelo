@@ -22,6 +22,7 @@ function row(over: Partial<GroupListRow>): GroupListRow {
     link_active: true,
     is_solo: false,
     kind: "other",
+    pantry_on: false,
     member_count: 2,
     my_net_cents: 0,
     last_activity: null,

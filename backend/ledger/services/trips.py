@@ -158,12 +158,15 @@ def create_group_with_trip(
     as_main: bool,
     kind: str | None,
     trip: dict[str, Any] | None,
+    pantry_on: bool = False,
 ) -> Group:
     """`POST groups/`: the group, its type and a trip's details, all or nothing (091). `trip` has
     `start_date`, `end_date` and `budgets`; the checks are the ones of the settings."""
     group = groups.create_group(profile, name, currency, as_main)
     if kind is not None:  # after: becoming the main group sets Home
         groups.set_kind(group, kind)
+    if pantry_on:
+        groups.switch_pantry(group, True)
     if trip is not None:
         require_trip(group)
         set_dates(group, {k: v for k, v in trip.items() if k != "budgets"})

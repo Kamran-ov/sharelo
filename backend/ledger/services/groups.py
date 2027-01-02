@@ -646,6 +646,13 @@ def set_kind(group: Group, kind: str) -> Group:
     return group
 
 
+def switch_pantry(group: Group, on: bool) -> None:
+    """Pantry & meals (093). Off hides the shopping list and deletes nothing; changes that waited
+    on a phone are still taken."""
+    Group.objects.filter(pk=group.pk).update(pantry_on=on)
+    group.pantry_on = on
+
+
 @transaction.atomic
 def set_hidden(profile: Profile, group: Group, hidden: bool) -> GroupPreference:
     """Hides a group from this person's list only (056). Only a settled group can be hidden: an
@@ -684,8 +691,12 @@ def purge_order() -> tuple:
         SubscriptionAnswer,
         TripBudget,
     )
+    from pantry.models import ProductSection, ShoppingChange, ShoppingItem
 
     return (
+        ShoppingItem,
+        ProductSection,
+        ShoppingChange,
         PendingBankRow,
         ShopRule,
         BankUpload,  # before ImportBatch: it holds the batch (060)

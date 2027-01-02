@@ -32,7 +32,7 @@ in step 2:
 | `BREVO_API_KEY`, `EMAIL_FROM` | no emails; a new key can be made at Brevo |
 | `OPERATOR_NAME`, `OPERATOR_CONTACT`, `HOSTING` | the privacy page says they are missing. **Change `HOSTING`** when the new server is at another company or place |
 | `OPERATOR_ADDRESS`, `OPERATOR_REGISTER` | nothing, if they were empty; else the privacy page and the terms lose these lines, and nothing reports it |
-| `LIMIT_GROUPS`, `LIMIT_GROUP_MEMBERS`, `LIMIT_EXPENSES_PER_DAY`, `LIMIT_IMPORT_ROWS`, `LIMIT_RECEIPT_MB` | nothing, if they were empty; else the limits go back to the defaults |
+| `LIMIT_GROUPS`, `LIMIT_GROUP_MEMBERS`, `LIMIT_EXPENSES_PER_DAY`, `LIMIT_IMPORT_ROWS`, `LIMIT_RECEIPT_MB`, `LIMIT_SHOPPING_PER_DAY` | nothing, if they were empty; else the limits go back to the defaults |
 | `DEMO_OPEN`, `DEMO_MAX`, `DEMO_PER_NETWORK` | nothing, if they were empty; else the demo is on again with its default limits. Open demos do not move; they end |
 | `GOOGLE_CLIENT_ID` | no Google sign-in until it is set |
 | `BACKUP_REMOTE` and `/etc/sharelo/rclone.conf` (`rclone.conf`) | no copies of the backups off the server |

@@ -30,7 +30,7 @@ def writers_without_safe_cell(files: dict[str, str]) -> list[str]:
 def test_no_export_writes_cells_without_safe_cell():
     files = {
         str(p.relative_to(BACKEND)): p.read_text()
-        for app in ("accounts", "importers", "ledger", "sharelo")
+        for app in ("accounts", "importers", "ledger", "pantry", "sharelo")
         for p in (BACKEND / app).rglob("*.py")
         if "fixtures" not in p.parts
     }

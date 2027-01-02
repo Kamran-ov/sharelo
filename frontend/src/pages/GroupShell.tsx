@@ -12,6 +12,7 @@ import { Button, Card, LoadFailure } from "../components/ui";
 import { categoriesKey } from "../lib/categories";
 import { device } from "../lib/deviceStore";
 import { rememberGroup } from "../lib/lastGroup";
+import { readList, shoppingKey, suggestionsKey } from "./useShopping";
 import { dismissPrompt, shouldPromptMain } from "../lib/mainPrompt";
 import AccountSheet from "./AccountSheet";
 import GuestSignOutSheet from "./GuestSignOutSheet";
@@ -34,8 +35,10 @@ export function useGroup(id: string | undefined) {
 }
 
 /** 073: what the add form needs is read when a group opens, on whichever tab, so it works later without a connection. */
-export function useKeepGroup(id: number | undefined) {
+export function useKeepGroup(group: Pick<GroupDetail, "id" | "pantry_on"> | undefined) {
   const client = useQueryClient();
+  const id = group?.id;
+  const pantry = group?.pantry_on ?? false;
   useEffect(() => {
     if (id === undefined || !device()) return;
     const keep = (queryKey: readonly unknown[], path: string) => void client.prefetchQuery({ queryKey, queryFn: () => api("GET", path), staleTime: 60_000 });
@@ -44,7 +47,11 @@ export function useKeepGroup(id: number | undefined) {
     keep(["descriptions", id], `/groups/${id}/descriptions/`);
     // The home-screen shortcut and Fix ask which groups there are.
     keep(["groups"], "/groups/");
-  }, [id, client]);
+    // 093: the list has to open in a shop without a connection, also when nobody looked at it before.
+    if (!pantry) return;
+    void client.prefetchQuery({ queryKey: shoppingKey(id), queryFn: () => readList(client, id) });
+    keep(suggestionsKey(id), `/groups/${id}/shopping/suggestions/`);
+  }, [id, pantry, client]);
 }
 
 export const TABS = [
@@ -55,16 +62,21 @@ export const TABS = [
   ["settings", "Settings", "settings"],
 ] as const;
 
-const GRID_COLS: Record<number, string> = { 3: "grid-cols-3", 4: "grid-cols-4", 5: "grid-cols-5" };
+/** 093: only with the switch of the group. */
+const SHOPPING = ["shopping", "Shopping", "cart"] as const;
+
+const GRID_COLS: Record<number, string> = { 3: "grid-cols-3", 4: "grid-cols-4", 5: "grid-cols-5", 6: "grid-cols-6" };
 
 /** A solo group (036) is a personal tracker: nothing to settle, so no Balances tab. */
 /** Every group has its own Insights (051), guests included. */
-export function groupTabs(solo: boolean) {
-  return TABS.filter(([path]) => !solo || path !== "balances");
+export function groupTabs(solo: boolean, pantry = false) {
+  const tabs: (typeof TABS[number] | typeof SHOPPING)[] = TABS.filter(([path]) => !solo || path !== "balances");
+  if (pantry) tabs.splice(1, 0, SHOPPING);
+  return tabs;
 }
 
-function BottomNav({ id, solo }: { id: string | undefined; solo: boolean }) {
-  const tabs = groupTabs(solo);
+function BottomNav({ id, solo, pantry }: { id: string | undefined; solo: boolean; pantry: boolean }) {
+  const tabs = groupTabs(solo, pantry);
   return (
     <nav className={`sticky bottom-0 z-10 grid border-t border-line bg-card pb-[env(safe-area-inset-bottom)] ${GRID_COLS[tabs.length]}`} aria-label="Group">
       {tabs.map(([path, label, icon]) => (
@@ -138,7 +150,7 @@ export default function GroupShell() {
   const { id } = useParams();
   const group = useGroup(id);
   useRememberGroup(group.data?.id);
-  useKeepGroup(group.data?.id);
+  useKeepGroup(group.data);
   const { data: me } = useMe();
   if (group.isPending) return <p className="p-5 text-muted">Loading…</p>;
   if (group.isError) {
@@ -172,7 +184,7 @@ export default function GroupShell() {
       <div className="flex-1">
         <Outlet context={group.data} />
       </div>
-      <BottomNav id={id} solo={group.data.is_solo} />
+      <BottomNav id={id} solo={group.data.is_solo} pantry={group.data.pantry_on} />
     </div>
   );
 }

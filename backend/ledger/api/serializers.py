@@ -90,6 +90,7 @@ class GroupCreateSerializer(serializers.Serializer):
     # Absent: Home for the main group, else Other. An unknown one is `invalid_kind`, as in PATCH.
     kind = serializers.CharField(max_length=20, required=False)
     trip = TripCreateSerializer(required=False)
+    pantry_on = StrictBooleanField(required=False)
 
 
 class LinkSerializer(serializers.Serializer):
@@ -98,7 +99,8 @@ class LinkSerializer(serializers.Serializer):
 
 class GroupPatchSerializer(serializers.Serializer):
     # A plain CharField: an unknown kind is `invalid_kind` from the service, one refusal.
-    kind = serializers.CharField(max_length=20)
+    kind = serializers.CharField(max_length=20, required=False)
+    pantry_on = StrictBooleanField(required=False)
 
 
 class HideSerializer(serializers.Serializer):
@@ -353,6 +355,7 @@ class GroupSummarySerializer(serializers.Serializer):
     kind = serializers.ChoiceField(
         choices=GroupKind.values, help_text="what the group is for (056); editable"
     )
+    pantry_on = serializers.BooleanField(help_text="Pantry & meals is switched on (093)")
 
 
 class GroupListRowSerializer(GroupSummarySerializer):

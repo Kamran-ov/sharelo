@@ -47,6 +47,8 @@ export const DESKTOP_ROUTES: DesktopRoute[] = [
   { path: "/import/splitwise", kind: "redirect", lands: "/import\\?source=splitwise-api$", auth: "signed-in", url: "/import/splitwise" },
   { path: "/g/:id", kind: "redirect", lands: `/g/${E2E_HOME}/expenses$`, auth: "signed-in", url: `/g/${E2E_HOME}` },
   { path: "expenses", kind: "screen", screen: "expenses", auth: "signed-in", url: `/g/${E2E_HOME}/expenses`, shot: "expenses" },
+  // 093: the fixture's Home has the switch off; the screen itself: desktop-shopping.spec.ts.
+  { path: "shopping", kind: "redirect", lands: `/g/${E2E_HOME}/expenses$`, auth: "signed-in", url: `/g/${E2E_HOME}/shopping` },
   { path: "bank-import", kind: "screen", screen: "bank-import", auth: "signed-in", url: `/g/${E2E_HOME}/bank-import`, shot: "bank-import" },
   { path: "balances", kind: "screen", screen: "balances", auth: "signed-in", url: `/g/${E2E_HOME}/balances`, shot: "balances" },
   { path: "insights", kind: "screen", screen: "insights", auth: "signed-in", url: `/g/${E2E_HOME}/insights`, shot: "insights" },

@@ -12,6 +12,7 @@ import { device } from "../lib/deviceStore";
 import { forgetGroup } from "../lib/lastGroup";
 import { formatMoney } from "../lib/money";
 import { isMine, useOutbox } from "../lib/outbox";
+import { mineOf, useShoppingQueue } from "../lib/shoppingQueue";
 import Sheet from "./Sheet";
 import { Button, ErrorText } from "./ui";
 
@@ -62,6 +63,7 @@ export function useGroupAccess(group: GroupDetail) {
   const { rows } = useOutbox();
   const { data: me } = useMe();
   const waiting = rows.filter((r) => r.groupId === group.id && isMine(r, me)).length;
+  const shopping = mineOf(useShoppingQueue().rows, me).filter((r) => r.groupId === group.id).length;
   const act = useMutation({
     mutationFn: async (q: AccessQuestion): Promise<GroupDetail | null> => {
       if (q.kind === "leave") {
@@ -108,7 +110,12 @@ export function useGroupAccess(group: GroupDetail) {
     error: !act.isError ? null : act.error instanceof ApiError && act.error.code === "last_account" ? (iAmGuest ? LAST_ACCOUNT_GUEST_TEXT : LAST_ACCOUNT_TEXT) : errorText(act.error),
     ...wording(question, group),
     /** 076: leaving waits until everything written here is sent; the server would refuse it afterwards. */
-    leaveBlocked: waiting === 0 ? null : `${waiting === 1 ? "1 expense is" : `${waiting} expenses are`} waiting to be sent. Send or delete ${waiting === 1 ? "it" : "them"} first.`,
+    leaveBlocked:
+      waiting > 0
+        ? `${waiting === 1 ? "1 expense is" : `${waiting} expenses are`} waiting to be sent. Send or delete ${waiting === 1 ? "it" : "them"} first.`
+        : shopping > 0
+          ? `${shopping === 1 ? "1 change" : `${shopping} changes`} to the shopping list ${shopping === 1 ? "is" : "are"} not sent yet. Open the list when you are online.`
+          : null,
   };
 }
 

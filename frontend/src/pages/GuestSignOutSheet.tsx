@@ -6,6 +6,7 @@ import { api, type GroupDetail, type GroupSummary } from "../api";
 import Sheet from "../components/Sheet";
 import { ErrorText, LoadFailure } from "../components/ui";
 import { useOutbox } from "../lib/outbox";
+import { useShoppingQueue } from "../lib/shoppingQueue";
 import { signOut } from "../lib/push";
 
 /** A guest's session is their only key; say so before throwing it away. */
@@ -23,6 +24,7 @@ export function GuestSignOutBody({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate();
   const [copied, setCopied] = useState<number | null>(null);
   const unsent = useOutbox().rows.length;
+  const shopping = useShoppingQueue().rows.length;
   const [copyFailed, setCopyFailed] = useState<number | null>(null);
   const groups = useQuery({ queryKey: ["groups"], queryFn: () => api<GroupSummary[]>("GET", "/groups/") });
   const details = useQueries({
@@ -55,6 +57,11 @@ export function GuestSignOutBody({ onClose }: { onClose: () => void }) {
         {unsent > 0 && (
           <p className="break-words font-medium text-danger" data-testid="unsent">
             {unsent === 1 ? "1 expense is not sent yet and will be deleted." : `${unsent} expenses are not sent yet and will be deleted.`}
+          </p>
+        )}
+        {shopping > 0 && (
+          <p className="break-words font-medium text-danger" data-testid="unsent-shopping">
+            {shopping === 1 ? "1 change to a shopping list is not sent yet and will be lost." : `${shopping} changes to shopping lists are not sent yet and will be lost.`}
           </p>
         )}
         {(groups.isError || details.some((d) => d.isError)) && (

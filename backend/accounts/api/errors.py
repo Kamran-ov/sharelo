@@ -74,6 +74,9 @@ STATUS = {
     # Limits per account (084). 429 = tomorrow it works: the app keeps the expense and sends it
     # again (lib/outbox.ts). The others need somebody to do something.
     "limit_expenses": 429,
+    "limit_shopping": 429,
+    # 093: changes to a shopping list, sent after somebody else signed in on the device.
+    "other_member": 409,
     "limit_groups": 409,
     "limit_members": 409,
     "limit_import_rows": 409,

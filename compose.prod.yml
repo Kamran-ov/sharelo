@@ -22,6 +22,7 @@ x-app-env: &app-env
   LIMIT_EXPENSES_PER_DAY: ${LIMIT_EXPENSES_PER_DAY:-}
   LIMIT_IMPORT_ROWS: ${LIMIT_IMPORT_ROWS:-}
   LIMIT_RECEIPT_MB: ${LIMIT_RECEIPT_MB:-}
+  LIMIT_SHOPPING_PER_DAY: ${LIMIT_SHOPPING_PER_DAY:-}
   # The demo without an account (ticket 085); empty = on, 50 at once, 10 per network.
   DEMO_OPEN: ${DEMO_OPEN:-}
   DEMO_MAX: ${DEMO_MAX:-}

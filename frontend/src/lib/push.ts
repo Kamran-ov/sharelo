@@ -2,6 +2,7 @@ import { api } from "../api";
 import { forgetGroup } from "./lastGroup";
 import { forgetPayQuestions } from "./payQuestion";
 import { clearDevice } from "./outbox";
+import { clearShopping } from "./shoppingQueue";
 import { forgetUploads } from "./receiptUploads";
 
 /** Web Push on this device (ticket 033). The server never sees anything but the subscription. */
@@ -92,5 +93,6 @@ export async function forgetThisPerson(): Promise<void> {
   forgetGroup();
   forgetUploads();
   forgetPayQuestions();
+  clearShopping();
   await clearDevice().catch(() => undefined);
 }
