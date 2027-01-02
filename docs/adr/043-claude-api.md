@@ -20,6 +20,7 @@ Status: accepted (ticket 095). It builds on ADR 041 and 042. Ticket 096 uses the
 - **What is sent is one list in one place** (`pantry/services/receipt_reading.py`): the instruction, the schema, the photo without its hidden data, and up to 200 product names of the group. A test compares the whole request with it, so a new field fails.
 - **An agreement is a row that is never changed but for the time it was taken back.** It has to show that and when somebody agreed. The text has a version; a new one asks everybody again.
 - **The key leaves the program only in the request.** No exception of the SDK leaves `ai/client.py`, and none is logged: Claude repeats in an error what it was sent. The address is written out, so no variable of the machine can send photos elsewhere.
+- **Never import `anthropic` at the top of a file.** `client._sdk` loads it when it is needed, and sets the levels of its loggers again afterwards: loading it with `ANTHROPIC_LOG=debug` turns them up, whatever `LOGGING` says.
 - **Anthropic's pages give two answers about storage** ("not by default" and "within 30 days"). We say the longer one.
 
 ## What is deleted for good
@@ -55,4 +56,3 @@ Two more exceptions to "soft delete only" (CLAUDE.md §2):
 - *Counting tokens first with the API:* sends the photo twice, and the count is an estimate.
 - *Confirming through the queue of the device (ADR 041):* it would need a prediction on the device for something that was read online a minute ago.
 - *Asking for the group's language:* the product names show it, and they are sent anyway.
-- **Never import `anthropic` at the top of a file.** `client._sdk` loads it when it is needed, and sets the levels of its loggers again afterwards: loading it with `ANTHROPIC_LOG=debug` turns them up, whatever `LOGGING` says.

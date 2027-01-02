@@ -1,4 +1,4 @@
-Ticket 095: every test of the files this ticket touched, run on 1cf6a14 on 2 January 2027.
+Ticket 095: every test of the files this ticket touched, run on 17ab2a3 on 2 January 2027.
 
 == pytest, not serial
 tests/test_account_delete.py::test_budget_of_the_shared_main_group_stays_without_a_creator PASSED
@@ -131,6 +131,7 @@ tests/test_accounts_auth_api.py::test_spoofed_forwarded_for_header_shares_the_bu
 tests/test_accounts_auth_api.py::test_throttle_bucket_is_shared_across_login_register_google PASSED
 tests/test_accounts_auth_api.py::test_throttle_resets_when_the_window_is_cleared PASSED
 tests/test_accounts_auth_api.py::test_unsafe_post_without_csrf_token_is_403 PASSED
+tests/test_ai_key_hidden.py::test_a_debug_switch_of_the_machine_writes_no_request PASSED
 tests/test_ai_key_hidden.py::test_the_key_is_hidden_wherever_it_is_written PASSED
 tests/test_ai_key_hidden.py::test_the_key_is_in_no_answer_log_or_row[a bug] PASSED
 tests/test_ai_key_hidden.py::test_the_key_is_in_no_answer_log_or_row[bad request that repeats it] PASSED
@@ -140,6 +141,7 @@ tests/test_ai_key_hidden.py::test_the_key_is_in_no_answer_log_or_row[wrong key] 
 tests/test_ai_off.py::test_the_api_refuses_an_account_that_was_not_switched_on PASSED
 tests/test_ai_off.py::test_the_api_refuses_somebody_who_did_not_agree PASSED
 tests/test_ai_off.py::test_the_operator_has_no_exception PASSED
+tests/test_ai_off.py::test_the_package_is_loaded_only_when_it_is_used PASSED
 tests/test_ai_off.py::test_without_a_key_nothing_is_offered_and_nothing_is_called PASSED
 tests/test_ai_sent.py::test_no_private_word_is_in_the_body_the_address_or_the_headers PASSED
 tests/test_ai_sent.py::test_only_the_photo_and_product_names_are_sent PASSED
@@ -1589,7 +1591,7 @@ tests/test_receipts.py::test_the_guard_sees_a_planted_way_back[e.deleted_at = No
 tests/test_receipts.py::test_the_guard_sees_a_planted_way_back[setattr(e, 'deleted_at', None)] PASSED
 tests/test_receipts.py::test_the_same_upload_id_after_a_removal_is_a_new_upload PASSED
 tests/test_receipts.py::test_the_same_upload_id_is_stored_once PASSED
-============================ 1588 passed in 49.96s =============================
+============================ 1590 passed in 47.98s =============================
 
 == pytest, serial
 tests/test_ai_money_at_once.py::test_ten_calls_at_once_with_money_for_three PASSED
@@ -1598,7 +1600,7 @@ tests/test_receipt_reading.py::test_two_phones_at_the_same_moment_make_one_call 
 tests/test_receipts.py::TestRaces::test_two_uploads_at_once_never_make_six PASSED
 tests/test_receipts.py::TestRaces::test_the_same_upload_twice_at_once_is_one_receipt PASSED
 tests/test_receipts.py::TestRaces::test_restore_and_erase_at_once_leave_no_row_without_its_file PASSED
-===================== 6 passed, 1588 deselected in 11.48s ======================
+===================== 6 passed, 1590 deselected in 12.84s ======================
 
 == vitest
  ✓ |threads| src/notifications.test.tsx > sign-out unsubscribes this device before logout 18ms
@@ -1684,7 +1686,7 @@ tests/test_receipts.py::TestRaces::test_restore_and_erase_at_once_leave_no_row_w
  Test Files  4 passed (4)
       Tests  80 passed (80)
 
-== Playwright: the new specs (from the full run)
+== Playwright: the new specs (from the full run; again 10 passed on 17ab2a3)
   ✓   44 [phone] › e2e/read-receipt.spec.ts:10:1 › test_a_receipt_of_40_lines_goes_into_the_pantry_once (6.5s)
   ✓   45 [phone] › e2e/read-receipt.spec.ts:17:1 › test_the_same_photo_is_read_once_on_both_ways (7.1s)
   ✓   46 [phone] › e2e/read-receipt.spec.ts:24:1 › test_finish_shopping_with_a_receipt (5.5s)
@@ -1696,7 +1698,7 @@ tests/test_receipts.py::TestRaces::test_restore_and_erase_at_once_leave_no_row_w
   ✓   79 [desktop] › e2e/desktop-read-receipt.spec.ts:16:1 › test_desktop_the_same_photo_is_read_once_on_both_ways (7.5s)
   ✓   81 [desktop] › e2e/desktop-read-receipt.spec.ts:29:1 › test_desktop_screens_of_reading_a_receipt (12.2s)
 
-== Playwright: the full run, 443 tests in three parts
+== Playwright: the full run on 3f1970a, 443 tests in three parts
   ✘  100 [phone] › e2e/found-payments.spec.ts:26:1 › test_5000_expenses_load_within_the_limits (13.2s)
   ✘  120 [phone] › e2e/insights.spec.ts:65:1 › test_year_view (9.2s)
   2 failed
