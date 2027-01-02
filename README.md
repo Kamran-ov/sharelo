@@ -15,6 +15,7 @@ The pictures show the demo, an invented household.
 - **Groups** for a home, a trip or just you. Friends join by link, without an account.
 - **Balances and settling up** with the fewest payments.
 - **Other currencies** at the rate of the day, **recurring expenses**, **budgets**, **receipt photos**.
+- **Shopping list and pantry**, if you want them; with a key for the Claude API, a receipt photo fills the pantry.
 - **Trips** with dates, a budget per day and a summary at the end.
 - **Insights:** by category, person, month and year, and what the running month will cost.
 - **Import** from Splitwise and from your bank's CSV or Excel file: [docs/import.md](docs/import.md). **Export** to Excel or CSV.

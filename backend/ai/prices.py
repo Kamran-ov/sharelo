@@ -40,13 +40,11 @@ class Usage:
 _HAIKU_55 = Prices(input=100, cache_write=125, cache_read=10, output=500)
 _HAIKU_55_LONG = Prices(input=500, cache_write=625, cache_read=50, output=2_500)
 _SONNET_56 = Prices(input=2_000, cache_write=2_500, cache_read=100, output=10_000)
-_OPUS_56 = Prices(input=4_000, cache_write=5_000, cache_read=200, output=20_000)
 
 # (up to LONG_PROMPT tokens, above)
 PRICES: dict[str, tuple[Prices, Prices]] = {
     "claude-haiku-5-5": (_HAIKU_55, _HAIKU_55_LONG),
     "claude-sonnet-5-6": (_SONNET_56, _SONNET_56),
-    "claude-opus-5-6": (_OPUS_56, _OPUS_56),
 }
 
 
