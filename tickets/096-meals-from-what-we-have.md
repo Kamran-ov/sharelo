@@ -1,10 +1,10 @@
 ---
 id: 096
 title: What can we cook? Meals from what is at home
-status: ready
+status: done
 risk: risky
 depends_on: [095]
-pr:
+pr: 158
 ---
 
 ## Goal

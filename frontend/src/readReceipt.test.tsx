@@ -146,7 +146,7 @@ test("nothing is sent before somebody agrees, and the question comes once", asyn
   expect(posts("/readings/")).toHaveLength(0);
   press("I agree, read this receipt");
   await review();
-  expect(posts("/ai/consent")[0].body).toEqual({ version: 1 });
+  expect(posts("/ai/consent")[0].body).toEqual({ version: 2 });
   expect(posts("/readings/")).toHaveLength(1);
   press("Close");
   await choose();

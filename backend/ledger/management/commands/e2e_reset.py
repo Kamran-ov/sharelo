@@ -15,6 +15,7 @@ from ledger.management import (
     export_seed,
     found_payments_seed,
     look_ahead_seed,
+    meals_seed,
     operator_seed,
     pantry_seed,
     pay_seed,
@@ -552,6 +553,11 @@ class Command(BaseCommand):
             help="like --with-ai, and this month's money for it is spent",
         )
         parser.add_argument(
+            "--with-meals",
+            action="store_true",
+            help="like --with-pantry, and Alice may ask for meals (096)",
+        )
+        parser.add_argument(
             "--with-pantry",
             action="store_true",
             help="the list of --with-shopping, and nine packs at home (094)",
@@ -703,6 +709,8 @@ class Command(BaseCommand):
             if options["with_ai"] or options["with_ai_used_up"]:
                 used = settings.AI_MONTHLY_LIMIT_USD if options["with_ai_used_up"] else 0
                 ai_seed.seed_ai(Group.objects.get(name="Home"), used)
+            if options["with_meals"]:
+                meals_seed.seed_meals(Group.objects.get(name="Home"))
             if options["with_pantry"]:
                 pantry_seed.seed_pantry(Group.objects.get(name="Home"))
             if options["with_shopping"]:

@@ -1,7 +1,7 @@
 """Claude for E2E mode only (`client._http` takes this when `settings.E2E`): the real SDK, and an
 answer written here. Nothing leaves the machine, whatever key is set.
 
-The receipt has 40 lines, six of them unsure. "Milk", "Bread" and "Tomatoes" are on the list of
+For a receipt (095): 40 lines, six of them unsure. "Milk", "Bread" and "Tomatoes" are on the list of
 `e2e_reset --with-shopping`, and "Butter" is at home.
 """
 
@@ -72,13 +72,101 @@ def answer() -> dict:
     return {"is_receipt": True, "total": "87.40", "currency": "EUR", "lines": lines}
 
 
+# 096, for the pantry of `e2e_reset --with-meals`: (title, minutes, [(word, our product or "", size,
+# unit)], steps). For breakfast nothing fits.
+_MEALS = [
+    (
+        "Rice with peas",
+        25,
+        [
+            ("rice", "Rice", "", "none"),
+            ("peas", "Frozen peas", "300", "g"),
+            ("Salt", "", "", "none"),
+        ],
+        ["Cook the rice.", "Add the peas for the last 5 minutes."],
+    ),
+    (
+        "Pasta with spinach",
+        20,
+        [
+            ("pasta", "Pasta", "400", "g"),
+            ("spinach", "Spinach", "200", "g"),
+            ("Parmesan", "Parmesan", "", "none"),
+            ("Salt", "", "", "none"),
+        ],
+        ["Boil the pasta in salted water.", "Warm the spinach in a pan.", "Mix, and add Parmesan."],
+    ),
+    (
+        "Butter pasta",
+        15,
+        [
+            ("pasta", "Pasta", "700", "g"),
+            ("butter", "Butter", "50", "g"),
+            ("Pepper", "", "", "none"),
+        ],
+        ["Boil the pasta.", "Stir in the butter and the pepper."],
+    ),
+    (
+        "Pasta with cream",
+        20,
+        [("pasta", "Pasta", "300", "g"), ("Cream", "", "200", "ml")],
+        ["Boil the pasta.", "Warm the cream and mix."],
+    ),
+]
+_BREAKFAST = [
+    (
+        "Pancakes",
+        20,
+        [("Flour", "", "200", "g"), ("Eggs", "", "2", "piece"), ("Fresh milk", "", "300", "ml")],
+        ["Mix everything.", "Bake thin pancakes in a pan."],
+    ),
+    (
+        "Yogurt with fruit",
+        5,
+        [
+            ("yogurt", "Yogurt", "300", "g"),
+            ("Bananas", "", "2", "piece"),
+            ("Honey", "", "", "none"),
+            ("Nuts", "", "50", "g"),
+        ],
+        ["Cut the fruit.", "Mix it with the yogurt."],
+    ),
+]
+
+
+def meals(question: dict) -> dict:
+    """The numbers are those of this question, as Claude would take them."""
+    lines = {p["name"]: p["line"] for p in question["products"]}
+    chosen = _BREAKFAST if question["meal"] == "breakfast" else _MEALS
+    return {
+        "meals": [
+            {
+                "title": title,
+                "minutes": minutes,
+                "ingredients": [
+                    {"word": word, "line": lines.get(ours, 0), "size": size, "unit": unit}
+                    for word, ours, size, unit in ingredients
+                ],
+                "steps": steps,
+            }
+            for title, minutes, ingredients, steps in chosen
+        ]
+    }
+
+
 def _reply(request: httpx2.Request) -> httpx2.Response:
+    body = json.loads(request.content)
+    asked = body["output_config"]["format"]["schema"]["properties"]
+    if "meals" in asked:
+        found = meals(json.loads(body["messages"][0]["content"][0]["text"]))
+    else:
+        found = answer()
     message = {
         "id": "msg_e2e",
         "type": "message",
         "role": "assistant",
-        "model": json.loads(request.content)["model"],
-        "content": [{"type": "text", "text": json.dumps(answer())}],
+        "model": body["model"],
+        "content": [{"type": "text", "text": json.dumps(found)}],
         "stop_reason": "end_turn",
         "stop_sequence": None,
         "usage": {"input_tokens": 6_100, "output_tokens": 3_400},

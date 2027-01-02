@@ -26,14 +26,13 @@ from ledger.errors import LedgerError
 from ledger.models import Expense, Group, Receipt, ReceiptKind
 from ledger.services import receipt_images, receipts
 from pantry.models import (
-    AMOUNT_MAX,
     PantryItem,
     Product,
     ReceiptReading,
     ReceiptWord,
     ShoppingItem,
-    Unit,
 )
+from pantry.services.amounts import read_amount
 from pantry.services.changes import Answer, carry_out
 from pantry.services.names import clean, name_key
 from pantry.services.sections import place_of, section_of
@@ -43,6 +42,7 @@ PURPOSE = "receipt"
 KEEP_LINES = datetime.timedelta(days=30)
 MAX_LINES = 150
 MAX_NAMES = 200
+UNUSABLE = "The receipt could not be read. Try a sharper photo."
 
 # ---- what is sent: this, the photo, and the product names ----
 
@@ -126,32 +126,7 @@ class Read:
     currency: str
 
 
-_SIZE = re.compile(r"(\d{1,7})(?:[.,](\d{1,3}))?", re.ASCII)
 _TOTAL = re.compile(r"(\d{1,7})[.,](\d{2})", re.ASCII)
-# In thousandths of the smallest unit: 1.5 kg is 1,500 thousandths of a kilogram, times 1000 g.
-_UNITS = {
-    "g": (Unit.GRAM, 1),
-    "kg": (Unit.GRAM, 1000),
-    "ml": (Unit.MILLILITRE, 1),
-    "l": (Unit.MILLILITRE, 1000),
-    "piece": (Unit.PIECE, 1),
-}
-
-
-def _amount(packs: int, size: str, unit: str) -> tuple[int | None, str, bool]:
-    """(thousandths, unit, believable). Whole numbers only, and the sum is done here."""
-    nothing = (None, "")
-    if not 1 <= packs <= 999:
-        return *nothing, False
-    if not size and unit == "none":
-        return (packs * 1000, Unit.PIECE.value, True) if packs > 1 else (*nothing, True)
-    found = _SIZE.fullmatch(size)
-    if found is None or unit not in _UNITS:
-        return *nothing, False
-    smallest, times = _UNITS[unit]
-    milli = int(found[1]) * 1000 + int((found[2] or "").ljust(3, "0"))
-    total = milli * times * packs
-    return (total, smallest.value, True) if 0 < total <= AMOUNT_MAX else (*nothing, False)
 
 
 def _name(product: str, printed: str) -> tuple[str, bool]:
@@ -168,15 +143,12 @@ def _line(sent: Any) -> dict[str, Any] | None:
     kinds = {"printed": str, "product": str, "packs": int, "size": str, "unit": str}
     kinds |= {"food": bool, "sure": bool}
     if not isinstance(sent, dict) or any(type(sent.get(k)) is not t for k, t in kinds.items()):
-        raise client.unusable()
+        raise client.unusable(UNUSABLE)
     printed = clean(sent["printed"].replace("\x00", ""))[:NAME_MAX]
     name, good_name = _name(sent["product"].replace("\x00", ""), printed)
     if not name:
         return None
-    # Haiku may change the capitals of a fixed word (docs: "Enum value capitalization").
-    amount, unit, good_amount = _amount(
-        sent["packs"], sent["size"].strip(), sent["unit"].strip().lower()
-    )
+    amount, unit, good_amount = read_amount(sent["packs"], sent["size"], sent["unit"])
     return {
         "printed": printed,
         "name": name,
@@ -191,10 +163,10 @@ def understood(answer: dict[str, Any], *, in_parts: bool) -> Read:
     """Everything is checked again: the schema promises a form, not sense."""
     sent = answer.get("lines")
     if answer.get("is_receipt") is not True or not isinstance(sent, list):
-        raise client.unusable()
+        raise client.unusable(UNUSABLE)
     lines = [line for line in map(_line, sent[:MAX_LINES]) if line is not None]
     if not lines:
-        raise client.unusable()
+        raise client.unusable(UNUSABLE)
     if in_parts:
         # Perhaps one line that was in two pictures, perhaps bought twice.
         seen: set[str] = set()
@@ -271,6 +243,7 @@ def _read_once(group: Group, photo: bytes, sha256: str, profile: Profile) -> Rec
             INSTRUCTION,
             [*content, NAMES_ARE + names],
             SCHEMA,
+            if_unusable=UNUSABLE,
         )
         found = understood(answer, in_parts=len(pictures) > 1)
         _in_our_words(group, found.lines)

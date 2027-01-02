@@ -93,7 +93,7 @@ def _refusal(
         again = _next_month(now)
         return LedgerError(
             "ai_month_limit",
-            "This server has used its money for reading receipts this month. "
+            "This server has used its money for Claude this month. "
             f"It works again on {again.day} {again:%B}.",
         )
     limit = settings.AI_CALLS_PER_DAY
@@ -101,11 +101,13 @@ def _refusal(
     if not retry and mine.count() >= limit:
         return LedgerError(
             "ai_day_limit",
-            f"You have read {limit} receipts today, the most for one day.",
+            f"You have asked Claude {limit} times today, the most for one day.",
             {"limit": limit},
         )
     if AiCall.objects.filter(state=CallState.RUNNING).count() >= AT_ONCE:
-        return LedgerError("ai_busy", "Other receipts are being read. Try again in a minute.")
+        return LedgerError(
+            "ai_busy", "Claude is busy with other questions of this server. Try again in a minute."
+        )
     return None
 
 

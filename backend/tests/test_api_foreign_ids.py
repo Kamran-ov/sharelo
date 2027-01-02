@@ -437,11 +437,16 @@ NOT_AN_ID = {
     "has_receipt",
     "line",  # 095: its number in the reading of one photo
     "version",  # 095: of the text somebody agreed to
+    # 096: how long it may take, how many things may be bought
+    "minutes",
+    "buy",
     "download",
 }
 # Fields whose foreign id has its own test, with the pair that works.
 ELSEWHERE = {
     ("POST", f"{G}pay/{{mid}}/paid", ".after"): "test_pay.py: only a payment between the two",
+    ("POST", f"{G}meals/{{uid}}/cooked", ".after"): "a count, not an id: test_meals_cooked.py",
+    ("POST", f"{G}meals/rounds/", ".people"): "how many eat",
     (
         "POST",
         "account/delete",

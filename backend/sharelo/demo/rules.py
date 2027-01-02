@@ -10,6 +10,7 @@ from ledger.models import Group
 _INVITE = "Not in the demo: inviting people needs an account."
 _RECEIPTS = "Not in the demo: receipts need an account."
 _READING = "Not in the demo: reading receipts needs an account."
+_MEALS = "Not in the demo: meal ideas need an account."
 _IMPORT = "Not in the demo: importing needs an account."
 _PUSH = "Not in the demo: notifications need an account."
 _REMIND = "Not in the demo: reminders go only to real people."
@@ -42,6 +43,12 @@ REFUSED: dict[str, dict[str, str]] = {
     _G + "expenses/<int:eid>/receipts/": {"POST": _RECEIPTS},
     _G + "expenses/<int:eid>/receipts/<uuid:public_id>/read": {"POST": _READING},
     _G + "pantry/readings/": {"POST": _READING},
+    _G + "meals/rounds/": {"POST": _MEALS},
+    _G + "meals/rules/": {"POST": _MEALS},
+    _G + "meals/plan/": {"POST": _MEALS},
+    _G + "meals/plan/<uuid:uid>/": {"DELETE": _MEALS},
+    _G + "meals/<uuid:uid>/": {"PATCH": _MEALS},
+    _G + "meals/<uuid:uid>/cooked": {"POST": _MEALS},
     _G + "pantry/readings/<uuid:uid>/confirm": {"POST": _READING},
     "ai/consent": {"POST": _READING, "DELETE": _READING},
     _G + "members/<int:mid>/remind": {"POST": _REMIND},
@@ -140,6 +147,7 @@ ALLOWED: dict[str, str] = {
     _G + "settlements/": "GET POST",
     _G + "settlements/<int:sid>/": "DELETE",
     _G + "shop-rules/": "GET POST",
+    _G + "meals/": "GET",
     _G + "pantry/": "GET",
     _G + "shopping/": "GET",
     _G + "shopping/changes/": "POST",

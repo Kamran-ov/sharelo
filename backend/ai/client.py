@@ -1,5 +1,5 @@
-"""The only caller of Claude (095, ADR 043). It knows nothing of receipts: `ask` sends what it is
-given and returns JSON, or raises a `LedgerError` that a person can read.
+"""The only caller of Claude (095, ADR 043). It knows nothing of receipts or meals: `ask` sends what
+it is given and returns JSON, or raises a `LedgerError` that a person can read.
 
 The key must not get out. So no exception of the SDK leaves this file, and nothing of its text is
 logged: Claude repeats in an error what it was sent.
@@ -45,8 +45,9 @@ PAUSE = 1.0
 FREE = {400, 401, 403, 404, 413, 429, 529}
 BUSY = {429, 529}
 
-NOT_NOW = "Reading does not work right now. Nothing was changed."
-TOO_LONG = "Reading took too long. Nothing was changed."
+NOT_NOW = "This does not work right now. Nothing was changed."
+TOO_LONG = "It took too long. Nothing was changed."
+OF_NO_USE = "Claude's answer could not be used. Nothing was changed."
 TOO_MANY = "Claude has too much to do. Try again in a minute. Nothing was changed."
 
 
@@ -99,26 +100,31 @@ def ask(
     system: str,
     content: Sequence[Picture | str],
     schema: dict[str, Any],
+    *,
+    max_tokens: int = MAX_TOKENS,
+    effort: str = EFFORT,
+    if_unusable: str = OF_NO_USE,
 ) -> dict[str, Any]:
     """Claude's answer as JSON of the form `schema`. Its values are not checked here.
+    `if_unusable`: what the person reads when there is none.
 
     Never inside a transaction (`spending.reserve` refuses). One retry, each try paid for on its
     own; the SDK's retries are off, because they would hide a call that may have cost money."""
     anthropic = _sdk()
     body = {
         "model": model,
-        "max_tokens": MAX_TOKENS,
+        "max_tokens": max_tokens,
         "system": system,
         "messages": [{"role": "user", "content": _blocks(content)}],
         "output_config": {
-            "effort": EFFORT,
+            "effort": effort,
             "format": {"type": "json_schema", "schema": schema},
         },
     }
     texts = [system, json.dumps(schema), *(c for c in content if isinstance(c, str))]
     size = sum(len(t.encode()) for t in texts)
     pictures = sum(isinstance(c, Picture) for c in content)
-    most = highest(model, pictures, size, MAX_TOKENS)
+    most = highest(model, pictures, size, max_tokens)
 
     began = time.monotonic()
     with _http() as http:
@@ -131,12 +137,12 @@ def ask(
             http_client=http,
         )
         call = spending.reserve(profile, purpose, model, most)
-        answer = _send(claude, body, call)
+        answer = _send(claude, body, call, if_unusable)
         if isinstance(answer, _Failed) and answer.pause is not None:
             if time.monotonic() - began <= RETRY_WITHIN:
                 _pause(answer.pause)
                 call = spending.reserve(profile, purpose, model, most, retry=True)
-                answer = _send(claude, body, call)
+                answer = _send(claude, body, call, if_unusable)
     if isinstance(answer, _Failed):
         raise answer.error
     return answer
@@ -148,7 +154,9 @@ class _Failed:
     pause: float | None = None  # seconds before another try can help
 
 
-def _send(claude: anthropic.Anthropic, body: dict, call) -> dict[str, Any] | _Failed:
+def _send(
+    claude: anthropic.Anthropic, body: dict, call, if_unusable: str
+) -> dict[str, Any] | _Failed:
     anthropic = _sdk()
     try:
         message = claude.messages.create(**body)
@@ -162,7 +170,7 @@ def _send(claude: anthropic.Anthropic, body: dict, call) -> dict[str, Any] | _Fa
     except Exception as exc:
         # An answer the SDK cannot read, or a bug. Its text may hold the request.
         return _failed(call, type(exc).__name__, LedgerError("ai_failed", NOT_NOW))
-    return _read(call, message)
+    return _read(call, message, if_unusable)
 
 
 def _refused(call, exc: anthropic.APIStatusError) -> _Failed:
@@ -197,7 +205,7 @@ def _failed(
     return _Failed(error, pause)
 
 
-def _read(call, message: anthropic.types.Message) -> dict[str, Any] | _Failed:
+def _read(call, message: anthropic.types.Message, if_unusable: str) -> dict[str, Any] | _Failed:
     used = message.usage
     usage = Usage(
         input=used.input_tokens,
@@ -219,8 +227,8 @@ def _read(call, message: anthropic.types.Message) -> dict[str, Any] | _Failed:
     outcome = "broken" if message.stop_reason == "end_turn" else str(message.stop_reason)
     log.error("Claude: call %d gave no answer: %s", call.pk, outcome)
     spending.settle(call, usage, outcome=outcome[:40])
-    return _Failed(unusable())
+    return _Failed(unusable(if_unusable))
 
 
-def unusable() -> LedgerError:
-    return LedgerError("ai_answer_unusable", "The receipt could not be read. Try a sharper photo.")
+def unusable(text: str) -> LedgerError:
+    return LedgerError("ai_answer_unusable", text)

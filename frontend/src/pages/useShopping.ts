@@ -21,7 +21,7 @@ export const suggestionsKey = (groupId: number) => ["shopping-suggestions", grou
 export const LOOK_EVERY_MS = 5_000;
 
 /** An answer that left before a newer one came must not untick anything for a moment. */
-const newest = <T extends { revision: number }>(a: T | undefined, b: T): T => (a && a.revision > b.revision ? a : b);
+export const newest = <T extends { revision: number }>(a: T | undefined, b: T): T => (a && a.revision > b.revision ? a : b);
 
 export async function readList(qc: QueryClient, groupId: number): Promise<ShoppingListData> {
   const answer = await api<ShoppingListData>("GET", listPath(groupId));
@@ -166,6 +166,17 @@ export function useShopping(group: GroupDetail) {
     const message = before ? (before.amount_milli === after.amount_milli ? `${before.name} is on the list already` : `${before.name} is now ${amountText(after)}`) : `Added ${after.name}`;
     return change([{ change: { type: "add", item, ...t } }], { message, undo: undo({ change: { type: "remove", items: [item] } }) });
   };
+  /** What a meal lacks (096), at once and with one Undo. */
+  const addAll = (products: (Amount & { name: string })[]): Promise<boolean> => {
+    const added = products.map((p) => ({ item: newId(), ...p }));
+    return change(
+      added.map((a) => ({ change: { type: "add", ...a } })),
+      {
+        message: added.length === 1 ? `${added[0].name} is on the shopping list` : `${added.length} products are on the shopping list`,
+        undo: undo({ change: { type: "remove", items: added.map((a) => a.item) } }),
+      },
+    );
+  };
   const restore = (l: Line, seen?: ShoppingItem[]) => undo({ change: { type: "restore", items: uids(l) }, seen });
   const tick = (l: Line) => change([{ change: { type: "tick", items: uids(l) } }], { message: `${l.name} is in the basket`, undo: undo({ change: { type: "untick", items: uids(l) } }) });
   const untick = (l: Line) => change([{ change: { type: "untick", items: uids(l) } }], { message: `${l.name} is back on the list` });
@@ -189,6 +200,7 @@ export function useShopping(group: GroupDetail) {
     /** null while nothing is known yet. */
     lines: list.data ? lines : null,
     add,
+    addAll,
     tick,
     untick,
     remove,

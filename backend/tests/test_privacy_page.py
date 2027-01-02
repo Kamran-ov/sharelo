@@ -43,8 +43,8 @@ TABLES = {
     "accounts.Profile": "Your account: email address, name",
     "accounts.PushSubscription": "Devices that get notifications",
     "admin.LogEntry": NOBODY,  # what a superuser did in /admin/
-    "ai.AiCall": "when your account had one read and what it cost",
-    "ai.AiConsent": "When you agreed that receipts are read, and when you took it back",
+    "ai.AiCall": "when your account asked and what it cost",
+    "ai.AiConsent": "When you agreed that Claude is used, and when you took it back",
     "auth.Group": NOBODY,
     "auth.Permission": NOBODY,
     "auth.User": "a scrambled form of your password that cannot be turned back",
@@ -77,7 +77,11 @@ TABLES = {
     "ledger.Settlement": "payments between people",
     "ledger.SubscriptionAnswer": "recurring payments",
     "ledger.TripBudget": "budgets and trips",
+    "pantry.FoodRule": "what your group never uses, its diet and what it does not like",
+    "pantry.Meal": "the ideas that were shown, favourites, when a meal was cooked",
+    "pantry.MealRound": "what somebody chose on the page for meals",
     "pantry.PantryItem": "What you have at home",
+    "pantry.PlannedMeal": "the plan for the week",
     "pantry.Product": "whether it is food, where you keep it and whether you always want it",
     "pantry.ReceiptReading": "What was read from a receipt",
     "pantry.ReceiptWord": "the names your group corrected",
@@ -89,7 +93,7 @@ TABLES = {
 # Every address in the program's source → the words that name who is there, or why nothing goes.
 ADDRESSES = {
     "accounts.google.com": "the sign-in page loads Google's button",
-    "api.anthropic.com": "Anthropic gets the photo of a receipt",
+    "api.anthropic.com": "Anthropic gets, when somebody who agreed presses the button",
     "api.brevo.com": "Brevo sends the mails",
     "cdn.jsdelivr.net": "currency-api (at jsDelivr or Cloudflare Pages)",
     "{date}.currency-api.pages.dev": "currency-api (at jsDelivr or Cloudflare Pages)",

@@ -24,7 +24,7 @@ function Resettable({ render }: { render: (done: () => void) => ReactNode }) {
   return <div key={round}>{render(() => setRound((r) => r + 1))}</div>;
 }
 
-/** `reads`: this person can have receipts read (095). */
+/** `reads`: this person can use Claude (095, 096). */
 export function AccountSection({ profile, reads = false }: { profile: Profile; reads?: boolean }) {
   return (
     <div className="space-y-4">
@@ -64,7 +64,7 @@ export function AccountSection({ profile, reads = false }: { profile: Profile; r
       </div>
       {reads && (
         <div className={BOX} id="reading-receipts">
-          <h3 className="font-heading text-md font-semibold">Reading receipts</h3>
+          <h3 className="font-heading text-md font-semibold">Receipts and meal ideas</h3>
           <AiConsent />
         </div>
       )}

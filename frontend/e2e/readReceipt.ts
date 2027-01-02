@@ -139,7 +139,7 @@ export async function limitShot(page: Page, layout: Layout) {
   await photoInput(page, layout).setInputFiles(PHOTO);
   await agree(page);
   await expect(page.getByTestId("reading-failed")).not.toContainText("ai_");
-  await expect(page.getByTestId("reading-failed")).toContainText("has used its money for reading receipts this month. It works again on 1 ");
+  await expect(page.getByTestId("reading-failed")).toContainText("has used its money for Claude this month. It works again on 1 ");
   await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
   await picture(page, `${layout}-limit`);
 }

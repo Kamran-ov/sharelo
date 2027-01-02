@@ -52,6 +52,16 @@ class Arrival:
 
 
 @dataclass(frozen=True)
+class Used:
+    """What a meal took of one product (096): an amount, or what is left, "little" or "none"."""
+
+    packs: Sequence[uuid.UUID]
+    amount_milli: int | None = None
+    unit: str = ""
+    left: str = ""
+
+
+@dataclass(frozen=True)
 class Change:
     uid: uuid.UUID
     kind: str
@@ -71,6 +81,7 @@ class Change:
     opened_on: datetime.date | None = None
     food: bool | None = None
     always_have: bool | None = None
+    used: Sequence[Used] = ()  # 096
 
 
 def checked_name(text: str) -> tuple[str, str]:

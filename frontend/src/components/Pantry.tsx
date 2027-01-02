@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
-import { Navigate, useOutletContext } from "react-router-dom";
+import { Navigate, useNavigate, useOutletContext } from "react-router-dom";
 
 import type { GroupDetail } from "../api";
 import { useIsDesktop } from "../desktop/useIsDesktop";
 import { shortDay } from "../lib/dates";
 import { howMuch, isSoon, PLACES, stillThere, useBy, useByText, type PackLine, type UseBy } from "../lib/pantry";
 import { answeredStillThere, asksStillThere, mayAskStillThere, switchStillThere } from "../lib/stillThere";
+import { useHasMeals } from "../pages/useMeals";
 import { usePantry, type PantryPage as Page } from "../pages/useShopping";
 import { LastKnown } from "./Offline";
 import { AddProduct, fieldsOf, HomeFields, ListSwitch, NotTaken, ProductFields, Status, toTyped, type Fields } from "./ProductParts";
@@ -28,6 +29,8 @@ export default function PantryPage() {
 function Pantry({ group }: { group: GroupDetail }) {
   const desktop = useIsDesktop();
   const s = usePantry(group);
+  const navigate = useNavigate();
+  const hasMeals = useHasMeals(group);
   const [editing, setEditing] = useState<PackLine | null>(null);
   const [products, setProducts] = useState(false);
   const lines = (s.lines ?? []).map((line) => ({ line, by: useBy(line, s.typical) }));
@@ -47,6 +50,11 @@ function Pantry({ group }: { group: GroupDetail }) {
         there={{ names: (s.lines ?? []).map((l) => l.name), text: "at home" }}
         onAdd={({ name, amount_milli, unit, place, best_before }) => s.put({ name, amount_milli, unit, place, best_before })}
       />
+      {hasMeals && (
+        <Button variant="primary" className={desktop ? "" : "w-full"} onClick={() => navigate(`/g/${group.id}/meals`)}>
+          What can we cook?
+        </Button>
+      )}
       <ReadNewReceipt group={group} desktop={desktop} />
       <Status s={s} />
       <NotTaken s={s} />

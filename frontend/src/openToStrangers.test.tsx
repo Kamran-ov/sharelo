@@ -261,9 +261,11 @@ test("privacy page with everything set", async () => {
     "Backups: 14 days on the server, and 90 days in a second place.",
     "backups still hold the old data for up to 90 days",
     "A deleted receipt: 30 days",
-    "Anthropic gets the photo of a receipt",
+    "Anthropic gets, when somebody who agreed presses the button: the photo of a receipt",
+    "basics and food rules",
+    "explicit consent of the person they are about (Article 9(2)(a))",
     "deletes it within 30 days",
-    "Anthropic (reading receipts)",
+    "Anthropic (reading receipts, meal ideas)",
     "What was read from a receipt: 30 days.",
   ])
     expect(text).toContain(part);

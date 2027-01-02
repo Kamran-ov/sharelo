@@ -1276,6 +1276,140 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/groups/{group_id}/meals/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The rules, the last ideas, favourites and the plan, against the pantry as it is now. */
+        get: operations["groups_meals_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{group_id}/meals/{uid}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * @description Every `groups/<group_id>/...` view derives from this; it is the only membership check.
+         *
+         *     CSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.
+         *     A missing group and a non-member get the same 404 so existence is not revealed.
+         */
+        patch: operations["groups_meals_partial_update"];
+        trace?: never;
+    };
+    "/api/groups/{group_id}/meals/{uid}/cooked": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description "We cooked this": lowers the pantry, once for the whole group. */
+        post: operations["groups_meals_cooked_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{group_id}/meals/plan/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Every `groups/<group_id>/...` view derives from this; it is the only membership check.
+         *
+         *     CSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.
+         *     A missing group and a non-member get the same 404 so existence is not revealed.
+         */
+        post: operations["groups_meals_plan_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{group_id}/meals/plan/{uid}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * @description Every `groups/<group_id>/...` view derives from this; it is the only membership check.
+         *
+         *     CSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.
+         *     A missing group and a non-member get the same 404 so existence is not revealed.
+         */
+        delete: operations["groups_meals_plan_destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{group_id}/meals/rounds/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Asks Claude "What can we cook?": one call, and one more when `round.again` says so. */
+        post: operations["groups_meals_rounds_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{group_id}/meals/rules/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description One word of the basics or the food rules. */
+        post: operations["groups_meals_rules_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/groups/{group_id}/members/": {
         parameters: {
             query?: never;
@@ -2499,6 +2633,21 @@ export interface components {
             /** Format: date */
             best_before?: string | null;
         };
+        Ask: {
+            /**
+             * Format: uuid
+             * @description made on the device; the same id is asked at most twice
+             */
+            id: string;
+            people: number;
+            meal: components["schemas"]["MealEnum"];
+            /** @description 15, 30, 60 or null */
+            minutes: number | null;
+            /** @description 0 or 3 */
+            buy: number;
+            /** @description the browser's language, without a country */
+            language: string;
+        };
         Balances: {
             currency: string;
             nets: {
@@ -3013,6 +3162,23 @@ export interface components {
             list: components["schemas"]["ShoppingList"];
             pantry: components["schemas"]["Pantry"];
         };
+        Cooked: {
+            /** @description `times_cooked` when the screen was opened */
+            after: number;
+            /**
+             * Format: date
+             * @description the day on the phone; absent = the server's today
+             */
+            on?: string;
+            used: components["schemas"]["Used"][];
+        };
+        CookedResult: {
+            /** @description entered before; nothing was changed */
+            already: boolean;
+            list: components["schemas"]["ShoppingList"];
+            pantry: components["schemas"]["Pantry"];
+            meals: components["schemas"]["Meals"];
+        };
         CoveringRule: {
             id: number;
             description: string;
@@ -3235,6 +3401,20 @@ export interface components {
             summary: components["schemas"]["SearchSummary"];
             results: components["schemas"]["ExpenseOut"][];
         };
+        FoodRule: {
+            kind: components["schemas"]["FoodRuleKindEnum"];
+            name: string;
+            /** @description false takes the word away */
+            on: boolean;
+        };
+        /**
+         * @description * `basic` - basic
+         *     * `never` - never
+         *     * `diet` - diet
+         *     * `dislike` - dislike
+         * @enum {string}
+         */
+        FoodRuleKindEnum: "basic" | "never" | "diet" | "dislike";
         FormatRef: {
             id: number;
             name: string;
@@ -3454,6 +3634,15 @@ export interface components {
          * @enum {string}
          */
         IconEnum: "tag" | "cart" | "food" | "home" | "car" | "bolt" | "ticket" | "heart" | "paw" | "gift" | "plane" | "book";
+        /**
+         * @description * `home` - home
+         *     * `basic` - basic
+         *     * `short` - short
+         *     * `kept` - kept
+         *     * `missing` - missing
+         * @enum {string}
+         */
+        IngredientResultEnum: "home" | "basic" | "short" | "kept" | "missing";
         Join: {
             display_name: string;
         };
@@ -3466,6 +3655,12 @@ export interface components {
         JoinResult: {
             group_id: number;
             member_id: number;
+        };
+        KeptProduct: {
+            name: string;
+            /** @description null = all of it */
+            amount_milli: number | null;
+            unit: components["schemas"]["ShoppingItemUnitEnum"] | components["schemas"]["BlankEnum"];
         };
         KnownPayments: {
             total_cents: number;
@@ -3581,6 +3776,125 @@ export interface components {
             must_confirm: boolean;
             has_password: boolean;
             google_linked: boolean;
+        };
+        Meal: {
+            /** Format: uuid */
+            uid: string;
+            title: string;
+            minutes: number;
+            people: number;
+            /** @description it did not fit; the nearest to what is at home */
+            nearest: boolean;
+            favourite: boolean;
+            not_this: boolean;
+            /** @description send it as `after` when it is cooked */
+            times_cooked: number;
+            /** Format: date */
+            last_cooked_on: string | null;
+            /** @description nothing is missing and no rule forbids it */
+            can_cook: boolean;
+            /** @description how many products have to be bought */
+            missing: number;
+            /** @description the "never use" word it contains, or empty */
+            forbidden: string;
+            /** @description "use soon" products it uses */
+            soon: components["schemas"]["MealSoon"][];
+            ingredients: components["schemas"]["MealIngredient"][];
+            uses: components["schemas"]["MealUse"][];
+            steps: string[];
+        };
+        /**
+         * @description * `breakfast` - breakfast
+         *     * `lunch` - lunch
+         *     * `dinner` - dinner
+         *     * `snack` - snack
+         * @enum {string}
+         */
+        MealEnum: "breakfast" | "lunch" | "dinner" | "snack";
+        MealIngredient: {
+            /** @description our product's name, else the word of the answer */
+            name: string;
+            /** @description what Claude called it */
+            word: string;
+            /** @description thousandths of `unit`; null = no amount */
+            amount_milli: number | null;
+            unit: components["schemas"]["ShoppingItemUnitEnum"] | components["schemas"]["BlankEnum"];
+            /**
+             * @description home; basic = one of the group's basics; short = not enough; kept = promised to a planned meal; missing. The last three have to be bought
+             *
+             *     * `home` - home
+             *     * `basic` - basic
+             *     * `short` - short
+             *     * `kept` - kept
+             *     * `missing` - missing
+             */
+            result: components["schemas"]["IngredientResultEnum"];
+            /** @description what to buy, once per product; null = no amount is known */
+            lacks_milli: number | null;
+            lacks_unit: components["schemas"]["ShoppingItemUnitEnum"] | components["schemas"]["BlankEnum"];
+            /** @description kept: the title of the planned meal */
+            kept_for: string;
+        };
+        /** @description How many ideas were dropped, and why. */
+        MealLeftOut: {
+            never: components["schemas"]["MealNever"][];
+            not_this: number;
+            time: number;
+            missing: number;
+            same: number;
+        };
+        MealNever: {
+            name: string;
+            meals: number;
+        };
+        MealRound: {
+            /** Format: uuid */
+            uid: string;
+            people: number;
+            meal: components["schemas"]["MealEnum"];
+            minutes: number | null;
+            buy: number;
+            /** Format: date-time */
+            asked_at: string;
+            /** @description fewer than two ideas fit */
+            short: boolean;
+            /** @description send the same question once more */
+            again: boolean;
+            left_out: components["schemas"]["MealLeftOut"];
+            meals: components["schemas"]["Meal"][];
+        };
+        MealSoon: {
+            name: string;
+            /** Format: date */
+            date: string;
+            estimate: boolean;
+        };
+        /** @description For "We cooked this": one product that is in the pantry. */
+        MealUse: {
+            name: string;
+            packs: string[];
+            /** @description null = nobody knows how much is used: ask what is left */
+            need_milli: number | null;
+            have_milli: number | null;
+            unit: components["schemas"]["ShoppingItemUnitEnum"] | components["schemas"]["BlankEnum"];
+        };
+        Meals: {
+            basics: string[];
+            never: string[];
+            diet: string[];
+            dislikes: string[];
+            /** @description products a question can use; 0 = do not ask */
+            at_home: number;
+            /** @description left out: a typed date is over */
+            past: components["schemas"]["PastPack"][];
+            /** @description promised to planned meals */
+            kept: components["schemas"]["KeptProduct"][];
+            /** @description somebody is waiting for Claude */
+            asking: boolean;
+            /** @description the last answered question */
+            round: components["schemas"]["MealRound"] | null;
+            favourites: components["schemas"]["Meal"][];
+            plan: components["schemas"]["PlannedMeal"][];
         };
         Member: {
             id: number;
@@ -3757,6 +4071,11 @@ export interface components {
             token: string;
             new_password: string;
         };
+        PastPack: {
+            name: string;
+            /** Format: date */
+            best_before: string;
+        };
         PatchedBankFormatPatch: {
             name?: string;
             /** @description new settings against the stored columns (no file) */
@@ -3803,6 +4122,11 @@ export interface components {
         PatchedGroupPatch: {
             kind?: string;
             pantry_on?: boolean;
+        };
+        PatchedMealMarks: {
+            favourite?: boolean;
+            /** @description not suggested again for 30 days */
+            not_this?: boolean;
         };
         PatchedNotificationPrefs: {
             expenses?: boolean;
@@ -4063,6 +4387,30 @@ export interface components {
          * @enum {string}
          */
         PlaceEnum: "fridge" | "freezer" | "cupboard";
+        PlanMeal: {
+            /**
+             * Format: uuid
+             * @description made on the device; the same id moves the meal
+             */
+            id: string;
+            /** Format: uuid */
+            meal: string;
+            /**
+             * Format: date
+             * @description today or one of the next six days
+             */
+            day: string;
+        };
+        PlannedMeal: {
+            /** Format: uuid */
+            uid: string;
+            /**
+             * Format: date
+             * @description a day that is over: was it cooked?
+             */
+            day: string;
+            meal: components["schemas"]["Meal"];
+        };
         PlannedPayment: {
             key: string;
             label: string;
@@ -5512,6 +5860,15 @@ export interface components {
             to: string;
             total_cents: number;
             rows: components["schemas"]["PlannedPayment"][];
+        };
+        Used: {
+            /** @description of one product */
+            packs: string[];
+            /** @description used, not left */
+            amount_milli?: number | null;
+            unit?: string;
+            /** @description instead of an amount: little or none */
+            left?: string;
         };
         VerifyEmailConfirm: {
             token: string;
@@ -7746,6 +8103,185 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MakeMainResult"];
+                };
+            };
+        };
+    };
+    groups_meals_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Meals"];
+                };
+            };
+        };
+    };
+    groups_meals_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+                uid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedMealMarks"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedMealMarks"];
+                "multipart/form-data": components["schemas"]["PatchedMealMarks"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Meals"];
+                };
+            };
+        };
+    };
+    groups_meals_cooked_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+                uid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Cooked"];
+                "application/x-www-form-urlencoded": components["schemas"]["Cooked"];
+                "multipart/form-data": components["schemas"]["Cooked"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CookedResult"];
+                };
+            };
+        };
+    };
+    groups_meals_plan_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanMeal"];
+                "application/x-www-form-urlencoded": components["schemas"]["PlanMeal"];
+                "multipart/form-data": components["schemas"]["PlanMeal"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Meals"];
+                };
+            };
+        };
+    };
+    groups_meals_plan_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+                uid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    groups_meals_rounds_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Ask"];
+                "application/x-www-form-urlencoded": components["schemas"]["Ask"];
+                "multipart/form-data": components["schemas"]["Ask"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Meals"];
+                };
+            };
+        };
+    };
+    groups_meals_rules_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FoodRule"];
+                "application/x-www-form-urlencoded": components["schemas"]["FoodRule"];
+                "multipart/form-data": components["schemas"]["FoodRule"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Meals"];
                 };
             };
         };

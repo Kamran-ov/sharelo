@@ -43,6 +43,12 @@ Two more exceptions to "soft delete only" (CLAUDE.md §2):
 - **Text in the photo can only become product lines.** Claude gets no tools, unknown fields are ignored, and nothing in `receipt_reading.py` can write an expense. A total that differs is said and never put right.
 - **Long receipts are cut into parts by us.** Claude makes a picture smaller when a side is over 2,576 px, and a till receipt of 1000 × 5000 would be 515 px wide.
 
+## Addendum (ticket 096)
+
+- **The consent has version 2** and names receipts and meals. One agreement for both, so everybody was asked again.
+- `client.ask` takes `max_tokens`, `effort` and the sentence for an answer that is of no use. Receipts keep what they had. The texts of the limits speak of Claude, because both count together.
+- Meals use Sonnet: about $0.09 is reserved for a call.
+
 ## Known limits
 
 - How well real receipts are read was not measured: the build had no key. `docs/ops.md` has the first check.

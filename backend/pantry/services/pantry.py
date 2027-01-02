@@ -6,7 +6,7 @@ device; both are tested with `tests/fixtures/094_changes.json`.
 
 import datetime
 import uuid
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -25,7 +25,7 @@ from pantry.services.state import (
     last_change,
     products_of,
 )
-from pantry.services.typical import TYPICAL, Typical
+from pantry.services.typical import TYPICAL, Typical, use_by
 
 MAX_PACKS = 500  # for typing; finishing a shopping is never refused for it
 
@@ -208,16 +208,68 @@ def _list_again(todo: State, packs: Sequence[PantryItem], uid: uuid.UUID) -> Non
     todo.add(uid, name=name, name_key=key)
 
 
-def _used_up(todo: State, change: Change) -> bool:
-    _check_row_id(todo, change)
-    gone = todo.packs_there(change)
+def _use_up(
+    todo: State, change: Change, gone: Sequence[PantryItem], row_id: Callable[[str], uuid.UUID]
+) -> None:
+    """`row_id`: of the new row on the list, when it was the last one of an always-have product."""
     for pack in gone:
         todo.set_pack(pack, used_up_at=todo.now, touched_on=todo.day(change))
     for key in {p.name_key for p in gone}:
         said = todo.products.get(key)
         left = any(is_there(p) and p.name_key == key for p in todo.packs.values())
         if said is not None and said.always_have and not left:
-            _list_again(todo, [p for p in gone if p.name_key == key], change.item)
+            _list_again(todo, [p for p in gone if p.name_key == key], row_id(key))
+
+
+def _used_up(todo: State, change: Change) -> bool:
+    _check_row_id(todo, change)
+    _use_up(todo, change, todo.packs_there(change), lambda key: change.item)
+    return True
+
+
+def first_to_use(packs: Sequence[PantryItem], own: dict[str, Product]) -> list[PantryItem]:
+    """Opened ones, then the earliest date, then the oldest (096)."""
+
+    def rank(pack: PantryItem) -> tuple[bool, datetime.date, int]:
+        by = use_by(pack, section_of(pack.name_key, own.get(pack.name_key)))
+        return pack.opened_on is None, by.date if by else datetime.date.max, pack.pk
+
+    return sorted(packs, key=rank)
+
+
+def cooked(todo: State, change: Change) -> bool:
+    """A meal was cooked (096). The amount that was USED arrives, not what is left as in `_left`:
+    the log carries this change out once, and what somebody took meanwhile stays taken."""
+    for used in change.used:  # before anything is changed
+        checked_amount(used.amount_milli, used.unit)
+        if (used.amount_milli is None) != (used.left in ("little", "none")) or (
+            used.amount_milli is not None and used.left
+        ):
+            raise LedgerError("invalid_amount", "an amount, or what is left: little or none")
+    for used in change.used:
+        wanted = set(used.packs)
+        there = [p for uid, p in todo.packs.items() if uid in wanted and is_there(p)]
+        packs = first_to_use(there, todo.products)
+        gone: list[PantryItem] = []
+        if used.left:
+            gone = list(packs)
+            if used.left == "little" and packs:
+                last = gone.pop()
+                todo.set_pack(
+                    last, amount_milli=None, unit="", little=True, touched_on=todo.day(change)
+                )
+        need = used.amount_milli or 0
+        for pack in packs:
+            if need == 0 or pack.amount_milli is None or pack.unit != used.unit:
+                continue
+            taken = min(need, pack.amount_milli)
+            need -= taken
+            if taken == pack.amount_milli:
+                gone.append(pack)
+            else:
+                rest = pack.amount_milli - taken
+                todo.set_pack(pack, amount_milli=rest, touched_on=todo.day(change))
+        _use_up(todo, change, gone, lambda key: uuid.uuid5(change.uid, key))
     return True
 
 
