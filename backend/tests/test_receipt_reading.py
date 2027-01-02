@@ -398,6 +398,7 @@ def test_the_daily_job_empties_them(world, ann, capsys, monkeypatch):
         (photo()[:300], 400, "file_damaged"),
         (encoded(Image.new("RGB", (300, 4_000))), 400, "receipt_too_long"),
     ],
+    ids=["a PDF", "a GIF", "cut off", "too long"],
 )
 def test_what_cannot_be_read_costs_nothing(world, ann, claude, raw, status, code):
     answer = send_photo(ann, world.home, raw)
