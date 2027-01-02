@@ -953,6 +953,26 @@ Changes go through `POST groups/{id}/shopping/changes/` as well; the answer's `p
 - **Refused:** 403 `ai_off`; 409 `ai_consent_needed`, `pantry_off`, `reading_running` (ask again in a few seconds); 429 `ai_month_limit`, `ai_day_limit`; 503 `ai_busy`; 504 `ai_timeout`; 502 `ai_failed`, `ai_answer_unusable`; 400 `only_photos`, `receipt_too_long`, and the codes of receipts for a file that is none. After each of them nothing has changed.
 - `confirm` refuses the whole with `pantry_full`, `invalid_name`, `invalid_amount`, `invalid_place`, `client_id_used`.
 
+### Meals (ticket 096, ADR 044)
+
+For every member of a group with the pantry on; only asking needs `/api/me` `ai` and the agreement. Every answer is the whole page after the change, worked out from the pantry as it is now.
+
+| Route | |
+|---|---|
+| `GET groups/{id}/meals/` | `{basics, never, diet, dislikes, at_home, past, kept, asking, round, favourites, plan}`. Never a call |
+| `POST groups/{id}/meals/rounds/` | `{id, people 1–12, meal, minutes 15, 30, 60 or null, buy 0 or 3, language}`: asks Claude. When `round.again` is true, send the same body once more |
+| `POST groups/{id}/meals/rules/` | `{kind: basic, never, diet or dislike, name, on}`: one word |
+| `PATCH groups/{id}/meals/{uid}/` | `{favourite?, not_this?}`; `not_this` keeps it away for 30 days |
+| `POST groups/{id}/meals/plan/` | `{id, meal, day}`: today or one of the next six days. The same id moves it |
+| `DELETE groups/{id}/meals/plan/{uid}/` | takes it off the plan |
+| `POST groups/{id}/meals/{uid}/cooked` | `{after, on?, used: [{packs, amount_milli, unit} or {packs, left: little or none}]}` → `{already, list, pantry, meals}` |
+
+- **An ingredient's `result`:** `home`; `basic` (one of the group's basics); `short` (not enough); `kept` (promised to the planned meal `kept_for`); `missing`. The last three have to be bought, `lacks_milli` of it. `missing` of a meal counts products, `can_cook` = none is missing and no "never use" word (`forbidden`) is in it.
+- `soon`: the "use soon" products of a meal. `nearest`: it did not fit, and needs the fewest things. `round.short`: fewer than two ideas fit. `round.left_out`: how many were dropped, and why.
+- `past`: packs that no idea uses, because a typed date is over. `kept`: what the plan keeps; `amount_milli` null = all of it. `at_home` 0 = there is nothing to ask with.
+- **`cooked`:** `after` is the meal's `times_cooked` when the screen was opened. Two phones with the same number are one cooking: the second gets `already: true` and nothing changes. `used` is the amount that was taken, not what is left. `uses` of a meal has the packs and the expected amounts.
+- **Refused:** the codes of Claude above (`ai_…`); 409 `pantry_off`, `pantry_empty`, `round_running` (somebody in the group is asking), `too_many_rules` (100 per kind), `other_number` (`after` is too high); 400 `invalid_day`, `invalid_name`, `invalid_amount`; 404 for a meal of another group. After each of them nothing has changed.
+
 ## Paying and reminding (ticket 083, ADR 038)
 
 | Route | |

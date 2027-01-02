@@ -105,6 +105,14 @@ Every input becomes the same kind of expense record, so balances and analytics n
 - If the total differs from the expense, the app says so and changes nothing.
 - Off without a key on the server. The operator switches it on per account, with a limit in dollars per month. Each person agrees first to what is sent: the photo and the group's product names, nothing else.
 
+**Meals from what is at home (Pantry & meals, part 4)**
+
+- "What can we cook?": for how many, which meal, how much time, and only what we have or up to 3 things to buy. Claude suggests; the app checks every idea against the pantry and says what is at home, what is missing and why it was chosen ("uses Spinach, best before tomorrow").
+- Basics such as salt are always there. Food rules per group: "never use" also removes a meal by the app itself; diet and dislikes are sent. A help, not a guarantee for allergies.
+- Missing products go on the shopping list; "We cooked this" lowers the pantry once, also from two phones; "not this" keeps an idea away for 30 days.
+- Favourites that can be cooked now are shown without asking. A meal on a day of the coming week keeps its products, so two meals cannot count on the same pasta.
+- The same key, switch, limit and agreement as for receipts. Everybody in the group sees the ideas; only asking needs the switch.
+
 **Bank import (Revolut, Wise first)**
 
 - Upload the month's CSV; already-imported rows are skipped automatically.
@@ -174,6 +182,10 @@ Expenses are the source of truth: balances are always calculated from them, neve
 | Product | Group, name, section, food or not, place, always have: only what somebody in the group said |
 | Receipt reading | Group, check number of the photo, its lines and total for 30 days, when it was added |
 | Receipt word | Group, text on a receipt, the name the group gave it |
+| Food rule | Group, kind (basic, never use, diet, dislike), word; no person |
+| Meal round | Group, the choices of one question, how often Claude was asked (at most 2), what was left out |
+| Meal | Group, title, time, ingredients, steps, favourite, not this, how often cooked; never what is at home |
+| Planned meal | Group, meal, day, cooked |
 | AI call | Account, purpose, model, cost, tokens, time; no content |
 | AI consent | Account, version of the text, agreed and taken back |
 | Recurring rule | Amount, payer, split, category, frequency, next date, paused |
@@ -195,7 +207,7 @@ We can drop Splitwise after step 3; each step ends with passing tests before the
 5. **Bank import:** Revolut and Wise CSV, review list, shop rules.
 6. **Analytics:** chart design agreed first, then built.
 7. **Release:** hosting, domain, email service (Brevo free tier) for password reset and email verification, README, open-source licence, listing on alternative-app directories.
-8. **Pantry and meals**, in an app of its own (`pantry`): shopping list (093), pantry (094), receipts (095), meals.
+8. **Pantry and meals**, in an app of its own (`pantry`): shopping list (093), pantry (094), receipts (095), meals (096).
 
 **Stack:** Django + Django REST Framework (backend), Vite + TypeScript (frontend, installable PWA), PostgreSQL, Docker Compose; pytest and vitest. Built with the spec-driven development light track. Developed in WSL; tested on phone through a Cloudflare tunnel.
 

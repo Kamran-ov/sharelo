@@ -81,7 +81,7 @@ about 40 full accounts fill 20 GB. The app stops taking receipts below 2 GB free
 
 ### Reading receipts with Claude
 
-Off until you enter a key. It costs money and sends photos to another company (ADR 043), so read this first.
+Also for meal ideas (096). Off until you enter a key. It costs money and sends photos, products and food rules to another company (ADR 043, 044), so read this first.
 
 1. **Read Anthropic's [Commercial Terms](https://www.anthropic.com/legal/commercial-terms).** Whoever enters a key accepts them as the operator of this server. They say that the service is "not for consumer use", and that users must be told to check the answers (the app does).
 2. In the [Claude Console](https://platform.claude.com/): a workspace for Sharelo only, **a monthly spend limit for it** (the same amount as below; this is the second wall), and a key in it.
@@ -91,11 +91,13 @@ Off until you enter a key. It costs money and sends photos to another company (A
 |---|---|---|
 | `ANTHROPIC_API_KEY` | empty = off | never in a chat, a mail or a picture. A lost one: delete it in the Console and make another |
 | `AI_MONTHLY_LIMIT_USD` | 5 | whole dollars, for the whole server and a month in UTC |
-| `AI_CALLS_PER_DAY` | 20 | receipts per account and day |
+| `AI_CALLS_PER_DAY` | 20 | receipts and questions for meals, together, per account and day. One question can be two calls |
 | `AI_MODEL_RECEIPTS` | `claude-haiku-5-5` | only a model that has a price in `backend/ai/prices.py`; any other stops the app from starting |
-| `AI_MODEL_MEALS` | `claude-sonnet-5-6` | for ticket 096 |
+| `AI_MODEL_MEALS` | `claude-sonnet-5-6` | for meals. One call should cost about 4 cents, and $0.09 is reserved for it, so $5 is roughly 100 questions. `claude-haiku-5-5` costs a twentieth |
 
-4. `/admin/accounts/` › **Switch AI on** for each account that may use it. Nobody has it by default, you neither. These limits count for everybody, also for accounts with "No limits".
+4. **Decide about the food rules before you switch anybody on** (issue #159). "Never use", diet and dislikes can say something about health or beliefs (GDPR, Article 9), and they are sent when *any* member asks. The person who asks has agreed. Whoever typed a rule has only read, next to the field, that it is sent. Is that basis enough for your server? The words are in
+   `frontend/src/lib/aiConsent.ts` and `lib/legal.ts`.
+5. `/admin/accounts/` › **Switch AI on** for each account that may use it. Nobody has it by default, you neither. These limits count for everybody, also for accounts with "No limits".
 
 The same page shows the month's cost and calls, and the last failure: `http_401` = the key is wrong, `http_400` = also Anthropic's own spend limit, `http_429` = too many requests, `timeout`, `never_ended` = the server was restarted meanwhile. A call with an unknown end counts with its highest possible cost, so the page can show a little more
 than the Console, never less.
@@ -1490,3 +1492,26 @@ Three migrations: `accounts 0014`, `ai 0001`, `pantry 0003`. One new package, `a
 | Press "Add" on both phones | the products are in the pantry once |
 | The next day, in the Console: cost of this workspace and day | the same as on the page to $0.0001. If not, empty the key and open an issue |
 | `sudo $COMPOSE logs backend \| grep -c sk-ant` | 0 |
+
+## Production checks after deploying ticket 096 (expected values)
+
+One migration, `pantry 0004`: four new tables, nothing else changes. Without a key there is no button. Before you switch anybody on, decide about the food rules (issue #159, "Reading receipts with Claude" above).
+
+| Check | Expected |
+|---|---|
+| `sudo $COMPOSE exec db psql -U sharelo -d sharelo -tc "SELECT (SELECT count(*) FROM pantry_meal), (SELECT count(*) FROM pantry_pantryitem), (SELECT count(*) FROM pantry_shoppingitem)"` before (without the first) and after | 0, and the same two numbers as before |
+| The next receipt, or the first question for meals | the new consent, once per person |
+| **10 real products** in the pantry, one with a typed date of tomorrow and one with an amount. Ask: dinner, 2 people, 30 min, only what we have | 1 or 2 calls more on `/admin/accounts/`, **each between $0.01 and $0.09**. Every "At home" product is really there. The product of tomorrow is in the first idea, or fits none of them |
+| One of the ten under "Never use", then ask again | it is in no title, ingredient or step |
+| The page on the other phone | the same ideas, **no new call** |
+| "We cooked this" on both phones, for a meal with the product that has an amount | that product is lower **once**, by exactly the amount on the screen |
+| Plan a meal that uses it | "Kept for your plan" names it |
+| The query below | no `timeout` and no `max_tokens`; `tokens_per_s` is **80 or more** |
+| The next day, in the Console: cost of this workspace and day | the same as on the page to $0.0001 |
+
+```sh
+sudo $COMPOSE exec db psql -U sharelo -d sharelo -c "SELECT outcome, tokens_out, round(extract(epoch FROM finished_at - created_at), 1) AS seconds, round(tokens_out / extract(epoch FROM finished_at - created_at)) AS tokens_per_s FROM ai_aicall WHERE purpose = 'meals' ORDER BY id"
+```
+
+An answer may have 6,000 tokens and 75 seconds, so below 80 tokens a second a long one meets the time-out, and a lost call counts with about $0.09. Then lower `MAX_TOKENS` in `backend/pantry/services/meals_asking.py` to 75 times what you measured, if that is still well above the largest `tokens_out`. Otherwise set
+`AI_MODEL_MEALS=claude-haiku-5-5` and ask the same again.

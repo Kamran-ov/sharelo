@@ -17,6 +17,12 @@ Status: accepted (ticket 094). It builds on ADR 041.
   They only sort the page, are always called "Estimate", are never stored and never sent back. A test reads the page's words: nothing says that something can or cannot be eaten.
 - **"Still there?" is a question of one device.** Its answers reach everybody; when it was last asked and whether it is off stay in the browser.
 
+## Addendum (ticket 096)
+
+- **The date of a pack is also worked out on the server** (`typical.use_by`), for questions about meals. It is the same rule as `lib/pantry.ts:useBy`, and both run against `096_use_by.json`: change both. An estimate is still never stored; to Claude it is sent with the word that it is one.
+- **The kind `cooked`** (ADR 044) takes the amount that was *used*, the one exception to "what is, not what to do with it". It is made by the server only and has an id both phones know.
+- **Packs are added up per product for a recipe, in memory.** On the page and in the table they stay packs.
+
 ## Known limits
 
 - **A `finish` that waits on a phone during a rollback loses its pantry part.** The app of 093 sends it, its server ignores `put`, and the id of the change is used up. After the next update those products are not in the pantry. The list itself is right.
