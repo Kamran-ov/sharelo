@@ -4,7 +4,7 @@ title: Shared shopping list
 status: in-review
 risk: normal
 depends_on: [092]
-pr:
+pr: 154
 ---
 
 ## Goal
