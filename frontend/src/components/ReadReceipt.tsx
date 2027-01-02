@@ -517,10 +517,10 @@ export function ReadNewReceipt({ group, desktop, done, onAdded }: { group: Group
   return (
     <div className="space-y-1.5" data-testid="read-new-receipt">
       <div className="flex gap-2">
-        {!desktop && <PickButton label="Photograph a receipt" icon="camera" capture disabled={offline !== null} onFiles={pick} />}
+        {!desktop && <PickButton label="Take a photo" icon="camera" capture disabled={offline !== null} onFiles={pick} />}
         <PickButton label={desktop ? "Read a receipt" : "Choose a photo"} icon="paperclip" photos disabled={offline !== null} onFiles={pick} />
       </div>
-      <p className="text-xs text-muted">{offline ?? "The products of a receipt go into the pantry after you checked them. This photo is not kept."}</p>
+      <p className="text-xs text-muted">{offline ?? "Photograph a receipt: its products go into the pantry after you checked them. The photo is not kept."}</p>
       {file && <ReadReceipt group={group} source={file} done={done} onClose={() => setFile(null)} onAdded={onAdded} />}
     </div>
   );

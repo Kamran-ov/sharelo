@@ -202,8 +202,8 @@ async function refusal(res: Response): Promise<ApiError> {
     code = err.code ?? code;
     if (code === "demo_ended") demoEnded();
     detail = err.detail ?? detail;
-    // 084: whole sentences for the person; the server puts the code in front of every detail.
-    if (/^(limit_\w+|email_not_confirmed|account_blocked|demo_\w+)$/.test(code)) detail = detail.replace(`${code}: `, "");
+    // 084, 095: whole sentences for the person; the server puts the code in front of every detail.
+    if (/^(limit_\w+|email_not_confirmed|account_blocked|demo_\w+|ai_\w+|only_photos|receipt_too_long|pantry_(off|full))$/.test(code)) detail = detail.replace(`${code}: `, "");
     data = err.data;
   } catch {
     // non-JSON error body (proxy error page): keep the generic network code

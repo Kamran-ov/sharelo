@@ -308,9 +308,10 @@ test.each([
   [429, "ai_day_limit", "You have read 20 receipts today.", false],
 ])("%i %s is said, and can be tried again when that helps", async (status, code, detail, again) => {
   let fail = true;
-  await open({ "POST /groups/1/pantry/readings/": () => (fail ? { status, json: { code, detail } } : { json: reading }) });
+  await open({ "POST /groups/1/pantry/readings/": () => (fail ? { status, json: { code, detail: `${code}: ${detail}` } } : { json: reading }) });
   await choose();
   expect(await screen.findByTestId("reading-failed")).toHaveTextContent(detail);
+  expect(screen.getByTestId("reading-failed")).not.toHaveTextContent(code);
   expect(screen.queryByRole("button", { name: "Try again" }) !== null).toBe(again);
   if (!again) return;
   fail = false;
@@ -327,7 +328,7 @@ test("a PDF is not sent", async () => {
 
 test("a failed adding keeps the screen and can be sent again", async () => {
   let fail = true;
-  await open({ [`POST /groups/1/pantry/readings/${UID}/confirm`]: () => (fail ? { status: 400, json: { code: "pantry_full", detail: "The pantry is full." } } : { json: { already: false, ...lists(3) } }) });
+  await open({ [`POST /groups/1/pantry/readings/${UID}/confirm`]: () => (fail ? { status: 400, json: { code: "pantry_full", detail: "pantry_full: The pantry is full." } } : { json: { already: false, ...lists(3) } }) });
   await choose();
   await review();
   press("Add 3 products");
