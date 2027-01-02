@@ -249,7 +249,7 @@ def _trip(group: Group, profile: Profile) -> dict:
 def _group_part(
     group: Group, me: Member, profile: Profile, labels: dict[int, str], files: dict[str, Path]
 ) -> dict:
-    from pantry.services import pantry, receipt_reading, shopping
+    from pantry.services import meals, pantry, receipt_reading, shopping
     from pantry.services.state import products_of
 
     members = list(Member.objects.filter(group=group).order_by("id").values("id", "display_name"))
@@ -272,6 +272,7 @@ def _group_part(
         "shopping_list": shopping.export(group, products),
         "pantry": pantry.export(group, products),  # 094
         "receipt_names": receipt_reading.export(group),  # 095: names somebody corrected
+        "meals": meals.export(group),  # 096: food rules, favourites and the plan
     }
 
 

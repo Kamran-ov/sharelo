@@ -86,7 +86,7 @@ export default function Account() {
       </Card>
       {me.ai && (
         <Card className="space-y-2 p-4" id="reading-receipts">
-          <h2 className="font-heading text-lg font-semibold">Reading receipts</h2>
+          <h2 className="font-heading text-lg font-semibold">Receipts and meal ideas</h2>
           <AiConsent />
         </Card>
       )}

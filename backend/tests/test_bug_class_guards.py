@@ -276,6 +276,14 @@ ALLOWED_DATETIME_RANGES = {
         "old = ReceiptReading.objects.filter(read_at__lte=now - KEEP_LINES, lines__isnull=False)",
     ): "095: a window of 30 days",
     (
+        "pantry/services/meals.py",
+        "rows = MealRound.objects.filter(group=group, started_at__gt=now - RUNNING_ENDS)",
+    ): "096: a window of 120 s",
+    (
+        "pantry/services/meals_asking.py",
+        'rows = Meal.objects.filter(group=group, not_this_at__gt=since).order_by("-not_this_at")',
+    ): "096: a window of 30 days",
+    (
         "accounts/services/operator_overview.py",
         'new = Profile.objects.filter(created_at__gte=since).annotate(day=TruncDate("created_at"))',
     ): "084: the start of a day as a datetime; TruncDate cuts in the server's zone",

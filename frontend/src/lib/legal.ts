@@ -42,7 +42,7 @@ function outsideTheEu(a: About): string {
     ...only(a.behind_cloudflare, "Cloudflare"),
     ...only(google !== "", `Google (${google})`),
     ...only(a.push_enabled, "Mozilla, Apple or Microsoft (notifications, depending on your browser)"),
-    ...only(a.ai_enabled, "Anthropic (reading receipts)"),
+    ...only(a.ai_enabled, "Anthropic (reading receipts, meal ideas)"),
     "Splitwise (when you import from there)",
   ]);
 }
@@ -65,7 +65,11 @@ export function privacy(a: About): Section[] {
         "What you have at home, if your group uses the pantry: products, amounts, the place, the dates you enter, when a product came in, was opened, confirmed and used up. Also what your group said about a product: whether it is food, where you keep it and whether you always want it. Not who entered it.",
         ...only(
           a.ai_enabled,
-          "What was read from a receipt: its products and its total, a check number of the photo, and the names your group corrected. When you agreed that receipts are read, and when you took it back. For the costs: when your account had one read and what it cost, not what was on it.",
+          "What was read from a receipt: its products and its total, a check number of the photo, and the names your group corrected. When you agreed that Claude is used, and when you took it back. For the costs: when your account asked and what it cost, not what was asked.",
+        ),
+        ...only(
+          a.ai_enabled,
+          "For meal ideas: what your group never uses, its diet and what it does not like, what somebody chose on the page for meals, the ideas that were shown, favourites, when a meal was cooked, and the plan for the week. Everybody in the group sees all of it, and nobody else. Not who entered it.",
         ),
         "Receipts you add. The place a photo was taken at and other hidden details are removed. A PDF is kept as it is.",
         "Bank rows you import: date, amount, description and the other columns of the line. Only you see them until you turn them into an expense. The way you told Sharelo to read your bank's files, your shop rules, the shops it learned, and your own names and account numbers if you entered them.",
@@ -84,6 +88,10 @@ export function privacy(a: About): Section[] {
         ...only(a.demo_enabled, "To let people try Sharelo without an account. Basis: the interest in showing what it does (Article 6(1)(f))."),
         ...only(a.push_enabled, "To send notifications to your device. Basis: your consent (Article 6(1)(a)). You take it back by switching them off in Settings. What was sent before stays lawful."),
         ...only(a.ai_enabled, "To read a receipt when you press the button. Basis: your consent (Article 6(1)(a)). You take it back under Account. What was sent before stays lawful."),
+        ...only(
+          a.ai_enabled,
+          "To suggest meals when somebody in your group presses the button. Basis: the consent of the person who presses it (Article 6(1)(a)). Food rules can say something about health or beliefs, so for them the basis is the explicit consent of the person they are about (Article 9(2)(a)): whoever adds a rule about themselves reads next to the field that it is sent, and takes it back by removing it. Add something about another person only if they agree, and do not write whose rule it is.",
+        ),
       ],
       text: [
         "An account needs an email address, a name and a way to sign in. Everything else is up to you: without it, only that function is missing. No computer makes decisions about you with legal or similarly serious consequences.",
@@ -110,7 +118,7 @@ export function privacy(a: About): Section[] {
         ...only(a.google_enabled, "Google: the sign-in page loads Google's button. If you use it, Google tells us your address and name, and knows that you signed in here."),
         ...only(
           a.ai_enabled,
-          "Anthropic gets the photo of a receipt, with everything printed on it, and the product names of the group, when somebody who agreed presses the button. Its service Claude reads the products. Anthropic does not train its models with it and deletes it within 30 days; what the law requires or what looks like misuse can be kept longer, for up to 2 years.",
+          "Anthropic gets, when somebody who agreed presses the button: the photo of a receipt, with everything printed on it, and the product names of the group. Or for meal ideas the products the group has at home with amounts and dates, its basics and food rules, the choices on the page, titles of meals it did not want, and the language of the browser. Its service Claude reads the products or suggests the meals. Anthropic does not train its models with it and deletes it within 30 days; what the law requires or what looks like misuse can be kept longer, for up to 2 years.",
         ),
         "Splitwise, only when you import with a key: the server asks Splitwise with your key. The key is not stored.",
         "Exchange rates come from the European Central Bank and from the public list currency-api (at jsDelivr or Cloudflare Pages). The server asks for days and currencies, and nothing about you.",
@@ -158,7 +166,7 @@ export function privacy(a: About): Section[] {
         "Bank rows you imported: as long as the group they were imported into.",
         "Expenses, payments and groups: as long as the group exists. A group is deleted only together with the account of the person who is alone in it. A deleted expense is hidden, but stays in the database for just as long.",
         `A deleted receipt: ${days(a.receipt_days)}, then the file is erased.`,
-        ...only(a.ai_enabled, `What was read from a receipt: ${days(a.ai_lines_days)}. That the photo was read, and the corrected names, as long as the group. The record of costs: 400 days.`),
+        ...only(a.ai_enabled, `What was read from a receipt: ${days(a.ai_lines_days)}. That the photo was read, and the corrected names, as long as the group. Food rules, meal ideas and the plan: as long as the group; a rule you remove is not sent any more. The record of costs: 400 days.`),
         "For limits on sign-in and mails: a scrambled form of the address and your network address, for up to about a day.",
         "An account that was never confirmed and never used is deleted after 30 days. A mail comes 8 days before.",
         `Backups: ${days(a.backup_days)} on the server${a.backup_remote_days === null ? ". They do not leave it" : `, and ${days(a.backup_remote_days)} in a second place`}. Whatever you delete is still in the backups for that long.`,

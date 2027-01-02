@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 from django.urls import URLPattern, URLResolver, get_resolver
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from importers.banks import own_names, shop_rules
@@ -19,7 +20,7 @@ from ledger.services import (
     recurring,
     trips,
 )
-from pantry.models import ReceiptReading
+from pantry.models import Meal, MealRound, PlannedMeal, ReceiptReading
 from tests.bank_formats_kit import make_format, stage
 from tests.conftest import World
 from tests.receipts_kit import photo
@@ -147,6 +148,14 @@ ROUTES = [
     ("groups/{g}/expenses/{e}/receipts/{x}/read", "POST", None, 409, 409),
     ("groups/{g}/pantry/readings/", "POST", lambda w: {}, 409, 409),
     ("groups/{g}/pantry/readings/{y}/confirm", "POST", lambda w: {"put": []}, 200, 200),
+    # 096: {y} is a meal and a planned meal of Rome too. Each of them: test_meals_access.py.
+    ("groups/{g}/meals/", "GET", None, 200, 200),
+    ("groups/{g}/meals/rounds/", "POST", lambda w: {}, 409, 409),
+    ("groups/{g}/meals/rules/", "POST", lambda w: {}, 409, 409),
+    ("groups/{g}/meals/plan/", "POST", lambda w: {}, 409, 409),
+    ("groups/{g}/meals/plan/{y}/", "DELETE", None, 409, 409),
+    ("groups/{g}/meals/{y}/", "PATCH", lambda w: {}, 409, 409),
+    ("groups/{g}/meals/{y}/cooked", "POST", lambda w: {}, 409, 409),
     ("groups/{g}/shopping/", "GET", None, 200, 200),
     ("groups/{g}/shopping/suggestions/", "GET", None, 200, 200),
     ("groups/{g}/shopping/changes/", "POST", lambda w: {}, 400, 400),
@@ -216,6 +225,18 @@ def make_rome_ids(world) -> dict:
         **{**paid, "merchant_key": "gym"}, status="dismissed"
     )
     reading = ReceiptReading.objects.create(group=rome, uid=uuid.uuid4(), sha256="0" * 64)
+    asked = MealRound.objects.create(group=rome, uid=reading.uid, people=2, meal="dinner", buy=0)
+    idea = Meal.objects.create(
+        group=rome,
+        uid=reading.uid,
+        round=asked,
+        title="Soup",
+        minutes=5,
+        people=2,
+        ingredients=[],
+        steps=[],
+    )
+    PlannedMeal.objects.create(group=rome, uid=reading.uid, meal=idea, day=timezone.localdate())
     groups.set_kind(rome, "trip")
     trip_budget = trips.create_budget(rome, 50000, world.a, personal=False)
     return {

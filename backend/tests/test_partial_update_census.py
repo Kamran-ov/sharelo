@@ -24,6 +24,7 @@ from typing import Any
 import pytest
 from django.forms.models import model_to_dict
 from django.urls import get_resolver
+from django.utils import timezone
 from drf_spectacular.generators import SchemaGenerator
 from rest_framework import serializers as drf
 
@@ -47,6 +48,8 @@ from ledger.models import (
     TripBudget,
 )
 from ledger.services import budgets, categories, expenses, groups, receipts, recurring, trips
+from pantry.api import meal_serializers as meal_sz
+from pantry.models import Meal, MealRound
 from tests.conftest import World
 from tests.pay_kit import DETAILS, PASSWORD, give_details
 from tests.receipts_kit import PDF
@@ -164,6 +167,22 @@ class Ctx:
 
         self.bank_format = formats.create_format(
             world.a, "Intesa", read("intesa_dare_avere.csv"), INTESA
+        )
+        Group.objects.filter(pk=rome.pk).update(pantry_on=True)  # 096
+        asked = MealRound.objects.create(
+            group=rome, uid=uuid.uuid4(), people=2, meal="dinner", buy=0
+        )
+        self.meal = Meal.objects.create(
+            group=rome,
+            uid=uuid.uuid4(),
+            round=asked,
+            title="Soup",
+            minutes=5,
+            people=2,
+            ingredients=[],
+            steps=["Cook."],
+            favourite_at=timezone.now(),
+            times_cooked=1,
         )
         # 058: A's own category, and a default one A's household may hide.
         self.own_category = categories.create_category(
@@ -802,6 +821,19 @@ CATEGORY = Entry(
     exclude=(),
 )
 
+MEAL = Entry(
+    "groups/{g}/meals/{y}/",
+    "PATCH",
+    meal_sz.MealMarksSerializer,
+    lambda c, t: f"/api/groups/{c.w.rome.id}/meals/{c.meal.uid}/",
+    lambda c, t: _row_snapshot(Meal, c.meal.pk),
+    lambda client, c, t: client.get(f"/api/groups/{c.w.rome.id}/meals/").json(),
+    [
+        Row(("favourite",), lambda c: {"favourite": False}, F("favourite_at")),
+        Row(("not_this",), lambda c: {"not_this": True}, F("not_this_at")),
+    ],
+)
+
 CENSUS: list[Entry] = [
     EXPENSE,
     RULE,
@@ -819,6 +851,7 @@ CENSUS: list[Entry] = [
     LINK,
     GROUP,
     CATEGORY,
+    MEAL,
 ]
 
 # Every other POST, with why a partial-update census does not apply.
@@ -859,6 +892,10 @@ NOT_UPDATES: dict[str, str] = {
     "groups/{g}/pantry/readings/": "reads a photo, which is not stored",
     "groups/{g}/pantry/readings/{y}/confirm": "an action, done once: brings the checked lines "
     "home; what each one writes: test_receipt_confirm.py",
+    "groups/{g}/meals/rounds/": "asks a question: a new row, nothing is changed",
+    "groups/{g}/meals/rules/": "sets one word, every column comes from the body",
+    "groups/{g}/meals/plan/": "plans a meal, or moves it, by its own id",
+    "groups/{g}/meals/{y}/cooked": "an action, done once: test_meals_cooked.py",
     "groups/{g}/settlements/": "creates a settlement",
     "groups/{g}/move-to-home": "creates a twin settlement pair",
     "groups/{g}/share-link": "an action without a body: a new share token",

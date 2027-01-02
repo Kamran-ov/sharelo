@@ -79,7 +79,8 @@ export function groupTabs(solo: boolean, pantry = false) {
 function BottomNav({ id, solo, pantry }: { id: string | undefined; solo: boolean; pantry: boolean }) {
   const tabs = groupTabs(solo, pantry);
   // 094: the pantry is the second half of the Shopping tab; a seventh tab would not fit.
-  const atHome = useLocation().pathname === `/g/${id}/pantry`;
+  const at = useLocation().pathname;
+  const atHome = at === `/g/${id}/pantry` || at === `/g/${id}/meals`; // 096: meals belong to the pantry
   return (
     <nav className={`sticky bottom-0 z-10 grid border-t border-line bg-card pb-[env(safe-area-inset-bottom)] ${GRID_COLS[tabs.length]}`} aria-label="Group">
       {tabs.map(([path, label, icon]) => (

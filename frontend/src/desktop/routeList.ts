@@ -49,6 +49,8 @@ export const DESKTOP_ROUTES: DesktopRoute[] = [
   { path: "expenses", kind: "screen", screen: "expenses", auth: "signed-in", url: `/g/${E2E_HOME}/expenses`, shot: "expenses" },
   // 093: the fixture's Home has the switch off; the screen itself: desktop-shopping.spec.ts.
   { path: "shopping", kind: "redirect", lands: `/g/${E2E_HOME}/expenses$`, auth: "signed-in", url: `/g/${E2E_HOME}/shopping` },
+  // 096: the same; the screen: desktop-meals.spec.ts.
+  { path: "meals", kind: "redirect", lands: `/g/${E2E_HOME}/expenses$`, auth: "signed-in", url: `/g/${E2E_HOME}/meals` },
   // 094: the same; the screen: desktop-pantry.spec.ts.
   { path: "pantry", kind: "redirect", lands: `/g/${E2E_HOME}/expenses$`, auth: "signed-in", url: `/g/${E2E_HOME}/pantry` },
   { path: "bank-import", kind: "screen", screen: "bank-import", auth: "signed-in", url: `/g/${E2E_HOME}/bank-import`, shot: "bank-import" },

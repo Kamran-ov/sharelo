@@ -59,12 +59,13 @@ export default function ReadReceipt({ group, source, done, onClose, onAdded }: {
           </div>
         </div>
       )}
-      {agreed ? <Steps group={group} source={source} done={done} onChanged={() => setChanged(true)} onClose={onClose} onAdded={onAdded} onAskAgain={() => setAgreed(false)} /> : <Agree onAgreed={() => setAgreed(true)} onClose={onClose} />}
+      {agreed ? <Steps group={group} source={source} done={done} onChanged={() => setChanged(true)} onClose={onClose} onAdded={onAdded} onAskAgain={() => setAgreed(false)} /> : <Agree then="read this receipt" onAgreed={() => setAgreed(true)} onClose={onClose} />}
     </FullPage>
   );
 }
 
-function FullPage({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+/** Over everything on both layouts; 096 uses it for the consent. */
+export function FullPage({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   useHoldLayout();
   const close = useRef(onClose);
@@ -131,7 +132,8 @@ export function ConsentWords() {
   );
 }
 
-function Agree({ onAgreed, onClose }: { onAgreed: () => void; onClose: () => void }) {
+/** `then`: what the button does next. */
+export function Agree({ then, onAgreed, onClose }: { then: string; onAgreed: () => void; onClose: () => void }) {
   const qc = useQueryClient();
   const offline = useNeedsInternet();
   const [busy, setBusy] = useState(false);
@@ -149,11 +151,11 @@ function Agree({ onAgreed, onClose }: { onAgreed: () => void; onClose: () => voi
     }
   };
   return (
-    <section aria-label="Before the first receipt" className="space-y-4" data-testid="ai-consent">
+    <section aria-label="Before the first use" className="space-y-4" data-testid="ai-consent">
       <ConsentWords />
       {error && <ErrorText>{error}</ErrorText>}
       <Button variant="primary" className="w-full" disabled={busy || offline !== null} onClick={() => void agree()}>
-        I agree, read this receipt
+        I agree, {then}
       </Button>
       <Button className="w-full" onClick={onClose}>
         Not now
@@ -162,7 +164,7 @@ function Agree({ onAgreed, onClose }: { onAgreed: () => void; onClose: () => voi
   );
 }
 
-/** Account › Reading receipts, the same on both layouts. Nothing for whom it was never there. */
+/** Account › Receipts and meal ideas, the same on both layouts. Nothing for whom it was never there. */
 export function AiConsent() {
   const qc = useQueryClient();
   const { data: me } = useMe();
@@ -192,7 +194,7 @@ export function AiConsent() {
           </Button>
         </>
       ) : (
-        <p className="font-semibold">You have not agreed. The app asks you before the first receipt.</p>
+        <p className="font-semibold">You have not agreed. The app asks you before the first use.</p>
       )}
       {error && <ErrorText>{error}</ErrorText>}
     </div>

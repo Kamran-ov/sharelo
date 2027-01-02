@@ -1,0 +1,13 @@
+[
+  { "name": "a typed date", "section": "dairy", "place": "fridge", "best_before": 5, "since": -1, "opened_on": null, "expected": { "date": 5, "estimate": false } },
+  { "name": "typical days in the fridge", "section": "dairy", "place": "fridge", "best_before": null, "since": -2, "opened_on": null, "expected": { "date": 12, "estimate": true } },
+  { "name": "typical days in the freezer", "section": "meat", "place": "freezer", "best_before": null, "since": -20, "opened_on": null, "expected": { "date": 100, "estimate": true } },
+  { "name": "typical days in the cupboard", "section": "bakery", "place": "cupboard", "best_before": null, "since": 0, "opened_on": null, "expected": { "date": 4, "estimate": true } },
+  { "name": "an estimate that is past", "section": "produce", "place": "fridge", "best_before": null, "since": -30, "opened_on": null, "expected": { "date": -23, "estimate": true } },
+  { "name": "opened comes before the typed date", "section": "dairy", "place": "fridge", "best_before": 30, "since": -3, "opened_on": 0, "expected": { "date": 4, "estimate": true } },
+  { "name": "the typed date comes before opened", "section": "dairy", "place": "fridge", "best_before": 2, "since": -3, "opened_on": 0, "expected": { "date": 2, "estimate": false } },
+  { "name": "on the same day the typed one counts", "section": "dairy", "place": "fridge", "best_before": 4, "since": -3, "opened_on": 0, "expected": { "date": 4, "estimate": false } },
+  { "name": "opened does not matter in the freezer", "section": "frozen", "place": "freezer", "best_before": null, "since": 0, "opened_on": 0, "expected": { "date": 180, "estimate": true } },
+  { "name": "no estimate for an unknown product", "section": "other", "place": "cupboard", "best_before": null, "since": 0, "opened_on": 0, "expected": null },
+  { "name": "a typed date of an unknown product", "section": "other", "place": "cupboard", "best_before": 9, "since": 0, "opened_on": 0, "expected": { "date": 9, "estimate": false } }
+]

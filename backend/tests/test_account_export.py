@@ -142,7 +142,7 @@ def test_export_queries_are_bounded_per_group(w, django_assert_max_num_queries):
     for name in ("G1", "G2", "G3"):
         groups.create_group(three, name, "EUR")
     per_group = (count(three) - count(one)) / 2
-    assert per_group <= 11  # 094 and 095 added a table each
+    assert per_group <= 14  # 094 and 095 added a table each, 096 three
     # Many expenses in one group do not add queries.
     before = count(w.a)
     r_ann = DeleteWorld.m(w.rome, w.a)

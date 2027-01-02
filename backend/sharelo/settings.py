@@ -167,6 +167,9 @@ SPECTACULAR_SETTINGS = {
         "ShopSectionEnum": "pantry.models.Section",
         "ShoppingItemUnitEnum": ["g", "ml", "piece"],
         "SectionEnum": ["main", "active", "settled", "hidden"],
+        # 096: what became of a change of the list (093), and an ingredient of a meal.
+        "ResultEnum": ["done", "gone", "refused"],
+        "IngredientResultEnum": ["home", "basic", "short", "kept", "missing"],
     },
 }
 

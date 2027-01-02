@@ -4454,6 +4454,384 @@
                 }
             }
         },
+        "/api/groups/{group_id}/meals/": {
+            "get": {
+                "operationId": "groups_meals_retrieve",
+                "description": "The rules, the last ideas, favourites and the plan, against the pantry as it is now.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Meals"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/groups/{group_id}/meals/{uid}/": {
+            "patch": {
+                "operationId": "groups_meals_partial_update",
+                "description": "Every `groups/<group_id>/...` view derives from this; it is the only membership check.\n\nCSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.\nA missing group and a non-member get the same 404 so existence is not revealed.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "uid",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedMealMarks"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedMealMarks"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedMealMarks"
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Meals"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/groups/{group_id}/meals/{uid}/cooked": {
+            "post": {
+                "operationId": "groups_meals_cooked_create",
+                "description": "\"We cooked this\": lowers the pantry, once for the whole group.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "uid",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Cooked"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Cooked"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Cooked"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CookedResult"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/groups/{group_id}/meals/plan/": {
+            "post": {
+                "operationId": "groups_meals_plan_create",
+                "description": "Every `groups/<group_id>/...` view derives from this; it is the only membership check.\n\nCSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.\nA missing group and a non-member get the same 404 so existence is not revealed.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PlanMeal"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PlanMeal"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PlanMeal"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Meals"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/groups/{group_id}/meals/plan/{uid}/": {
+            "delete": {
+                "operationId": "groups_meals_plan_destroy",
+                "description": "Every `groups/<group_id>/...` view derives from this; it is the only membership check.\n\nCSRF protection comes from the base: DRF skips the token for anonymous (guest) sessions.\nA missing group and a non-member get the same 404 so existence is not revealed.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "uid",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No response body"
+                    }
+                }
+            }
+        },
+        "/api/groups/{group_id}/meals/rounds/": {
+            "post": {
+                "operationId": "groups_meals_rounds_create",
+                "description": "Asks Claude \"What can we cook?\": one call, and one more when `round.again` says so.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Ask"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Ask"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Ask"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Meals"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/groups/{group_id}/meals/rules/": {
+            "post": {
+                "operationId": "groups_meals_rules_create",
+                "description": "One word of the basics or the food rules.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "group_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "groups"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/FoodRule"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/FoodRule"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/FoodRule"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Meals"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/groups/{group_id}/members/": {
             "post": {
                 "operationId": "groups_members_create",
@@ -8640,6 +9018,50 @@
                     "name"
                 ]
             },
+            "Ask": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "made on the device; the same id is asked at most twice"
+                    },
+                    "people": {
+                        "type": "integer",
+                        "maximum": 12,
+                        "minimum": 1
+                    },
+                    "meal": {
+                        "$ref": "#/components/schemas/MealEnum"
+                    },
+                    "minutes": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": -2147483648,
+                        "nullable": true,
+                        "description": "15, 30, 60 or null"
+                    },
+                    "buy": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": -2147483648,
+                        "description": "0 or 3"
+                    },
+                    "language": {
+                        "type": "string",
+                        "description": "the browser's language, without a country",
+                        "pattern": "^[a-z]{2,3}$"
+                    }
+                },
+                "required": [
+                    "buy",
+                    "id",
+                    "language",
+                    "meal",
+                    "minutes",
+                    "people"
+                ]
+            },
             "Balances": {
                 "type": "object",
                 "properties": {
@@ -10459,6 +10881,57 @@
                     "pantry"
                 ]
             },
+            "Cooked": {
+                "type": "object",
+                "properties": {
+                    "after": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": 0,
+                        "description": "`times_cooked` when the screen was opened"
+                    },
+                    "on": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "the day on the phone; absent = the server's today"
+                    },
+                    "used": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Used"
+                        },
+                        "maxItems": 25
+                    }
+                },
+                "required": [
+                    "after",
+                    "used"
+                ]
+            },
+            "CookedResult": {
+                "type": "object",
+                "properties": {
+                    "already": {
+                        "type": "boolean",
+                        "description": "entered before; nothing was changed"
+                    },
+                    "list": {
+                        "$ref": "#/components/schemas/ShoppingList"
+                    },
+                    "pantry": {
+                        "$ref": "#/components/schemas/Pantry"
+                    },
+                    "meals": {
+                        "$ref": "#/components/schemas/Meals"
+                    }
+                },
+                "required": [
+                    "already",
+                    "list",
+                    "meals",
+                    "pantry"
+                ]
+            },
             "CoveringRule": {
                 "type": "object",
                 "properties": {
@@ -11140,6 +11613,37 @@
                     "summary"
                 ]
             },
+            "FoodRule": {
+                "type": "object",
+                "properties": {
+                    "kind": {
+                        "$ref": "#/components/schemas/FoodRuleKindEnum"
+                    },
+                    "name": {
+                        "type": "string",
+                        "maxLength": 1000
+                    },
+                    "on": {
+                        "type": "boolean",
+                        "description": "false takes the word away"
+                    }
+                },
+                "required": [
+                    "kind",
+                    "name",
+                    "on"
+                ]
+            },
+            "FoodRuleKindEnum": {
+                "enum": [
+                    "basic",
+                    "never",
+                    "diet",
+                    "dislike"
+                ],
+                "type": "string",
+                "description": "* `basic` - basic\n* `never` - never\n* `diet` - diet\n* `dislike` - dislike"
+            },
             "FormatRef": {
                 "type": "object",
                 "properties": {
@@ -11752,6 +12256,17 @@
                 "type": "string",
                 "description": "* `` - \n* `tag` - tag\n* `cart` - cart\n* `food` - food\n* `home` - home\n* `car` - car\n* `bolt` - bolt\n* `ticket` - ticket\n* `heart` - heart\n* `paw` - paw\n* `gift` - gift\n* `plane` - plane\n* `book` - book"
             },
+            "IngredientResultEnum": {
+                "enum": [
+                    "home",
+                    "basic",
+                    "short",
+                    "kept",
+                    "missing"
+                ],
+                "type": "string",
+                "description": "* `home` - home\n* `basic` - basic\n* `short` - short\n* `kept` - kept\n* `missing` - missing"
+            },
             "Join": {
                 "type": "object",
                 "properties": {
@@ -11806,6 +12321,34 @@
                 "required": [
                     "group_id",
                     "member_id"
+                ]
+            },
+            "KeptProduct": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string"
+                    },
+                    "amount_milli": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "null = all of it"
+                    },
+                    "unit": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ShoppingItemUnitEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            }
+                        ]
+                    }
+                },
+                "required": [
+                    "amount_milli",
+                    "name",
+                    "unit"
                 ]
             },
             "KnownPayments": {
@@ -12227,6 +12770,421 @@
                     "id",
                     "main_group_id",
                     "must_confirm"
+                ]
+            },
+            "Meal": {
+                "type": "object",
+                "properties": {
+                    "uid": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "minutes": {
+                        "type": "integer"
+                    },
+                    "people": {
+                        "type": "integer"
+                    },
+                    "nearest": {
+                        "type": "boolean",
+                        "description": "it did not fit; the nearest to what is at home"
+                    },
+                    "favourite": {
+                        "type": "boolean"
+                    },
+                    "not_this": {
+                        "type": "boolean"
+                    },
+                    "times_cooked": {
+                        "type": "integer",
+                        "description": "send it as `after` when it is cooked"
+                    },
+                    "last_cooked_on": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "can_cook": {
+                        "type": "boolean",
+                        "description": "nothing is missing and no rule forbids it"
+                    },
+                    "missing": {
+                        "type": "integer",
+                        "description": "how many products have to be bought"
+                    },
+                    "forbidden": {
+                        "type": "string",
+                        "description": "the \"never use\" word it contains, or empty"
+                    },
+                    "soon": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/MealSoon"
+                        },
+                        "description": "\"use soon\" products it uses"
+                    },
+                    "ingredients": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/MealIngredient"
+                        }
+                    },
+                    "uses": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/MealUse"
+                        }
+                    },
+                    "steps": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "required": [
+                    "can_cook",
+                    "favourite",
+                    "forbidden",
+                    "ingredients",
+                    "last_cooked_on",
+                    "minutes",
+                    "missing",
+                    "nearest",
+                    "not_this",
+                    "people",
+                    "soon",
+                    "steps",
+                    "times_cooked",
+                    "title",
+                    "uid",
+                    "uses"
+                ]
+            },
+            "MealEnum": {
+                "enum": [
+                    "breakfast",
+                    "lunch",
+                    "dinner",
+                    "snack"
+                ],
+                "type": "string",
+                "description": "* `breakfast` - breakfast\n* `lunch` - lunch\n* `dinner` - dinner\n* `snack` - snack"
+            },
+            "MealIngredient": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "description": "our product's name, else the word of the answer"
+                    },
+                    "word": {
+                        "type": "string",
+                        "description": "what Claude called it"
+                    },
+                    "amount_milli": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "thousandths of `unit`; null = no amount"
+                    },
+                    "unit": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ShoppingItemUnitEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            }
+                        ]
+                    },
+                    "result": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/IngredientResultEnum"
+                            }
+                        ],
+                        "description": "home; basic = one of the group's basics; short = not enough; kept = promised to a planned meal; missing. The last three have to be bought\n\n* `home` - home\n* `basic` - basic\n* `short` - short\n* `kept` - kept\n* `missing` - missing"
+                    },
+                    "lacks_milli": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "what to buy, once per product; null = no amount is known"
+                    },
+                    "lacks_unit": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ShoppingItemUnitEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            }
+                        ]
+                    },
+                    "kept_for": {
+                        "type": "string",
+                        "description": "kept: the title of the planned meal"
+                    }
+                },
+                "required": [
+                    "amount_milli",
+                    "kept_for",
+                    "lacks_milli",
+                    "lacks_unit",
+                    "name",
+                    "result",
+                    "unit",
+                    "word"
+                ]
+            },
+            "MealLeftOut": {
+                "type": "object",
+                "description": "How many ideas were dropped, and why.",
+                "properties": {
+                    "never": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/MealNever"
+                        }
+                    },
+                    "not_this": {
+                        "type": "integer"
+                    },
+                    "time": {
+                        "type": "integer"
+                    },
+                    "missing": {
+                        "type": "integer"
+                    },
+                    "same": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "missing",
+                    "never",
+                    "not_this",
+                    "same",
+                    "time"
+                ]
+            },
+            "MealNever": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string"
+                    },
+                    "meals": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "meals",
+                    "name"
+                ]
+            },
+            "MealRound": {
+                "type": "object",
+                "properties": {
+                    "uid": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "people": {
+                        "type": "integer"
+                    },
+                    "meal": {
+                        "$ref": "#/components/schemas/MealEnum"
+                    },
+                    "minutes": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "buy": {
+                        "type": "integer"
+                    },
+                    "asked_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "short": {
+                        "type": "boolean",
+                        "description": "fewer than two ideas fit"
+                    },
+                    "again": {
+                        "type": "boolean",
+                        "description": "send the same question once more"
+                    },
+                    "left_out": {
+                        "$ref": "#/components/schemas/MealLeftOut"
+                    },
+                    "meals": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Meal"
+                        }
+                    }
+                },
+                "required": [
+                    "again",
+                    "asked_at",
+                    "buy",
+                    "left_out",
+                    "meal",
+                    "meals",
+                    "minutes",
+                    "people",
+                    "short",
+                    "uid"
+                ]
+            },
+            "MealSoon": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string"
+                    },
+                    "date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "estimate": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "date",
+                    "estimate",
+                    "name"
+                ]
+            },
+            "MealUse": {
+                "type": "object",
+                "description": "For \"We cooked this\": one product that is in the pantry.",
+                "properties": {
+                    "name": {
+                        "type": "string"
+                    },
+                    "packs": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    "need_milli": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "null = nobody knows how much is used: ask what is left"
+                    },
+                    "have_milli": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "unit": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ShoppingItemUnitEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            }
+                        ]
+                    }
+                },
+                "required": [
+                    "have_milli",
+                    "name",
+                    "need_milli",
+                    "packs",
+                    "unit"
+                ]
+            },
+            "Meals": {
+                "type": "object",
+                "properties": {
+                    "basics": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "never": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "diet": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "dislikes": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "at_home": {
+                        "type": "integer",
+                        "description": "products a question can use; 0 = do not ask"
+                    },
+                    "past": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PastPack"
+                        },
+                        "description": "left out: a typed date is over"
+                    },
+                    "kept": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/KeptProduct"
+                        },
+                        "description": "promised to planned meals"
+                    },
+                    "asking": {
+                        "type": "boolean",
+                        "description": "somebody is waiting for Claude"
+                    },
+                    "round": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/MealRound"
+                            }
+                        ],
+                        "nullable": true,
+                        "description": "the last answered question"
+                    },
+                    "favourites": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Meal"
+                        }
+                    },
+                    "plan": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PlannedMeal"
+                        }
+                    }
+                },
+                "required": [
+                    "asking",
+                    "at_home",
+                    "basics",
+                    "diet",
+                    "dislikes",
+                    "favourites",
+                    "kept",
+                    "never",
+                    "past",
+                    "plan",
+                    "round"
                 ]
             },
             "Member": {
@@ -12782,6 +13740,22 @@
                     "uid"
                 ]
             },
+            "PastPack": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string"
+                    },
+                    "best_before": {
+                        "type": "string",
+                        "format": "date"
+                    }
+                },
+                "required": [
+                    "best_before",
+                    "name"
+                ]
+            },
             "PatchedBankFormatPatch": {
                 "type": "object",
                 "properties": {
@@ -12927,6 +13901,18 @@
                     },
                     "pantry_on": {
                         "type": "boolean"
+                    }
+                }
+            },
+            "PatchedMealMarks": {
+                "type": "object",
+                "properties": {
+                    "favourite": {
+                        "type": "boolean"
+                    },
+                    "not_this": {
+                        "type": "boolean",
+                        "description": "not suggested again for 30 days"
                     }
                 }
             },
@@ -13744,6 +14730,52 @@
                 ],
                 "type": "string",
                 "description": "* `fridge` - Fridge\n* `freezer` - Freezer\n* `cupboard` - Cupboard"
+            },
+            "PlanMeal": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "made on the device; the same id moves the meal"
+                    },
+                    "meal": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "day": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "today or one of the next six days"
+                    }
+                },
+                "required": [
+                    "day",
+                    "id",
+                    "meal"
+                ]
+            },
+            "PlannedMeal": {
+                "type": "object",
+                "properties": {
+                    "uid": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "day": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "a day that is over: was it cooked?"
+                    },
+                    "meal": {
+                        "$ref": "#/components/schemas/Meal"
+                    }
+                },
+                "required": [
+                    "day",
+                    "meal",
+                    "uid"
+                ]
             },
             "PlannedPayment": {
                 "type": "object",
@@ -18349,6 +19381,39 @@
                     "to",
                     "today",
                     "total_cents"
+                ]
+            },
+            "Used": {
+                "type": "object",
+                "properties": {
+                    "packs": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "of one product",
+                        "maxItems": 500
+                    },
+                    "amount_milli": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": -2147483648,
+                        "nullable": true,
+                        "description": "used, not left"
+                    },
+                    "unit": {
+                        "type": "string",
+                        "maxLength": 20
+                    },
+                    "left": {
+                        "type": "string",
+                        "description": "instead of an amount: little or none",
+                        "maxLength": 20
+                    }
+                },
+                "required": [
+                    "packs"
                 ]
             },
             "VerifyEmailConfirm": {
