@@ -76,8 +76,7 @@ def test_the_key_is_in_no_answer_log_or_row(world, claude, logged, what):
     assert KEY not in answer.content.decode()
     assert KEY not in shown.getvalue()
     assert KEY not in whole_database()
-    if what != "a bug":  # a traceback of our own holds what was raised; the formatter hides it
-        assert KEY not in raw.getvalue()
+    assert KEY not in raw.getvalue()
 
 
 def test_the_key_is_hidden_wherever_it_is_written(settings):
