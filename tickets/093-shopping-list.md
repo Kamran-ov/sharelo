@@ -3,7 +3,7 @@ id: 093
 title: Shared shopping list
 status: ready
 risk: normal
-depends_on: [092]
+depends_on: [092, 097]
 pr:
 ---
 
