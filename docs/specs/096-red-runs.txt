@@ -1,0 +1,435 @@
+KEY tests of 096, each red under its named change. Tests and code of commit cde8877. `git diff` shows the change; after each run the file was restored.
+KEY 3: every case of the test is red on its own under at least one of 3a to 3e.
+
+==================== KEY 1a: any number of the answer is believed
+
+$ git diff
+--- a/backend/pantry/services/meals_asking.py
++++ b/backend/pantry/services/meals_asking.py
+-    item = items[sent["line"] - 1] if 1 <= sent["line"] <= len(items) else None
++    item = items[sent["line"] % len(items)] if sent["line"] else None
+
+$ pytest tests/test_meals_check.py -k what_is_not_at_home_is_missing      (red)
+tests/test_meals_check.py::test_what_is_not_at_home_is_missing[line 0] PASSED [ 25%]
+tests/test_meals_check.py::test_what_is_not_at_home_is_missing[a number that was not sent] FAILED [ 50%]
+tests/test_meals_check.py::test_what_is_not_at_home_is_missing[a negative number] FAILED [ 75%]
+tests/test_meals_check.py::test_what_is_not_at_home_is_missing[called a basic, but it is none here] PASSED [100%]
+E   AssertionError: assert ['Penne with ...'Plain penne'] == ['Penne with ...'Plain penne']
+E     
+E     At index 1 diff: 'Creamy penne' != 'Plain penne'
+E     Left contains one more item: 'Plain penne'
+E     
+E     Full diff:
+E       [
+E           'Penne with spinach',...
+E     
+E     ...Full output truncated (3 lines hidden), use '-vv' to show
+E   AssertionError: assert ['Penne with ...'Plain penne'] == ['Penne with ...'Plain penne']
+E     
+================== 2 failed, 2 passed, 24 deselected in 8.17s ==================
+
+restored, git status clean: True
+
+==================== KEY 1b: the choice "only what we have" drops nothing
+
+$ git diff
+--- a/backend/pantry/services/meals_asking.py
++++ b/backend/pantry/services/meals_asking.py
+-            if checked.missing <= row.buy:
++            if checked.missing <= 3:
+
+$ pytest tests/test_meals_check.py -k what_is_not_at_home_is_missing      (red)
+tests/test_meals_check.py::test_what_is_not_at_home_is_missing[line 0] FAILED [ 25%]
+tests/test_meals_check.py::test_what_is_not_at_home_is_missing[a number that was not sent] FAILED [ 50%]
+tests/test_meals_check.py::test_what_is_not_at_home_is_missing[a negative number] FAILED [ 75%]
+tests/test_meals_check.py::test_what_is_not_at_home_is_missing[called a basic, but it is none here] FAILED [100%]
+E   AssertionError: assert ['Penne with ...Creamy penne'] == ['Penne with ...'Plain penne']
+E     
+E     Left contains one more item: 'Creamy penne'
+E     
+E     Full diff:
+E       [
+E           'Penne with spinach',
+E           'Plain penne',
+E     +     'Creamy penne',
+E       ]
+E   AssertionError: assert ['Penne with ...Creamy penne'] == ['Penne with ...'Plain penne']
+E     
+======================= 4 failed, 24 deselected in 8.50s =======================
+
+restored, git status clean: True
+
+==================== KEY 1c: everything without a product counts as a basic
+
+$ git diff
+--- a/backend/pantry/services/meals.py
++++ b/backend/pantry/services/meals.py
+-        return any(same_product(word, b) for b in self.basics)
++        return True
+
+$ pytest tests/test_meals_check.py -k what_is_not_at_home_is_missing      (red)
+tests/test_meals_check.py::test_what_is_not_at_home_is_missing[line 0] FAILED [ 25%]
+tests/test_meals_check.py::test_what_is_not_at_home_is_missing[a number that was not sent] FAILED [ 50%]
+tests/test_meals_check.py::test_what_is_not_at_home_is_missing[a negative number] FAILED [ 75%]
+tests/test_meals_check.py::test_what_is_not_at_home_is_missing[called a basic, but it is none here] FAILED [100%]
+E   AssertionError: assert ['Penne with ...'Plain penne'] == ['Penne with ...'Plain penne']
+E     
+E     At index 1 diff: 'Creamy penne' != 'Plain penne'
+E     Left contains one more item: 'Plain penne'
+E     
+E     Full diff:
+E       [
+E           'Penne with spinach',...
+E     
+E     ...Full output truncated (3 lines hidden), use '-vv' to show
+E   AssertionError: assert ['Penne with ...'Plain penne'] == ['Penne with ...'Plain penne']
+E     
+======================= 4 failed, 24 deselected in 8.29s =======================
+
+restored, git status clean: True
+
+==================== KEY 2a: the number is looked up as a pack
+
+$ git diff
+--- a/backend/pantry/services/meals_asking.py
++++ b/backend/pantry/services/meals_asking.py
+-    key, name = (item.key, item.name) if item else ("", "")
++    from pantry.models import PantryItem
++
++    found = PantryItem.objects.filter(pk=sent["line"]).first()
++    key, name = (item.key, item.name) if item else (found.name_key, found.name) if found else ("", "")
+
+$ pytest tests/test_meals_access.py -k a_pantry_line_of_another_group      (red)
+tests/test_meals_access.py::test_a_pantry_line_of_another_group_is_missing FAILED [100%]
+E   AssertionError: assert [('Penne', 'h...', 'missing')] == [('Penne', 'h...', 'missing')]
+E     
+E     At index 1 diff: ('Zqxsecret truffle', 'missing') != ('mushroom', 'missing')
+E     
+E     Full diff:
+E       [
+E           (
+E               'Penne',...
+E     
+E     ...Full output truncated (8 lines hidden), use '-vv' to show
+======================= 1 failed, 2 deselected in 7.43s ========================
+
+restored, git status clean: True
+
+==================== KEY 2b: a meal is found without its group
+
+$ git diff
+--- a/backend/pantry/services/meals.py
++++ b/backend/pantry/services/meals.py
+-    row = Meal.objects.select_for_update().filter(group=group, uid=uid).first()
++    row = Meal.objects.select_for_update().filter(uid=uid).first()
+
+$ pytest tests/test_meals_access.py -k a_meal_of_another_group      (red)
+tests/test_meals_access.py::test_a_meal_of_another_group_is_not_found FAILED [100%]
+E   assert (200, b'{"bas...],"plan":[]}') == (404, b'{"cod..."not_found"}')
+E     
+E     At index 0 diff: 200 != 404
+E     
+E     Full diff:
+E       (
+E     -     404,
+E     ?     ^ ^...
+E     
+E     ...Full output truncated (7 lines hidden), use '-vv' to show
+======================= 1 failed, 2 deselected in 7.51s ========================
+
+restored, git status clean: True
+
+==================== KEY 3a: words are compared exactly
+
+$ git diff
+--- a/backend/pantry/services/food_words.py
++++ b/backend/pantry/services/food_words.py
++    return rule == word
+
+$ pytest tests/test_meals_never.py -k removes_the_meal      (red)
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal[capital letters] PASSED [  8%]
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal[the plural in the rule] FAILED [ 16%]
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal[the plural in the meal] FAILED [ 25%]
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal[two words] PASSED [ 33%]
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal[the end of a word] FAILED [ 41%]
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal[berries] FAILED [ 50%]
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal[the Italian plural] FAILED [ 58%]
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal[accents] PASSED [ 66%]
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal[a rule of two words] PASSED [ 75%]
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal[only in the title] FAILED [ 83%]
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal[only in a step] FAILED [ 91%]
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal_in_two_languages PASSED [100%]
+E   AssertionError: assert 'Tried' not in ['Plain penne', 'More penne', 'Tried']
+E    +  where ['Plain penne', 'More penne', 'Tried'] = titles({'asking': False, 'at_home': 1, 'basics': ['Salt', 'Pepper', 'Oil', 'Water', 'Sugar', 'Flour', ...], 'diet': [], ...})
+E   AssertionError: assert 'Tried' not in ['Plain penne', 'More penne', 'Tried']
+E    +  where ['Plain penne', 'More penne', 'Tried'] = titles({'asking': False, 'at_home': 1, 'basics': ['Salt', 'Pepper', 'Oil', 'Water', 'Sugar', 'Flour', ...], 'diet': [], ...})
+E   AssertionError: assert 'Tried' not in ['Plain penne', 'More penne', 'Tried']
+E    +  where ['Plain penne', 'More penne', 'Tried'] = titles({'asking': False, 'at_home': 1, 'basics': ['Salt', 'Pepper', 'Oil', 'Water', 'Sugar', 'Flour', ...], 'diet': [], ...})
+E   AssertionError: assert 'Tried' not in ['Plain penne', 'More penne', 'Tried']
+E    +  where ['Plain penne', 'More penne', 'Tried'] = titles({'asking': False, 'at_home': 1, 'basics': ['Salt', 'Pepper', 'Oil', 'Water', 'Sugar', 'Flour', ...], 'diet': [], ...})
+E   AssertionError: assert 'Tried' not in ['Plain penne', 'More penne', 'Tried']
+E    +  where ['Plain penne', 'More penne', 'Tried'] = titles({'asking': False, 'at_home': 1, 'basics': ['Salt', 'Pepper', 'Oil', 'Water', 'Sugar', 'Flour', ...], 'diet': [], ...})
+E   AssertionError: assert 'Penne with walnuts' not in ['Plain penne', 'More penne', 'Penne with walnuts']
+E    +  where ['Plain penne', 'More penne', 'Penne with walnuts'] = titles({'asking': False, 'at_home': 1, 'basics': ['Salt', 'Pepper', 'Oil', 'Water', 'Sugar', 'Flour', ...], 'diet': [], ...})
+================= 7 failed, 5 passed, 12 deselected in 10.19s ==================
+
+restored, git status clean: True
+
+==================== KEY 3b: capitals and accents count
+
+$ git diff
+--- a/backend/pantry/services/food_words.py
++++ b/backend/pantry/services/food_words.py
+-    return "".join(c if c.isalnum() else " " for c in name_key(text)).split()
++    return "".join(c if c.isalnum() else " " for c in text).split()
+
+$ pytest tests/test_meals_never.py -k removes_the_meal      (red)
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal[capital letters] FAILED [  8%]
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal[the plural in the rule] FAILED [ 16%]
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal[the plural in the meal] FAILED [ 25%]
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal[two words] PASSED [ 33%]
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal[the end of a word] PASSED [ 41%]
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal[berries] FAILED [ 50%]
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal[the Italian plural] FAILED [ 58%]
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal[accents] FAILED [ 66%]
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal[a rule of two words] PASSED [ 75%]
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal[only in the title] PASSED [ 83%]
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal[only in a step] PASSED [ 91%]
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal_in_two_languages FAILED [100%]
+E   AssertionError: assert 'Tried' not in ['Plain penne', 'More penne', 'Tried']
+E    +  where ['Plain penne', 'More penne', 'Tried'] = titles({'asking': False, 'at_home': 1, 'basics': ['Salt', 'Pepper', 'Oil', 'Water', 'Sugar', 'Flour', ...], 'diet': [], ...})
+E   AssertionError: assert 'Tried' not in ['Plain penne', 'More penne', 'Tried']
+E    +  where ['Plain penne', 'More penne', 'Tried'] = titles({'asking': False, 'at_home': 1, 'basics': ['Salt', 'Pepper', 'Oil', 'Water', 'Sugar', 'Flour', ...], 'diet': [], ...})
+E   AssertionError: assert 'Tried' not in ['Plain penne', 'More penne', 'Tried']
+E    +  where ['Plain penne', 'More penne', 'Tried'] = titles({'asking': False, 'at_home': 1, 'basics': ['Salt', 'Pepper', 'Oil', 'Water', 'Sugar', 'Flour', ...], 'diet': [], ...})
+E   AssertionError: assert 'Tried' not in ['Plain penne', 'More penne', 'Tried']
+E    +  where ['Plain penne', 'More penne', 'Tried'] = titles({'asking': False, 'at_home': 1, 'basics': ['Salt', 'Pepper', 'Oil', 'Water', 'Sugar', 'Flour', ...], 'diet': [], ...})
+E   AssertionError: assert 'Tried' not in ['Plain penne', 'More penne', 'Tried']
+E    +  where ['Plain penne', 'More penne', 'Tried'] = titles({'asking': False, 'at_home': 1, 'basics': ['Salt', 'Pepper', 'Oil', 'Water', 'Sugar', 'Flour', ...], 'diet': [], ...})
+E   AssertionError: assert 'Tried' not in ['Plain penne', 'More penne', 'Tried']
+E    +  where ['Plain penne', 'More penne', 'Tried'] = titles({'asking': False, 'at_home': 1, 'basics': ['Salt', 'Pepper', 'Oil', 'Water', 'Sugar', 'Flour', ...], 'diet': [], ...})
+================== 7 failed, 5 passed, 12 deselected in 9.40s ==================
+
+restored, git status clean: True
+
+==================== KEY 3c: only a text that is the rule and nothing else
+
+$ git diff
+--- a/backend/pantry/services/food_words.py
++++ b/backend/pantry/services/food_words.py
+-    return bool(wanted) and any(
++    return len(wanted) == len(words) and bool(wanted) and any(
+
+$ pytest tests/test_meals_never.py -k removes_the_meal      (red)
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal[capital letters] PASSED [  8%]
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal[the plural in the rule] PASSED [ 16%]
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal[the plural in the meal] PASSED [ 25%]
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal[two words] FAILED [ 33%]
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal[the end of a word] PASSED [ 41%]
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal[berries] PASSED [ 50%]
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal[the Italian plural] PASSED [ 58%]
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal[accents] PASSED [ 66%]
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal[a rule of two words] FAILED [ 75%]
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal[only in the title] FAILED [ 83%]
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal[only in a step] FAILED [ 91%]
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal_in_two_languages PASSED [100%]
+E   AssertionError: assert 'Tried' not in ['Plain penne', 'More penne', 'Tried']
+E    +  where ['Plain penne', 'More penne', 'Tried'] = titles({'asking': False, 'at_home': 1, 'basics': ['Salt', 'Pepper', 'Oil', 'Water', 'Sugar', 'Flour', ...], 'diet': [], ...})
+E   AssertionError: assert 'Tried' not in ['Plain penne', 'More penne', 'Tried']
+E    +  where ['Plain penne', 'More penne', 'Tried'] = titles({'asking': False, 'at_home': 1, 'basics': ['Salt', 'Pepper', 'Oil', 'Water', 'Sugar', 'Flour', ...], 'diet': [], ...})
+E   AssertionError: assert 'Penne with walnuts' not in ['Plain penne', 'More penne', 'Penne with walnuts']
+E    +  where ['Plain penne', 'More penne', 'Penne with walnuts'] = titles({'asking': False, 'at_home': 1, 'basics': ['Salt', 'Pepper', 'Oil', 'Water', 'Sugar', 'Flour', ...], 'diet': [], ...})
+E   AssertionError: assert 'Tried' not in ['Plain penne', 'More penne', 'Tried']
+E    +  where ['Plain penne', 'More penne', 'Tried'] = titles({'asking': False, 'at_home': 1, 'basics': ['Salt', 'Pepper', 'Oil', 'Water', 'Sugar', 'Flour', ...], 'diet': [], ...})
+================== 4 failed, 8 passed, 12 deselected in 9.05s ==================
+
+restored, git status clean: True
+
+==================== KEY 3d: the title and the steps are not looked at
+
+$ git diff
+--- a/backend/pantry/services/meals.py
++++ b/backend/pantry/services/meals.py
+-    return stock.rules.forbids(title, *words, *ours, *steps)
++    return stock.rules.forbids(*words, *ours)
+
+$ pytest tests/test_meals_never.py -k removes_the_meal      (red)
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal[capital letters] PASSED [  8%]
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal[the plural in the rule] PASSED [ 16%]
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal[the plural in the meal] PASSED [ 25%]
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal[two words] PASSED [ 33%]
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal[the end of a word] PASSED [ 41%]
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal[berries] PASSED [ 50%]
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal[the Italian plural] PASSED [ 58%]
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal[accents] PASSED [ 66%]
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal[a rule of two words] PASSED [ 75%]
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal[only in the title] FAILED [ 83%]
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal[only in a step] FAILED [ 91%]
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal_in_two_languages PASSED [100%]
+E   AssertionError: assert 'Penne with walnuts' not in ['Plain penne', 'More penne', 'Penne with walnuts']
+E    +  where ['Plain penne', 'More penne', 'Penne with walnuts'] = titles({'asking': False, 'at_home': 1, 'basics': ['Salt', 'Pepper', 'Oil', 'Water', 'Sugar', 'Flour', ...], 'diet': [], ...})
+E   AssertionError: assert 'Tried' not in ['Plain penne', 'More penne', 'Tried']
+E    +  where ['Plain penne', 'More penne', 'Tried'] = titles({'asking': False, 'at_home': 1, 'basics': ['Salt', 'Pepper', 'Oil', 'Water', 'Sugar', 'Flour', ...], 'diet': [], ...})
+================= 2 failed, 10 passed, 12 deselected in 9.04s ==================
+
+restored, git status clean: True
+
+==================== KEY 3e: our own name of the product is not looked at
+
+$ git diff
+--- a/backend/pantry/services/meals.py
++++ b/backend/pantry/services/meals.py
+-    words = [w for i in ingredients for w in (i["word"], i["name"])]
+-    return stock.rules.forbids(title, *words, *ours, *steps)
++    words = [i["word"] for i in ingredients]
++    return stock.rules.forbids(title, *words, *steps)
+
+$ pytest tests/test_meals_never.py -k removes_the_meal      (red)
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal[capital letters] PASSED [  8%]
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal[the plural in the rule] PASSED [ 16%]
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal[the plural in the meal] PASSED [ 25%]
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal[two words] PASSED [ 33%]
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal[the end of a word] PASSED [ 41%]
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal[berries] PASSED [ 50%]
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal[the Italian plural] PASSED [ 58%]
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal[accents] PASSED [ 66%]
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal[a rule of two words] PASSED [ 75%]
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal[only in the title] PASSED [ 83%]
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal[only in a step] PASSED [ 91%]
+tests/test_meals_never.py::test_a_never_use_product_removes_the_meal_in_two_languages FAILED [100%]
+E   AssertionError: assert ['More penne'...nne', 'Tried'] == ['More penne', 'Plain penne']
+E     
+E     Left contains one more item: 'Tried'
+E     
+E     Full diff:
+E       [
+E           'More penne',
+E           'Plain penne',
+E     +     'Tried',
+E       ]
+================= 1 failed, 11 passed, 12 deselected in 9.26s ==================
+
+restored, git status clean: True
+
+==================== KEY 4: a new id for each request
+
+$ git diff
+--- a/backend/pantry/services/meals.py
++++ b/backend/pantry/services/meals.py
+-        uid=uuid.uuid5(meal.uid, f"cooked {after}"),
++        uid=uuid.uuid4(),
+
+$ pytest tests/test_meals_cooked.py -k lowers_the_pantry_once      (red)
+tests/test_meals_cooked.py::test_cooking_lowers_the_pantry_once FAILED   [ 50%]
+tests/test_meals_cooked.py::test_cooking_lowers_the_pantry_once_from_two_phones_at_the_same_moment FAILED [100%]
+E   AssertionError: assert (False, 300000) == (True, 700000)
+E     
+E     At index 0 diff: False != True
+E     
+E     Full diff:
+E       (
+E     -     True,
+E     +     False,...
+E     
+E     ...Full output truncated (5 lines hidden), use '-vv' to show
+E   AssertionError: assert [(200, False), (200, False)] == [(200, False), (200, True)]
+E     
+======================= 2 failed, 14 deselected in 8.30s =======================
+
+restored, git status clean: True
+
+==================== KEY 5: the group's name is sent too
+
+$ git diff
+--- a/backend/pantry/services/meals_asking.py
++++ b/backend/pantry/services/meals_asking.py
++        "group": row.group.name,
+
+$ pytest tests/test_meals_sent.py -k 'is_sent or private_word'      (red)
+tests/test_meals_sent.py::test_only_the_listed_data_is_sent FAILED       [ 50%]
+tests/test_meals_sent.py::test_no_private_word_is_in_the_request FAILED  [100%]
+E   AssertionError: assert {'basics': ['...e group', ...} == {'basics': ['...e': 'it', ...}
+E     
+E     Omitting 11 identical items, use -vv to show
+E     Left contains 1 more item:
+E     {'group': 'Zqxprivate group'}
+E     
+E     Full diff:
+E       {...
+E     
+E     ...Full output truncated (46 lines hidden), use '-vv' to show
+E   assert 'Zqxprivate' not in '{"max_token..., \'3222\')]'
+E     
+======================= 2 failed, 6 deselected in 8.35s ========================
+
+restored, git status clean: True
+
+==================== KEY 6: the version of the consent stays 1
+
+$ git diff
+--- a/backend/ai/consent.py
++++ b/backend/ai/consent.py
+-VERSION = 2  # 096: meals, and the food rules of a group
++VERSION = 1  # 096: meals, and the food rules of a group
+
+$ pytest tests/test_meals_consent.py -k receipts_only      (red)
+tests/test_meals_consent.py::test_who_agreed_to_receipts_only_is_asked_again FAILED [100%]
+E   AssertionError: assert {'agreed': True} == {'agreed': False}
+E     
+E     Differing items:
+E     {'agreed': True} != {'agreed': False}
+E     
+E     Full diff:
+E       {
+E     -     'agreed': False,...
+E     
+E     ...Full output truncated (4 lines hidden), use '-vv' to show
+======================= 1 failed, 2 deselected in 7.28s ========================
+
+restored, git status clean: True
+
+==================== KEY 7a: Claude is asked whenever fewer than two ideas are left
+
+$ git diff
+--- a/backend/pantry/services/meals_asking.py
++++ b/backend/pantry/services/meals_asking.py
+-    if row is not None and (row.tries >= 2 or (row.tries == 1 and not row.short)):
++    if row is not None and (row.tries >= 1 and not row.short):
+
+$ pytest tests/test_meals_rounds.py -k at_most_two_calls      (red)
+tests/test_meals_rounds.py::test_at_most_two_calls_for_one_question FAILED [100%]
+E   psycopg.errors.CheckViolation: new row for relation "pantry_mealround" violates check constraint "mealround_at_most_two_tries"
+E   DETAIL:  Failing row contains (1, 77b1b7e3-315b-4d46-9124-c5326a60a10e, 2, dinner, 30, 0, en, 3, null, 2027-01-02 11:53:57.049231+00, t, {"same": 2, "missing": 1}, [], 1).
+E   django.db.utils.IntegrityError: new row for relation "pantry_mealround" violates check constraint "mealround_at_most_two_tries"
+E   DETAIL:  Failing row contains (1, 77b1b7e3-315b-4d46-9124-c5326a60a10e, 2, dinner, 30, 0, en, 3, null, 2027-01-02 11:53:57.049231+00, t, {"same": 2, "missing": 1}, [], 1).
+======================= 1 failed, 26 deselected in 7.83s =======================
+
+restored, git status clean: True
+
+==================== KEY 7b: nobody looks whether the other phone is asking
+
+$ git diff
+--- a/backend/pantry/services/meals_asking.py
++++ b/backend/pantry/services/meals_asking.py
+-    if meals.asking(group, now):
++    if False:
+
+$ pytest tests/test_meals_rounds.py -k at_most_one_question      (red)
+tests/test_meals_rounds.py::test_at_most_one_question_at_a_time FAILED   [100%]
+E   KeyError: 'code'
+====================== 1 failed, 26 deselected in 27.65s =======================
+
+restored, git status clean: True
+
+==================== The first run, before the feature existed (commit fc3135d and the new tests)
+
+$ pytest tests/test_meals_*.py      (red: the routes do not exist)
+    124 Error: b'{"code": "not_found", "detail": "no such API route"}'
+     12 assert 404 == 400
+      7 Error: module 'pantry.models' has no attribute 'Meal'
+      6 Error: 'round'
+      1 assert False
+      1 Error:...
+      1 Error: module 'pantry.models' has no attribute 'MealRound'
+      1 Error: cannot import name 'FoodRule' from 'pantry.models' (/home/user/sharelo/backend/pantry/models.py)
+143 failed, 15 errors in 40.06s
