@@ -1,7 +1,7 @@
 ---
 id: 094
 title: Pantry — what we have at home
-status: in-review
+status: done
 risk: normal
 depends_on: [093]
 pr: 156
