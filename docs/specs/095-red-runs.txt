@@ -411,4 +411,7 @@ FAILED tests/test_ai_key_hidden.py::test_a_debug_switch_of_the_machine_writes_no
 FAILED tests/test_ai_off.py::test_the_package_is_loaded_only_when_it_is_used
 4 failed, 8 passed in 11.20s
 
+restored: the fixed ai/client.py was put back and committed with the tests as 17ab2a3. The fix was not committed
+yet during the red run, so unlike above there was no clean git status to show in between.
+
 $ the same with today's ai/client.py      (green): see 095-test-listing.txt
