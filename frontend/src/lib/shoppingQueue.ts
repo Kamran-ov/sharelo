@@ -1,5 +1,5 @@
 /**
- * Changes to shopping lists on their way to the server (093, ADR 041), with the safety of `outbox.ts` (073, 087): stored
+ * Changes to shopping lists and pantries on their way to the server (093, 094, ADR 041, 042), with the safety of `outbox.ts` (073, 087): stored
  * on the device first, shown only then, sent in order, and removed only together with the answer that has them.
  */
 import { useSyncExternalStore } from "react";
@@ -7,12 +7,13 @@ import { useSyncExternalStore } from "react";
 import { ApiError, fresh, type GroupDetail, type Me } from "../api";
 import type { components } from "../api/types";
 import { isNoConnection, isOnline } from "./connection";
-import { device, MemoryStore, type DeviceStore } from "./deviceStore";
+import { device, MemoryStore, type DeviceStore, type SavedRead } from "./deviceStore";
 import { ownName } from "./demo";
 import { newId } from "./newId";
 import { CannotKeep, inTime, isMine, lostAccess, SEND_TIMEOUT_MS } from "./outbox";
+import { isNewIn094, type AnyChange, type PantryData, type Recorded } from "./pantry";
 import { noteAnswer } from "./savedReads";
-import type { Change, ShoppingItem, ShoppingListData } from "./shopping";
+import type { ShoppingListData } from "./shopping";
 
 type Answer = components["schemas"]["ShoppingChangesResult"];
 
@@ -24,8 +25,9 @@ export const PAUSE_MS = 30_000;
 export const LONG_PAUSE_MS = 5 * 60_000;
 
 export interface WaitingChange {
-  /** 2: today's outbox and every older one read only rows with 1, so they never touch these. */
-  v: 2;
+  /** The outbox, in every version, reads only rows with 1, and the app of 093 reads 1 and 2. So 3 is for the kinds of
+   *  change that came with 094: after a rollback the older app would fail on them. */
+  v: 2 | 3;
   /** Sent as the change's id. */
   id: string;
   /** The order they were made in; given by the store, so a clock set back does not matter. */
@@ -35,9 +37,10 @@ export interface WaitingChange {
   /** Me in this group when it was made, and my profile (null = a guest). */
   memberId: number | null;
   owner: number | null;
-  change: Change;
-  /** `restore`: what comes back, because the last list may not have it any more. */
-  seen?: ShoppingItem[];
+  change: AnyChange;
+  /** What comes back, because the last answer may not have it any more. */
+  seen?: Recorded["seen"];
+  packs?: Recorded["packs"];
   /** "refused": the server will not take it. "gone": an edit whose line was bought or removed meanwhile. Both stay until
    *  the person has read them, because they hold what was typed. "lost": no access to the group any more. */
   state: "waiting" | "refused" | "gone" | "lost";
@@ -65,9 +68,10 @@ export const shoppingSnapshot = () => state;
 export const useShoppingQueue = (): State => useSyncExternalStore(subscribe, shoppingSnapshot);
 
 export const listPath = (groupId: number) => `/groups/${groupId}/shopping/`;
+export const pantryPath = (groupId: number) => `/groups/${groupId}/pantry/`;
 
-/** Hears each list that came with an answer. */
-type Hear = (groupId: number, list: ShoppingListData) => void;
+/** Hears what came with an answer; `pantry` is there only when a change can have touched it. */
+type Hear = (groupId: number, list: ShoppingListData, pantry: PantryData | null) => void;
 const hearers = new Set<Hear>();
 export function onList(hear: Hear): () => void {
   hearers.add(hear);
@@ -112,9 +116,9 @@ const NOT_KEPT = "This device did not accept the change. Try again.";
 type Who = Pick<Me, "profile" | "guest_memberships">;
 
 /** Writes changes down, in this order and all or none. Resolves when they are safe, and only then are they shown. */
-export async function record(group: Pick<GroupDetail, "id" | "name" | "my_member_id">, me: Who | undefined, changes: { change: Change; seen?: ShoppingItem[] }[]): Promise<void> {
+export async function record(group: Pick<GroupDetail, "id" | "name" | "my_member_id">, me: Who | undefined, changes: Recorded[]): Promise<void> {
   const rows = changes.map((c): WaitingChange => ({
-    v: 2,
+    v: isNewIn094(c.change) ? 3 : 2,
     id: newId(),
     n: 0,
     groupId: group.id,
@@ -136,9 +140,9 @@ export async function record(group: Pick<GroupDetail, "id" | "name" | "my_member
   void flushShopping();
 }
 
-const settle = async (ids: string[], keep: WaitingChange[] = [], read?: { path: string; body: unknown; at: number }, epoch = 0) => {
+const settle = async (ids: string[], keep: WaitingChange[] = [], reads: SavedRead[] = [], epoch = 0) => {
   const [first, second] = [device(), fallback];
-  if (first) await first.settleChanges(ids, keep.filter((r) => !second.rows.has(r.id)), read, epoch);
+  if (first) await first.settleChanges(ids, keep.filter((r) => !second.rows.has(r.id)), reads, epoch);
   await second.settleChanges(ids, keep.filter((r) => second.rows.has(r.id)));
 };
 
@@ -222,6 +226,9 @@ async function run(): Promise<void> {
   }
 }
 
+/** When they are not carried out they stay until the person has read it, because they hold what was typed. */
+const HOLDS_TYPED = new Set<AnyChange["type"]>(["add", "edit", "put", "pantry_edit", "finish"]);
+
 async function send(groupId: number, batch: WaitingChange[]): Promise<"sent" | "one by one" | "stop"> {
   const epoch = (await device()?.epoch().catch(() => 0)) ?? 0;
   try {
@@ -229,16 +236,17 @@ async function send(groupId: number, batch: WaitingChange[]): Promise<"sent" | "
     const became = new Map(answer.results.map((r) => [r.id, r]));
     const stay = batch.flatMap((r): WaitingChange[] => {
       const { result, code } = became.get(r.id) ?? { result: "done", code: null };
-      const typed = r.change.type === "add" || r.change.type === "edit";
-      if (!typed || result === "done") return [];
+      if (!HOLDS_TYPED.has(r.change.type) || result === "done") return [];
       return [{ ...r, state: result === "gone" ? "gone" : "refused", reason: code ?? undefined }];
     });
     // Together: an app closed between the two would show a sent tick as open, or send it again.
     const at = Date.now();
     const gone = batch.filter((r) => !stay.some((s) => s.id === r.id)).map((r) => r.id);
-    await settle(gone, stay, { path: listPath(groupId), body: answer.list, at }, epoch);
-    noteAnswer(listPath(groupId), at, false);
-    for (const hear of hearers) hear(groupId, answer.list);
+    const reads: SavedRead[] = [{ path: listPath(groupId), body: answer.list, at }];
+    if (answer.pantry) reads.push({ path: pantryPath(groupId), body: answer.pantry, at });
+    await settle(gone, stay, reads, epoch);
+    for (const { path } of reads) noteAnswer(path, at, false);
+    for (const hear of hearers) hear(groupId, answer.list, answer.pantry ?? null);
     pauses.delete(groupId);
     if (state.trouble[groupId]) put({ trouble: Object.fromEntries(Object.entries(state.trouble).filter(([id]) => Number(id) !== groupId)) });
     await changed();

@@ -1,10 +1,10 @@
 ---
 id: 094
 title: Pantry — what we have at home
-status: ready
+status: done
 risk: normal
 depends_on: [093]
-pr:
+pr: 156
 ---
 
 ## Goal

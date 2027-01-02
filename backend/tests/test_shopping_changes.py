@@ -9,7 +9,7 @@ from django.utils import timezone
 
 from accounts.models import NoLimits, Profile
 from ledger.models import Group, Member
-from pantry.models import ProductSection, ShoppingChange, ShoppingItem
+from pantry.models import Product, ShoppingChange, ShoppingItem
 from tests.conftest import World
 from tests.limits_kit import newcomer
 from tests.shared_world import shared
@@ -86,7 +86,7 @@ def test_a_repeated_section_does_not_win_again(ann, bea):
     ann(mine)
     bea(change("section", name="tofu", section="dairy"))
     assert outcome(ann(mine)) == [("done", None)]
-    assert ProductSection.objects.get().section == "dairy"
+    assert Product.objects.get().section == "dairy"
 
 
 def test_a_repeated_edit_that_found_nothing_says_so_again(home, ann):
@@ -155,7 +155,8 @@ def test_the_cases_the_device_predicts(home, ann, case):
         sent.append(change(c.pop("type"), *letters, **c))
     answer = ann(*sent)
     assert [r for r, _ in outcome(answer)] == case["results"]
-    shown = [{k: v for k, v in r.items() if k != "section"} for r in answer.json()["list"]["items"]]
+    about = ("section", "food", "place")  # of the product, not of the row
+    shown = [{k: v for k, v in r.items() if k not in about} for r in answer.json()["list"]["items"]]
     blank = {"amount_milli": None, "unit": "", "note": "", "ticked": False}
     assert shown == [
         {**blank, **{k: v for k, v in r.items() if k != "section"}, "uid": uid(r["uid"])}

@@ -4,8 +4,9 @@ import { noAnswer, serverAnswered } from "./connection";
 import { MemoryStore, setStoreForTests } from "./deviceStore";
 import { CannotKeep, clearDevice, flush, load, snapshot, STORE_TIMEOUT_MS, type Waiting } from "./outbox";
 import { signOut } from "./push";
+import { applyAll, type AnyChange } from "./pantry";
 import { applyChanges, type Change, type ShoppingItem, type ShoppingListData } from "./shopping";
-import { BATCH, clearShopping, dropChanges, flushShopping, keepsChanges, listPath, loadShopping, mineOf, onList, PAUSE_MS, record, retryChange, retryShoppingNow, shoppingSnapshot, startShopping, type WaitingChange } from "./shoppingQueue";
+import { BATCH, clearShopping, dropChanges, flushShopping, keepsChanges, listPath, loadShopping, mineOf, onList, pantryPath, PAUSE_MS, record, retryChange, retryShoppingNow, shoppingSnapshot, startShopping, type WaitingChange } from "./shoppingQueue";
 
 const ME = { authenticated: true, profile: { id: 1 }, guest_memberships: [] } as unknown as Me;
 const HOME = { id: 1, name: "Home", my_member_id: 11 } as GroupDetail;
@@ -57,7 +58,7 @@ beforeEach(async () => {
       if (became[i].result !== "done" || done.has(change.id)) continue;
       done.add(change.id);
       revision++;
-      lists.set(groupId, applyChanges(lists.get(groupId) ?? [], [{ change }]));
+      lists.set(groupId, applyAll({ items: lists.get(groupId) ?? [] }, [{ change }]).items);
     }
     if (fault === "cut after") throw new TypeError("connection reset");
     return json({ results: became, list: { revision, items: lists.get(groupId) ?? [] } });
@@ -379,8 +380,66 @@ test("signing out leaves nothing of them on the device", async () => {
   expect([rows(), store.rows.size, store.reads.size]).toEqual([[], 0, 0]);
 });
 
+// ---- the pantry (094) ----
+
+const NEW_KINDS: AnyChange[] = [
+  { type: "put", item: "p", name: "Salt", on: "2026-12-30" },
+  { type: "used_up", items: ["p"], item: "x", on: "2026-12-30" },
+  { type: "relist", items: ["p"], item: "x" },
+  { type: "back", items: ["p"] },
+  { type: "pantry_remove", items: ["p"] },
+  { type: "left", items: ["p"], little: true, on: "2026-12-30" },
+  { type: "opened", items: ["p"], opened_on: null, on: "2026-12-30" },
+  { type: "seen", items: ["p"], on: "2026-12-30" },
+  { type: "pantry_edit", items: ["p"], name: "Salt", on: "2026-12-30" },
+  { type: "product", name: "Salt", food: false },
+];
+
+test("a pantry change is not seen by what 093 reads", async () => {
+  const finish: AnyChange = { type: "finish", items: ["Milk"], on: "2026-12-30", put: [] };
+  noAnswer();
+  await record(HOME, ME, [add("Milk"), tick("Milk"), { change: finish }, ...NEW_KINDS.map((change) => ({ change }))]);
+  const all = [...store.rows.values()] as unknown as WaitingChange[];
+  // The filter of `deviceStore.changes` in 093. Its `applyChanges` fails on a kind that has no `items`.
+  const seenBy093 = all.filter((r) => r.v === 2);
+  expect(seenBy093.map((r) => r.change.type)).toEqual(["add", "tick", "finish"]);
+  expect(applyChanges([], seenBy093 as never)).toEqual([]);
+  expect(all.filter((r) => r.v === 3).map((r) => r.change)).toEqual(NEW_KINDS);
+  // Today's app has them all, in the order they were made.
+  expect(rows().map((r) => r.change.type)).toEqual(["add", "tick", "finish", ...NEW_KINDS.map((c) => c.type)]);
+  expect(rows().map((r) => r.n)).toEqual(all.map((_, i) => i + 1));
+});
+
+test("both lists of an answer are saved together with the removal", async () => {
+  const pantry = { revision: 7, items: [], products: [], typical: [] };
+  const real = globalThis.fetch;
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    const r = await real(url, init);
+    return url.endsWith("/changes/") ? json({ ...((await r.json()) as object), pantry }) : r;
+  });
+  const settled = vi.spyOn(store, "settleChanges");
+  const heard: unknown[] = [];
+  const stop = onList((_, __, home) => void heard.push(home));
+  await record(HOME, ME, [{ change: NEW_KINDS[0] }]);
+  await flushShopping();
+  stop();
+  const writes = settled.mock.calls.filter(([gone]) => gone.length > 0);
+  expect(writes).toHaveLength(1);
+  expect(writes[0][2]!.map((r) => r.path)).toEqual([listPath(1), pantryPath(1)]);
+  expect(store.reads.get(pantryPath(1))?.body).toEqual(pantry);
+  expect([store.rows.size, heard]).toEqual([0, [pantry]]);
+});
+
+test.each(["put", "pantry_edit", "finish"] as const)("a refused %s stays, because it holds what was typed", async (type) => {
+  results = (c) => (c.type === type ? { result: "refused", code: "invalid_name" } : { result: "done", code: null });
+  const typed = type === "finish" ? ({ type, items: ["Milk"], on: "2026-12-30", put: [] } as AnyChange) : NEW_KINDS.find((c) => c.type === type)!;
+  await record(HOME, ME, [{ change: typed }, { change: { type: "seen", items: ["p"], on: "2026-12-30" } }]);
+  await flushShopping();
+  expect(rows().map((r) => [r.change.type, r.state, r.reason])).toEqual([[type, "refused", "invalid_name"]]);
+});
+
 test("rows written by a newer app are left alone", async () => {
-  store.rows.set("new", { v: 3, id: "new" } as unknown as Waiting);
+  store.rows.set("new", { v: 4, id: "new" } as unknown as Waiting);
   await online();
   expect(rows()).toEqual([]);
   await record(HOME, ME, [add("Milk")]);

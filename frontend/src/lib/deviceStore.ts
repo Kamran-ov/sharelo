@@ -51,8 +51,8 @@ export interface DeviceStore {
   changes(): Promise<WaitingChange[]>;
   /** All or none, each after everything stored before (`n`). `signal` as in `putWaiting`. */
   putChanges(rows: WaitingChange[], signal?: AbortSignal): Promise<void>;
-  /** In one transaction: these are gone, those stay as given, and this is the saved list from now on. */
-  settleChanges(gone: string[], stay: WaitingChange[], read?: SavedRead, epoch?: number): Promise<void>;
+  /** In one transaction: these are gone, those stay as given, and these are the saved lists from now on. */
+  settleChanges(gone: string[], stay: WaitingChange[], reads?: SavedRead[], epoch?: number): Promise<void>;
   eraseReads(): Promise<void>;
   eraseAll(): Promise<void>;
 }
@@ -201,7 +201,7 @@ class IndexedDbStore implements DeviceStore {
     return after;
   }
   async changes() {
-    return ((await this.waiting()) as (Waiting | WaitingChange)[]).filter((r) => r.v === 2);
+    return ((await this.waiting()) as (Waiting | WaitingChange)[]).filter(isChange);
   }
   putChanges(rows: WaitingChange[], signal?: AbortSignal) {
     return this.write(signal, (waiting) => {
@@ -212,21 +212,22 @@ class IndexedDbStore implements DeviceStore {
       };
     });
   }
-  async settleChanges(gone: string[], stay: WaitingChange[], read?: SavedRead, epoch = 0) {
+  async settleChanges(gone: string[], stay: WaitingChange[], reads: SavedRead[] = [], epoch = 0) {
     const tx = await this.tx(["waiting", "reads", "meta"], "readwrite", { durability: "strict" });
     const finished = done(tx);
     const waiting = tx.objectStore("waiting");
     // After a clean-up nothing of the time before it is written.
     const meta = tx.objectStore("meta").get("epoch");
     meta.onsuccess = () => {
-      if (read && ((meta.result as number | undefined) ?? 0) !== epoch) return;
+      if (reads.length > 0 && ((meta.result as number | undefined) ?? 0) !== epoch) return;
       gone.forEach((id) => waiting.delete(id));
       stay.forEach((r) => waiting.put(r));
-      if (!read) return;
-      const stored = tx.objectStore("reads").get(read.path);
-      stored.onsuccess = () => {
-        if (!isOlder(read, stored.result as SavedRead | undefined)) tx.objectStore("reads").put(read);
-      };
+      for (const read of reads) {
+        const stored = tx.objectStore("reads").get(read.path);
+        stored.onsuccess = () => {
+          if (!isOlder(read, stored.result as SavedRead | undefined)) tx.objectStore("reads").put(read);
+        };
+      }
     };
     await finished;
   }
@@ -248,7 +249,9 @@ class IndexedDbStore implements DeviceStore {
   }
 }
 
-const lastN = (rows: (Waiting | WaitingChange)[]) => Math.max(0, ...rows.map((r) => (r.v === 2 ? r.n : 0)));
+/** 2: the app of 093 reads them too. 3: kinds of change it does not know (094). Anything else is not ours. */
+const isChange = (r: Waiting | WaitingChange): r is WaitingChange => r.v === 2 || r.v === 3;
+const lastN = (rows: (Waiting | WaitingChange)[]) => Math.max(0, ...rows.map((r) => (isChange(r) ? r.n : 0)));
 
 /** The same rules without a browser database: for tests, and for shopping lists in a browser that stores nothing. */
 export class MemoryStore implements DeviceStore {
@@ -278,16 +281,16 @@ export class MemoryStore implements DeviceStore {
     return next;
   };
   private all = () => this.rows as Map<string, Waiting | WaitingChange>;
-  changes = async () => [...this.all().values()].filter((r) => r.v === 2).map((r) => structuredClone(r));
+  changes = async () => [...this.all().values()].filter(isChange).map((r) => structuredClone(r));
   putChanges = async (rows: WaitingChange[], _signal?: AbortSignal) => {
     const last = lastN([...this.all().values()]);
     rows.forEach((r, i) => this.all().set(r.id, structuredClone({ ...r, n: last + 1 + i })));
   };
-  settleChanges = async (gone: string[], stay: WaitingChange[], read?: SavedRead, epoch = 0) => {
-    if (read && epoch !== this.n) return;
+  settleChanges = async (gone: string[], stay: WaitingChange[], reads: SavedRead[] = [], epoch = 0) => {
+    if (reads.length > 0 && epoch !== this.n) return;
     gone.forEach((id) => this.rows.delete(id));
     stay.forEach((r) => this.all().set(r.id, structuredClone(r)));
-    if (read && !isOlder(read, this.reads.get(read.path))) this.reads.set(read.path, structuredClone(read));
+    for (const read of reads) if (!isOlder(read, this.reads.get(read.path))) this.reads.set(read.path, structuredClone(read));
   };
   eraseReads = async () => {
     this.reads.clear();

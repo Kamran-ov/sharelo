@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { Link, NavLink, Outlet, useParams } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation, useParams } from "react-router-dom";
 
 import { api, ApiError, type GroupDetail, type Me } from "../api";
 import { useMe } from "../auth";
@@ -12,7 +12,7 @@ import { Button, Card, LoadFailure } from "../components/ui";
 import { categoriesKey } from "../lib/categories";
 import { device } from "../lib/deviceStore";
 import { rememberGroup } from "../lib/lastGroup";
-import { readList, shoppingKey, suggestionsKey } from "./useShopping";
+import { pantryKey, readList, readPantry, shoppingKey, suggestionsKey } from "./useShopping";
 import { dismissPrompt, shouldPromptMain } from "../lib/mainPrompt";
 import AccountSheet from "./AccountSheet";
 import GuestSignOutSheet from "./GuestSignOutSheet";
@@ -50,6 +50,7 @@ export function useKeepGroup(group: Pick<GroupDetail, "id" | "pantry_on"> | unde
     // 093: the list has to open in a shop without a connection, also when nobody looked at it before.
     if (!pantry) return;
     void client.prefetchQuery({ queryKey: shoppingKey(id), queryFn: () => readList(client, id) });
+    void client.prefetchQuery({ queryKey: pantryKey(id), queryFn: () => readPantry(client, id) });
     keep(suggestionsKey(id), `/groups/${id}/shopping/suggestions/`);
   }, [id, pantry, client]);
 }
@@ -77,13 +78,15 @@ export function groupTabs(solo: boolean, pantry = false) {
 
 function BottomNav({ id, solo, pantry }: { id: string | undefined; solo: boolean; pantry: boolean }) {
   const tabs = groupTabs(solo, pantry);
+  // 094: the pantry is the second half of the Shopping tab; a seventh tab would not fit.
+  const atHome = useLocation().pathname === `/g/${id}/pantry`;
   return (
     <nav className={`sticky bottom-0 z-10 grid border-t border-line bg-card pb-[env(safe-area-inset-bottom)] ${GRID_COLS[tabs.length]}`} aria-label="Group">
       {tabs.map(([path, label, icon]) => (
         <NavLink
           key={path}
           to={`/g/${id}/${path}`}
-          className={({ isActive }) => `flex min-h-16 flex-col items-center justify-center gap-1 text-xs ${isActive ? "font-semibold text-primary" : "text-muted"}`}
+          className={({ isActive }) => `flex min-h-16 flex-col items-center justify-center gap-1 text-xs ${isActive || (atHome && path === "shopping") ? "font-semibold text-primary" : "text-muted"}`}
         >
           <Icon name={icon} size={22} />
           {label}

@@ -246,10 +246,12 @@ def _trip(group: Group, profile: Profile) -> dict:
 def _group_part(
     group: Group, me: Member, profile: Profile, labels: dict[int, str], files: dict[str, Path]
 ) -> dict:
-    from pantry.services import shopping
+    from pantry.services import pantry, shopping
+    from pantry.services.state import products_of
 
     members = list(Member.objects.filter(group=group).order_by("id").values("id", "display_name"))
     sharing, named = sharing_ids(group), [m["id"] for m in members]
+    products = products_of(group)
     return {
         "id": group.id,
         "name": group.name,
@@ -264,7 +266,8 @@ def _group_part(
         "budgets": _budgets(group, profile, labels),
         "trip": _trip(group, profile),
         # 093: everybody's; no table says who added or ticked a row.
-        "shopping_list": shopping.export(group),
+        "shopping_list": shopping.export(group, products),
+        "pantry": pantry.export(group, products),  # 094
     }
 
 

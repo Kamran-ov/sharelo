@@ -89,6 +89,15 @@ Every input becomes the same kind of expense record, so balances and analytics n
 - Two phones in the shop see each other's ticks within seconds. Without a connection everything works, and nothing typed or ticked is lost.
 - "Finish shopping" clears what was bought and can open a new expense with Groceries chosen. It never saves one by itself.
 
+**Pantry (Pantry & meals, part 2)**
+
+- What is at home, in the fridge, the freezer and the cupboard. "Finish shopping" fills it: one screen to correct or leave out lines. What is "not food" is marked once and never goes in.
+- One tap each: used up, half left (or little left), opened. An amount is never needed.
+- "Used up" offers to put the product on the shopping list; an "always have" product goes there by itself when the last one is gone.
+- "Use soon" stands on top. Without a typed date a typical time is used and called an estimate; the app never says whether something can still be eaten.
+- "Still there?" asks about at most five products nobody touched for long, at most once a week, and can be switched off.
+- Two phones, offline, access and deletion: as for the list.
+
 **Bank import (Revolut, Wise first)**
 
 - Upload the month's CSV; already-imported rows are skipped automatically.
@@ -154,6 +163,8 @@ Expenses are the source of truth: balances are always calculated from them, neve
 | Category default | Default split per category, per group |
 | Trip budget | Group, owner (empty for the whole group), amount, shared or not |
 | Shopping item | Group, name, amount and unit, note, ticked, finished (one row per adding, no person) |
+| Pantry item | Group, name, amount and unit or "little left", place, best before, since, opened, used up (one row per pack, no person) |
+| Product | Group, name, section, food or not, place, always have: only what somebody in the group said |
 | Recurring rule | Amount, payer, split, category, frequency, next date, paused |
 | Shop rule | Merchant text to category and split |
 | Receipt | Expense, photo or PDF, file name on the server, size, SHA-256 |
@@ -173,7 +184,7 @@ We can drop Splitwise after step 3; each step ends with passing tests before the
 5. **Bank import:** Revolut and Wise CSV, review list, shop rules.
 6. **Analytics:** chart design agreed first, then built.
 7. **Release:** hosting, domain, email service (Brevo free tier) for password reset and email verification, README, open-source licence, listing on alternative-app directories.
-8. **Pantry and meals**, in an app of its own (`pantry`): shopping list (093), pantry, meals.
+8. **Pantry and meals**, in an app of its own (`pantry`): shopping list (093), pantry (094), meals.
 
 **Stack:** Django + Django REST Framework (backend), Vite + TypeScript (frontend, installable PWA), PostgreSQL, Docker Compose; pytest and vitest. Built with the spec-driven development light track. Developed in WSL; tested on phone through a Cloudflare tunnel.
 

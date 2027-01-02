@@ -10,7 +10,7 @@ from django.test.utils import CaptureQueriesContext
 from accounts.services import account, clean_up
 from ledger.models import Group, Member
 from ledger.services import db_figures, groups
-from pantry.models import ProductSection, Section, ShoppingChange, ShoppingItem
+from pantry.models import Product, Section, ShoppingChange, ShoppingItem
 from pantry.services import sections, shopping
 from pantry.services.names import name_key
 from tests.conftest import World
@@ -166,7 +166,10 @@ def test_suggestions_are_what_was_bought_the_most_often_first(home):
         put(home.home, letter, name, state)
     put(home.rome, "f", "Of Rome", "finished")
     answer = home.login(home.a).get(url(home.home, "suggestions/")).json()
-    assert answer == [{"name": "Milk", "section": "dairy"}, {"name": "Bread", "section": "bakery"}]
+    assert answer == [
+        {"name": "Milk", "section": "dairy", "food": True, "place": "fridge"},
+        {"name": "Bread", "section": "bakery", "food": True, "place": "cupboard"},
+    ]
 
 
 def test_at_most_200_suggestions(home):
@@ -220,7 +223,7 @@ def test_the_export_has_the_list_without_what_was_removed(home):
     put(home.home, "a", "Milk", amount_milli=2_000_000, unit="ml", note="oat")
     put(home.home, "b", "Bread", "finished")
     put(home.home, "c", "Secret", "removed")
-    ProductSection.objects.create(group=home.home, name_key="milk", section="frozen")
+    Product.objects.create(group=home.home, name_key="milk", section="frozen")
     text = export_text(home.login(home.b).get("/api/account/export"))
     part = next(g for g in json.loads(text)["groups"] if g["id"] == home.home.id)
     shown = part["shopping_list"]
@@ -240,10 +243,10 @@ def test_a_deleted_account_takes_its_own_list_and_leaves_the_shared_one(home):
     flat = groups.create_group(home.a, "Flat", "EUR")
     for group, letter in ((flat, "a"), (home.home, "b")):
         put(group, letter)
-        ProductSection.objects.create(group=group, name_key="milk", section="frozen")
+        Product.objects.create(group=group, name_key="milk", section="frozen")
         ShoppingChange.objects.create(group=group, uid=put(group, letter.upper()).uid)
     account.delete_account(home.a, [flat.id])
-    for model in (ShoppingItem, ProductSection, ShoppingChange):
+    for model in (ShoppingItem, Product, ShoppingChange):
         left = set(model._default_manager.values_list("group_id", flat=True))
         assert left == {home.home.id}, model
 
@@ -252,7 +255,7 @@ def test_a_shopping_list_counts_as_a_use_of_an_account():
     used = {(m._meta.label, f) for m, f in clean_up.uses()}
     assert {
         ("pantry.ShoppingItem", "group"),
-        ("pantry.ProductSection", "group"),
+        ("pantry.Product", "group"),
         ("pantry.ShoppingChange", "group"),
     } <= used
 

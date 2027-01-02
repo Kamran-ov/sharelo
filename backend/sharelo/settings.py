@@ -164,6 +164,7 @@ SPECTACULAR_SETTINGS = {
         "PaymentCadenceEnum": "ledger.models.PaymentCadence",
         # 093: a product's place in the shop; the groups list has a `section` of its own (056).
         "ShopSectionEnum": "pantry.models.Section",
+        "ShoppingItemUnitEnum": ["g", "ml", "piece"],
         "SectionEnum": ["main", "active", "settled", "hidden"],
     },
 }

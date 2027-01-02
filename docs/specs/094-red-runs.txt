@@ -1,0 +1,130 @@
+Ticket 094: every KEY test red, each by one named change on the committed tests (252ecaf), then
+`git checkout` of the files and a clean `git status --short` (last line of the runs). Green: 094-test-listing.txt.
+
+== KEY 5, second part (the first part is at the end): the unchanged code of 093 over a store that today's code has written.
+frontend/src/lib of ef5869d was extracted beside today's (`diff` against `git show`: unchanged), not committed. Today's queue
+stored 13 changes offline (10 of them new kinds) beside a waiting expense. The old `outbox.ts` then shows the expense, the old
+`shoppingQueue.ts` shows "add", "tick" and "finish", the old `applyChanges` ticks the right row, the old queue sends exactly these
+three, and the other ten rows and the expense stay. The second test shows that the old `applyChanges` throws a TypeError on "put",
+so a `v: 2` there would break the page. The store was the in-memory one; the browser's store has the same filter in one line
+(deviceStore.ts:204 of ef5869d). No older build was run in a real browser.
+
+ ✓ src/old093/rollback.test.ts > the app of 093 opens what the app of 094 left behind
+ ✓ src/old093/rollback.test.ts > with `v: 2` for all it would fail, so the proof can fail
+      Tests  2 passed (2)
+
+== KEY 1: an entry counts all the rows it names, not only those this change has finished.
++    finished = {r.uid: r for r in todo.named(change)}
+/home/user/sharelo/backend/tests/test_pantry_finish.py:53: AssertionError: assert [('Milk', 100...s', None, '')] == [('Milk', 100...s', None, '')]
+/home/user/sharelo/backend/tests/test_pantry_finish.py:63: AssertionError: assert [('Milk', 100...000000, 'ml')] == [('Milk', 100...000000, 'ml')]
+/home/user/sharelo/backend/tests/test_pantry_finish.py:90: AssertionError: assert [('Milk', 100...one, ''), ...] == [('Milk', 100...s', None, '')]
+FAILED tests/test_pantry_finish.py::test_finishing_twice_brings_each_product_once
+FAILED tests/test_pantry_finish.py::test_finishing_twice_the_second_brings_only_what_is_new
+FAILED tests/test_pantry_finish.py::test_finishing_twice_at_the_same_moment_brings_each_product_once
+3 failed, 16 deselected in 6.42s
+
+== KEY 2, change a: PantryView takes the group without the membership check.
++    def initial(self, request, *args, **kwargs):
++        from ledger.models import Group, Member
++        super(GroupScopedView, self).initial(request, *args, **kwargs)
++        self.group = Group.objects.filter(pk=kwargs["group_id"]).first()
++        if self.group is None:
++            raise LedgerError("not_found")
++        self.me = Member.objects.filter(pk=(request.data or {}).get("member")).first()
+/home/user/sharelo/backend/tests/test_pantry_access.py:69: assert (200, b'{"rev...opened":5}]}') == (404, b'{"cod..."not_found"}')
+/home/user/sharelo/backend/tests/test_pantry_access.py:69: assert (200, b'{"rev...opened":5}]}') == (404, b'{"cod..."not_found"}')
+/home/user/sharelo/backend/tests/test_pantry_access.py:69: assert (200, b'{"rev...opened":5}]}') == (404, b'{"cod..."not_found"}')
+/home/user/sharelo/backend/tests/test_pantry_access.py:69: assert (200, b'{"rev...opened":5}]}') == (404, b'{"cod..."not_found"}')
+/home/user/sharelo/backend/tests/test_pantry_access.py:69: assert (200, b'{"rev...opened":5}]}') == (404, b'{"cod..."not_found"}')
+/home/user/sharelo/backend/tests/test_pantry_access.py:69: assert (200, b'{"rev...opened":5}]}') == (404, b'{"cod..."not_found"}')
+FAILED tests/test_pantry_access.py::test_outsiders_and_former_members_reach_no_pantry[released guest]
+FAILED tests/test_pantry_access.py::test_outsiders_and_former_members_reach_no_pantry[deleted account]
+FAILED tests/test_pantry_access.py::test_outsiders_and_former_members_reach_no_pantry[ended guest]
+FAILED tests/test_pantry_access.py::test_outsiders_and_former_members_reach_no_pantry[ended account]
+FAILED tests/test_pantry_access.py::test_outsiders_and_former_members_reach_no_pantry[outsider]
+FAILED tests/test_pantry_access.py::test_outsiders_and_former_members_reach_no_pantry[nobody]
+6 failed, 23 deselected in 5.97s
+
+== KEY 2, change b: ShoppingChangesView does, so an outsider's change is answered with the pantry.
++    def initial(self, request, *args, **kwargs):
++        from ledger.models import Group, Member
++        super(GroupScopedView, self).initial(request, *args, **kwargs)
++        self.group = Group.objects.filter(pk=kwargs["group_id"]).first()
++        if self.group is None:
++            raise LedgerError("not_found")
++        self.me = Member.objects.filter(pk=(request.data or {}).get("member")).first()
+/home/user/sharelo/backend/tests/test_pantry_access.py:74: AssertionError: finish
+/home/user/sharelo/backend/tests/test_pantry_access.py:74: AssertionError: finish
+/home/user/sharelo/backend/tests/test_pantry_access.py:74: AssertionError: finish
+/home/user/sharelo/backend/tests/test_pantry_access.py:74: AssertionError: finish
+/home/user/sharelo/backend/tests/test_pantry_access.py:74: AssertionError: finish
+/home/user/sharelo/backend/tests/test_pantry_access.py:74: AssertionError: finish
+FAILED tests/test_pantry_access.py::test_outsiders_and_former_members_reach_no_pantry[released guest]
+FAILED tests/test_pantry_access.py::test_outsiders_and_former_members_reach_no_pantry[deleted account]
+FAILED tests/test_pantry_access.py::test_outsiders_and_former_members_reach_no_pantry[ended guest]
+FAILED tests/test_pantry_access.py::test_outsiders_and_former_members_reach_no_pantry[ended account]
+FAILED tests/test_pantry_access.py::test_outsiders_and_former_members_reach_no_pantry[outsider]
+FAILED tests/test_pantry_access.py::test_outsiders_and_former_members_reach_no_pantry[nobody]
+6 failed, 23 deselected in 6.24s
+
+== KEY 3, change a: no look at `listed`. Only the offer can go red here (spec, plan change 6).
+-    if not packs or any(p.listed for p in packs):
++    if not packs:
+/home/user/sharelo/backend/tests/test_pantry_changes.py:101: AssertionError: assert ['Milk', 'Milk'] == ['Milk']
+/home/user/sharelo/backend/tests/test_pantry_changes.py:101: AssertionError: assert ['Milk', 'Milk'] == ['Milk']
+FAILED tests/test_pantry_changes.py::test_used_up_on_a_late_second_phone_does_not_list_what_was_bought_again[into the pantry-the offer]
+FAILED tests/test_pantry_changes.py::test_used_up_on_a_late_second_phone_does_not_list_what_was_bought_again[left out-the offer]
+2 failed, 5 passed, 99 deselected in 7.83s
+
+== KEY 3, change b: no look at the rows on the list.
+-    if any(r.name_key == key for r in todo.shown()) or uid in todo.rows:
++    if uid in todo.rows:
+/home/user/sharelo/backend/tests/test_pantry_changes.py:110: AssertionError: assert ['Milk', 'milk'] == ['Milk']
+FAILED tests/test_pantry_changes.py::test_used_up_two_packs_list_the_product_once
+1 failed, 6 passed, 99 deselected in 7.11s
+
+== KEY 3, change c, for "always have": packs count that were used up before.
+-    if not packs or any(p.listed for p in packs):
++    if not packs:
+-    gone = todo.packs_there(change)
++    gone = todo.packs_named(change)
+/home/user/sharelo/backend/tests/test_pantry_changes.py:101: AssertionError: assert ['Milk', 'Milk'] == ['Milk']
+/home/user/sharelo/backend/tests/test_pantry_changes.py:101: AssertionError: assert ['Milk', 'Milk'] == ['Milk']
+/home/user/sharelo/backend/tests/test_pantry_changes.py:101: AssertionError: assert ['Milk', 'Milk'] == ['Milk']
+FAILED tests/test_pantry_changes.py::test_used_up_on_a_late_second_phone_does_not_list_what_was_bought_again[into the pantry-the offer]
+FAILED tests/test_pantry_changes.py::test_used_up_on_a_late_second_phone_does_not_list_what_was_bought_again[left out-always have]
+FAILED tests/test_pantry_changes.py::test_used_up_on_a_late_second_phone_does_not_list_what_was_bought_again[left out-the offer]
+3 failed, 4 passed, 99 deselected in 7.01s
+
+== KEY 4: finish trusts what the phone believes about food.
+-        if not rows or not todo.is_food(key) or arrival.item in todo.packs:
++        if not rows or arrival.item in todo.packs:
+/home/user/sharelo/backend/tests/test_pantry_finish.py:102: AssertionError: assert ([('Candle wa...], 'finished') == ([], 'finished')
+/home/user/sharelo/backend/tests/test_pantry_finish.py:109: AssertionError: assert [('Candle wax', None, '')] == []
+/home/user/sharelo/backend/tests/test_pantry_finish.py:118: AssertionError: assert [('Washing powder', None, '')] == []
+FAILED tests/test_pantry_finish.py::test_what_is_not_food_does_not_arrive_this_time_and_the_next
+FAILED tests/test_pantry_finish.py::test_what_is_not_food_by_the_other_phone_does_not_arrive
+FAILED tests/test_pantry_finish.py::test_what_is_not_food_by_its_section_does_not_arrive_until_somebody_says_so
+3 failed, 16 deselected in 5.31s
+
+== KEY 5: every change waits with `v: 2`.
+-    v: isNewIn094(c.change) ? 3 : 2,
++    v: 2,
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  |threads| src/lib/shoppingQueue.test.ts > a pantry change is not seen by what 093 reads
+AssertionError: expected [ 'add', 'tick', 'finish', …(10) ] to deeply equal [ 'add', 'tick', 'finish' ]
+- Expected
++ Received
++   "put",
++   "used_up",
++   "relist",
++   "back",
++   "pantry_remove",
++   "left",
++   "opened",
++   "seen",
++   "pantry_edit",
++   "product",
+      Tests  1 failed | 32 skipped (33)
+
+git status --short after all of them:

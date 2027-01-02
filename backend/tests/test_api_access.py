@@ -139,7 +139,9 @@ ROUTES = [
     ("groups/{g}/trip/budgets/", "POST", lambda w: {"amount_cents": 1, "person": "me"}, 401, 201),
     ("groups/{g}/trip/budgets/{v}/", "PATCH", lambda w: {"amount_cents": 1}, 401, 200),
     ("groups/{g}/trip/budgets/{v}/", "DELETE", None, 401, 204),
-    # Shopping list (093): everybody in the group. Each kind of change: test_shopping_access.py.
+    # Shopping list and pantry (093, 094): everybody in the group. Each kind of change:
+    # test_shopping_access.py, test_pantry_access.py.
+    ("groups/{g}/pantry/", "GET", None, 200, 200),
     ("groups/{g}/shopping/", "GET", None, 200, 200),
     ("groups/{g}/shopping/suggestions/", "GET", None, 200, 200),
     ("groups/{g}/shopping/changes/", "POST", lambda w: {}, 400, 400),

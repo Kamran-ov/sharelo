@@ -46,6 +46,9 @@ def _shared_data(request, _stage, django_db_blocker):  # noqa: F811
             _bring_back_the_seeds()
         _Emptied.now = transactional
         _stage.enter(request.node, transactional=transactional)
+    yield
+    with django_db_blocker.unblock():
+        _stage.leave_if_lost()
 
 
 class _Emptied:

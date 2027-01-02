@@ -4,7 +4,7 @@ routes too; here every kind of change is tried by everybody who must not."""
 import pytest
 from rest_framework.test import APIClient
 
-from pantry.models import ProductSection, ShoppingChange, ShoppingItem
+from pantry.models import Product, ShoppingChange, ShoppingItem
 from tests.conftest import World
 from tests.former_members import KINDS, leave, open_sessions
 from tests.shared_world import shared
@@ -44,7 +44,7 @@ def rome():
 def everything() -> tuple:
     return tuple(
         list(getattr(m, "all_objects", m._default_manager).order_by("pk").values())
-        for m in (ShoppingItem, ProductSection, ShoppingChange)
+        for m in (ShoppingItem, Product, ShoppingChange)
     )
 
 

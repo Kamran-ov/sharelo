@@ -853,7 +853,7 @@ NOT_UPDATES: dict[str, str] = {
     "groups/{g}/budgets/": "creates a budget",
     "groups/{g}/trip/budgets/": "creates a trip budget",
     "groups/{g}/shopping/changes/": "a list of named changes, each with all its values; what "
-    "each one writes: test_shopping_changes.py",
+    "each one writes: test_shopping_changes.py, test_pantry_changes.py",
     "groups/{g}/settlements/": "creates a settlement",
     "groups/{g}/move-to-home": "creates a twin settlement pair",
     "groups/{g}/share-link": "an action without a body: a new share token",

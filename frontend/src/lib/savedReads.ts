@@ -22,6 +22,7 @@ export const DECISIONS: Record<string, Keep> = {
   "/groups/{group_id}/descriptions/": (q) => !q.has("text"),
   "/groups/{group_id}/expenses/": unfiltered,
   "/groups/{group_id}/trip/": true,
+  "/groups/{group_id}/pantry/": true,
   "/groups/{group_id}/shopping/": true,
   "/groups/{group_id}/shopping/suggestions/": true,
   "/groups/{group_id}/trip/summary/": true,

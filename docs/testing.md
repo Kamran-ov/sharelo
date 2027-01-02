@@ -166,6 +166,7 @@ def _start():                      # or: w = shared(InsightsWorld)
 
 - Each test gets a deep copy of what was returned, runs in a savepoint and has its own receipts folder. Nothing it changes is seen by the next.
 - One set of data is open at a time. A test that asks for other data, or for none, does not see it. A test takes at most one `shared` fixture.
+- A test may close the connection. The data is then given up when that test ends, not when the next one begins: the next one may use no database, and would find the dead connection.
 - With `calendar_matrix` it is built once per frozen day.
 - Not for `transaction=True`: the run says so and fails.
 - Use it when many tests of one file start from the same data. For a few tests a plain fixture is simpler.
